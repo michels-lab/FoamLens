@@ -268,6 +268,21 @@ const b={...a,qualitySummary:{minDeterminant:.5,maxNonOrthogonalityDeg:10,concav
 assert.deepEqual(qapi.compare(a,b).metricDeltas,{maxNonOrthogonalityDeg:10,minDeterminant:.5,concaveCells:2});
 assert.deepEqual(qapi.compare(a,{...b,version:'13'}).metricDeltas,{});
 assert.deepEqual(qapi.compare(a,{...b,qualitySummary:null}).metricDeltas,{});
+const good={...a,qualitySummary:{minDeterminant:0,concaveCells:0}};
+const partial={...a,qualitySummary:{minDeterminant:.5}};
+const qp=qapi.compare(good,partial);
+assert.deepEqual(qp.metricDeltas,{minDeterminant:.5});
+assert.deepEqual(qp.metricsUnavailable,['concaveCells']);
+const noDet={...a,qualitySummary:{concaveCells:0}};
+const bad={...a,qualitySummary:{minDeterminant:.001,concaveCells:144}};
+const qb=qapi.compare(noDet,bad);
+assert.deepEqual(qb.metricDeltas,{concaveCells:144});
+assert.deepEqual(qb.metricsUnavailable,['minDeterminant']);
+const nanDet={...a,qualitySummary:{minDeterminant:NaN,concaveCells:0}};
+const qn=qapi.compare(nanDet,partial);
+assert.deepEqual(qn.metricDeltas,{});
+assert.deepEqual(qn.metricsUnavailable,['concaveCells','minDeterminant']);
+assert.deepEqual(qapi.compare(a,{...b,version:'13'}).metricsUnavailable,[]);
 console.log('Native quality summary preserves real zeros, incomplete data and comparable metric deltas PASS');
 }
 
