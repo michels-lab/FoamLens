@@ -247,13 +247,29 @@ function cmbSnappyPlanEstimate(p,cfg,hasBoxes,hasOverrides,uniformSelected,snapE
  catch(e){result.uniformError=e.message}
  return result
 }
+function cmbUnderdeterminedDefect(r){
+ const q=r?.nativeQualitySummary;
+ if(q&&typeof q==='object'&&!Array.isArray(q)&&Object.hasOwn(q,'underdeterminedCells')){
+  const v=q.underdeterminedCells;
+  return Number.isSafeInteger(v)&&v>0&&(!Number.isSafeInteger(r.nativeFinalCells)||v<=r.nativeFinalCells)?v:null
+ }
+ if(typeof r?.checkMeshLog!=='string'||r.checkMeshLog.includes('[truncated]'))return null;
+ const matches=[...r.checkMeshLog.matchAll(/^[ \t]*\*{3}Cells with small determinant \(< 0\.001\) found, number of cells:[ \t]*(\d+)[ \t\r]*$/gm)];
+ const count=matches.length===1?Number(matches[0][1]):null;
+ return Number.isSafeInteger(count)&&count>0&&(!Number.isSafeInteger(r.nativeFinalCells)||count<=r.nativeFinalCells)?count:null
+}
 function cmbSnappyDefects(r){
  if(r?.generationUtility!=='snappyHexMesh'||r.qualityStatus!=='checks-failed')return null;
- if(Object.hasOwn(r,'nativeConcaveCells'))return {concaveCells:Number.isSafeInteger(r.nativeConcaveCells)&&r.nativeConcaveCells>0?r.nativeConcaveCells:null};
- if(typeof r.checkMeshLog!=='string'||r.checkMeshLog.includes('[truncated]'))return {concaveCells:null};
- const matches=[...r.checkMeshLog.matchAll(/^[ \t]*\*{3}Concave cells \(using face planes\) found, number of cells:[ \t]*(\d+)[ \t\r]*$/gm)];
- const count=matches.length===1?Number(matches[0][1]):null;
- return {concaveCells:Number.isSafeInteger(count)&&count>0?count:null}
+ const defects={concaveCells:null};
+ if(Object.hasOwn(r,'nativeConcaveCells'))defects.concaveCells=Number.isSafeInteger(r.nativeConcaveCells)&&r.nativeConcaveCells>0?r.nativeConcaveCells:null;
+ else if(typeof r.checkMeshLog==='string'&&!r.checkMeshLog.includes('[truncated]')){
+  const matches=[...r.checkMeshLog.matchAll(/^[ \t]*\*{3}Concave cells \(using face planes\) found, number of cells:[ \t]*(\d+)[ \t\r]*$/gm)];
+  const count=matches.length===1?Number(matches[0][1]):null;
+  defects.concaveCells=Number.isSafeInteger(count)&&count>0?count:null
+ }
+ const underdetermined=cmbUnderdeterminedDefect(r);
+ if(underdetermined!==null)defects.underdeterminedCells=underdetermined;
+ return defects
 }
 function cmbFinalLayerSummary(r){
  const requested=r?.requestedSurfaceLayers||{},actual=r?.finalSurfaceLayerEvidence;
@@ -489,6 +505,7 @@ function cmbMount(){
    const finalLayers=cmbFinalLayerSummary(r);if(requestedLayers.length){el('cmbNativeStatus').textContent+=' · '+(finalLayers?cgUi('Final native mean layers: ','Capas medias finales nativas: ')+finalLayers.map(v=>v.name+': '+v.averageLayers+' / '+v.target+' · '+v.faces+' '+cgUi('faces','caras')+' · '+v.thicknessM+' m · '+v.thicknessPercent+'% '+cgUi('thickness','espesor')).join(' | ')+'. '+cgUi('Thickness percentage is not face coverage.','El porcentaje de espesor no es cobertura de caras.'):cgUi('Final layer table unavailable; extrusion unverified.','Tabla final de capas no disponible; extrusión sin verificar.'))}
    const layerRecovery=cmbLayerRecoveryEvidence(r);if(layerRecovery?.zeroExtrusion){el('cmbNativeStatus').textContent+=' · '+cgUi('No layers retained. Mesh OK is not extrusion success.','No se conservaron capas. Mesh OK no implica extrusión exitosa.');if(layerRecovery.peakLowWeightFaces>0)el('cmbNativeStatus').textContent+=' · '+cgUi('Peak low-weight faces during attempted extrusion (<0.05): ','Máximo de caras con bajo peso durante el intento de extrusión (<0.05): ')+layerRecovery.peakLowWeightFaces+'. '+cgUi('For a separate run, compare a larger relative thickness or finer background if compatible; keep the quality threshold unchanged.','En otra ejecución, compara mayor espesor relativo o fondo más fino si es compatible; conserva el umbral de calidad.') }
    const defects=cmbSnappyDefects(r);if(defects?.concaveCells!=null)el('cmbNativeStatus').textContent+=' · '+cgUi('Native concave cells: ','Celdas cóncavas nativas: ')+defects.concaveCells.toLocaleString()+' · '+cgUi('For a separate comparison, consider uniform background + explicit sharp-edge snap if eligible; preserve this failed result first.','Para una comparación separada, considera fondo uniforme + ajuste explícito de aristas si es compatible; conserva primero este resultado fallido.');
+   if(defects?.underdeterminedCells!=null)el('cmbNativeStatus').textContent+=' · '+cgUi('Native cells below determinant limit (<0.001): ','Celdas nativas bajo el límite de determinante (<0.001): ')+defects.underdeterminedCells.toLocaleString()+' · '+cgUi('Preserve this failed result; inspect native checkMesh evidence before changing settings.','Conserva este resultado fallido; revisa la evidencia nativa de checkMesh antes de cambiar ajustes.');
    el('cmbNativeLogs').textContent=[r.stderr,r.stdout,r.blockMeshLog,r.surfaceCheckLog,r.snappyLog,r.checkMeshLog,r.splitLog].filter(Boolean).join('\n\n');
   }catch(e){if(token===undefined||token===revision)el('cmbNativeStatus').textContent=e.message}finally{nativeTask=null;buttons()}};
   function updateExperimentButtons(){

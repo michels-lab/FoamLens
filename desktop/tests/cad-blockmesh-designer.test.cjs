@@ -123,6 +123,21 @@ assert.deepEqual(recovery.defects({...reject,checkMeshLog:'[truncated]',nativeCo
 assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:null}),{concaveCells:null});
 assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:-1}),{concaveCells:null});
 assert.deepEqual(recovery.defects({...reject,checkMeshLog:reject.checkMeshLog+'[truncated]'}),{concaveCells:null});
+const determinant={...reject,checkMeshLog:' ***Cells with small determinant (< 0.001) found, number of cells: 96\nFailed 1 mesh checks.\nEnd\n'};
+assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:null,nativeQualitySummary:{concaveCells:0,underdeterminedCells:96}}),{concaveCells:null,underdeterminedCells:96});
+assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:null,nativeFinalCells:152,nativeQualitySummary:{underdeterminedCells:96}}),{concaveCells:null,underdeterminedCells:96});
+assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:144,nativeQualitySummary:{concaveCells:144,underdeterminedCells:96}}),{concaveCells:144,underdeterminedCells:96});
+assert.deepEqual(recovery.defects(determinant),{concaveCells:null,underdeterminedCells:96});
+assert.deepEqual(recovery.defects({...determinant,nativeFinalCells:95}),{concaveCells:null});
+assert.deepEqual(recovery.defects({...determinant,checkMeshLog:'[truncated]'}),{concaveCells:null});
+assert.deepEqual(recovery.defects({...reject,nativeConcaveCells:null,nativeQualitySummary:{underdeterminedCells:0}}),{concaveCells:null});
+assert.equal(recovery.defects({...reject,generationUtility:'blockMesh',nativeQualitySummary:{underdeterminedCells:96}}),null);
+const conformalReceipt={...reject,nativeConcaveCells:null,nativeFinalCells:152,checkMeshLog:'[truncated]',nativeQualitySummary:{concaveCells:0,underdeterminedCells:96}};
+assert.deepEqual(recovery.defects(conformalReceipt),{concaveCells:null,underdeterminedCells:96});
+assert.deepEqual(recovery.defects({...conformalReceipt,nativeQualitySummary:{concaveCells:0}}),{concaveCells:null});
+assert.deepEqual(recovery.defects({...conformalReceipt,nativeFinalCells:95}),{concaveCells:null});
+assert(src.includes('defects?.underdeterminedCells!=null'));
+assert(src.includes('Native cells below determinant limit (<0.001)'));
 console.log('Full native defect evidence and exact requested layer receipt PASS');
 
 const finalLayerSummary=new Function(src.slice(src.indexOf('function cmbFinalLayerSummary('),src.indexOf('function cmbLayerReceiptMatches('))+';return cmbFinalLayerSummary')();
