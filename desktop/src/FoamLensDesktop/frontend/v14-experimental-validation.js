@@ -148,9 +148,18 @@ function evCompareCurves(simT,simY,expT,expY,expShift=0){
       simulationInputRows:simT?.length??0,experimentInputRows:expT?.length??0},noExtrapolation:true}
 }
 function evDerivative(t,y){
-  const p=evFinitePairs(t,y),tt=p.map(q=>q[0]),out=new Array(p.length).fill(NaN);if(p.length<2)return{t:tt,y:out};
-  for(let i=0;i<p.length;i++){let a,b;if(i===0){a=p[0];b=p[1]}else if(i===p.length-1){a=p[i-1];b=p[i]}else{a=p[i-1];b=p[i+1]}const dt=b[0]-a[0];out[i]=dt>0?(b[1]-a[1])/dt:NaN}
-  return{t:tt,y:out}
+  const p=evFinitePairs(t,y),xx=p.map(q=>q[0]),out=new Array(p.length).fill(NaN),factor=1;
+  if(p.length<2||!Number.isFinite(factor))return{t:xx,y:out};
+  // Interior: derivative of the local quadratic on the actual unequal grid.
+  // Endpoints retain the documented one-sided secant (two samples).
+  for(let i=0;i<p.length;i++){
+    const l=i>0?p[i][0]-p[i-1][0]:0,r=i+1<p.length?p[i+1][0]-p[i][0]:0;
+    const dl=l>0?(p[i][1]-p[i-1][1])/l:NaN,dr=r>0?(p[i+1][1]-p[i][1])/r:NaN;
+    const scale=Math.max(l,r),ll=l/scale,rr=r/scale;
+    const v=i===0?dr:i===p.length-1?dl:dl*(rr/(ll+rr))+dr*(ll/(ll+rr));
+    out[i]=Number.isFinite(v*factor)?v*factor:NaN
+  }
+  return{t:xx,y:out}
 }
 function evCurveMinimum(t,y){
   const p=evFinitePairs(t,y);if(!p.length)return null;let best=p[0];for(const q of p)if(q[1]<best[1])best=q;return{time:best[0],temperature:best[1]}

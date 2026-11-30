@@ -221,3 +221,7 @@ test('large source sweep retains all exact time knots without repeated sorting',
  const n=120001,t=Array.from({length:n},(_,i)=>i),y=t.map(i=>i/1000+100);
  const r=api.evCompareCurves(t,y,t,y);assert(r.valid);assert.equal(r.n,n);assert.equal(r.timeWeighted.knots,n);near(r.timeWeighted.rmse,0);
 });
+
+test('experimental derivative uses local quadratic on irregular measured times',()=>{
+ const d=api.evDerivative([0,1,3],[0,1,9]);near(d.y[1],2);
+});
