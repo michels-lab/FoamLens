@@ -85,3 +85,11 @@ test('fixture names never enter Thermal Analysis',()=>{
 
 console.log('General Thermal Analysis regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
+
+test('quadratic interior derivative, exact linear RMS and measured temperature variation',()=>{
+ const d=api.thDerivative([0,1,3],[0,1,9]);assert(near(d.y[1],2));
+ const s=api.thWeightedStats([0,1,3],[0,1,3]);assert(near(s.mean,1.5));assert(near(s.rms,Math.sqrt(3)));
+ const x=api.thAnalyzeTemperature([0,1,3],[100,90,95]);assert(near(x.coolingIntegral,10));assert(near(x.heatingIntegral,5));assert(near(x.heatingIntegral-x.coolingIntegral,-5));
+ assert.strictEqual(api.thPairs([0,1e-13,1],[1,2,3]).length,3);
+ const t=Array.from({length:150001},(_,i)=>i),y=t.map(()=>1e200);const b=api.thWeightedStats(t,y);assert.strictEqual(b.count,t.length);assert(near(b.rms,1e200));assert(near(b.mean,1e200));
+});

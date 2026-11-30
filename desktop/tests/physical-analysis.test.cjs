@@ -137,3 +137,12 @@ test('physical core is fixture agnostic',()=>{
 
 console.log('General physical-analysis regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
+
+test('adaptive nonlinear temporal and spatial derivatives and missing values',()=>{
+ assert(near(api.paDerivative([0,1,3],[0,1,9]).y[1],2));
+ assert(near(api.paSpatialDerivative([0,1,3],[0,1,9],.001).y[1],2000));
+ assert.deepStrictEqual(api.paFiniteXY([0,1,2,3],[1,null,false,4]),[[0,1],[3,4]]);
+ assert.strictEqual(api.paFiniteXY([0,1e-13,1],[1,2,3]).length,3);
+ assert(Number.isNaN(api.paWeightedSum([[null],[2]],[1,1])[0]));
+ assert.strictEqual(api.paCorrelation([1,null,3],[2,4,6]).count,2);
+});
