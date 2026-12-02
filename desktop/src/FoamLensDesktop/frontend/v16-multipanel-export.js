@@ -39,6 +39,13 @@ function mePhotoPreferences(raw,view){
  const row=saved?.schema===1&&saved.byView&&typeof saved.byView==='object'?saved.byView[String(view)]:null;
  return row&&typeof row==='object'?{colorScale:row.colorScale===true,simulationTime:row.simulationTime===true,xyzAxes:row.xyzAxes===true}:empty
 }
+function mePhotoProvenance(descriptor,size,annotations,background){
+ const text=value=>String(value??'');
+ return{schema:'foamlens/hd-photo-provenance/1',
+  source:{view:text(descriptor?.key),caseName:text(descriptor?.caseName),fieldName:text(descriptor?.fieldName),component:text(descriptor?.component),physicalTime:Number.isFinite(Number(descriptor?.time))?Number(descriptor.time):null,dimensions:text(descriptor?.dimensions)},
+  image:{width:Number(size?.width)||null,height:Number(size?.height)||null,mimeType:'image/png',background:text(background)},
+  render:{colorScale:annotations?.colorScale?{palette:text(annotations.colorScale.palette),min:Number(annotations.colorScale.min),max:Number(annotations.colorScale.max)}:null,simulationTime:annotations?.simulationTime??null,xyzAxes:annotations?.xyzAxes?{min:[...annotations.xyzAxes.min],max:[...annotations.xyzAxes.max]}:null}}
+}
 function meDrawPhotoAnnotations(ctx,size,annotations){
  if(!ctx||!size||!annotations)return;
  const s=Math.max(1,Math.min(size.width,size.height)/1200),pad=Math.round(18*s),font=Math.max(12,Math.round(16*s));
@@ -97,7 +104,7 @@ function mePhotoSource(view){
  const bounds=state.mesh?.boundsMin?.length===3&&state.mesh?.boundsMax?.length===3?{min:[...state.mesh.boundsMin],max:[...state.mesh.boundsMax]}:null;
  return {descriptor:{...descriptor,bounds,palette:primary?(document.getElementById('fvPalette')?.value||'viridis'):(state.palette||'viridis')},src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
 }
-let mePhotoView=null,mePhotoBusy=false;
+let mePhotoView=null,mePhotoBusy=false,mePhotoLastProvenance=null;
 function mePhotoStatus(message,error=false){const el=document.getElementById('mePhotoStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
 function mePhotoRefresh(){
  const out=document.getElementById('mePhotoResolution'),btn=document.getElementById('mePhotoSave');
@@ -110,7 +117,7 @@ function mePhotoRefresh(){
 }
 function meOpenPhoto(view){
  meInstallPhoto();const dialog=document.getElementById('mePhotoDialog');if(mePhotoBusy)return;
- mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
+ mePhotoView=view;mePhotoLastProvenance=null;document.getElementById('mePhotoProvenanceSave').disabled=true;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
  mePhotoRestoreOptions(view);
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
@@ -134,25 +141,36 @@ async function meSavePhoto(){
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
-  const {descriptor:d,size,blob}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),document.getElementById('mePhotoBackground').value,mePhotoOptions());
+  const background=document.getElementById('mePhotoBackground').value;
+  const {descriptor:d,size,annotations,blob}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,mePhotoOptions());
   const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  mePhotoLastProvenance={name:name.replace(/\.png$/i,'.json'),payload:mePhotoProvenance(d,size,annotations,background)};
+  document.getElementById('mePhotoProvenanceSave').disabled=false;
   mePhotoStatus(meUi('PNG prepared for download: ','PNG preparado para descargar: ')+size.width+' × '+size.height+' px')
  }catch(e){mePhotoStatus(String(e?.message||e),true)}
  finally{mePhotoBusy=false;btn.disabled=false}
+}
+function mePhotoDownloadProvenance(){
+ const saved=mePhotoLastProvenance;
+ if(!saved){mePhotoStatus(meUi('Export an HD PNG before downloading its provenance','Exporta un PNG HD antes de descargar su procedencia'),true);return}
+ const blob=new Blob([JSON.stringify(saved.payload,null,2)],{type:'application/json'}),a=document.createElement('a'),url=URL.createObjectURL(blob);
+ a.href=url;a.download=saved.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ mePhotoStatus(meUi('Provenance JSON prepared for download','JSON de procedencia preparado para descargar'))
 }
 function meInstallPhoto(){
  if(document.getElementById('mePhotoDialog'))return;
  const dialog=document.createElement('dialog');dialog.id='mePhotoDialog';
  dialog.style.cssText='width:min(460px,92vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px';
- dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size. Add only the source-backed annotations needed for the thesis figure.','Renderiza al tamaño solicitado. Añade solo las anotaciones respaldadas por la fuente que necesites para la figura de tesis.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><div class="fvChecks"><label class="inlineCheck"><input id="mePhotoScale" type="checkbox"> '+meUi('Color scale','Escala de color')+'</label><label class="inlineCheck"><input id="mePhotoTime" type="checkbox"> '+meUi('Simulation time','Tiempo de simulación')+'</label><label class="inlineCheck"><input id="mePhotoAxes" type="checkbox"> '+meUi('XYZ source bounds','Cotas fuente XYZ')+'</label></div><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
+ dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size. Add only the source-backed annotations needed for the thesis figure.','Renderiza al tamaño solicitado. Añade solo las anotaciones respaldadas por la fuente que necesites para la figura de tesis.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><div class="fvChecks"><label class="inlineCheck"><input id="mePhotoScale" type="checkbox"> '+meUi('Color scale','Escala de color')+'</label><label class="inlineCheck"><input id="mePhotoTime" type="checkbox"> '+meUi('Simulation time','Tiempo de simulación')+'</label><label class="inlineCheck"><input id="mePhotoAxes" type="checkbox"> '+meUi('XYZ source bounds','Cotas fuente XYZ')+'</label></div><p id="mePhotoResolution" aria-live="polite"></p><div class="meActions"><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><button type="button" class="btn" id="mePhotoProvenanceSave" disabled>'+meUi('Download provenance JSON','Descargar JSON de procedencia')+'</button></div><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;
  for(const id of ['mePhotoScale','mePhotoTime','mePhotoAxes'])document.getElementById(id).addEventListener('change',mePhotoSaveOptions);
  dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh()});
- document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto()
+ document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto();
+ document.getElementById('mePhotoProvenanceSave').onclick=mePhotoDownloadProvenance
 }
 function mePlotAvailable(){
   const c=document.getElementById('canvas'),wrap=c?.closest('.chartwrap');if(!c||!wrap)return false;
