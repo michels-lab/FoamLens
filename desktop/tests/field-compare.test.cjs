@@ -20,6 +20,12 @@ const passed=[];
 function test(name,fn){fn();passed.push(name)}
 function near(a,b,e=1e-12){assert(Math.abs(Number(a)-Number(b))<=e,`${a} != ${b}`)}
 
+test('Field A-D display controls keep legends and physical-time badges view-local',()=>{
+  for(const token of ['fcOverlaySwitches','data-fc-overlay="legend"','data-fc-overlay="time"',
+    'fcLegendVisible','fcTimeVisible','data-fc-legend-visible="false"','data-fc-time-visible="false"'])
+    assert(source.includes(token),'Missing independent Field overlay control: '+token);
+});
+
 function cubeMesh(){
   return{
     pointCount:8,faceCount:6,cellCount:1,internalFaceCount:0,boundaryFaceCount:6,

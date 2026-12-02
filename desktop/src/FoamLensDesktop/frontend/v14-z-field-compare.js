@@ -1027,7 +1027,13 @@ function fcAddViewportToolbar(viewport,view){
     const holder=document.createElement('div');holder.className='fcPhysicalMenu';holder.dataset.fcRegions='1';
     const dim=document.createElement('label');dim.className='fcDimensionSwitch';
     dim.innerHTML='<input type="checkbox" data-fc-dimensions checked> '+fcUi('Dimensions','Cotas');
-    bar.append(dim,holder);
+    const overlays=document.createElement('div');overlays.className='fcOverlaySwitches';
+    overlays.innerHTML='<label><input type="checkbox" data-fc-overlay="legend" checked> '+fcUi('Color scale','Escala de color')+'</label><label><input type="checkbox" data-fc-overlay="time" checked> '+fcUi('Simulation time','Tiempo de simulación')+'</label>';
+    bar.append(dim,overlays,holder);
+    overlays.querySelectorAll('[data-fc-overlay]').forEach(control=>control.addEventListener('change',()=>{
+      const key=control.dataset.fcOverlay==='legend'?'fcLegendVisible':'fcTimeVisible';
+      viewport.dataset[key]=control.checked?'true':'false';
+    }));
     dim.querySelector('input').addEventListener('change',e=>{
       if(view==='A'){
         const actual=document.getElementById('fvShowDimensions');if(actual){actual.checked=e.target.checked;actual.dispatchEvent(new Event('change',{bubbles:true}))}
@@ -1083,7 +1089,7 @@ function fcAddViewportToolbar(viewport,view){
   row('fcToolbarSource',['.fcMoveHandle','.fcPhotoHd','.fcQuickCase','.fcViewDiffLabel']);
   row('fcToolbarSourceDetail',['.fcViewSourceDetails','.fcViewCopyFrom']);
   row('fcToolbarTime',['.fcViewTimePicker']);
-  row('fcToolbarDisplay',['.fcViewportCameraPresets','.fcViewZoom','.fcDimensionSwitch']);
+  row('fcToolbarDisplay',['.fcViewportCameraPresets','.fcViewZoom','.fcDimensionSwitch','.fcOverlaySwitches']);
   row('fcToolbarMaterials',['.fcPhysicalMenu']);
   viewport.insertBefore(bar,viewport.firstChild);
   bar.querySelectorAll('[data-fc-bind]').forEach(mirror=>mirror.addEventListener('change',()=>{
@@ -2380,7 +2386,8 @@ function fcInstallUi(){
       .fcPhysicalRegionRow{grid-template-columns:minmax(0,1fr)}
     }
   `;
-  document.head.appendChild(style);
+document.head.appendChild(style);
+  const overlayStyle=document.createElement('style');overlayStyle.id='fcOverlayVisibilityStyles';overlayStyle.textContent='.fcOverlaySwitches{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10px;white-space:nowrap}.fcOverlaySwitches label{display:flex;align-items:center;gap:4px}.fcComposedViewport[data-fc-legend-visible="false"] :is(.fcLegend,.fvPrimaryScale,.fcPhysicalLegends){display:none!important}.fcComposedViewport[data-fc-time-visible="false"] .fcTimeBadge{display:none!important}';document.head.appendChild(overlayStyle);
   try{flApplyBilingualText(box)}catch{}
   document.getElementById('fcEnabled').addEventListener('change',()=>{
     fcState.lockedRange=null;
