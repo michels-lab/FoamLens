@@ -152,10 +152,14 @@ assert.equal(annotated.colorScale.fieldName,'T');assert.equal(annotated.simulati
 assert.deepStrictEqual(annotated.xyzAxes.min,[0,1,2]);
 assert.deepStrictEqual(photo.annotations({fieldName:'T',time:NaN,range:{min:0,max:1},bounds:null},{colorScale:false,simulationTime:true,xyzAxes:true}),{colorScale:null,simulationTime:null,xyzAxes:null},
   'Unavailable time or bounds may not be fabricated into a thesis export');
-assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true,"simulationTime":false,"xyzAxes":true},"B":{"colorScale":"yes","simulationTime":true,"xyzAxes":true}}}','A'),{colorScale:true,simulationTime:false,xyzAxes:true});
-assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true}}}','B'),{colorScale:false,simulationTime:false,xyzAxes:false},
+assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true,"simulationTime":false,"xyzAxes":true},"B":{"colorScale":"yes","simulationTime":true,"xyzAxes":true}}}','A'),{colorScale:true,simulationTime:false,xyzAxes:true,longEdge:3840,background:'white'});
+assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true}}}','B'),{colorScale:false,simulationTime:false,xyzAxes:false,longEdge:3840,background:'white'},
   'Photo annotation choices must not leak from A into B/C/D');
-assert.deepStrictEqual(photo.preferences('{bad json','A'),{colorScale:false,simulationTime:false,xyzAxes:false});
+assert.deepStrictEqual(photo.preferences('{"schema":2,"byView":{"B":{"colorScale":true,"longEdge":7680,"background":"black"}}}','B'),{colorScale:true,simulationTime:false,xyzAxes:false,longEdge:7680,background:'black'},
+  'Photo resolution and background must remain local to the selected view');
+assert.deepStrictEqual(photo.preferences('{"schema":2,"byView":{"B":{"longEdge":0,"background":"unsafe"}}}','B'),{colorScale:false,simulationTime:false,xyzAxes:false,longEdge:3840,background:'white'},
+  'Invalid persisted photo settings must fail closed to the safe defaults');
+assert.deepStrictEqual(photo.preferences('{bad json','A'),{colorScale:false,simulationTime:false,xyzAxes:false,longEdge:3840,background:'white'});
 const provenance=photo.provenance({key:'view2',caseName:'Case B',fieldName:'T',component:'value',time:9.8,dimensions:'[0 0 0 1 0 0 0]'},
   {width:3840,height:2160},{colorScale:{palette:'turbo',min:20,max:900},simulationTime:9.8,xyzAxes:null},'white');
 assert.equal(provenance.schema,'foamlens/hd-photo-provenance/1');
@@ -173,4 +177,4 @@ assert(multipanel.includes('await meCapturePhoto(mePhotoView'));assert(multipane
 
 assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
 assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compare.includes('min-width:82px!important'),'Per-view photo must not collapse under compact toolbar layout');
-for(const token of ['mePhotoScale','mePhotoTime','mePhotoAxes','mePhotoAnnotations','meDrawPhotoAnnotations','mePhotoProvenance','mePhotoDownloadProvenance','mePhotoProvenanceSave','options.colorScale','options.simulationTime','options.xyzAxes'])assert(multipanel.includes(token),'Missing independent thesis-photo annotation control: '+token);
+for(const token of ['mePhotoScale','mePhotoTime','mePhotoAxes','mePhotoBackground','mePhotoAnnotations','meDrawPhotoAnnotations','mePhotoProvenance','mePhotoDownloadProvenance','mePhotoProvenanceSave','options.colorScale','options.simulationTime','options.xyzAxes'])assert(multipanel.includes(token),'Missing independent thesis-photo annotation control: '+token);

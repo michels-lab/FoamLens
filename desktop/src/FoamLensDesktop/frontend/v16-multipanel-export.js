@@ -34,10 +34,10 @@ function mePhotoAnnotations(descriptor,options={}){
 }
 const mePhotoPreferenceKey='foamlens.export.hd-photo.annotations.v1';
 function mePhotoPreferences(raw,view){
- const empty={colorScale:false,simulationTime:false,xyzAxes:false};let saved;
+ const empty={colorScale:false,simulationTime:false,xyzAxes:false,longEdge:3840,background:'white'},validEdge=value=>Number.isSafeInteger(Number(value))&&Number(value)>=2;let saved;
  try{saved=typeof raw==='string'?JSON.parse(raw):raw}catch{return empty}
- const row=saved?.schema===1&&saved.byView&&typeof saved.byView==='object'?saved.byView[String(view)]:null;
- return row&&typeof row==='object'?{colorScale:row.colorScale===true,simulationTime:row.simulationTime===true,xyzAxes:row.xyzAxes===true}:empty
+ const row=(saved?.schema===1||saved?.schema===2)&&saved.byView&&typeof saved.byView==='object'?saved.byView[String(view)]:null;
+ return row&&typeof row==='object'?{colorScale:row.colorScale===true,simulationTime:row.simulationTime===true,xyzAxes:row.xyzAxes===true,longEdge:validEdge(row.longEdge)?Number(row.longEdge):empty.longEdge,background:['white','black','transparent'].includes(row.background)?row.background:empty.background}:empty
 }
 function mePhotoProvenance(descriptor,size,annotations,background){
  const text=value=>String(value??'');
@@ -121,14 +121,15 @@ function meOpenPhoto(view){
  mePhotoRestoreOptions(view);
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
-function mePhotoOptions(){return{colorScale:!!document.getElementById('mePhotoScale')?.checked,simulationTime:!!document.getElementById('mePhotoTime')?.checked,xyzAxes:!!document.getElementById('mePhotoAxes')?.checked}}
+function mePhotoOptions(){return{colorScale:!!document.getElementById('mePhotoScale')?.checked,simulationTime:!!document.getElementById('mePhotoTime')?.checked,xyzAxes:!!document.getElementById('mePhotoAxes')?.checked,longEdge:Number(document.getElementById('mePhotoEdge')?.value),background:document.getElementById('mePhotoBackground')?.value}}
 function mePhotoRestoreOptions(view){
  const selected=mePhotoPreferences(localStorage.getItem(mePhotoPreferenceKey),view);
  for(const [id,key] of [['mePhotoScale','colorScale'],['mePhotoTime','simulationTime'],['mePhotoAxes','xyzAxes']]){const el=document.getElementById(id);if(el)el.checked=selected[key]}
+ const edge=document.getElementById('mePhotoEdge'),background=document.getElementById('mePhotoBackground');if(edge)edge.value=selected.longEdge;if(background)background.value=selected.background;
 }
 function mePhotoSaveOptions(){
- if(!mePhotoView)return;try{const prior=JSON.parse(localStorage.getItem(mePhotoPreferenceKey)||'{}'),byView=prior?.schema===1&&prior.byView&&typeof prior.byView==='object'?prior.byView:{};
-  byView[String(mePhotoView)]=mePhotoOptions();localStorage.setItem(mePhotoPreferenceKey,JSON.stringify({schema:1,byView}))}catch{}
+ if(!mePhotoView)return;try{const prior=JSON.parse(localStorage.getItem(mePhotoPreferenceKey)||'{}'),byView=(prior?.schema===1||prior?.schema===2)&&prior.byView&&typeof prior.byView==='object'?prior.byView:{};
+  byView[String(mePhotoView)]=mePhotoOptions();localStorage.setItem(mePhotoPreferenceKey,JSON.stringify({schema:2,byView}))}catch{}
 }
 async function meCapturePhoto(view,longEdge,background,options=mePhotoOptions()){
  const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),image=mePhotoRaster(source,size,background),annotations=mePhotoAnnotations(source.descriptor,options);
@@ -167,8 +168,10 @@ function meInstallPhoto(){
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;
+ document.getElementById('mePhotoEdge').onchange=mePhotoSaveOptions;
+ document.getElementById('mePhotoBackground').onchange=mePhotoSaveOptions;
  for(const id of ['mePhotoScale','mePhotoTime','mePhotoAxes'])document.getElementById(id).addEventListener('change',mePhotoSaveOptions);
- dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh()});
+ dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh();mePhotoSaveOptions()});
  document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto();
  document.getElementById('mePhotoProvenanceSave').onclick=mePhotoDownloadProvenance
 }
