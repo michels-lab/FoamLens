@@ -132,7 +132,7 @@ for(const name of passed)console.log('  ✓ '+name);
 
 {
 const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
-const photo=new Function(multipanel.slice(begin,end)+';return {key:mePhotoKey,size:mePhotoDimensions,raster:mePhotoRaster}')();
+const photo=new Function(multipanel.slice(begin,end)+';return {key:mePhotoKey,size:mePhotoDimensions,raster:mePhotoRaster,annotations:mePhotoAnnotations}')();
 assert.equal(photo.key('A'),'primary');assert.equal(photo.key('B'),'view2');assert.equal(photo.key('3'),'view3');assert.equal(photo.key('Δ'),'difference');assert.equal(photo.key('invalid'),null);
 assert.deepStrictEqual(photo.size(3840,16/9,{width:8192,height:8192}),{width:3840,height:2160});
 assert.deepStrictEqual(photo.size(3840,.5,{width:8192,height:8192}),{width:1920,height:3840});
@@ -145,6 +145,13 @@ const out=photo.raster(fixture,{width:1920,height:1440},'white');
 assert.equal(out.width,1920);assert.equal(out.height,1440);assert.equal(copies,1);assert.equal(restores,1);assert.equal(src.width,640);
 assert.throws(()=>photo.raster({...fixture,render:()=>src},{width:1920,height:1440},'transparent'));assert.equal(restores,2);
 assert.throws(()=>photo.raster({...fixture,create:()=>({getContext:()=>null})},{width:1920,height:1440},'black'));assert.equal(restores,3);
+// Thesis annotations must remain independent: a color-scale choice cannot
+// silently add a time stamp or XYZ dimensions from a different source.
+const annotated=photo.annotations({fieldName:'T',time:9.8,dimensions:'[0 0 0 1 0 0 0]',range:{min:20,max:900},bounds:{min:[0,1,2],max:[3,4,5]}},{colorScale:true,simulationTime:false,xyzAxes:true});
+assert.equal(annotated.colorScale.fieldName,'T');assert.equal(annotated.simulationTime,null);
+assert.deepStrictEqual(annotated.xyzAxes.min,[0,1,2]);
+assert.deepStrictEqual(photo.annotations({fieldName:'T',time:NaN,range:{min:0,max:1},bounds:null},{colorScale:false,simulationTime:true,xyzAxes:true}),{colorScale:null,simulationTime:null,xyzAxes:null},
+  'Unavailable time or bounds may not be fabricated into a thesis export');
 assert(compare.includes("photo.dataset.fcPhoto=String(view)"));assert(compare.includes("openPhoto?.(String(view))"));assert(ribbon.includes("openPhoto?.('A')"));
 console.log('HD photo exact-size rendering, GPU bounds, restoration and per-view entry PASS');
 }
@@ -157,3 +164,4 @@ assert(multipanel.includes('await meCapturePhoto(mePhotoView'));assert(multipane
 
 assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
 assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compare.includes('min-width:82px!important'),'Per-view photo must not collapse under compact toolbar layout');
+for(const token of ['mePhotoScale','mePhotoTime','mePhotoAxes','mePhotoAnnotations','meDrawPhotoAnnotations','options.colorScale','options.simulationTime','options.xyzAxes'])assert(multipanel.includes(token),'Missing independent thesis-photo annotation control: '+token);

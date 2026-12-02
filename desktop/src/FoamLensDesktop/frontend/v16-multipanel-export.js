@@ -19,6 +19,32 @@ function mePhotoDimensions(longEdge,aspect,limits){
   throw Error('Requested image exceeds GPU viewport capability; select a smaller long edge');
  return {width,height}
 }
+// Deliberately derive export labels from the loaded renderer descriptor.  The
+// export must never reuse A's time/range/bounds for B/C/D just because the
+// scenes happen to be shown together.
+function mePhotoAnnotations(descriptor,options={}){
+ const finite=v=>Number.isFinite(Number(v)),triple=value=>Array.isArray(value)&&value.length===3&&value.every(finite)?value.map(Number):null;
+ const range=descriptor?.range,min=Number(range?.min),max=Number(range?.max),bounds=descriptor?.bounds,
+   validRange=finite(min)&&finite(max),validBounds=triple(bounds?.min)&&triple(bounds?.max);
+ return{
+  colorScale:options.colorScale&&validRange?{fieldName:String(descriptor?.fieldName||''),dimensions:String(descriptor?.dimensions||''),palette:String(descriptor?.palette||'viridis'),min,max}:null,
+  simulationTime:options.simulationTime&&finite(descriptor?.time)?Number(descriptor.time):null,
+  xyzAxes:options.xyzAxes&&validBounds?{min:triple(bounds.min),max:triple(bounds.max)}:null
+ }
+}
+function meDrawPhotoAnnotations(ctx,size,annotations){
+ if(!ctx||!size||!annotations)return;
+ const s=Math.max(1,Math.min(size.width,size.height)/1200),pad=Math.round(18*s),font=Math.max(12,Math.round(16*s));
+ ctx.save();ctx.font='600 '+font+'px system-ui, sans-serif';ctx.textBaseline='middle';
+ const badge=(text,x,y)=>{const w=Math.ceil(ctx.measureText(text).width)+pad*2,h=Math.round(font+pad*1.15);ctx.fillStyle='rgba(5,12,24,.78)';ctx.fillRect(x,y,w,h);ctx.fillStyle='#fff';ctx.fillText(text,x+pad,y+h/2);return{w,h}};
+ if(annotations.simulationTime!==null)badge('t = '+meFmt(annotations.simulationTime)+' s',pad,pad);
+ if(annotations.xyzAxes){const b=annotations.xyzAxes,rows=['X: '+meFmt(b.min[0])+' … '+meFmt(b.max[0]),'Y: '+meFmt(b.min[1])+' … '+meFmt(b.max[1]),'Z: '+meFmt(b.min[2])+' … '+meFmt(b.max[2])];let y=size.height-pad-rows.length*Math.round((font+pad)*1.15);for(const row of rows){badge(row,pad,y);y+=Math.round((font+pad)*1.15)}}
+ if(annotations.colorScale){const a=annotations.colorScale,w=Math.max(140,Math.round(size.width*.24)),h=Math.max(10,Math.round(13*s)),x=size.width-pad-w,y=size.height-pad-h-font*2-pad;
+  const grad=ctx.createLinearGradient(x,y,x+w,y),rgb=value=>{try{return typeof fvColorMap==='function'?fvColorMap(value,a.min,a.max,a.palette):[.2,.6,.8]}catch{return[.2,.6,.8]}};
+  for(const p of [0,.25,.5,.75,1]){const c=rgb(a.min+(a.max-a.min)*p).map(v=>Math.max(0,Math.min(255,Math.round(Number(v)*255))));grad.addColorStop(p,'rgb('+c.join(',')+')')}
+  ctx.fillStyle='rgba(5,12,24,.78)';ctx.fillRect(x-pad,y-font-pad,w+pad*2,h+font*2+pad*2);ctx.fillStyle=grad;ctx.fillRect(x,y,w,h);ctx.fillStyle='#fff';ctx.fillText(a.fieldName+(a.dimensions?' ['+a.dimensions+']':''),x,y-font/2);ctx.textAlign='left';ctx.fillText(meFmt(a.min),x,y+h+font);ctx.textAlign='right';ctx.fillText(meFmt(a.max),x+w,y+h+font);ctx.textAlign='left'}
+ ctx.restore()
+}
 function mePhotoRaster({src,gl,render,restore,create},size,background){
  if(!src||!gl||gl.isContextLost?.())throw Error('WebGL source unavailable');
  if(!['white','black','transparent'].includes(background))throw Error('Invalid background');
@@ -61,7 +87,8 @@ function mePhotoSource(view){
   if(primary){(fvRender.__fcBase||fvRender)({width,height});return src}
   return window.FoamLensFieldCompare.renderAtSize(key,width,height)
  };
- return {descriptor,src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
+ const bounds=state.mesh?.boundsMin?.length===3&&state.mesh?.boundsMax?.length===3?{min:[...state.mesh.boundsMin],max:[...state.mesh.boundsMax]}:null;
+ return {descriptor:{...descriptor,bounds,palette:primary?(document.getElementById('fvPalette')?.value||'viridis'):(state.palette||'viridis')},src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
 }
 let mePhotoView=null,mePhotoBusy=false;
 function mePhotoStatus(message,error=false){const el=document.getElementById('mePhotoStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
@@ -79,17 +106,19 @@ function meOpenPhoto(view){
  mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
-async function meCapturePhoto(view,longEdge,background){
- const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),image=mePhotoRaster(source,size,background);
+function mePhotoOptions(){return{colorScale:!!document.getElementById('mePhotoScale')?.checked,simulationTime:!!document.getElementById('mePhotoTime')?.checked,xyzAxes:!!document.getElementById('mePhotoAxes')?.checked}}
+async function meCapturePhoto(view,longEdge,background,options=mePhotoOptions()){
+ const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),image=mePhotoRaster(source,size,background),annotations=mePhotoAnnotations(source.descriptor,options);
+ meDrawPhotoAnnotations(image.getContext('2d'),size,annotations);
  const blob=await new Promise((resolve,reject)=>image.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
- return{descriptor:source.descriptor,size,blob}
+ return{descriptor:source.descriptor,size,annotations,blob}
 }
 async function meSavePhoto(){
  if(mePhotoBusy)return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
-  const {descriptor:d,size,blob}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),document.getElementById('mePhotoBackground').value);
+  const {descriptor:d,size,blob}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),document.getElementById('mePhotoBackground').value,mePhotoOptions());
   const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -101,7 +130,7 @@ function meInstallPhoto(){
  if(document.getElementById('mePhotoDialog'))return;
  const dialog=document.createElement('dialog');dialog.id='mePhotoDialog';
  dialog.style.cssText='width:min(460px,92vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px';
- dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size; keeps viewport proportions. Scene only, without interface, axes overlays or legends.','Render a los píxeles solicitados; conserva proporciones. Solo escena, sin interfaz, ejes superpuestos ni leyendas.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
+ dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size. Add only the source-backed annotations needed for the thesis figure.','Renderiza al tamaño solicitado. Añade solo las anotaciones respaldadas por la fuente que necesites para la figura de tesis.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><div class="fvChecks"><label class="inlineCheck"><input id="mePhotoScale" type="checkbox"> '+meUi('Color scale','Escala de color')+'</label><label class="inlineCheck"><input id="mePhotoTime" type="checkbox"> '+meUi('Simulation time','Tiempo de simulación')+'</label><label class="inlineCheck"><input id="mePhotoAxes" type="checkbox"> '+meUi('XYZ source bounds','Cotas fuente XYZ')+'</label></div><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;
