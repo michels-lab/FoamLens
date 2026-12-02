@@ -132,7 +132,7 @@ for(const name of passed)console.log('  ✓ '+name);
 
 {
 const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
-const photo=new Function(multipanel.slice(begin,end)+';return {key:mePhotoKey,size:mePhotoDimensions,raster:mePhotoRaster,annotations:mePhotoAnnotations,preferences:mePhotoPreferences,provenance:mePhotoProvenance}')();
+const photo=new Function(multipanel.slice(begin,end)+';return {key:mePhotoKey,size:mePhotoDimensions,raster:mePhotoRaster,annotations:mePhotoAnnotations,availability:mePhotoAnnotationAvailability,preferences:mePhotoPreferences,provenance:mePhotoProvenance}')();
 assert.equal(photo.key('A'),'primary');assert.equal(photo.key('B'),'view2');assert.equal(photo.key('3'),'view3');assert.equal(photo.key('Δ'),'difference');assert.equal(photo.key('invalid'),null);
 assert.deepStrictEqual(photo.size(3840,16/9,{width:8192,height:8192}),{width:3840,height:2160});
 assert.deepStrictEqual(photo.size(3840,.5,{width:8192,height:8192}),{width:1920,height:3840});
@@ -152,6 +152,8 @@ assert.equal(annotated.colorScale.fieldName,'T');assert.equal(annotated.simulati
 assert.deepStrictEqual(annotated.xyzAxes.min,[0,1,2]);
 assert.deepStrictEqual(photo.annotations({fieldName:'T',time:NaN,range:{min:0,max:1},bounds:null},{colorScale:false,simulationTime:true,xyzAxes:true}),{colorScale:null,simulationTime:null,xyzAxes:null},
   'Unavailable time or bounds may not be fabricated into a thesis export');
+assert.deepStrictEqual(photo.availability({fieldName:'T',time:NaN,range:{min:0,max:1},bounds:null}),{colorScale:true,simulationTime:false,xyzAxes:false},
+  'The dialog must visibly distinguish unavailable source annotations from selected render options');
 assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true,"simulationTime":false,"xyzAxes":true},"B":{"colorScale":"yes","simulationTime":true,"xyzAxes":true}}}','A'),{colorScale:true,simulationTime:false,xyzAxes:true,longEdge:3840,background:'white'});
 assert.deepStrictEqual(photo.preferences('{"schema":1,"byView":{"A":{"colorScale":true}}}','B'),{colorScale:false,simulationTime:false,xyzAxes:false,longEdge:3840,background:'white'},
   'Photo annotation choices must not leak from A into B/C/D');
