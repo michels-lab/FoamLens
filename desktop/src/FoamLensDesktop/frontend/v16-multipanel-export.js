@@ -32,6 +32,13 @@ function mePhotoAnnotations(descriptor,options={}){
   xyzAxes:options.xyzAxes&&validBounds?{min:triple(bounds.min),max:triple(bounds.max)}:null
  }
 }
+const mePhotoPreferenceKey='foamlens.export.hd-photo.annotations.v1';
+function mePhotoPreferences(raw,view){
+ const empty={colorScale:false,simulationTime:false,xyzAxes:false};let saved;
+ try{saved=typeof raw==='string'?JSON.parse(raw):raw}catch{return empty}
+ const row=saved?.schema===1&&saved.byView&&typeof saved.byView==='object'?saved.byView[String(view)]:null;
+ return row&&typeof row==='object'?{colorScale:row.colorScale===true,simulationTime:row.simulationTime===true,xyzAxes:row.xyzAxes===true}:empty
+}
 function meDrawPhotoAnnotations(ctx,size,annotations){
  if(!ctx||!size||!annotations)return;
  const s=Math.max(1,Math.min(size.width,size.height)/1200),pad=Math.round(18*s),font=Math.max(12,Math.round(16*s));
@@ -104,9 +111,18 @@ function mePhotoRefresh(){
 function meOpenPhoto(view){
  meInstallPhoto();const dialog=document.getElementById('mePhotoDialog');if(mePhotoBusy)return;
  mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
+ mePhotoRestoreOptions(view);
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
 function mePhotoOptions(){return{colorScale:!!document.getElementById('mePhotoScale')?.checked,simulationTime:!!document.getElementById('mePhotoTime')?.checked,xyzAxes:!!document.getElementById('mePhotoAxes')?.checked}}
+function mePhotoRestoreOptions(view){
+ const selected=mePhotoPreferences(localStorage.getItem(mePhotoPreferenceKey),view);
+ for(const [id,key] of [['mePhotoScale','colorScale'],['mePhotoTime','simulationTime'],['mePhotoAxes','xyzAxes']]){const el=document.getElementById(id);if(el)el.checked=selected[key]}
+}
+function mePhotoSaveOptions(){
+ if(!mePhotoView)return;try{const prior=JSON.parse(localStorage.getItem(mePhotoPreferenceKey)||'{}'),byView=prior?.schema===1&&prior.byView&&typeof prior.byView==='object'?prior.byView:{};
+  byView[String(mePhotoView)]=mePhotoOptions();localStorage.setItem(mePhotoPreferenceKey,JSON.stringify({schema:1,byView}))}catch{}
+}
 async function meCapturePhoto(view,longEdge,background,options=mePhotoOptions()){
  const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),image=mePhotoRaster(source,size,background),annotations=mePhotoAnnotations(source.descriptor,options);
  meDrawPhotoAnnotations(image.getContext('2d'),size,annotations);
@@ -134,6 +150,7 @@ function meInstallPhoto(){
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;
+ for(const id of ['mePhotoScale','mePhotoTime','mePhotoAxes'])document.getElementById(id).addEventListener('change',mePhotoSaveOptions);
  dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh()});
  document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto()
 }
