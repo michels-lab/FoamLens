@@ -9,7 +9,8 @@ function classes(initial=[]){
 const r=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
 function view(id,name,hasData=true){
   const panel={id,classList:classes(hasData?[]:['hidden']),dataset:{},style:{
-     rules:{},setProperty(key,value){this.rules[key]=value},removeProperty(key){delete this.rules[key]}
+     rules:{},setProperty(key,value){this.rules[key]=value},removeProperty(key){delete this.rules[key]},
+     getPropertyValue(key){return this.rules[key]||''}
    },buttons:{},getBoundingClientRect:()=>r(0,0,900,460)};
   // Metrics/legends moved out of the mesh scene and into each real caption.
   // The time badge remains an actual canvas overlay, not a caption item.
@@ -159,6 +160,74 @@ assert.equal(b.panel.buttons.focus.attributes['aria-pressed'],'false',
 context.window.FoamLensF2Layout.measure();
 const exportedSource=source.includes('pvExport()')&&source.includes('downloadText(');
 assert(exportedSource,'Local deliberate report export must remain available');
+
+// A compact deck projects a saved layout without overwriting its geometry.
+grid.style={rules:{},setProperty(key,value){this.rules[key]=value},removeProperty(key){delete this.rules[key]},
+  getPropertyValue(key){return this.rules[key]||''}};
+grid.clientWidth=1200;
+grid.getBoundingClientRect=()=>r(0,0,grid.clientWidth,720);
+const applyFloating=()=>vm.runInContext("pvFloatApply(pvEl('fcViewGrid'), [pvEl('fvViewport'), pvEl('fcViewport')])",context);
+vm.runInContext("pvDeckMode='floating'; pvFloating.fcViewport={x:440,y:120,w:640,h:520,z:2}",context);
+applyFloating();
+grid.clientWidth=360;
+applyFloating();
+assert.equal(b.panel.style.rules['--pvFloatW'],'360px');
+assert.equal(b.panel.style.rules['--pvFloatX'],'0px');
+vm.runInContext("pvFloatFront(pvEl('fcViewport'))",context);
+const floatingKey='foamlens.field.floating.geometry.v1';
+assert.equal(JSON.parse(stored.get(floatingKey)).rects.fcViewport.w,640,
+  'Focusing B at compact width must preserve its wide layout in storage');
+grid.clientWidth=1200;
+applyFloating();
+assert.equal(b.panel.style.rules['--pvFloatW'],'640px');
+assert.equal(b.panel.style.rules['--pvFloatX'],'440px');
+
+const floatingHandlers={};
+context.moveHandle={
+  addEventListener(type,handler){floatingHandlers[type]=handler},
+  setPointerCapture(){}
+};
+vm.runInContext("pvFloatBind(moveHandle, pvEl('fcViewport'))",context);
+const pointer=(id,x,y)=>({pointerId:id,clientX:x,clientY:y,button:0,isPrimary:true,
+  preventDefault(){},stopImmediatePropagation(){}});
+grid.clientWidth=360;
+applyFloating();
+floatingHandlers.pointerdown(pointer(7,100,180));
+floatingHandlers.pointermove(pointer(7,100,230));
+assert.equal(b.panel.style.rules['--pvFloatY'],'170px');
+applyFloating();
+assert.equal(b.panel.style.rules['--pvFloatY'],'170px','Layout observations keep the active drag visible');
+floatingHandlers.pointercancel(pointer(8,100,230));
+assert.equal(b.panel.style.rules['--pvFloatY'],'170px');
+floatingHandlers.pointercancel(pointer(7,100,230));
+assert.equal(b.panel.style.rules['--pvFloatY'],'120px');
+assert.equal(JSON.parse(stored.get(floatingKey)).rects.fcViewport.y,120);
+floatingHandlers.pointerdown(pointer(9,100,180));
+floatingHandlers.pointerup(pointer(9,100,210));
+grid.clientWidth=1200;
+applyFloating();
+assert.deepStrictEqual(
+  ['X','Y','W'].map(key=>b.panel.style.rules['--pvFloat'+key]),
+  ['440px','150px','640px'],'A vertical compact drag must keep the saved wide horizontal geometry');
+
+// The native fullscreen view retains the original camera and HD photo nodes.
+const fullscreenCss=elements.get('pvStyles').textContent.split('\n');
+const toolbarStyles=fullscreenCss.filter(rule=>rule.includes(':fullscreen .fcViewToolbar'));
+assert(toolbarStyles.some(rule=>rule.includes('display:')&&!rule.includes('display:none')),
+  'Fullscreen must expose the original view toolbar and its camera/photo controls');
+assert(!toolbarStyles.some(rule=>rule.includes('display:none!important')),
+  'Fullscreen must never hide the source toolbar');
+
+context.document.fullscreenElement=b.panel;
+context.document.querySelector=selector=>selector==='dialog[open]'?{open:true}:null;
+let fullscreenExits=0;
+context.document.exitFullscreen=async()=>{fullscreenExits++};
+documentHandlers.keydown({key:'Escape',preventDefault(){}});
+assert.equal(fullscreenExits,0,'Escape belongs to the open photo dialog before the fullscreen view');
+context.document.querySelector=()=>null;
+documentHandlers.keydown({key:'Escape',preventDefault(){}});
+assert.equal(fullscreenExits,1);
+context.document.fullscreenElement=null;
 // Same-failure negative case: the Field grid is NOT present at DOMContentLoaded.
 // The original startup-only Escape binding silently missed this normal route.
 const lateMap=new Map(),lateRaf=[],lateEvents={};

@@ -29,8 +29,17 @@ assert(readme.split(/\r?\n/,1)[0]==='# FoamLens Desktop v'+desktopVersion&&
   readme.includes('**FoamLens Desktop v'+desktopVersion+' with frontend v51**'),
   'Desktop README version and frontend must match the native product release');
 const publicReadme=fs.readFileSync(path.join(root,'..','README.md'),'utf8');
-assert(publicReadme.includes('**FoamLens Desktop v'+desktopVersion+'** for Windows'),
-  'Repository README native release version must match the Desktop project');
+const stableEntries=publicReadme.split(/\r?\n/).filter(line=>/latest published stable/i.test(line));
+assert.equal(stableEntries.length,1,'Repository README must have one published stable entry');
+const stableTag=stableEntries[0].match(/github\.com\/michels-lab\/FoamLens\/releases\/tag\/(v\d+\.\d+\.\d+)\)/)?.[1];
+assert(stableTag && stableEntries[0].includes('**FoamLens Desktop '+stableTag+'** for Windows'),
+  'Published version label must match its GitHub tag, independently of the source version');
+for(const channel of ['Setup','Portable']){
+  const base='https://github.com/michels-lab/FoamLens/releases/download/'+stableTag+'/FoamLens-'+channel+'-'+stableTag+'.exe';
+  assert(stableEntries[0].includes(']('+base+')') && stableEntries[0].includes(']('+base+'.sha256)'),
+    'Published '+channel+' executable and checksum links must match the stable tag');
+}
+assert(publicReadme.includes('](docs/GIT_AUDIT_LOG.md)'), 'Repository README must link the product audit');
 assert(fs.readFileSync(path.join(root,'..','CHANGELOG.md'),'utf8').includes('## Desktop v'+desktopVersion+' '),
   'Changelog must include exact candidate-version release notes');
 assert(rootLicense.startsWith('FoamLens — Proprietary Software License'),'Root license still carries a legacy product identity.');

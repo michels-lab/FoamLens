@@ -58,8 +58,8 @@ Any future provider tokens, signing keys, private fixture tokens or service cred
 - Store CI produces an unsigned MSIX for Partner Center; it must not be presented as a signed direct-download installer.
 - Store submission/certification/publication are manual provider evidence and remain pending until actually completed in Partner Center.
 
-5. Microsoft Store MSIX validation now runs on `main` as well as `distribution/**`, so shared-source changes cannot silently bypass the Store packaging contract after integration.
-6. Runtime version identity no longer falls back to a prior real release literal; missing assembly metadata fails explicitly instead of reporting stale version identity.
+- The Microsoft Store workflow was paused by the owner on 2026-10-08. Its package job currently has an owner-resumption event guard, so routine source changes do not start an MSIX build. Partner Center submission, certification and delivery remain unverified. See [the current Store workflow](../.github/workflows/build-store-msix.yml).
+- Runtime version identity derives from assembly metadata and fails explicitly if that metadata is missing.
 
 ## 2026-10-15 — Private case structural catalog candidate
 - Stores relative case filenames/sizes/modification ticks and directory identities exclusively in %LOCALAPPDATA%/FoamLens/Desktop/ScientificCache/case-inventory-v1; research filenames are private local metadata and are not uploaded or included in exported performance reports.
