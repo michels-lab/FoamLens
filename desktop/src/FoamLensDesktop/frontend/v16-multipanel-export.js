@@ -239,7 +239,7 @@ function mePngDimensions(bytes){
  return{width,height}
 }
 async function meScientificArchiveEntries(blob,receipt,digest){
- if(!blob||blob.type!=='image/png'||!Number.isSafeInteger(blob.size)||blob.size<=0||blob.size>100*1024*1024)throw Error('Archive PNG must be 1–100 MiB; use normal PNG export for a larger image');
+ if(!blob||blob.type!=='image/png'||!Number.isSafeInteger(blob.size)||blob.size<=0||blob.size>100*1024*1024)throw Error('Archive requires a nonempty PNG up to 100 MiB; use normal PNG export for a larger image');
  if(typeof digest!=='function')throw Error('Local SHA-256 unavailable; use normal PNG export');
  const bytes=new Uint8Array(await blob.arrayBuffer()),size=mePngDimensions(bytes);
  if(bytes.length!==blob.size||size.width!==receipt.figure.width||size.height!==receipt.figure.height)throw Error('PNG dimensions or length do not match captured figure');
