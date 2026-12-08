@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 550,
-  "classified_files_total": 546,
-  "docs_content_inspected": 131,
+  "tracked_files_total": 553,
+  "classified_files_total": 549,
+  "docs_content_inspected": 132,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,23 +12,24 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 124,
+    "document": 125,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
-    "source": 157,
+    "source": 158,
     "test": 150,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 67
+    "workflow": 68
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "b964f900dbc8e6f2f73520b6f845858f908d349079563526ea7e52bd0ca549be",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "cdf93f12251becab8fd6ede9fa63730573e2404f2b4fc8380e8bdd5b6300cdc0",
+  "evidence_fingerprint": "2a0c0ba270caf0d92c42084eb35964f67ae447541d6e21848784cb04df8043f2",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -463,6 +464,13 @@
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "079ae9a046373726f9b5f2e64cb15e32dfa9ca6c"
+    },
+    {
+      "path": ".github/workflows/granada-official-windows-upgrade.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "8df91f7dc8b920a10322d6c9444d15a51d0a04da"
     },
     {
       "path": ".github/workflows/granada-original-command-search.yml",
@@ -2789,6 +2797,13 @@
       "blob": "8bce469fb07fca2957e4079f12b6d879cf6134b2"
     },
     {
+      "path": "docs/GRANADA_OFFICIAL_UPGRADE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "2bf4663fd0bccf46f9a1ee80edb1dabf7321b391"
+    },
+    {
       "path": "docs/GRANADA_ORIGINAL_COMMAND_SEARCH_2026-10-21.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3458,14 +3473,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a32ab46c79e69dfcaa438357f7d01411f16a3af7"
+      "blob": "dba0ef0275271b9dd334c3fbbb33bab3ae907a07"
     },
     {
       "path": "tools/granada_g29_upgrade_guards.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c28deef6bb76ee40679813951ce2c36964a9ce77"
+      "blob": "8ccbd0740fcb138f8a15480d76d4835186767f96"
     },
     {
       "path": "tools/granada_g30_browser_network_probe/FoamLensG30BrowserNetworkProbe.csproj",
@@ -3592,6 +3607,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "7973dd5389b60cac31da52988f37c330acda7368"
+    },
+    {
+      "path": "tools/granada_official_windows_upgrade.test.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "98c2d54dfea00c072147636803ab032e4ee59755"
     },
     {
       "path": "tools/granada_visual_review.cjs",
@@ -3854,6 +3876,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "df943eb1ea21b4a9",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs, tools/granada_official_windows_upgrade.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
