@@ -1,0 +1,58 @@
+{
+  "project": "FoamLens",
+  "repository": "michels-lab/FoamLens",
+  "sources_version": "2.1",
+  "date": "2026-12-08",
+  "files": [
+    {
+      "name": "00_MASTER_CONTEXT.md",
+      "bytes": 6480,
+      "sha256": "ef16a88d0a05a423db3eb9fa501ffac5213abcee8d4fbb7bb26166e35310e034",
+      "git_blob_sha": "80a6a60edd1707f5c8213f791afdd18de2f89207"
+    },
+    {
+      "name": "01_ARCHITECTURE.md",
+      "bytes": 7978,
+      "sha256": "bc8afe14593ede84f26db8a4cb6f26b8429a9ed418cb9794528677308fb00bb6",
+      "git_blob_sha": "3a8d812db05ef696aa6a7681669288f8e632a88f"
+    },
+    {
+      "name": "02_OWNER_REQUIREMENTS.md",
+      "bytes": 6646,
+      "sha256": "722180d23008561f5b1cf26f49d0584a118f5d7c37bc1ad215c77d98c95b5aa0",
+      "git_blob_sha": "4cb5786bbe0e213a0c27d91b8350f43b892a2df0"
+    },
+    {
+      "name": "03_GRANADA_PROTOCOL.md",
+      "bytes": 8974,
+      "sha256": "e35e33abada67f51cf309ec974ab168bb2aa119bd03067488a6c1c1308bbd82a",
+      "git_blob_sha": "1f08fb415915746548e9ef67a8d451ad490ccddf"
+    },
+    {
+      "name": "04_AGENT_COORDINATION.md",
+      "bytes": 7284,
+      "sha256": "713ca3c632c690dbde979c2330e1c194851ee57497b5d84a7c143d56c1073c8a",
+      "git_blob_sha": "a649aa80dec1e67609e7d414fa9f18f0fa107fda"
+    },
+    {
+      "name": "05_QA_AND_RELEASES.md",
+      "bytes": 9884,
+      "sha256": "2ba845dc67c20083ab679f34059e27214846704cd0ac0fb6f27e87b5a7cc1b53",
+      "git_blob_sha": "bffad6aef1ea615180c5cbec98ba2c9a8ec07853"
+    },
+    {
+      "name": "06_HISTORICAL_LESSONS.md",
+      "bytes": 7330,
+      "sha256": "57d8516b4ea475197bb7760387fb1ad2d552b83d78a0b74f6a686c95781cc99a",
+      "git_blob_sha": "7655f1d66e81a793b2ee213b327d513433ac4957"
+    },
+    {
+      "name": "07_GITHUB_NAVIGATION.md",
+      "bytes": 6990,
+      "sha256": "6483bb1fbb0d6d38debb98f03c885c87a4360ad014511400fb0b5cb977bbdc5e",
+      "git_blob_sha": "bddfb67bf58bcf5f094b1b389d91c5dc0abcbb9c"
+    }
+  ],
+  "words": 5547,
+  "zip_sha256": "440125226c9f42e332e622e7770f87aa0c62ca9e238018b0d420265557b4684c"
+}
