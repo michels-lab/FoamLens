@@ -1,0 +1,3 @@
+# Granada — video encoder evidence and stable capture
+
+Explicit MP4/WebM selections no longer silently fall back to a different container. Reject unsupported selections, empty output, missing or conflicting reported MIME containers; file extension and provenance follow actual recorder/chunk media type. Real-time canvas encoding is not a frame-exact scientific movie: distinguish source sample count and requested FPS from unmeasured encoded-frame count. Validate physical-region frame evidence during preload before collecting ranges. Do not reset canvas dimensions on same-size frames, avoiding capture buffer resets. 10 direct V8 assertions, including reproduction of original canvas reset, and source/test syntax PASS. Actual Windows/codec output pending; no release.

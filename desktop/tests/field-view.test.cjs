@@ -833,6 +833,32 @@ test('Field View exports synchronized multi-view animation with fixed scientific
   ])assert(animationSource.includes(token),'Missing animation-export token: '+token);
 });
 
+
+test('video format is verified against non-empty actual media and never guessed',()=>{
+  const a=animationSource.indexOf('function vaRecordingResult('),b=animationSource.indexOf('function vaDelay(',a);
+  assert(a>=0&&b>a);
+  const result=new Function(animationSource.slice(a,b)+';return vaRecordingResult')();
+  assert.deepStrictEqual(result({mimeType:'video/mp4;codecs=avc1'},[{size:12,type:'video/mp4'}],'mp4'),{type:'video/mp4;codecs=avc1',ext:'mp4'});
+  assert.deepStrictEqual(result({mimeType:''},[{size:12,type:'video/webm'}],'auto'),{type:'video/webm',ext:'webm'});
+  assert.throws(()=>result({mimeType:'video/webm'},[{size:12,type:'video/webm'}],'mp4'),/instead of requested/);
+  assert.throws(()=>result({mimeType:'video/mp4'},[{size:12,type:'video/webm'}],'auto'),/one supported media container/);
+  assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
+  assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
+  assert(animationSource.includes("if(format!=='auto'&&!mime)"));
+  assert(animationSource.includes('encodedFrameCount:null'));
+  assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
+});
+test('video compositing never resets the capture canvas on same-size frames',()=>{
+  const a=animationSource.indexOf('function vaDrawComposite('),b=animationSource.indexOf('function vaMime(',a);
+  const ctx={fillRect(){},fillText(){}};
+  let w=300,h=150,resets=0;
+  const out={get width(){return w},set width(v){w=v;resets++},get height(){return h},set height(v){h=v;resets++},getContext(){return ctx}};
+  const draw=new Function(animationSource.slice(a,b)+';return vaDrawComposite')();
+  draw(out,1920,1080,[]);assert.equal(resets,2);
+  draw(out,1920,1080,[]);assert.equal(resets,2,'same-size frame must not clear capture buffer by resizing');
+  draw(out,1280,720,[]);assert.equal(resets,4);
+});
+
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
   const start=animationSource.indexOf('function vaReleaseRecordingSession(');
   const end=animationSource.indexOf('async function vaExport()',start);
