@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.26 scientific HD photography candidate; #395/#396 integrated",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/396",
-  "source_head_sha": "a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7",
+  "phase": "v1.8.26 integrated; protected exact-main Windows publication pending; P0 official migration verified",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/397",
+  "source_head_sha": "da7141383a485910f64f52cfa3c610b2d35cf867",
   "latest_verified_stable": "v1.8.25",
   "release_hold": true,
   "owner_physical_acceptance": false,
@@ -151,21 +151,33 @@
       ]
     }
   ],
-  "next_step": "Exact versioned CI, protected publication and public asset verification; reconcile #386 separately",
-  "limitations": "Historical 8/15; V2 N/D. Public v1.8.25, integrated #395/#396, v1.8.26 candidate. Strict snappy diagnostic-only; owner acceptance pending.",
+  "next_step": "Verify protected v1.8.26 publisher and all public assets; complete #399 official residue CI; retain #386 strict snappy and #210 unique visual guard pending.",
+  "limitations": "Historical 8/15, V2 N/D. #397 merged, candidate native Windows/QuickCup and Foundation 13/14 core PASS, strict snappy diagnostic failures remain. Exact-main public publisher pending; v1.8.25 remains latest verified. #398 official upgrade PASS and merged; #399 native residue acceptance pending. Real owner cases/DPI and numerical validation remain pending.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7",
-    "scope": "Integrate HD scientific photo annotations; prepare v1.8.26",
+    "source_code_sha": "da7141383a485910f64f52cfa3c610b2d35cf867",
+    "scope": "Converge HD photo release and actual official Windows migration; implement independent P0 distributed-residue regression; archive two obsolete pinned QA drafts without deleting branches.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/pull/396",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48138672411"
+      "https://github.com/michels-lab/FoamLens/pull/397",
+      "https://github.com/michels-lab/FoamLens/commit/da7141383a485910f64f52cfa3c610b2d35cf867",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48153006353",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48153006396",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48159792509",
+      "https://github.com/michels-lab/FoamLens/pull/398",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48156118797",
+      "https://github.com/michels-lab/FoamLens/pull/399",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48159353504",
+      "https://github.com/michels-lab/FoamLens/pull/186",
+      "https://github.com/michels-lab/FoamLens/pull/189",
+      "https://github.com/michels-lab/FoamLens/pull/386",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48154544180",
+      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25"
     ],
-    "pending": "Exact versioned CI, public publisher/assets, owner acceptance; #386 conflicts/strict mesh quality."
+    "pending": "Verify protected v1.8.26 publisher and all public assets; complete #399 official residue CI; retain #386 strict snappy and #210 unique visual guard pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -188,7 +200,7 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "v1.8.25 published; v1.8.26 candidate; owner acceptance and strict snappy pending",
+      "status": "v1.8.26 integrated; protected public release pending; official v1.8.25; owner physical acceptance and strict snappy pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
