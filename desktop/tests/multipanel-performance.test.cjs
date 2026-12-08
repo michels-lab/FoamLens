@@ -50,7 +50,7 @@ test('3D multipanel export rerenders WebGL sources at requested pixel dimensions
   for(const token of [
     'meRender3DCanvas','mePhotoSource(view)','mePhotoRaster(native,{width,height}',
     'sourceBefore:[oldW,oldH]','sourceDuring:[width,height]',
-    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:meFieldIdentityForKey(source.key)})','await meDrawPanel'
+    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity})','await meDrawPanel'
   ])assert(multipanel.includes(token),'Missing high-resolution 3D export token: '+token);
   for(const token of [
     'function fvRender(exportSize=null)','forced=exportSize','renderAtSize(width,height)',
@@ -212,3 +212,28 @@ assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compa
  assert.equal(plot.identity[0].sourcePath,'metal/probes/T');
  console.log('Exact multipanel selection, layout capacity and source identity PASS');
 }
+
+async function testMultipanelCaptureReceipt(){
+ const a=multipanel.indexOf('async function meRender3DCanvas('),b=multipanel.indexOf('async function meRenderSourceCanvas(',a);
+ assert(a>=0&&b>a);
+ const initial={caseId:1,region:'metal',association:'volume',time:20,frameSeq:1},changed={...initial,time:21,frameSeq:2};
+ let identity=initial,copies=0,restores=0;
+ const src={width:800,height:600},gl={drawingBufferWidth:800,drawingBufferHeight:600};
+ const native={key:'primary',state:{},descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},src,gl,limits:{width:4096,height:4096}};
+ const meState={};
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState',multipanel.slice(a,b)+';return meRender3DCanvas')(
+  ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
+  flags=>flags,()=>[],()=>({}),()=>'<svg/>',
+  (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
+  async()=>{identity=changed},()=>{},meState);
+ const descriptor={...native.descriptor,identity:initial};
+ const out=await render(descriptor,1800,1200,{axes:true});
+ assert.equal(out.meReceipt.identity.time,20);
+ assert.equal(out.meReceipt.identity.frameSeq,1);
+ assert.equal(out.meReceipt.time,20);assert.equal(copies,1);assert.equal(restores,1);
+ await assert.rejects(()=>render(descriptor,1800,1200,{}),/source changed/i);
+ assert.equal(copies,1);identity=initial;
+ await assert.rejects(()=>render(descriptor,9000,1200,{}),/GPU capability/);
+ assert.equal(copies,1);
+}
+testMultipanelCaptureReceipt().then(()=>console.log('Multipanel receipt race and GPU capability rejection PASS')).catch(e=>{console.error(e);process.exitCode=1});

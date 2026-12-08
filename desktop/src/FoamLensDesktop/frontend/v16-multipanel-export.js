@@ -310,7 +310,8 @@ function meRenderPlotCanvas(w,h){
 async function meRender3DCanvas(source,w,h,options={}){
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const native=mePhotoSource(view),{src,gl}=native;
- if(!meSameDescriptor(source,{...native.descriptor,identity:meFieldIdentityForKey(source.key)}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
+ const capturedIdentity=meFieldIdentityForKey(source.key);
+ if(!meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
  const width=Math.round(Number(w)),height=Math.round(Number(h));
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||width>native.limits.width||height>native.limits.height)throw Error('Requested panel exceeds GPU capability');
  const flags=mePhotoOptions(options),legends=flags.scale?mePhotoLegends(native.key,native.state,native.descriptor):[];
@@ -321,7 +322,7 @@ async function meRender3DCanvas(source,w,h,options={}){
  meState.lastHiRes={key:source.key,width,height,sourceBefore:[oldW,oldH],sourceDuring:[width,height],rerendered:true};
  if(axes)await mePhotoDrawAxes(out,axes);
  mePhotoDrawLabels(out,layout,flags,native.descriptor,legends);
- out.meReceipt={key:source.key,identity:meFieldIdentityForKey(source.key),caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
+ out.meReceipt={key:source.key,identity:capturedIdentity,caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
  return out
 }
 async function meRenderSourceCanvas(source,w,h,options={}){
@@ -353,7 +354,7 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
 }
 async function meCompose(sources=meSelectedSources(),options={}){
   sources=[...(sources||[])];if(!sources.length)throw new Error(meUi('No panels selected.','No hay paneles seleccionados.'));
-  const flags=mePhotoOptions(options.annotations||{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}),receipts=[];
+  const flags=mePhotoOptions(options.annotations||meMultiFlags()),receipts=[];
   const preset=options.preset||mePreset(),layout=options.layout?meResolveLayout(sources,'auto',options.layout):meLayout(sources.length,sources),canvas=document.createElement('canvas');canvas.width=preset.w;canvas.height=preset.h;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Figure allocation failed');
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);const margin=Math.max(24,Math.round(canvas.width*.018)),gap=Math.max(22,Math.round(canvas.width*.014)),titleH=Math.max(62,Math.round(canvas.height*.07)),cols=Math.max(1,layout.cols),rows=Math.max(1,layout.rows),cellW=(canvas.width-2*margin-gap*(cols-1))/cols,cellH=(canvas.height-titleH-2*margin-gap*(rows-1))/rows;
   ctx.fillStyle='#0d1a27';ctx.font='700 '+Math.max(26,Math.round(canvas.height*.027))+'px Arial';ctx.textBaseline='middle';const custom=document.getElementById('meTitle')?.value?.trim(),title=custom||meUi('FoamLens scientific comparison','Comparación científica FoamLens');ctx.fillText(title,margin,margin+titleH*.42);
@@ -367,23 +368,26 @@ async function meDownloadCanvas(canvas,name){
  try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 }
 let meExportBusy=false;
+function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
+function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value}
 async function meExport(){
- if(meExportBusy||mePhotoBusy)return;meExportBusy=true;
+ if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);
  try{
+  meStatus(meUi('Rendering selected panels…','Renderizando paneles seleccionados…'));
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const result=await meCompose();await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png');
   meStatus(meUi('PNG prepared for download: ','PNG preparado para descargar: ')+result.preset.w+'×'+result.preset.h+' · '+result.receipts.length+' panels')
- }catch(e){meStatus(String(e?.message||e),true)}finally{meExportBusy=false}
+ }catch(e){meStatus(String(e?.message||e),true)}finally{meSetExportBusy(false)}
 }
 async function meExportPanels(){
- if(meExportBusy||mePhotoBusy)return;meExportBusy=true;let prepared=0;
+ if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);let prepared=0;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const sources=meSelectedSources();if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
-  const base=mePreset(),panelPreset={...base,w:Math.max(1800,Math.round(base.w*.75)),h:Math.max(1200,Math.round(base.h*.75)),key:base.key+'-panel'};
-  for(let i=0;i<sources.length;i++){const source=sources[i],result=await meCompose([source],{preset:panelPreset,layout:{cols:1,rows:1}});await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png');prepared++}
+  const annotations=meMultiFlags(),base=mePreset(),panelPreset={...base,w:Math.max(1800,Math.round(base.w*.75)),h:Math.max(1200,Math.round(base.h*.75)),key:base.key+'-panel'};
+  for(let i=0;i<sources.length;i++){meStatus(meUi('Rendering panel ','Renderizando panel ')+(i+1)+' / '+sources.length);const source=sources[i],result=await meCompose([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations});await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png');prepared++}
   meStatus(meUi('Individual PNGs prepared for download: ','PNG individuales preparados para descargar: ')+prepared)
- }catch(e){meStatus(meUi('Prepared before error: ','Preparados antes del error: ')+prepared+' · '+String(e?.message||e),true)}finally{meExportBusy=false}
+ }catch(e){meStatus(meUi('Prepared before error: ','Preparados antes del error: ')+prepared+' · '+String(e?.message||e),true)}finally{meSetExportBusy(false)}
 }
 function meStatus(text,error=false){const e=document.getElementById('meStatus');if(!e)return;e.textContent=String(text||'');e.classList.toggle('error',!!error)}
 function meRefreshSources(){
@@ -391,7 +395,7 @@ function meRefreshSources(){
   list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(Number.isFinite(Number(s.time))?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true'
 }
 function meOpen(){meInstall();const panel=document.getElementById('meDialog');panel?.classList.add('open');meState.open=true;const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized;meRefreshSources();meStatus('')}
-function meClose(){document.getElementById('meDialog')?.classList.remove('open');meState.open=false;meState.lastSources=[];const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized}
+function meClose(){if(meExportBusy)return;document.getElementById('meDialog')?.classList.remove('open');meState.open=false;meState.lastSources=[];const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized}
 function meInstall(){
   if(document.getElementById('meDialog'))return;
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);

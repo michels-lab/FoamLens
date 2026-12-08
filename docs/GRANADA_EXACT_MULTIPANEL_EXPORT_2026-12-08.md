@@ -4,3 +4,5 @@ Base 946f281008084c8744bfb783ca5b63b13af2cb07. Correct silent 4-panel clipping a
 
 Follow-up: compare case IDs/regions/association/frame sequence and both Delta inputs, record plot series IDs/source paths/time/counts, require refresh if selection changes since opening dialog, restore plot renderer flags on error and verify restored WebGL drawing buffer. Avoid hidden raster upscaling or minimum-size inflation. Plot identity remains metadata-based, not a digest of every numerical sample. Candidate tests cover same-name different case, changed association/time, stale plot profile and wrong restored drawing buffer.
 471 assertions of the full multipanel suite passed through a V8 adapter; Node and native Windows not yet executed.
+
+Capture the immutable identity before asynchronous XYZ overlay rasterization; lock modal controls during export, snapshot separate-panel annotations once and display progress/partial failures. Regression simulates identity change during overlay and confirms old receipt, rejected stale source, and rejected oversize GPU. 481 total assertions of existing+new multipanel suite executed via direct V8 adapter (not actual Node/WebView2).
