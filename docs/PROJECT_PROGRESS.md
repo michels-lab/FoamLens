@@ -1,3 +1,7 @@
+## 2026-12-08 — Granada native scientific photography integration and release preparation
+
+#396 exact efd97798169b5a6338d0d93930fae217bf058702 passed 14 workflows including Windows 48138672411 (both installed/portable PNG overlay combinations, secondary and restoration true), QuickCup and G5 36/36. Merged 1ab07e1ae1ccf048dd1c4a339b39d8db355a8d7f. Two CAD workflows remain failed for unchanged strict snappy Foundation 13/14 (144,132,585 concave cells); CAD surface/core/cartesian passed. No quality gate relaxed. #386 remains separate with unique CAD/Case Builder/front code and shared photo/host conflicts, 96 ahead/26 behind at reconciliation. Current official v1.8.25; prepare version-only v1.8.26 from integrated main a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7. No publication or physical owner claim before applicable gates. Historical 8/15; V2 N/D.
+
 ## 2026-12-08 — Verified public release and active Granada
 
 Latest official v1.8.25: https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25 ; publisher 46093586120 passed. #395 merged as 25741baea915276310f4d15d906dc5f0ea42df99; source changes not yet published. New HD photo annotation candidate, three independent options, exact native CI pending. Historical 8/15 (53.3%) unchanged; expanded V2 still N/D. Strict refined snappy and owner physical acceptance remain pending.
