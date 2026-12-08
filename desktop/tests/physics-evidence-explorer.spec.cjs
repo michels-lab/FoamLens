@@ -217,3 +217,27 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
    console.log('Granada #156 exact time/1204 frames, full export, cancellation and strict partition regression PASS');
  })().catch(e=>{console.error(e);process.exitCode=1})
 }
+
+
+// One-pass source index and selected-statistic processing of large original frames.
+{
+ const x=new Function(source.slice(first,last)+';return {stats:peSelectedStats,index:peSourceIndex,exact:peExactRecords,load:peLoadExact}')();
+ const values=[-1e308,1e308];
+ assert.equal(x.stats(values,2,'mean').mean,0);assert.equal(x.stats(values,2,'std').std,1e308);
+ assert.equal(x.stats([1e308,1e308],2,'mean').mean,1e308);
+ assert.equal(x.stats([1e308,1e308],2,'std').std,0);
+ assert.equal(x.stats(values,2,'median').median,0);
+ assert.equal(x.stats([1,2,3,4],4,'p25').p25,1.75);
+ assert.equal(x.stats([1,2,3,4],4,'min').min,1);assert.equal(x.stats([1,2,3,4],4,'max').max,4);
+ assert.equal(x.stats([1,2,3,4],4,'count').count,4);
+ const large=Array.from({length:240001},(_,i)=>i%3-1);
+ const summary=x.stats(large,large.length,'mean');
+ assert(Math.abs(summary.mean+1/large.length)<1e-12);
+ const inv={volumeFieldInventory:[...Array.from({length:3001},(_,i)=>({name:'T',region:'metal',time:i,partition:'processor0',sourcePath:'case/'+i+'/T'})),{name:'T',region:'mold',time:0,sourcePath:'other/T'}]};
+ const d={name:'T',region:'metal'},index=x.index(inv,d);
+ assert.equal(index.size,3001);assert.equal(x.exact(inv,d,3000,index)[0].sourcePath,'case/3000/T');
+ assert.equal(x.exact(inv,d,0,index).length,1);
+ assert(source.includes('indexes={field:peSourceIndex(c,d)'));
+ assert(source.includes('physical population count unavailable'));
+ console.log('One-pass source index, selected-statistic large frame, scaled mean/std/quantile PASS');
+}

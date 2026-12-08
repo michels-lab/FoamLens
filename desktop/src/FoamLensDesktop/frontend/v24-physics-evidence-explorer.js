@@ -1,6 +1,6 @@
 /* FoamLens Granada #156 — physical phase/momentum evidence explorer.
  * Read-only query UI for the already-existing Field Mapping, cell alignment,
- * phase classes, unit metadata, pmStats, native OpenFOAM field ingestion.
+ * phase classes, unit metadata and native OpenFOAM field ingestion.
  */
 /* FOAMLENS_PHYSICS_EXPLORER_CORE_START */
 const PE_STATS=['count','mean','median','p5','p25','p75','p95','min','max','std'];
@@ -86,11 +86,12 @@ function peAccumulator(config,descriptor,stats){
     }
     let invalid=0;for(const x of record.values)if(!Number.isFinite(peFinite(x)))invalid++;
     if(invalid){excluded.push({time:physicalTime,reason:invalid+' invalid original cell values (not silently omitted)'});return}
-    const values=record.values.map(peFinite),known=record.countKnown!==false&&Number.isSafeInteger(record.total)&&record.total>=values.length;
+    const values=record.values.every(x=>typeof x==='number')?record.values:record.values.map(peFinite),
+      known=record.countKnown!==false&&Number.isSafeInteger(record.total)&&record.total>=values.length;
     if(!values.length&&!(known&&record.total>0&&config.statistic==='count'&&config.subset!=='whole')){
       excluded.push({time:physicalTime,reason:'no usable aligned cell measurements for selected statistic'});return
     }
-    const summary=values.length?stats(values,known?record.total:null):{count:0};
+    const summary=values.length?stats(values,known?record.total:null,config.statistic):{count:0};
     if(!Number.isFinite(summary[config.statistic])||(config.statistic==='count'&&!known)){excluded.push({time:physicalTime,reason:'statistic unavailable'});return}
     rows.push({timeS:physicalTime,statistic:config.statistic,value:summary[config.statistic],
       nCells:known?summary.count:null,sampleValues:values.length,
@@ -135,8 +136,20 @@ function peWindow(times,from,to){
   if(!selected.length)throw Error('No original field times within selected window');
   return selected
 }
-function peExactRecords(c,d,time){
-  const records=(c?.volumeFieldInventory||[]).filter(r=>r.name===d.name&&String(r.region||'')===d.region&&peFinite(r.time)===time);
+// Build the selected field/region clocks once, rather than scanning the entire
+// inventory for each frame. Keep the actual records, not synthesized paths.
+function peSourceIndex(c,d){
+  const index=new Map();
+  for(const record of c?.volumeFieldInventory||[]){
+    if(record.name!==d.name||String(record.region||'')!==d.region)continue;
+    const time=peFinite(record.time);if(!Number.isFinite(time))continue;
+    let rows=index.get(time);if(!rows){rows=[];index.set(time,rows)}
+    rows.push(record)
+  }
+  return index
+}
+function peExactRecords(c,d,time,index=null){
+  const records=(index||peSourceIndex(c,d)).get(time)||[];
   const seen=new Set();let reconstructed=false,decomposed=false;
   for(const r of records){
     const part=String(r.partition||'');
@@ -144,10 +157,10 @@ function peExactRecords(c,d,time){
     seen.add(part);if(part)decomposed=true;else reconstructed=true;
   }
   if(reconstructed&&decomposed)throw Error('Mixed reconstructed and decomposed source at one physical time');
-  return records.sort((a,b)=>String(a.partition||'').localeCompare(String(b.partition||''),undefined,{numeric:true}))
+  return records.slice().sort((a,b)=>String(a.partition||'').localeCompare(String(b.partition||''),undefined,{numeric:true}))
 }
-async function peLoadExact(c,d,time,load,alive=()=>true){
-  const records=peExactRecords(c,d,time),out=[];
+async function peLoadExact(c,d,time,load,alive=()=>true,index=null){
+  const records=peExactRecords(c,d,time,index),out=[];
   for(const r of records){
     if(!alive())throw Error('Source analysis cancelled');
     const x=await load(r);
@@ -163,6 +176,30 @@ async function peLoadExact(c,d,time,load,alive=()=>true){
     out.push(x)
   }
   return out
+}
+// Descriptive cell statistics of the requested component; no volume weighting.
+ // Sorting is required only for exact sample quantiles. Scale before summing
+ // to avoid overflow in a finite mean/RMS/std. Keep all values, never sample.
+function peSelectedStats(values,total,statistic){
+  const count=values.length,out={count};
+  if(!count||statistic==='count')return out;
+  let min=Infinity,max=-Infinity,scale=0;
+  for(const x of values){if(!Number.isFinite(x))return out;min=Math.min(min,x);max=Math.max(max,x);scale=Math.max(scale,Math.abs(x))}
+  if(statistic==='min'||statistic==='max'){out[statistic]=statistic==='min'?min:max;return out}
+  if(statistic==='mean'||statistic==='std'){
+    let sum=0,correction=0;
+    for(const x of values){const y=scale?x/scale:0,t=sum+y;correction+=Math.abs(sum)>=Math.abs(y)?(sum-t)+y:(y-t)+sum;sum=t}
+    const mean=Math.max(-1,Math.min(1,(sum+correction)/count));
+    if(statistic==='mean'){out.mean=mean*scale;return out}
+    let square=0,extra=0;
+    for(const x of values){const diff=(scale?x/scale:0)-mean,y=diff*diff,t=square+y;extra+=Math.abs(square)>=Math.abs(y)?(square-t)+y:(y-t)+square;square=t}
+    out.std=Math.sqrt(Math.max(0,Math.min(1,(square+extra)/count)))*scale;return out
+  }
+  const q={median:.5,p5:.05,p25:.25,p75:.75,p95:.95}[statistic];
+  if(q===undefined)return out;
+  const sorted=Float64Array.from(values);sorted.sort();
+  const p=(count-1)*q,lo=Math.floor(p),hi=Math.ceil(p),w=p-lo;
+  out[statistic]=sorted[lo]*(1-w)+sorted[hi]*w;return out
 }
 function peSamePartitions(a,b){
   const key=x=>String(x.partition||'');
@@ -294,10 +331,10 @@ function peRefresh(type='cases'){
     ' distinct real source fields. '+(validAlpha?'Phase subsets available.':'Phase subsets unavailable: map a verified dimensionless liquid fraction.')):
     'Import a real case first. No synthetic fields.'
 }
-async function peRead(c,descriptor,alpha,config,time,alive=()=>true){
+async function peRead(c,descriptor,alpha,config,time,alive=()=>true,indexes={}){
   // Reuse the actual native/JS parser, bypass its metadata-only cache for auditable replay.
   const load=r=>pmLoadRecord(r,{fresh:true});
-  const fieldSet=await peLoadExact(c,descriptor,time,load,alive);
+  const fieldSet=await peLoadExact(c,descriptor,time,load,alive,indexes.field);
   if(!fieldSet?.length)return{time,ok:false,reason:'source field missing at actual time'};
   const issues=[],records=[];
   if(config.subset==='whole'){
@@ -308,12 +345,14 @@ async function peRead(c,descriptor,alpha,config,time,alive=()=>true){
     if(!aligned.chunks.length)return{time,ok:false,reason:issues.join('; ')||'no aligned source'};
     const known=aligned.chunks.every(x=>x.countKnown!==false);
     if(!known&&config.statistic==='count')return{time,ok:false,reason:'uniform-only field cannot supply known physical cell count'};
+    if(!known&&aligned.chunks.length>1)return{time,ok:false,reason:'Partition cell counts unknown; cannot combine uniform representatives with other cell populations'};
+    if(!known)issues.push('Uniform source value; physical population count unavailable');
     return{time,ok:true,values:records,total:known?records.length:null,countKnown:known,
       sources:fieldSet.map(f=>f.sourcePath).filter(Boolean),issues}
   }
   if(!alpha)return{time,ok:false,reason:'no dimensionless liquid fraction source'};
   if(!alpha.times.includes(time))return{time,ok:false,reason:'phase subset alphaL missing at requested physical time'};
-  const phaseSet=await peLoadExact(c,alpha,time,load,alive);
+  const phaseSet=await peLoadExact(c,alpha,time,load,alive,indexes.phase);
   if(!phaseSet?.length)return{time,ok:false,reason:'phase subset source missing'};
   if(!peSamePartitions(fieldSet,phaseSet))return{time,ok:false,reason:'Source and phase partition sets differ'};
   const aligned=pmAlignedComponents(fieldSet,config.component,phaseSet,'value');
@@ -331,6 +370,8 @@ async function peRead(c,descriptor,alpha,config,time,alive=()=>true){
     for(const v of selection.values)records.push(v);total+=selection.total
   }
   const known=aligned.chunks.every(x=>x.countKnown!==false);
+  if(!known&&aligned.chunks.length>1)return{time,ok:false,reason:'Partition cell counts unknown; cannot combine phase-filtered uniform representatives with other cell populations'};
+  if(!known)issues.push('Uniform source value; physical population count unavailable');
   return{time,ok:true,values:records,total:known?total:null,countKnown:known,
     sources:[...fieldSet,...phaseSet].map(f=>f.sourcePath).filter(Boolean),issues,rawDigest:raw.finish()}
 }
@@ -366,9 +407,10 @@ async function peRun(){
   if(!checked.ok){peEl('peStatus').textContent=checked.reason;return}
   const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel;
   let allTimes;try{allTimes=peWindow(d.times,cfg.from,cfg.to)}catch(e){peEl('peStatus').textContent=e.message;return}
-  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel;
+  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel,
+    indexes={field:peSourceIndex(c,d),phase:alpha?peSourceIndex(c,alpha):null};
   peEl('peCancel').disabled=false;
-  const scan=await peScan(cfg,d,allTimes,time=>peRead(c,d,alpha,cfg,time,alive),pmStats,alive,
+  const scan=await peScan(cfg,d,allTimes,time=>peRead(c,d,alpha,cfg,time,alive,indexes),peSelectedStats,alive,
     (done,total)=>{peEl('peStatus').textContent=done+' / '+total+' original physical times analyzed'},
     ()=>typeof scannerYield==='function'?scannerYield():Promise.resolve());
   if(token!==peRequest)return;
@@ -410,9 +452,10 @@ async function peExport(format='json'){
   button.disabled=true;peEl('peExportCsv').disabled=true;peEl('peCancel').disabled=false;
   const status=peEl('peStatus');
   if(status)status.textContent='Re-reading original OpenFOAM samples before scientific export…';
-  const currentAlpha=peDescriptors(c,region,'field',mapping).find(x=>x.name===mapping.liquidFraction);
+  const currentAlpha=peDescriptors(c,region,'field',mapping).find(x=>x.name===mapping.liquidFraction),
+    indexes={field:peSourceIndex(c,current),phase:currentAlpha?peSourceIndex(c,currentAlpha):null};
   const check=await peReauditEvidence(bound,
-    time=>peRead(c,current,currentAlpha,config,time,()=>token===peRequest&&peBound===bound),pmStats,
+    time=>peRead(c,current,currentAlpha,config,time,()=>token===peRequest&&peBound===bound,indexes),peSelectedStats,
     ()=>token===peRequest&&peBound===bound&&peSelectedCase()===c);
   if(token!==peRequest||peBound!==bound)return;
   if(!check.ok){peInvalidate(check.reason);return}
