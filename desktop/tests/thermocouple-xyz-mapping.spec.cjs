@@ -137,7 +137,7 @@ assert.equal(api.number(null)!==api.number(null),true,'Null is not physical zero
 assert.equal(api.units('°C').offset,273.15);
 assert.deepEqual(api.pairs([0,1,2],[0,0,0]),[[0,0],[1,0],[2,0]]);
 for(const token of ["id='tcTools'","id=\"tcFile\"","id=\"tcCalculate\"","id=\"tcExportJson\"",
- "id=\"tcExportCsv\"","id=\"tcPlot\"","function tcDraw(result)","Alternative measured probe XYZ [m]","evParseTable(raw)","fvCellContainsPoint","fvNearbyCells",
+ "id=\"tcExportCsv\"","id=\"tcPlot\"","function tcDraw(result)","Alternative measured probe XYZ [m]","tcReadExperimentFile(file,tcParserDependencies()","fvCellContainsPoint","fvNearbyCells",
  "noAutomaticRecalescenceLabel:true","window.FoamLensThermocoupleXYZ",
  "sourcePath:'derived:'+k"]) {
  if(token==="sourcePath:'derived:'+k")continue;
@@ -145,3 +145,77 @@ for(const token of ["id='tcTools'","id=\"tcFile\"","id=\"tcCalculate\"","id=\"tc
 }
 for(const fixture of ['QuickCup','B12_','C12_','metalTop'])assert(!source.includes(fixture),'Thesis fixture leaked into general product: '+fixture);
 console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion, strict evidence, shifted overlap, mismatch rejection, mapped sensitivity.');
+
+{
+ const a=new Function(source.slice(p,q)+';return {temporal:tcTemporalEvidence,csv:tcWindowCsv}')();
+ const v=a.temporal([[0,300],[1,302],[2,300]],[[0,301],[2,301]],0,2);
+ near(v.metrics.biasK,0);near(v.metrics.maeK,.5);near(v.metrics.rmseK,Math.sqrt(1/3));near(v.metrics.maxAbsK,1);near(v.metrics.coolingRateMAEKPerS,2);
+ assert.deepEqual(v.rows.map(x=>x.timeS),[0,1,2]);assert.equal(v.rows[1].experimentTimeSource,'linear-time');assert.equal(v.rates[0].simulationCoolingKPerS,-2);assert.equal(v.rates[1].simulationCoolingKPerS,2);
+ assert(a.csv(v.rates,['fromTimeS','toTimeS','simulationCoolingKPerS']).includes('0,1,-2'));
+ const x=api.compare(sim,exp,{...config,startTimeS:.5,endTimeS:2});assert(x.valid,x.reason);near(x.temporal.metrics.durationS,1.5);near(x.temporal.metrics.rmseK,1);assert.equal(x.rows.length,2);assert.equal(x.temporal.rows[0].timeS,.5);
+ assert.equal(api.compare(sim,exp,{...config,startTimeS:2,endTimeS:1}).valid,false);
+ assert.equal(api.compare(sim,exp,{...config,startTimeS:'nan'}).valid,false);
+ assert.equal(api.compare(sim,exp,{...config,startTimeS:3}).valid,false);
+ const many=Array.from({length:103},(_,i)=>history('extra'+i,[Number((.21+i*.00001).toPrecision(8)),.3,.4]));
+ const z=api.sensitivity(sim,[sim,...many],exp,{...config,locateAlternative:xyz=>api.locate(mesh,xyz,contains,()=>[0])});
+ assert.equal(z.results.length,103);
+ const shorter=history('short',[.23,.3,.4],[0,1],[300,310]);
+ const zz=api.sensitivity(sim,[shorter],exp,{...config,locateAlternative:xyz=>api.locate(mesh,xyz,contains,()=>[0])});
+ assert.equal(zz.results[0].deltaRMSEK,null);
+ console.log('Thermocouple time integration, rate intervals, explicit windows, all alternative probes and comparability PASS')
+}
+
+{
+ const a=new Function(source.slice(p,q)+';return {levels:tcThresholds,events:tcThresholdEvidence}')();
+ assert.deepEqual(a.levels('310, 300; 305'),[300,305,310]);assert.deepEqual(a.levels(' '),[]);
+ for(const raw of ['300,300','-1','NaN','300,'])assert.throws(()=>a.levels(raw));
+ const v=a.events([[0,320],[2,300],[4,320],[5,310],[6,310],[7,300]],[[0,320],[2,300],[4,300],[7,300]],[310],.5,6);
+ const e=v.events.filter(x=>x.source==='simulation');
+ assert.equal(e.length,3);assert.equal(e[0].direction,'downward');near(e[0].estimatedTimeS,1);assert.equal(e[1].direction,'upward');near(e[1].estimatedTimeS,3);
+ assert.equal(e[2].status,'exact-source-plateau');assert.equal(e[2].direction,null);assert.equal(e[2].estimatedTimeS,null);assert.equal(e[2].bracketEndS,6);assert.equal(v.metallurgicalEventsVerified,false);
+ const event=api.compare(sim,exp,{...config,thresholdsK:'305',startTimeS:0,endTimeS:1.75});assert(event.valid,event.reason);assert.equal(event.thresholdEvidence.events.length,2);
+ assert.equal(api.compare(sim,exp,{...config,thresholdsK:'-10'}).valid,false);
+ assert(source.includes("tcEl('tcExportThresholds').onclick=()=>tcExport('thresholds')"));
+ console.log('User temperature levels and cooling plot contract PASS')
+}
+
+{
+ const experimentalSource=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-experimental-validation.js'),'utf8');
+ const start=experimentalSource.indexOf('/* FOAMLENS_EXPERIMENTAL_VALIDATION_CORE_START */'),end=experimentalSource.indexOf('/* FOAMLENS_EXPERIMENTAL_VALIDATION_CORE_END */');
+ const deps=new Function(experimentalSource.slice(start,end)+';return {detect:evDetectDelimiter,split:evSplitDelimitedLine,number:evParseNumber}')();
+ const streaming=new Function(source.slice(p,q)+';return {parser:tcExperimentParser,read:tcReadExperimentFile,union:tcUnionTimes}')();
+ const create=()=>streaming.parser(deps);
+ const parser=create();for(const part of ['\uFEFF# thermocouple\r','\n"Tiempo";"Temperatura"\r\n0;12','00,5\n0,1;','1199,25\n0,2;1198'])parser.feed(part);
+ const parsed=parser.finish();assert.deepStrictEqual(parsed.table.headers,['Tiempo','Temperatura']);assert.deepStrictEqual(parsed.table.rows,[[0,1200.5],[.1,1199.25],[.2,1198]]);
+ for(const bad of ['t,T\n0,1\n1','t,T\n0,1\n1,2,3','t,T\n0,1\n1,no','t,T\n0,1\n1,"2','0,broken\n1,2\n2,3'])assert.throws(()=>{const v=create();v.feed(bad);v.finish()});
+ assert.deepStrictEqual(streaming.union([[0,1],[1e-13,2],[1,3],[4,4]],[[0,1],[2e-13,2],[1,4],[2,5]],0,3),[0,1e-13,2e-13,1,2,3]);
+ const large=create();large.feed('time,temperature\n');let bytes=17,n=0;
+ for(let block=0;block<48;block++){let text='';for(let i=0;i<5000;i++)text+=(n++)+',1234.567890123456789\n';bytes+=text.length;large.feed(text)}
+ const complete=large.finish();assert(bytes>4*1024*1024);assert.strictEqual(complete.rawRows,n);assert.equal(complete.table.rows.at(-1)[0],n-1);
+ assert(source.includes('tcCancelImport'));assert(!source.includes('file.size>4*1024*1024'));
+ if(typeof Blob!=='undefined'&&typeof TextDecoder!=='undefined'){
+  (async()=>{
+   const file=new Blob(['\uFEFFtiempo,temperatura_°C\r\n0,20.5\n1,21.5']);let last=0,calls=0;
+   const got=await streaming.read(file,deps,{chunkBytes:3,progress:(n,total)=>{assert(n>last&&n<=total);last=n;calls++}});
+   assert.equal(last,file.size);assert(calls>1);assert.deepStrictEqual(got.table.rows,[[0,20.5],[1,21.5]]);
+   let cancel=false,failed=false;try{await streaming.read(file,deps,{chunkBytes:3,cancelled:()=>cancel,progress:()=>{cancel=true}})}catch(e){failed=/cancelled/.test(e.message)}assert(failed);
+   failed=false;try{await streaming.read(new Blob([new Uint8Array([0xff])]),deps)}catch(e){failed=true}assert(failed);
+   console.log('Real incremental Blob/UTF-8/byte progress/cancellation PASS')
+  })().catch(e=>{console.error(e);process.exitCode=1});
+ }
+ console.log('Experimental >4 MiB incremental parser, exact row count, strict rows, close physical times PASS');
+}
+
+
+// Exact source clocks: a requested interval outside measured overlap is not
+// silently clipped, and neighboring representable source times are distinct.
+{
+ assert(!api.compare(sim,exp,{...config,startTimeS:-.5,endTimeS:1.5}).valid);
+ assert(!api.compare(sim,exp,{...config,startTimeS:.5,endTimeS:2.5}).valid);
+ const x=new Function(source.slice(p,q)+';return tcInterpolate')();
+ const fine=[[0,300],[1e-13,310],[2e-13,320],[1,330]];
+ assert.equal(x(fine,1e-13).value,310);
+ assert.equal(x(fine,1.5e-13).method,'linear-time');
+ near(x(fine,1.5e-13).value,315);
+ assert.equal(x(fine,-1e-14),null);
+}
