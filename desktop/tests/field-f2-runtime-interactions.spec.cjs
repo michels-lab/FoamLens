@@ -212,6 +212,9 @@ assert.deepStrictEqual(
 
 // The native fullscreen view retains the original camera and HD photo nodes.
 const fullscreenCss=elements.get('pvStyles').textContent.split('\n');
+const floatingToolbarRule=fullscreenCss.find(rule=>rule.includes('.pvFloating>.pvViewport .fcViewToolbar')&&rule.includes('flex-wrap:'));
+assert(floatingToolbarRule?.includes('flex-wrap:nowrap')&&floatingToolbarRule.includes('flex:0 0 auto'),
+  'The original camera controls must not slide into hidden columns when a floating view is compact');
 const toolbarStyles=fullscreenCss.filter(rule=>rule.includes(':fullscreen .fcViewToolbar'));
 assert(toolbarStyles.some(rule=>rule.includes('display:')&&!rule.includes('display:none')),
   'Fullscreen must expose the original view toolbar and its camera/photo controls');
