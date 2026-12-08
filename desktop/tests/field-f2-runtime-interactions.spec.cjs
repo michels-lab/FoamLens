@@ -217,6 +217,14 @@ assert(toolbarStyles.some(rule=>rule.includes('display:')&&!rule.includes('displ
   'Fullscreen must expose the original view toolbar and its camera/photo controls');
 assert(!toolbarStyles.some(rule=>rule.includes('display:none!important')),
   'Fullscreen must never hide the source toolbar');
+assert(toolbarStyles.some(rule=>rule.includes('flex-wrap:nowrap')),
+  'Fullscreen must not wrap its column toolbar sideways beyond a compact viewport');
+assert(toolbarStyles.some(rule=>rule.includes('flex:0 0 auto')),
+  'The fullscreen scene must not shrink the toolbar below its capped content height');
+assert(fullscreenCss.some(rule=>rule.includes(':fullscreen .fcToolbarDisplay{order:-1}')),
+  'Camera controls precede the expandable source and playback details in fullscreen');
+assert(source.includes('toolbar.appendChild(exit)'),
+  'The fullscreen exit action must stay off the canvas and its XYZ gizmo');
 
 context.document.fullscreenElement=b.panel;
 context.document.querySelector=selector=>selector==='dialog[open]'?{open:true}:null;

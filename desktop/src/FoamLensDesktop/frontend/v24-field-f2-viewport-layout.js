@@ -468,7 +468,7 @@ function pvMountViewport(viewport){
   mini.onclick=()=>{if(!pvFloatActive(viewport.parentElement))return;if(pvFloatMinimized.has(viewport.id))pvFloatMinimized.delete(viewport.id);else pvFloatMinimized.add(viewport.id);pvFloatSave();pvFloatApply(viewport.parentElement,[...viewport.parentElement.children].filter(v=>pvViews[v.id]&&!v.classList.contains('hidden')));mini.textContent=pvFloatMinimized.has(viewport.id)?pvFocusLabel('Restore','Restaurar'):pvFocusLabel('Minimize','Minimizar')};
   div.append(mini);toolbar.appendChild(div);
   const restore=document.createElement('button');restore.type='button';restore.className='pvFloatRestore';restore.textContent=pvFocusLabel('Restore view','Restaurar vista')+' '+pvViews[viewport.id];restore.onclick=()=>mini.click();viewport.appendChild(restore);
-  const exit=document.createElement('button');exit.type='button';exit.className='pvFullExit';exit.textContent=pvFocusLabel('Exit full screen (Esc)','Salir de pantalla completa (Esc)');exit.onclick=()=>pvToggleFullscreen(viewport);scene.appendChild(exit);
+  const exit=document.createElement('button');exit.type='button';exit.className='pvFullExit';exit.textContent=pvFocusLabel('Exit full screen (Esc)','Salir de pantalla completa (Esc)');exit.onclick=()=>pvToggleFullscreen(viewport);toolbar.appendChild(exit);
   for(const [edge,en,es] of [['n','top','superior'],['s','bottom','inferior'],['w','left','izquierdo'],['e','right','derecho'],['nw','top left','superior izquierda'],['ne','top right','superior derecha'],['sw','bottom left','inferior izquierda'],['se','bottom right','inferior derecha']]){
     const resize=document.createElement('button');resize.type='button';resize.className='pvFloatResize';resize.dataset.edge=edge;resize.textContent=edge==='se'?'↘':'';resize.setAttribute('aria-label',pvFocusLabel('Resize floating view: '+en,'Redimensionar vista flotante: '+es));viewport.appendChild(resize);pvFloatBind(resize,viewport,edge)
   }
@@ -598,11 +598,13 @@ function pvStyles(){
     '#fcViewGrid.pvFloating>.pvViewport.pvFloatMinimized .fcViewToolbar{display:none!important}',
     '#fcViewGrid.pvFloating>.pvViewport.pvFloatMinimized .pvFloatRestore{display:block;flex:1;min-height:42px;cursor:pointer;text-align:left;padding:8px 14px;color:var(--text);background:var(--panel2);border:0}',
     '#fcViewGrid>.pvViewport:fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;display:flex!important;flex-direction:column;background:var(--panel);overflow:hidden!important;z-index:2147483647!important}',
-    '#fcViewGrid>.pvViewport:fullscreen .fcViewToolbar{display:flex!important;flex:0 1 auto;min-height:0!important;max-height:40vh;overflow:auto}',
+    '#fcViewGrid>.pvViewport:fullscreen .fcViewToolbar{display:flex!important;flex:0 0 auto;flex-wrap:nowrap;min-height:0!important;max-height:40vh;overflow:auto}',
+    '#fcViewGrid>.pvViewport:fullscreen .fcToolbarSource{order:-2}',
+    '#fcViewGrid>.pvViewport:fullscreen .fcToolbarDisplay{order:-1}',
     '#fcViewGrid>.pvViewport:fullscreen :is(.fcMoveHandle,.pvActions,.pvGrip,.pvFloatResize){display:none!important}',
     '#fcViewGrid>.pvViewport:fullscreen .fcViewportScene{display:block!important;flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important}',
     '#fcViewGrid>.pvViewport:fullscreen .fcViewportCaption{flex:0 1 auto;max-height:24vh;overflow:auto}',
-    '#fcViewGrid>.pvViewport:fullscreen .pvFullExit{display:block;position:absolute;right:12px;top:12px;z-index:30;padding:8px 12px;border-radius:8px;background:var(--panel);color:var(--text);border:1px solid var(--line)}',
+    '#fcViewGrid>.pvViewport:fullscreen .pvFullExit{display:block;order:-3;align-self:flex-end;padding:8px 12px;border-radius:8px;background:var(--panel);color:var(--text);border:1px solid var(--line)}',
     '.pvDeckBar{display:flex;flex-wrap:wrap;align-items:end;gap:10px;padding:10px 12px;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);min-width:0}',
     '.pvDeckBar>strong{flex:0 1 auto;align-self:center;font-size:12px;color:var(--text)}',
     '.pvDeckChoice{display:grid;gap:4px;flex:1 1 160px;min-width:0;max-width:240px;font-size:11px;font-weight:700}',
