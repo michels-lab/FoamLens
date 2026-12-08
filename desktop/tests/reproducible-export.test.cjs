@@ -163,5 +163,38 @@ test('CSV rejects formula strings and non-finite numeric data cells, permits mis
   assert(rxCsv(p).split('\n').at(-1).endsWith(',""'),'unknown physical time must be blank, not zero');
 });
 
+
+const payloadStart=js.indexOf('function rxSelectedSeries(){');
+const payloadEnd=js.indexOf('\nfunction rxFileStem(',payloadStart);
+const payloadApi=new Function(core+'\n'+js.slice(payloadStart,payloadEnd)+'\nreturn {rxPayload,rxCsv};')();
+global.flBuildIdentity=()=> 'FoamLens test';
+global.datasetTypeOf=s=>s.datasetType;
+test('unknown profile time and log subiteration never become measured zero',()=>{
+  for(const value of [null,undefined,'',' ',false,'0x10',NaN]){
+    const p=payloadApi.rxPayload({datasetType:'profile',profileTime:value,t:[1],y:[2]});
+    assert.strictEqual(p.dataset.profile.time,null);
+    assert.strictEqual(p.points[0].physicalTime,null);
+    assert(payloadApi.rxCsv(p).split('\n').at(-1).endsWith(',""'));
+    const log=payloadApi.rxPayload({datasetType:'log',logSubIter:value,t:[1],y:[2]});
+    assert.strictEqual(log.dataset.log.subIteration,null);
+  }
+  for(const value of [0,'0','0e0']){
+    const p=payloadApi.rxPayload({datasetType:'profile',profileTime:value,t:[1],y:[2]});
+    assert.strictEqual(p.points[0].physicalTime,0);
+    assert.strictEqual(payloadApi.rxPayload({datasetType:'log',logSubIter:value,t:[1],y:[2]}).dataset.log.subIteration,0);
+  }
+});
+test('partial measurement coverage is explicit in JSON and CSV, preserving original indices',()=>{
+  const p=payloadApi.rxPayload({datasetType:'timeseries',t:[0,1,2,3,4],y:[0,null,20]});
+  assert.deepStrictEqual(p.coverage,{sourceXCount:5,sourceYCount:3,pairedCount:3,exportedCount:2,invalidPairedCount:1,unpairedXCount:2,unpairedYCount:0,complete:false});
+  assert.deepStrictEqual(p.points.map(r=>r.sampleIndex),[0,2]);
+  const line=payloadApi.rxCsv(p).split('\n').find(l=>l.startsWith('# coverage='));
+  assert.deepStrictEqual(JSON.parse(line.slice('# coverage='.length)),p.coverage);
+  assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0]}).coverage.complete,true);
+  assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0,1]}).coverage.unpairedYCount,1);
+});
+delete global.flBuildIdentity;
+delete global.datasetTypeOf;
+
 console.log('Reproducible selected-series export regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
