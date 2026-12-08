@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 564,
-  "classified_files_total": 560,
-  "docs_content_inspected": 140,
+  "tracked_files_total": 596,
+  "classified_files_total": 592,
+  "docs_content_inspected": 166,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -11,25 +11,25 @@
     "asset": 6,
     "bitacora": 2,
     "build_script": 10,
-    "config": 8,
-    "document": 133,
-    "index": 6,
+    "config": 10,
+    "document": 158,
+    "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 159,
-    "test": 151,
+    "source": 161,
+    "test": 152,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 69
+    "workflow": 70
   },
   "finding_counts": {
     "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "d8479800ce5324a1f570ce29ba17bee6a04f64b0d03fb132fcc9251ebdd41d1d",
-  "evidence_fingerprint": "9170f35b774ecd6ca3f804d0337cb09c039e3150dbb56683dfb6964c68cdba69",
+  "inventory_fingerprint": "0c8f7de7cacf1a6dbe4a81adb3dba78203fb51f6dcd48954c30ea849354cb3dc",
+  "evidence_fingerprint": "0cd9109f3082612f401f767b6e4f15fa559eb1bc72c35480391d017a99f4a031",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -64,7 +64,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "9061373e7b5ac28ea477c5a22c77bc33d8cffe9a"
+      "blob": "2868b8d56f748c2db9696540fbce39a74c30e0f8"
     },
     {
       "path": ".github/workflows/audit-published-foamlens.yml",
@@ -78,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "20a300f0c7827047a20b73e2b6804986743e8a0a"
+      "blob": "0369f0b3c0bfd33ca9f325f03f3bfbb844f095de"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -240,6 +240,13 @@
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "f66c83179005f2be4db4a43f9c7c2e5e8fa43913"
+    },
+    {
+      "path": ".github/workflows/granada-case-builder.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "793f6c57919d25897f4d64986c4706d79544c2c2"
     },
     {
       "path": ".github/workflows/granada-checkmesh-region-evidence.yml",
@@ -491,7 +498,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "67d7cfbf1d82310c0e67b724f377b22daf761494"
+      "blob": "3efb5e27eefdad84c604703f3710b88afc8ecd93"
     },
     {
       "path": ".github/workflows/granada-postrun-case-health.yml",
@@ -610,7 +617,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "294dd87134ec19e07350c849ca2b1a49b6e469f4"
+      "blob": "6d00b3ac391e2c6df0ebcec0278686019265746a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -624,14 +631,14 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "dae6f15f2d6f7d7476c209fa12900d8e39f4ff28"
+      "blob": "aecc8a7a868e4cc72dfc9e16b448539c37fb4f3a"
     },
     {
       "path": "CHANGELOG.md",
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "e9a481a7086c62cc97ea6a105a5bc716bea61fe3"
+      "blob": "609960b8591889c14648b85eba47d59b343af3a6"
     },
     {
       "path": "LICENSE",
@@ -652,7 +659,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "8b6b02eb8da808d63b2eca776dffd6bcb840e886"
+      "blob": "8491bb1190ae2b6c444e4684f180a530c322d8ad"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -666,7 +673,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "fa86b5348daa20df95670f930af63021ea85a7ab"
+      "blob": "d5503711a06d534cee6a1797caa12a11c646932d"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -680,7 +687,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "284fe8580125d85ff8bd080959b4956fd8b7645f"
+      "blob": "4f41ddaf916f958cbdf8498e41ccfa1b383fcf9b"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -722,7 +729,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "5e575a4f1d1e25b9fe10582657cc3cd584069553"
+      "blob": "61e95f2be28984894d9ae3322545262cf00b68c6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -848,7 +855,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "b4394e48a5a9ed0ee366d8e94ca439dadfe1fff0"
+      "blob": "1c2e4467c303ccbc1d8e4b1b701fe38cd5e4e7ca"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -897,7 +904,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0e23cfcdc83d471f416257ca4e4c9d8a6364df28"
+      "blob": "6b088786b2343c19b9a8c50bc3f52079f41627ff"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-solidification-analysis.js",
@@ -939,7 +946,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d7d9675a8966b26bf29e403ca3b83d8e1f637a0e"
+      "blob": "0d8a2148b8fe7f75125dba1593512a1d6a25a9cc"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1051,7 +1058,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f951dc4dbd89ad654b49f4ccc1fb38a449096c60"
+      "blob": "5684de50f01d83d71db1bca2d28ee95900591253"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1198,14 +1205,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e4a76ba9e0ee23e8777fa2b88379d940f70dae65"
+      "blob": "a2a0f45a6b704717543315de41f6aa3a4c47163c"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "840138a3ef2e3ce6caa922917acd41b6d8bff991"
+      "blob": "bb5dd683eaeb446cbd3f6ac929c73e96e93220fa"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -1234,6 +1241,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "ae36f0abf70c1ec0b5d152c2912b16143c4c0588"
+    },
+    {
+      "path": "desktop/src/FoamLensDesktop/frontend/v25-case-builder.js",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "5ce7eff7db395c931c93756e2844db9d56176e43"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v25-granada-field-source-dock.js",
@@ -1402,6 +1416,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "48243d016f8fd46d2554bad1cfd46ac9c9f34559"
+    },
+    {
+      "path": "desktop/tests/case-builder.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "8608d0d41ab3d403cc68f4b47fef19cc442097c4"
     },
     {
       "path": "desktop/tests/case-tags.test.cjs",
@@ -1653,7 +1674,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "97e4de8286d2ca667d9d5afb86ac5d744ece5f8a"
+      "blob": "fa53a98bca0419033674b3431a67589736a4e782"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -1744,7 +1765,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "12a8b8214b2762b2a79c1d75b83ff67a4221cde8"
+      "blob": "76d286128cf8ec01a3e02ce2fe0537020fcaa5c6"
     },
     {
       "path": "desktop/tests/incremental-temporal-parser.test.cjs",
@@ -1807,7 +1828,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1ac01817889221699fb7d25635457711bbd47f42"
+      "blob": "06c28b2e67cd3463af6c7beb4d049775d6465211"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -1842,7 +1863,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ed83056040334f466e5d232ba71ac6ecce653f85"
+      "blob": "2b3ac5358aefae47ad80ea5866908302ef891e25"
     },
     {
       "path": "desktop/tests/native-performance.test.cjs",
@@ -1898,14 +1919,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "630792717dcbb8e0ee18c9d5b4e75fc23db7589a"
+      "blob": "2025a36e5eb5252fd3856fa6eab185af42b926eb"
     },
     {
       "path": "desktop/tests/physics-evidence-loader.spec.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "55223bd2537271612de8c2bde9dd131b4e2616cb"
+      "blob": "e85d0475f50878a8744a065ff3ac6e0658c45ccb"
     },
     {
       "path": "desktop/tests/plot-surfaces.test.cjs",
@@ -1940,7 +1961,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ee708c5c9755522fa39dbc383557ba43cf875af0"
+      "blob": "ac2a8172a7e966f2e66268d980636977f95ef631"
     },
     {
       "path": "desktop/tests/review-case-binding.test.cjs",
@@ -1968,7 +1989,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "07d3104a158de69c16a218640256289895d37433"
+      "blob": "b10814169a5c19f53cdbef55cf43f42e054dc1a0"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -2304,7 +2325,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "3c16957ee1ed5c7dd1f87bff7f93c3d66a978a54"
+      "blob": "f60b8ae08fcc48368fbb94802883acf7f0cbf1aa"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2489,6 +2510,13 @@
       "blob": "e726a11107fa6c2c722a1ca5fe369da63b11318c"
     },
     {
+      "path": "docs/GRANADA_CASE_HEALTH_RANK_RESTART_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ea1c67712ef89381c023c7c3dc2ad5d5ef83375a"
+    },
+    {
       "path": "docs/GRANADA_CELL_ARRIVAL_RESIDENCE_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2538,6 +2566,20 @@
       "blob": "a76162c9f9db4c49c9100f88c3f935fec2c929a5"
     },
     {
+      "path": "docs/GRANADA_EXACT_MULTIPANEL_EXPORT_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "38395169df2691e6c30f0c3efc29963f00bf03bd"
+    },
+    {
+      "path": "docs/GRANADA_EXACT_PHASE_MOMENTUM_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "727be29cd4dd843eb8519c8c685d4c09fc78d7c6"
+    },
+    {
       "path": "docs/GRANADA_EXPERIMENTAL_PHASE_ROLE_2026-11-03.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2550,6 +2592,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "7b09e3ef1a9469584dbc70ef5b21bf7c50f2f075"
+    },
+    {
+      "path": "docs/GRANADA_FIGURE_VIEWPORT_ASPECT_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "975b7f52e2ed27c916f661915b7852e519f683c3"
     },
     {
       "path": "docs/GRANADA_FULL_EXECUTION_2026-11-17.md",
@@ -2797,6 +2846,13 @@
       "blob": "026ca56953bc8a0a2c20d6a9f8790d21aa621b63"
     },
     {
+      "path": "docs/GRANADA_INDEPENDENT_CASE_BUILDER_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "123ceb23150697eea677898e3aabab9a4e61033a"
+    },
+    {
       "path": "docs/GRANADA_INTEGRAL_2026-11-19.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2895,11 +2951,25 @@
       "blob": "1f08a297e5d08ebeaeac5a46925186230f5bf099"
     },
     {
+      "path": "docs/GRANADA_SCIENTIFIC_FIGURE_PROVENANCE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "c8496719eb36b29ddec76d59e7f330169e27b91a"
+    },
+    {
       "path": "docs/GRANADA_SCIENTIFIC_REPORT_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "9aae97ff694bf4a58b89aec1564bbd48391e9649"
+    },
+    {
+      "path": "docs/GRANADA_SERIES_EXPORT_COVERAGE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "3273295fe1d65dad1dfb8133383f5417532b23e3"
     },
     {
       "path": "docs/GRANADA_SPATIAL_FULL_DOMAIN_2026-11-27.md",
@@ -2949,6 +3019,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "2130ccc48ad3666b03fb505e5ba742a77e4cbe41"
+    },
+    {
+      "path": "docs/GRANADA_VIDEO_ENCODER_EVIDENCE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5bb9e6d7ccf29b326ab3da2127048f634371bc48"
+    },
+    {
+      "path": "docs/GRANADA_VIDEO_PAINTED_LEGENDS_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "d048a7cf4fee6197b2c1036adad317b5c43f9445"
     },
     {
       "path": "docs/GRANADA_VOLUME_RESAMPLE_2026-11-27.md",
@@ -3032,7 +3116,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "ac855ef4b4fa965779e77dcd9ccb2e8e5ef5a87d"
+      "blob": "7c446f6fb74cd36acad9f4119429294a2e440804"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3089,6 +3173,139 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "80ced0b5818dc6f193996dca7674368ef1dde1eb"
+    },
+    {
+      "path": "docs/chatgpt-sources/README.md",
+      "role": "index",
+      "purpose": "navigation/onboarding",
+      "certainty": "rule",
+      "blob": "7ebbfc78c605eb53e3a704ad176299d08cd4bf07"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/00_MASTER_CONTEXT.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "151e08733c033e8aced018656767512ac59504e3"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/01_ARCHITECTURE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "e41a3612f0a853a362882fcac4549a2c3627c04e"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/02_OWNER_REQUIREMENTS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "dcad6c1f17e5d2e4b5fa99aff0d40b9595c7e90a"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/03_GRANADA_PROTOCOL.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "9a2b9531c4da28808b646cd27f811e58fd603a98"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/04_AGENT_COORDINATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "8f1c412e792d34a1d9b4138903b5c553a9c80e03"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/05_QA_AND_RELEASES.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "473675ed425fb2bd428579f5da25b9f7fc9006ff"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/06_HISTORICAL_LESSONS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "e55e5aebb5efdbd380f40b03b6278976385419c4"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/07_GITHUB_NAVIGATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "58b1852158d5cee50111471815e75d90aa96b169"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/manifest.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "27bb34d0ae1a4280c8a273f5b7f77a544f8538de"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/00_MASTER_CONTEXT.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "80a6a60edd1707f5c8213f791afdd18de2f89207"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/01_ARCHITECTURE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "3a8d812db05ef696aa6a7681669288f8e632a88f"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/02_OWNER_REQUIREMENTS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4cb5786bbe0e213a0c27d91b8350f43b892a2df0"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/03_GRANADA_PROTOCOL.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "1f08fb415915746548e9ef67a8d451ad490ccddf"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/04_AGENT_COORDINATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "a649aa80dec1e67609e7d414fa9f18f0fa107fda"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/05_QA_AND_RELEASES.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bffad6aef1ea615180c5cbec98ba2c9a8ec07853"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/06_HISTORICAL_LESSONS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "7655f1d66e81a793b2ee213b327d513433ac4957"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/07_GITHUB_NAVIGATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bddfb67bf58bcf5f094b1b389d91c5dc0abcbb9c"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/manifest.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "2c61092da8669151fe1f1aea1af6c0d3c5091e70"
     },
     {
       "path": "docs/granada/FOAMLENS_REPOSITORY_BOUNDARY_20261021.md",
@@ -3194,6 +3411,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "1af5ea3d3c94c67d0490cb6f5f7be6c0e84da5e9"
+    },
+    {
+      "path": "tools/case_builder_native_smoke.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "63dbbe633a99eab3baacb7229185ae7ccc983f93"
     },
     {
       "path": "tools/compare-import-performance.cjs",
@@ -3954,11 +4178,11 @@
   ],
   "findings": [
     {
-      "id": "6f39e2c55f0db2b9",
+      "id": "1a2e9164adb27f11",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js, desktop/tests/solidification-front-proxy.spec.cjs, desktop/tests/thermocouple-xyz-mapping.spec.cjs",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/field-view.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },

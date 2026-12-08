@@ -27,7 +27,7 @@ test('multi-panel export composes scientific 3D Difference and plot sources',()=
     'FoamLensFieldView?.getVideoDescriptor','FoamLensFieldCompare?.getVideoDescriptors',
     'meRenderSourceCanvas','meRender3DCanvas','renderExportComposition',
     "d.key==='difference'?'difference':'3d'",
-    "sources=(sources||[]).slice(0,4)"
+    "sources=[...(sources||[])]","meResolveLayout","receipts.push(await meDrawPanel"
   ])assert(multipanel.includes(token),'Missing multi-panel source/composition token: '+token);
 });
 
@@ -35,25 +35,22 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
   for(const token of [
     'Thesis 2400×1600','Thesis Hi-Res 3200×2000','Paper 2400×1800','Presentation 1920×1080',
     '1-up','2-up','2×2','3D + Profile',
-    'Export multi-panel PNG','Export panels separately','scientific labels and ranges','await meCompose([source]'
+    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meCompose([source]'
   ])assert(multipanel.includes(token),'Missing multi-panel preset token: '+token);
 });
 
 test('multi-panel export preserves per-panel labels time and scientific ranges',()=>{
   for(const token of [
     "String.fromCharCode(65+index)",'source.caseName','source.fieldName',
-    "'t = '+meFmt(source.time)+' s'",'meDrawRange','source.range',
-    "source.key==='difference'?'coolwarm'"
+    'mePhotoDrawLabels(out,layout,flags,native.descriptor,legends)','mePhotoLegends(native.key,native.state,native.descriptor)','out.meReceipt'
   ])assert(multipanel.includes(token),'Missing scientific figure annotation token: '+token);
 });
 
 test('3D multipanel export rerenders WebGL sources at requested pixel dimensions and restores the viewport',()=>{
   for(const token of [
-    'meRender3DCanvas','FoamLensFieldView.renderAtSize','FoamLensFieldCompare.renderAtSize',
-    'FoamLensFieldCompare?.flushLayoutRender?.()',
-    'sourceBefore:[oldW,oldH]','sourceDuring:[rendered.width,rendered.height]',
-    'rerendered:rendered===src&&rendered.width===width&&rendered.height===height',
-    'renderAtSize(oldW,oldH)','await meDrawPanel'
+    'meRender3DCanvas','mePhotoSource(view)','mePhotoRaster(native,{width,height}',
+    'sourceBefore:[oldW,oldH]','sourceDuring:[width,height]',
+    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity})','await meDrawPanel'
   ])assert(multipanel.includes(token),'Missing high-resolution 3D export token: '+token);
   for(const token of [
     'function fvRender(exportSize=null)','forced=exportSize','renderAtSize(width,height)',
@@ -145,6 +142,8 @@ const out=photo.raster(fixture,{width:1920,height:1440},'white');
 assert.equal(out.width,1920);assert.equal(out.height,1440);assert.equal(copies,1);assert.equal(restores,1);assert.equal(src.width,640);
 assert.throws(()=>photo.raster({...fixture,render:()=>src},{width:1920,height:1440},'transparent'));assert.equal(restores,2);
 assert.throws(()=>photo.raster({...fixture,create:()=>({getContext:()=>null})},{width:1920,height:1440},'black'));assert.equal(restores,3);
+assert.throws(()=>photo.raster({...fixture,restore:(w,h)=>{src.width=w;src.height=h}}, {width:1920,height:1440},'white'));
+draw(640,480);
 assert(compare.includes("photo.dataset.fcPhoto=String(view)"));assert(compare.includes("openPhoto?.(String(view))"));assert(ribbon.includes("openPhoto?.('A')"));
 console.log('HD photo exact-size rendering, GPU bounds, restoration and per-view entry PASS');
 }
@@ -185,4 +184,119 @@ assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compa
  assert(compare.includes('r.photoPaint={mesh,values,range:')&&compare.includes('r.photoPaint={mesh,values:data.fieldValues,range:'));
  const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
  for(const token of ['photoOverlayCombinations','photoOverlaySecondary','photoOverlayRestored','mask<8','changed>20'])assert(native.includes(token));
+}
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {select:meSelection,layout:meResolveLayout,same:meSameDescriptor,field:meFieldIdentity,plot:mePlotIdentity,sameSource:meSameSource}')();
+ const sources=['primary','view2','view3','view4','difference','plot'].map(key=>({key,type:key==='plot'?'plot':'3d'}));
+ for(let n=1;n<=6;n++){const selected=sources.slice(0,n),l=api.layout(selected);assert(l.cols*l.rows>=n);assert.deepStrictEqual(api.select(sources,selected.map(s=>s.key),true),selected)}
+ assert.deepStrictEqual(api.select(sources,[],true),[]);
+ assert.deepStrictEqual(api.select(sources,[],false),sources);
+ assert.throws(()=>api.select(sources,['missing'],true));assert.throws(()=>api.select(sources,['primary','primary'],true));
+ assert.throws(()=>api.layout([]));assert.throws(()=>api.layout(sources,'grid'));assert.throws(()=>api.layout(sources,'two'));
+ assert.throws(()=>api.layout(sources.slice(0,2),'3d-profile'));assert.deepStrictEqual(api.layout([sources[0],sources[5]],'3d-profile'),{cols:2,rows:1});
+ assert.throws(()=>api.layout([sources[0],sources[0]]));assert.throws(()=>api.layout(sources,'auto',{cols:0,rows:3}));
+ const d={key:'view2',canvasId:'fcCanvas',caseName:'B13',fieldName:'T',component:'value',time:20,dimensions:'[0 0 0 1 0 0 0]'};
+ assert(api.same(d,{...d}));for(const key of Object.keys(d))assert(!api.same(d,{...d,[key]:'changed'}));
+ assert(!api.same(d,null));
+ const a=api.field({caseId:1,region:'metal',fieldStorage:'volume',time:20,frameSeq:5});
+ assert.equal(a.caseId,1);assert.equal(a.association,'volume');assert(!api.same({...d,identity:a},{...d,identity:{...a,caseId:2}}));
+ for(const k of ['region','association','time','frameSeq'])assert(!api.same({...d,identity:a},{...d,identity:{...a,[k]:'changed'}}));
+ const ps={id:1,caseId:2,sourcePath:'metal/probes/T',field:{canonical:'T',unit:'K'},datasetType:'profile',profileTime:20,t:[0,1],y:[300,301]};
+ const plot={type:'plot',title:'same',fieldName:'profile',identity:api.plot([ps])};
+ assert(api.sameSource(plot,{...plot,identity:api.plot([ps])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,profileTime:21}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,caseId:3}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,y:[1]}])}));
+ assert.equal(plot.identity[0].sourcePath,'metal/probes/T');
+ console.log('Exact multipanel selection, layout capacity and source identity PASS');
+}
+
+async function testMultipanelCaptureReceipt(){
+ const a=multipanel.indexOf('async function meRender3DCanvas('),b=multipanel.indexOf('async function meRenderSourceCanvas(',a);
+ assert(a>=0&&b>a);
+ const initial={caseId:1,region:'metal',association:'volume',time:20,frameSeq:1},changed={...initial,time:21,frameSeq:2};
+ let identity=initial,copies=0,restores=0;
+ const src={width:800,height:600},gl={drawingBufferWidth:800,drawingBufferHeight:600};
+ const native={key:'primary',state:{},descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},src,gl,limits:{width:4096,height:4096}};
+ const meState={};
+ const fitStart=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),fitEnd=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const fit=new Function(multipanel.slice(fitStart,fitEnd)+';return meFitViewport')();
+ native.aspect=16/9;
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport',multipanel.slice(a,b)+';return meRender3DCanvas')(
+  ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
+  flags=>flags,()=>[],()=>({}),()=>'<svg/>',
+  (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
+  async()=>{identity=changed},()=>{},meState,fit);
+ const descriptor={...native.descriptor,identity:initial};
+ const out=await render(descriptor,1800,1200,{axes:true});
+ assert.equal(out.meReceipt.identity.time,20);
+ assert.equal(out.meReceipt.identity.frameSeq,1);
+ assert.equal(out.meReceipt.time,20);assert.equal(copies,1);assert.equal(restores,1);
+ await assert.rejects(()=>render(descriptor,1800,1200,{}),/source changed/i);
+ assert.equal(copies,1);identity=initial;
+ await assert.rejects(()=>render(descriptor,9000,1200,{}),/GPU capability/);
+ assert.equal(copies,1);
+ identity=initial;
+ const fitOut=await render(descriptor,1800,1200,{preserveAspect:true});
+ assert.equal(fitOut.width,1800);assert.equal(fitOut.height,1012);assert.equal(fitOut.meReceipt.viewportAspect,16/9);
+ native.aspect=.5;const portrait=await render(descriptor,1800,1200,{preserveAspect:true});
+ assert.equal(portrait.width,600);assert.equal(portrait.height,1200);assert.equal(portrait.meReceipt.viewportAspect,.5);
+}
+testMultipanelCaptureReceipt().then(()=>console.log('Multipanel receipt race and GPU capability rejection PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+async function testScientificFigureArchive(){
+ const a=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */'),b=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_END */');
+ assert(a>=0&&b>a);
+ const api=new Function(multipanel.slice(a,b)+';return {receipt:meFigureReceipt,entries:meScientificArchiveEntries,png:mePngDimensions,path:meReceiptRelativePath}')();
+ const {webcrypto,createHash}=require('node:crypto');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64');
+ const now='2026-12-08T00:00:00Z',panel={key:'primary',capturedAt:now,width:2,height:2,caseName:'Case A',fieldName:'T',time:20,component:'value',dimensions:'[0 0 0 1 0 0 0]',identity:{caseId:'C:\\private\\case',region:'metal',association:'volume',time:20,frameSeq:3},annotations:{scale:true,time:false,axes:true,scales:[{region:'metal',field:'T',component:'value',unit:'K',time:20,min:300,max:400,palette:'viridis'}]}};
+ const plot={key:'plot',type:'plot',capturedAt:now,width:2,height:2,title:'Profiles',series:[{id:1,caseId:2,sourcePath:'C:\\private\\data',field:'T',unit:'K',datasetType:'profile',profileTime:20,xCount:2,yCount:2},{id:2,sourcePath:'postProcessing/probes/T',xCount:2,yCount:2}]};
+ const receipt=api.receipt('multipanel',2,2,[panel,plot],{title:'Experiment',layout:{cols:2,rows:1},build:'FoamLens v51 / Desktop v1.8.27'});
+ assert.equal(receipt.panels[0].identity.caseId,null);assert.equal(receipt.panels[0].time,20);assert.equal(receipt.panels[0].annotations.time,false);assert.equal(receipt.panels[0].annotations.scales[0].unit,'K');
+ assert.equal(receipt.panels[1].series[0].sourcePath,null);assert.equal(receipt.panels[1].series[1].sourcePath,'postProcessing/probes/T');
+ for(const path of ['/home/u/a','../secret','x/../a','https://host/a','\\\\server\\folder','a//b','a/./b'])assert.equal(api.path(path),null);
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,capturedAt:null}]));
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,time:null}]));
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,annotations:{scale:true,scales:[]}}]));
+ assert.throws(()=>api.receipt('multipanel',2,2,[panel,panel]));
+ const digest=b=>webcrypto.subtle.digest('SHA-256',b),blob=new Blob([png],{type:'image/png'});
+ assert.deepStrictEqual(api.png(new Uint8Array(png)),{width:2,height:2});
+ const entries=await api.entries(blob,receipt,digest),meta=JSON.parse(entries[1].data),hash=createHash('sha256').update(png).digest('hex');
+ assert.deepStrictEqual(entries.map(e=>e.name),['figure.png','provenance.json','figure.png.sha256']);assert.equal(meta.image.sha256,hash);assert.equal(meta.image.bytes,png.length);assert.equal(entries[2].data,hash+'  figure.png\n');
+ assert.deepStrictEqual(Array.from(entries[0].data),Array.from(png));
+ const cadSource=fs.readFileSync(path.join(root,'v24-cad-surface-inspector.js'),'utf8'),za=cadSource.indexOf('function cgCrc32('),zb=cadSource.indexOf('function ',cadSource.indexOf('return output',za));
+ assert(za>=0&&zb>za);
+ const zip=new Function('TextEncoder',cadSource.slice(za,zb)+';return cgStoreZip')(TextEncoder)(entries),dv=new DataView(zip.buffer,zip.byteOffset,zip.byteLength);
+ let pos=0,decoded={};
+ while(dv.getUint32(pos,true)===0x04034b50){
+  const len=dv.getUint32(pos+18,true),n=dv.getUint16(pos+26,true),extra=dv.getUint16(pos+28,true),name=new TextDecoder().decode(zip.subarray(pos+30,pos+30+n)),start=pos+30+n+extra;
+  decoded[name]=zip.subarray(start,start+len);pos=start+len
+ }
+ assert.deepStrictEqual(Object.keys(decoded),entries.map(v=>v.name));
+ assert.deepStrictEqual(Array.from(decoded['figure.png']),Array.from(png));
+ assert.equal(JSON.parse(new TextDecoder().decode(decoded['provenance.json'])).image.sha256,hash);
+ assert.equal(new TextDecoder().decode(decoded['figure.png.sha256']),hash+'  figure.png\n');
+ assert.equal(dv.getUint32(pos,true),0x02014b50);
+ await assert.rejects(()=>api.entries(blob,{...receipt,figure:{width:3,height:2}},digest),/dimensions/);
+ await assert.rejects(()=>api.entries(blob,receipt,undefined),/SHA-256/);
+ await assert.rejects(()=>api.entries(new Blob([png.subarray(0,png.length-4)],{type:'image/png'}),receipt,digest),/PNG/);
+ await assert.rejects(()=>api.entries(blob,receipt,async()=>new Uint8Array(16)),/SHA-256/);
+ for(const token of ['mePhotoArchive','meMultiArchive','meDownloadScientificArchive','cgStoreZip(entries)','crypto.subtle.digest'])assert(multipanel.includes(token));
+ console.log('Scientific figure archive: exact PNG SHA-256, dimensions, independent source metadata and path omission PASS');
+}
+testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
+
+// Real viewport projection must not be changed by the figure cell's aspect.
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const fit=new Function(multipanel.slice(begin,end)+';return meFitViewport')();
+ assert.deepStrictEqual(fit(1800,1200,16/9),{width:1800,height:1012});
+ assert.deepStrictEqual(fit(1800,1200,.5),{width:600,height:1200});
+ assert.deepStrictEqual(fit(900.8,1600.4,1),{width:900,height:900});
+ assert.deepStrictEqual(fit(1920,1080,16/9),{width:1920,height:1080});
+ for(const [w,h,a] of [[1,100,1],[100,100,0],[100,100,Infinity],[100,100,1000],[NaN,100,1]])assert.throws(()=>fit(w,h,a));
+ assert(multipanel.includes('bodyH,{...flags,preserveAspect:true}'));
 }
