@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.27 versioned exact-main source pending protected release; v1.8.26 latest verified stable; #400/#402/#403/#404 integrated; #386/#405 excluded",
+  "phase": "v1.8.27 exact-main protected publisher pending; v1.8.26 verified stable; #386 optional spacing balance and native failure receipts; #405 inherited strict CAD failures confirmed on main",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/404",
   "source_head_sha": "9e0846f3952d004a956813c9145003fcdae4a69c",
   "latest_verified_stable": "v1.8.26",
@@ -158,16 +158,16 @@
       ]
     }
   ],
-  "next_step": "Protected v1.8.27 publisher on exact versioned main; verify actual public downloads and SHA sidecars before claiming release. Finish #405 selected WSL and #386 native CAD independently.",
-  "limitations": "8/15 verified milestones unchanged; V2 N/D; four scientific packages merged and prior individual gates passed, exact versioned product validation pending. #386/#405 excluded. No owner CFD/experimental/physical display acceptance or CAD threshold relaxation.",
+  "next_step": "Verify exact v1.8.27 protected Windows/official publication, then native #386 balanced/offset fixtures and strict failure receipt summary; resolve #405 inherited baseline strict failures without bypassing gates; no owner scientific acceptance inferred.",
+  "limitations": "8/15 verified, V2 N/D; new CAD plan tested with JS adapters only. Old aligned recovery controls verified by actual Foundation 13/14. Original strict octree fails on both baseline and #405 (144/132/585 concave cells); #386 has additional determinant failure. WSL candidate not merged. Exact release publisher pending; no new public assets. Physical owner cases/experimental/DPI pending.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "01042ad7524f04baa5009bc021bf90f6b672e371",
-    "scope": "Converge exact multipanel and Phase/Momentum in main; extract selected WSL and strict native evidence independently (#405); prepare protected final v1.8.27 version and release metadata.",
+    "source_code_sha": "0905112d8755fd163faf808a72cb73fffaa8a08f",
+    "scope": "Extend existing CAD recovery with optional monotonic adjacent spacing balance, explicit cell budgets and two actual production-generated native fixtures; preserve detailed quality failure receipts; compare #405 failures to versioned main baseline; maintain exact publisher and sync master.",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -206,9 +206,14 @@
       "https://github.com/michels-lab/FoamLens/pull/405",
       "https://github.com/michels-lab/FoamLens/commit/f7c3949f5339b4f925bb55be6102ca7b751a0369",
       "https://github.com/michels-lab/FoamLens/commit/ede28c13efb09c0bc3047cef05bea239b033e075",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48175081260"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175081260",
+      "https://github.com/michels-lab/FoamLens/commit/11752747298c932ec30f19abb1790aba96317f1a",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48177087666",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175729576",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175729561",
+      "https://github.com/michels-lab/FoamLens/commit/8114f8786109e3954f64524fa180d993b908597d"
     ],
-    "pending": "Protected v1.8.27 publisher on exact versioned main; verify actual public downloads and SHA sidecars before claiming release. Finish #405 selected WSL and #386 native CAD independently."
+    "pending": "Verify exact v1.8.27 protected Windows/official publication, then native #386 balanced/offset fixtures and strict failure receipt summary; resolve #405 inherited baseline strict failures without bypassing gates; no owner scientific acceptance inferred."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
