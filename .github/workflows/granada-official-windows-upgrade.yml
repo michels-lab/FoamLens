@@ -56,7 +56,8 @@ jobs:
           $b=Select-String -Path new-source/desktop/installer/FoamLens.iss -Pattern '^AppId='
           if(-not $a -or -not $b -or $a.Line -cne $b.Line){throw 'Installer AppId differs'}
           $newHost=Get-Content new-source/desktop/src/FoamLensDesktop/Program.cs -Raw
-          if(-not $newHost.Contains('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()')){throw 'New release trusted source unavailable'}
+          if(-not $newHost.Contains('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()') -or $newHost.Contains('Directory.GetFiles(AppRoot, "v*-*.js")')){throw 'New release trusted source unavailable'}
+          if(Test-Path -LiteralPath 'new-source/desktop/src/FoamLensDesktop/frontend/v99-granada-official-residue.js'){throw 'Marker exists in original release source'}
       - name: Download official binaries and independently check pinned and sidecar SHA256
         run: |
           $assets=@(
@@ -83,9 +84,9 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Storage probe build failed'}
       - name: Actual official in-place upgrade with profile persistence
         run: |
-          ./tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'official-1.8.10/FoamLens.exe' -NewExe 'official-1.8.25/FoamLens.exe' -OldInstaller 'official-1.8.10/FoamLens-Setup-v1.8.10.exe' -NewInstaller 'official-1.8.25/FoamLens-Setup-v1.8.25.exe' -ProbeDll 'storage-probe/FoamLensG24StorageProbe.dll' -OldSha '768413b1f5ba7c6c77be0ddad98fbd741d210f48' -MainSha '88f62018c7604577b86fe6075588e6d3fb4a8991' -OldVersion '1.8.10' -NewVersion '1.8.25' -WorkDir 'official-upgrade-disposable' -Report 'official-upgrade-evidence/report.json'
+          ./tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'official-1.8.10/FoamLens.exe' -NewExe 'official-1.8.25/FoamLens.exe' -OldInstaller 'official-1.8.10/FoamLens-Setup-v1.8.10.exe' -NewInstaller 'official-1.8.25/FoamLens-Setup-v1.8.25.exe' -ProbeDll 'storage-probe/FoamLensG24StorageProbe.dll' -OldSha '768413b1f5ba7c6c77be0ddad98fbd741d210f48' -MainSha '88f62018c7604577b86fe6075588e6d3fb4a8991' -OldVersion '1.8.10' -NewVersion '1.8.25' -WorkDir 'official-upgrade-disposable' -Report 'official-upgrade-evidence/report.json' -VerifyTrustedResidue
           $r=Get-Content 'official-upgrade-evidence/report.json' -Raw | ConvertFrom-Json
-          if($r.oldOriginalRef -cne 'v1.8.10' -or $r.newOriginalVersion -cne '1.8.25' -or $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realLocalStoragePreserved -ne $true -or $r.realIndexedDbPreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or $r.releaseReady -ne $false){throw 'Incomplete actual upgrade evidence'}
+          if($r.oldOriginalRef -cne 'v1.8.10' -or $r.newOriginalVersion -cne '1.8.25' -or $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realLocalStoragePreserved -ne $true -or $r.realIndexedDbPreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or $r.releaseReady -ne $false){throw 'Incomplete actual upgrade evidence'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
