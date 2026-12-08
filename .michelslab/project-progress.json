@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Stable v1.8.26; #402 and #403 integrated; #404 exact Windows passed, global gate pending; #400 repaired native Windows in progress; #386 scoped CAD recovery candidate",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/403",
-  "source_head_sha": "fac4bccdd776e5dc1ae8d527511163aca32e3f0d",
+  "phase": "v1.8.27 versioned exact-main source pending protected release; v1.8.26 latest verified stable; #400/#402/#403/#404 integrated; #386/#405 excluded",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/404",
+  "source_head_sha": "9e0846f3952d004a956813c9145003fcdae4a69c",
   "latest_verified_stable": "v1.8.26",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -158,16 +158,16 @@
       ]
     }
   ],
-  "next_step": "Finish remaining exact-head #400/#404 native and global gates; integrate if all pass; #386 run original strict snappy plus production recovery planner fixtures in Foundation 13/14, preserve negative evidence and isolate remaining CAD work; next stable release only after applicable gates.",
-  "limitations": "8/15 verified milestones unchanged; V2 baseline N/D. Case Builder validates generated dictionaries/blockMesh/isolated --check, not CFD or owner cases. New conformal planner projects axis bounds rather than exact CAD fit/octree equivalence. Original strict snappy and actual layer extrusion acceptance outstanding. #404 Windows exact PASS, overall gate pending; owner B14/C14, DPI and physical/experimental acceptance outstanding.",
+  "next_step": "Protected v1.8.27 publisher on exact versioned main; verify actual public downloads and SHA sidecars before claiming release. Finish #405 selected WSL and #386 native CAD independently.",
+  "limitations": "8/15 verified milestones unchanged; V2 N/D; four scientific packages merged and prior individual gates passed, exact versioned product validation pending. #386/#405 excluded. No owner CFD/experimental/physical display acceptance or CAD threshold relaxation.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "a1711c8ab9aec3593719c81e11ca024f82363599",
-    "scope": "Integrate Case Builder after exact CI, implement explicit conformal recovery in remaining CAD/WSL draft, reconcile #386 after independent front/TC and Case Builder merges, validate exact #404 Windows and track pending scientific gates.",
+    "source_code_sha": "01042ad7524f04baa5009bc021bf90f6b672e371",
+    "scope": "Converge exact multipanel and Phase/Momentum in main; extract selected WSL and strict native evidence independently (#405); prepare protected final v1.8.27 version and release metadata.",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -202,9 +202,13 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48173122641",
       "https://github.com/michels-lab/FoamLens/actions/runs/48171130353",
       "https://github.com/michels-lab/FoamLens/actions/runs/48171130217",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48170963365"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48170963365",
+      "https://github.com/michels-lab/FoamLens/pull/405",
+      "https://github.com/michels-lab/FoamLens/commit/f7c3949f5339b4f925bb55be6102ca7b751a0369",
+      "https://github.com/michels-lab/FoamLens/commit/ede28c13efb09c0bc3047cef05bea239b033e075",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175081260"
     ],
-    "pending": "Finish remaining exact-head #400/#404 native and global gates; integrate if all pass; #386 run original strict snappy plus production recovery planner fixtures in Foundation 13/14, preserve negative evidence and isolate remaining CAD work; next stable release only after applicable gates."
+    "pending": "Protected v1.8.27 publisher on exact versioned main; verify actual public downloads and SHA sidecars before claiming release. Finish #405 selected WSL and #386 native CAD independently."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
