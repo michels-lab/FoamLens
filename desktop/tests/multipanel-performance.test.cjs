@@ -27,7 +27,7 @@ test('multi-panel export composes scientific 3D Difference and plot sources',()=
     'FoamLensFieldView?.getVideoDescriptor','FoamLensFieldCompare?.getVideoDescriptors',
     'meRenderSourceCanvas','meRender3DCanvas','renderExportComposition',
     "d.key==='difference'?'difference':'3d'",
-    "sources=(sources||[]).slice(0,4)"
+    "sources=[...(sources||[])]","meResolveLayout","receipts.push(await meDrawPanel"
   ])assert(multipanel.includes(token),'Missing multi-panel source/composition token: '+token);
 });
 
@@ -35,25 +35,22 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
   for(const token of [
     'Thesis 2400×1600','Thesis Hi-Res 3200×2000','Paper 2400×1800','Presentation 1920×1080',
     '1-up','2-up','2×2','3D + Profile',
-    'Export multi-panel PNG','Export panels separately','scientific labels and ranges','await meCompose([source]'
+    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meCompose([source]'
   ])assert(multipanel.includes(token),'Missing multi-panel preset token: '+token);
 });
 
 test('multi-panel export preserves per-panel labels time and scientific ranges',()=>{
   for(const token of [
     "String.fromCharCode(65+index)",'source.caseName','source.fieldName',
-    "'t = '+meFmt(source.time)+' s'",'meDrawRange','source.range',
-    "source.key==='difference'?'coolwarm'"
+    'mePhotoDrawLabels(out,layout,flags,native.descriptor,legends)','mePhotoLegends(native.key,native.state,native.descriptor)','out.meReceipt'
   ])assert(multipanel.includes(token),'Missing scientific figure annotation token: '+token);
 });
 
 test('3D multipanel export rerenders WebGL sources at requested pixel dimensions and restores the viewport',()=>{
   for(const token of [
-    'meRender3DCanvas','FoamLensFieldView.renderAtSize','FoamLensFieldCompare.renderAtSize',
-    'FoamLensFieldCompare?.flushLayoutRender?.()',
-    'sourceBefore:[oldW,oldH]','sourceDuring:[rendered.width,rendered.height]',
-    'rerendered:rendered===src&&rendered.width===width&&rendered.height===height',
-    'renderAtSize(oldW,oldH)','await meDrawPanel'
+    'meRender3DCanvas','mePhotoSource(view)','mePhotoRaster(native,{width,height}',
+    'sourceBefore:[oldW,oldH]','sourceDuring:[width,height]',
+    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity})','await meDrawPanel'
   ])assert(multipanel.includes(token),'Missing high-resolution 3D export token: '+token);
   for(const token of [
     'function fvRender(exportSize=null)','forced=exportSize','renderAtSize(width,height)',
@@ -145,6 +142,8 @@ const out=photo.raster(fixture,{width:1920,height:1440},'white');
 assert.equal(out.width,1920);assert.equal(out.height,1440);assert.equal(copies,1);assert.equal(restores,1);assert.equal(src.width,640);
 assert.throws(()=>photo.raster({...fixture,render:()=>src},{width:1920,height:1440},'transparent'));assert.equal(restores,2);
 assert.throws(()=>photo.raster({...fixture,create:()=>({getContext:()=>null})},{width:1920,height:1440},'black'));assert.equal(restores,3);
+assert.throws(()=>photo.raster({...fixture,restore:(w,h)=>{src.width=w;src.height=h}}, {width:1920,height:1440},'white'));
+draw(640,480);
 assert(compare.includes("photo.dataset.fcPhoto=String(view)"));assert(compare.includes("openPhoto?.(String(view))"));assert(ribbon.includes("openPhoto?.('A')"));
 console.log('HD photo exact-size rendering, GPU bounds, restoration and per-view entry PASS');
 }
@@ -186,3 +185,55 @@ assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compa
  const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
  for(const token of ['photoOverlayCombinations','photoOverlaySecondary','photoOverlayRestored','mask<8','changed>20'])assert(native.includes(token));
 }
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {select:meSelection,layout:meResolveLayout,same:meSameDescriptor,field:meFieldIdentity,plot:mePlotIdentity,sameSource:meSameSource}')();
+ const sources=['primary','view2','view3','view4','difference','plot'].map(key=>({key,type:key==='plot'?'plot':'3d'}));
+ for(let n=1;n<=6;n++){const selected=sources.slice(0,n),l=api.layout(selected);assert(l.cols*l.rows>=n);assert.deepStrictEqual(api.select(sources,selected.map(s=>s.key),true),selected)}
+ assert.deepStrictEqual(api.select(sources,[],true),[]);
+ assert.deepStrictEqual(api.select(sources,[],false),sources);
+ assert.throws(()=>api.select(sources,['missing'],true));assert.throws(()=>api.select(sources,['primary','primary'],true));
+ assert.throws(()=>api.layout([]));assert.throws(()=>api.layout(sources,'grid'));assert.throws(()=>api.layout(sources,'two'));
+ assert.throws(()=>api.layout(sources.slice(0,2),'3d-profile'));assert.deepStrictEqual(api.layout([sources[0],sources[5]],'3d-profile'),{cols:2,rows:1});
+ assert.throws(()=>api.layout([sources[0],sources[0]]));assert.throws(()=>api.layout(sources,'auto',{cols:0,rows:3}));
+ const d={key:'view2',canvasId:'fcCanvas',caseName:'B13',fieldName:'T',component:'value',time:20,dimensions:'[0 0 0 1 0 0 0]'};
+ assert(api.same(d,{...d}));for(const key of Object.keys(d))assert(!api.same(d,{...d,[key]:'changed'}));
+ assert(!api.same(d,null));
+ const a=api.field({caseId:1,region:'metal',fieldStorage:'volume',time:20,frameSeq:5});
+ assert.equal(a.caseId,1);assert.equal(a.association,'volume');assert(!api.same({...d,identity:a},{...d,identity:{...a,caseId:2}}));
+ for(const k of ['region','association','time','frameSeq'])assert(!api.same({...d,identity:a},{...d,identity:{...a,[k]:'changed'}}));
+ const ps={id:1,caseId:2,sourcePath:'metal/probes/T',field:{canonical:'T',unit:'K'},datasetType:'profile',profileTime:20,t:[0,1],y:[300,301]};
+ const plot={type:'plot',title:'same',fieldName:'profile',identity:api.plot([ps])};
+ assert(api.sameSource(plot,{...plot,identity:api.plot([ps])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,profileTime:21}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,caseId:3}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,y:[1]}])}));
+ assert.equal(plot.identity[0].sourcePath,'metal/probes/T');
+ console.log('Exact multipanel selection, layout capacity and source identity PASS');
+}
+
+async function testMultipanelCaptureReceipt(){
+ const a=multipanel.indexOf('async function meRender3DCanvas('),b=multipanel.indexOf('async function meRenderSourceCanvas(',a);
+ assert(a>=0&&b>a);
+ const initial={caseId:1,region:'metal',association:'volume',time:20,frameSeq:1},changed={...initial,time:21,frameSeq:2};
+ let identity=initial,copies=0,restores=0;
+ const src={width:800,height:600},gl={drawingBufferWidth:800,drawingBufferHeight:600};
+ const native={key:'primary',state:{},descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},src,gl,limits:{width:4096,height:4096}};
+ const meState={};
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState',multipanel.slice(a,b)+';return meRender3DCanvas')(
+  ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
+  flags=>flags,()=>[],()=>({}),()=>'<svg/>',
+  (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
+  async()=>{identity=changed},()=>{},meState);
+ const descriptor={...native.descriptor,identity:initial};
+ const out=await render(descriptor,1800,1200,{axes:true});
+ assert.equal(out.meReceipt.identity.time,20);
+ assert.equal(out.meReceipt.identity.frameSeq,1);
+ assert.equal(out.meReceipt.time,20);assert.equal(copies,1);assert.equal(restores,1);
+ await assert.rejects(()=>render(descriptor,1800,1200,{}),/source changed/i);
+ assert.equal(copies,1);identity=initial;
+ await assert.rejects(()=>render(descriptor,9000,1200,{}),/GPU capability/);
+ assert.equal(copies,1);
+}
+testMultipanelCaptureReceipt().then(()=>console.log('Multipanel receipt race and GPU capability rejection PASS')).catch(e=>{console.error(e);process.exitCode=1});
