@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 564,
-  "classified_files_total": 560,
-  "docs_content_inspected": 140,
+  "tracked_files_total": 569,
+  "classified_files_total": 565,
+  "docs_content_inspected": 141,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,24 +12,23 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 133,
+    "document": 134,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
-    "source": 159,
-    "test": 151,
+    "source": 161,
+    "test": 152,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 69
+    "workflow": 70
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "d8479800ce5324a1f570ce29ba17bee6a04f64b0d03fb132fcc9251ebdd41d1d",
-  "evidence_fingerprint": "9170f35b774ecd6ca3f804d0337cb09c039e3150dbb56683dfb6964c68cdba69",
+  "finding_total": 2,
+  "inventory_fingerprint": "c0271fe6258ecdd7b0ffc4d6bb9aa19765fc405fcfdce7b3551d7287bcf63a2f",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -78,7 +77,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "20a300f0c7827047a20b73e2b6804986743e8a0a"
+      "blob": "0369f0b3c0bfd33ca9f325f03f3bfbb844f095de"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -240,6 +239,13 @@
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "f66c83179005f2be4db4a43f9c7c2e5e8fa43913"
+    },
+    {
+      "path": ".github/workflows/granada-case-builder.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "793f6c57919d25897f4d64986c4706d79544c2c2"
     },
     {
       "path": ".github/workflows/granada-checkmesh-region-evidence.yml",
@@ -610,7 +616,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "294dd87134ec19e07350c849ca2b1a49b6e469f4"
+      "blob": "8154efee6518a5d1488fa088e6f8348569c10474"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1236,6 +1242,13 @@
       "blob": "ae36f0abf70c1ec0b5d152c2912b16143c4c0588"
     },
     {
+      "path": "desktop/src/FoamLensDesktop/frontend/v25-case-builder.js",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "5ce7eff7db395c931c93756e2844db9d56176e43"
+    },
+    {
       "path": "desktop/src/FoamLensDesktop/frontend/v25-granada-field-source-dock.js",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1402,6 +1415,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "48243d016f8fd46d2554bad1cfd46ac9c9f34559"
+    },
+    {
+      "path": "desktop/tests/case-builder.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "8608d0d41ab3d403cc68f4b47fef19cc442097c4"
     },
     {
       "path": "desktop/tests/case-tags.test.cjs",
@@ -2304,7 +2324,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "3c16957ee1ed5c7dd1f87bff7f93c3d66a978a54"
+      "blob": "7e6cc2df47bba7dbf33ee8f4d5a124feed29d60b"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2797,6 +2817,13 @@
       "blob": "026ca56953bc8a0a2c20d6a9f8790d21aa621b63"
     },
     {
+      "path": "docs/GRANADA_INDEPENDENT_CASE_BUILDER_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "123ceb23150697eea677898e3aabab9a4e61033a"
+    },
+    {
       "path": "docs/GRANADA_INTEGRAL_2026-11-19.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3032,7 +3059,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "ac855ef4b4fa965779e77dcd9ccb2e8e5ef5a87d"
+      "blob": "fd27de35f507265dd0bcc18da65664dbe1dc71bd"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3194,6 +3221,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "1af5ea3d3c94c67d0490cb6f5f7be6c0e84da5e9"
+    },
+    {
+      "path": "tools/case_builder_native_smoke.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "63dbbe633a99eab3baacb7229185ae7ccc983f93"
     },
     {
       "path": "tools/compare-import-performance.cjs",
@@ -3953,15 +3987,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "6f39e2c55f0db2b9",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js, desktop/tests/solidification-front-proxy.spec.cjs, desktop/tests/thermocouple-xyz-mapping.spec.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
