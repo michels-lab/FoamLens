@@ -207,3 +207,29 @@ assert(source.includes("pfEl('pfHistorySliceExport').onclick=()=>pfExport('slice
 assert(source.includes('if(pfLast){pfPlot(pfLast);pfDrawHistorySlice()}'));
 console.log('Cell history slab: exact cell-center selection, weighted bins, missing coverage and CSV PASS');
 }
+
+
+// Scientific receipt is tied to actual loaded source, not fuzzy Field navigation.
+{
+ const receipt=new Function(source.slice(first,last)+';return pfExactFrameReceipt')();
+ const dim='[0 0 0 0 0 0 0]',rec={region:'metal',time:0,partition:'',sourcePath:'case/0/metal/alpha1'};
+ const good={...rec,supported:true,kind:'scalar',dimensions:dim,uniform:false,values:[0,.6,1],count:3,declaredCount:3};
+ const g={records:[rec,{...rec,time:1e-13,sourcePath:'case/close/metal/alpha1'}]},frame={mesh:{meshTime:null},layout:{mode:'reconstructed'},storage:'volume',set:[good]};
+ assert(receipt(g,'metal',0,frame).ok);
+ assert.deepStrictEqual(receipt(g,'metal',0,frame).sourcePaths,[rec.sourcePath]);
+ for(const bad of [{...good,time:1e-13},{...good,sourcePath:'wrong'},{...good,declaredCount:4},{...good,values:[0,null,1]},
+   {...good,dimensions:'[0 0 0 1 0 0 0]'},{...good,loadMeta:{closed:false}}])
+   assert(!receipt(g,'metal',0,{...frame,set:[bad]}).ok);
+ assert(!receipt(g,'metal',0,{...frame,mesh:{meshTime:1e-13}}).ok);
+ assert(!receipt({records:[rec,rec]},'metal',0,frame).ok);
+ assert(!receipt({records:[rec,{...rec,partition:'processor0',sourcePath:'p0/0/alpha1'}]},'metal',0,frame).ok);
+ const p0={...rec,partition:'processor0',sourcePath:'p0/0/alpha1'},p1={...rec,partition:'processor1',sourcePath:'p1/0/alpha1'};
+ const pframe={...frame,layout:{mode:'decomposed',parts:[{partition:p0.partition,snapshot:{time:null}},{partition:p1.partition,snapshot:{time:null}}]},set:[{...good,...p0},{...good,...p1}]};
+ assert.equal(receipt({records:[p0,p1]},'metal',0,pframe).crossingScope,'processor-internal-faces-only');
+ assert(!receipt({records:[p0,p1]},'metal',0,{...pframe,set:[pframe.set[0]]}).ok);
+ const m=cubeMesh([0,1,2]),geo=api.geometry(m),a=api.snapshot(m,geo,[0,1],setup(0)),b=api.snapshot(m,geo,[.1,.9],setup(1));
+ a.front.crossProcessorCoverageVerified=false;b.front.crossProcessorCoverageVerified=false;
+ const evo=api.evolution([a,b],[0,1]);assert(evo.ok);assert.equal(evo.rows[1].frontCentroidVelocityProxyMPerS,null);
+ assert.equal(evo.rows[1].velocityStatus,'incomplete-processor-interface-coverage');
+ console.log('Exact loaded phase source receipt, wrong clock/path/partition and incomplete processor front regression PASS');
+}

@@ -1,10 +1,14 @@
-# FoamLens Desktop v1.8.25
+# FoamLens Desktop v1.8.26
 
-**FoamLens Desktop v1.8.25 with frontend v51** is a source candidate, not yet published. Includes permanent 3D camera controls, direct HD PNG photography, floating Field/native fullscreen, scientific analysis and Case Health. Refined snappy is diagnostic-only; Case Builder and mesh experiments from #386 excluded. Owner physical acceptance pending.
+**FoamLens Desktop v1.8.26 with frontend v51** is the [published stable Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26), exact source `da7141383a485910f64f52cfa3c610b2d35cf867`. [Windows/QuickCup, 36-slot G5, publisher and actual downloaded public executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/48159792509) SUCCESS. Adds independent optional actual color scales, physical time and projected XYZ axes to HD PNGs and adaptive numerical corrections. Owner physical acceptance remains pending. Strict snappy diagnostic-only; #386, #400 and #401 features excluded.
 
-## Current verified published stable: v1.8.24
+## Previous published stable: v1.8.25
 
-[v1.8.24](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.24) remains the verified stable until the official release workflow publishes v1.8.25. [Publisher](https://github.com/michels-lab/FoamLens/actions/runs/45737560786) and [public binary audit](https://github.com/michels-lab/FoamLens/actions/runs/45738655721) passed.
+[v1.8.25](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25) is the official published Windows stable (2026-11-28 UTC). [Protected publisher](https://github.com/michels-lab/FoamLens/actions/runs/46093586120) succeeded on exact source 88f62018c7604577b86fe6075588e6d3fb4a8991; Setup and Portable with SHA-256 sidecars.
+
+## Previous published stable: v1.8.24
+
+[v1.8.24](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.24) is historical; [publisher](https://github.com/michels-lab/FoamLens/actions/runs/45737560786) and [public binary audit](https://github.com/michels-lab/FoamLens/actions/runs/45738655721) passed.
 
 ## Previous published stable: v1.8.23
 

@@ -9,7 +9,10 @@ param(
  [Parameter(Mandatory)][string]$OldSha,
  [Parameter(Mandatory)][string]$MainSha,
  [Parameter(Mandatory)][string]$WorkDir,
- [Parameter(Mandatory)][string]$Report
+ [Parameter(Mandatory)][string]$Report,
+ [string]$OldVersion='1.8.9',
+ [string]$NewVersion='1.8.10',
+ [switch]$VerifyTrustedResidue
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -52,6 +55,8 @@ function Uninstall() {
 # Hard fail BEFORE app or browser access on anything except disposable Actions Windows.
 Require ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:RUNNER_OS -eq 'Windows') 'G29 requires disposable GitHub-hosted Windows runner'
 Require ($OldSha -match '^[a-f0-9]{40}$' -and $MainSha -match '^[a-f0-9]{40}$' -and $OldSha -ne $MainSha) 'G29 source commits must represent two distinct originals'
+Require ($OldVersion -match '^\d+\.\d+\.\d+$' -and $NewVersion -match '^\d+\.\d+\.\d+$') 'G29 explicit versions required'
+Require ([version]$NewVersion -gt [version]$OldVersion) 'G29 versions must strictly increase'
 $workspace=[IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\')
 $base=[IO.Path]::GetFullPath($WorkDir).TrimEnd('\')
 $reportFile=[IO.Path]::GetFullPath($Report)
@@ -63,42 +68,65 @@ $oldSetup=(Resolve-Path -LiteralPath $OldInstaller).Path
 $newSetup=(Resolve-Path -LiteralPath $NewInstaller).Path
 $probe=(Resolve-Path -LiteralPath $ProbeDll).Path
 Require ((Split-Path -Leaf $old) -ceq 'FoamLens.exe' -and (Split-Path -Leaf $new) -ceq 'FoamLens.exe') 'G29 requires genuine original product binaries'
-Require ((Split-Path -Leaf $oldSetup) -ceq 'FoamLens-Setup-v1.8.9.exe' -and (Split-Path -Leaf $newSetup) -ceq 'FoamLens-Setup-v1.8.10.exe') 'G29 two actual original Inno versions missing'
+Require ((Split-Path -Leaf $oldSetup) -ceq "FoamLens-Setup-v$OldVersion.exe" -and (Split-Path -Leaf $newSetup) -ceq "FoamLens-Setup-v$NewVersion.exe") 'G29 two actual original Inno versions missing'
 Require ((Split-Path -Leaf $probe) -ceq 'FoamLensG24StorageProbe.dll') 'G29 requires immutable prior genuine WebView2 probe'
 $browserProfile=Join-Path $env:LOCALAPPDATA 'FoamLens\Desktop\WebView2'
-$oldFront=Join-Path $env:LOCALAPPDATA 'FoamLens\Desktop\1.8.9\app'
-$newFront=Join-Path $env:LOCALAPPDATA 'FoamLens\Desktop\1.8.10\app'
+$oldFront=Join-Path $env:LOCALAPPDATA "FoamLens\Desktop\$OldVersion\app"
+$newFront=Join-Path $env:LOCALAPPDATA "FoamLens\Desktop\$NewVersion\app"
 $token='G29-cross-version-'+[guid]::NewGuid().ToString('N')
 $installDir=Join-Path $base 'FoamLens instalación ñ'
 $sentinel=Join-Path $base 'unrelated-work-must-survive.txt'
 $browserWritten=$false
 $installed=$false
+$residuePath=Join-Path $newFront 'v99-granada-official-residue.js'
+$residueOwned=$false
+$residueVerified=$false
+$residueHash=$null
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 try {
  [IO.File]::WriteAllText($sentinel, 'synthetic unrelated file; G29 '+$OldSha.Substring(0,10))
  $sentinelHash=(Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash
  # Make old original installed v1.8.9 the producer, not a fake browser or synthetic frontend.
- Install $oldSetup 'original v1.8.9 install'
+ Install $oldSetup "original $OldVersion install"
  $installed=$true
  $installedExe=Join-Path $installDir 'FoamLens.exe'
  Require ((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash) 'G29 actual v1.8.9 installed binary differs from its own Portable'
- NativeSmoke $installedExe 'original old Installed first startup' '1.8.9'
+ NativeSmoke $installedExe 'original old Installed first startup' $OldVersion
  Probe 'absent' $oldFront
  Probe 'write' $oldFront
  $browserWritten=$true
- NativeSmoke $installedExe 'original old Installed restart' '1.8.9'
+ NativeSmoke $installedExe 'original old Installed restart' $OldVersion
  Probe 'verify' $oldFront
  # Prove correct old origin/profile and detect a wrong token; negative MUST fail.
  & dotnet $probe 'verify' $browserProfile $oldFront ($token+'-WRONG') 'foamlens.local'
  Require ($LASTEXITCODE -ne 0) 'G29 negative tampered-token browser readback was incorrectly accepted'
  # Real Inno same AppId and physical installation directory: direct installed-to-installed upgrade.
- Install $newSetup 'in-place genuine 1.8.9 to exact-main 1.8.10 upgrade'
+ Install $newSetup "in-place genuine $OldVersion to $NewVersion upgrade"
  Require ((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $new -Algorithm SHA256).Hash) 'G29 actual upgraded installed executable differs from exact original main'
- NativeSmoke $installedExe 'real upgraded Installed 1.8.10 startup' '1.8.10'
+ NativeSmoke $installedExe 'real upgraded Installed startup' $NewVersion
  Require ((Test-Path -LiteralPath (Join-Path $oldFront 'index.html')) -and (Test-Path -LiteralPath (Join-Path $newFront 'index.html'))) 'G29 originals did not retain both version-specific frontends'
  Probe 'verify' $newFront
- NativeSmoke $new 'exact-main Portable after original installed version upgrade' '1.8.10'
+ if($VerifyTrustedResidue){
+   # The existing independent G24 probe has just verified BOTH synthetic stores.
+   # An unbundled marker would overwrite only its disposable LocalStorage sentinel.
+   Require (-not(Test-Path -LiteralPath $residuePath)) 'G29 refuses to overwrite an existing residue'
+   $marker="window.localStorage.setItem('__foamlens_granada_g24_storage_probe_v1','$token-UNTRUSTED');"
+   [IO.File]::WriteAllText($residuePath,$marker,[Text.Encoding]::UTF8)
+   $residueOwned=$true
+   $residueHash=(Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash
+   NativeSmoke $installedExe 'original Installed with benign unbundled marker' $NewVersion
+   Require ((Test-Path -LiteralPath $residuePath) -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash) 'G29 installed residue witness missing or altered'
+   Probe 'verify' $newFront
+ }
+ NativeSmoke $new 'original Portable after installed version upgrade' $NewVersion
  Probe 'verify' $newFront
+ if($VerifyTrustedResidue){
+   Require ((Test-Path -LiteralPath $residuePath) -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash) 'G29 portable residue witness missing or altered'
+   Remove-Item -LiteralPath $residuePath -Force
+   $residueOwned=$false
+   Require (-not(Test-Path -LiteralPath $residuePath)) 'G29 synthetic residue cleanup failed'
+   $residueVerified=$true
+ }
  # Browser readback must depend on secure origin and actual original profile, not physical frontend path.
  Probe 'verify' $oldFront
  & dotnet $probe 'absent' $browserProfile $newFront $token 'isolation.foamlens.local'
@@ -108,7 +136,7 @@ try {
  Require ($LASTEXITCODE -eq 0) 'G29 Developer separate profile leaked production browser data'
  Uninstall
  $installed=$false
- NativeSmoke $new 'exact-main Portable after real uninstall' '1.8.10'
+ NativeSmoke $new 'original Portable after real uninstall' $NewVersion
  Probe 'verify' $newFront
  Probe 'clear' $newFront
  $browserWritten=$false
@@ -117,9 +145,9 @@ try {
  New-Item -ItemType Directory -Path (Split-Path -Parent $reportFile) -Force | Out-Null
  @{
     schema='foamlens/g29-real-cross-version-windows-webview2/1'
-    oldOriginalRef='v1.8.9'
+    oldOriginalRef='v'+$OldVersion
     oldOriginalSha=$OldSha
-    newOriginalVersion='1.8.10'
+    newOriginalVersion=$NewVersion
     newOriginalSha=$MainSha
     genuineOldNewNativeInstallers=2
     actualInstalledToInstalledUpgrade=$true
@@ -132,14 +160,19 @@ try {
     newPortableAfterUninstallVerified=$true
     preservedUnrelatedFileSha256=$true
     syntheticBrowserKeysCleaned=$true
+    officialInstalledAndPortableRejectedUnbundledResidue=$residueVerified
     userSettingsSchemaMigrationProven=$false
     physicalDpiAndRealUserDataProven=$false
     officialAuthenticodeSigned=$false
     independentlyNumericalScienceProven=$false
     releaseReady=$false
  } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportFile -Encoding utf8
- Write-Host 'G29 PASS: original installed 1.8.9 -> original current-main 1.8.10; real WebView2 LS+IDB preserved, isolated and cleaned'
+ Write-Host "G29 PASS: original installed $OldVersion -> $NewVersion; real WebView2 LS+IDB preserved, isolated and cleaned"
 } finally {
+ if($residueOwned -and (Test-Path -LiteralPath $residuePath)){
+   if($residueHash -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash){Remove-Item -LiteralPath $residuePath -Force}
+   else {Write-Warning 'G29 synthetic residue changed; do not delete unknown file; runner is disposable'}
+ }
  if($browserWritten -and (Test-Path -LiteralPath (Join-Path $newFront 'index.html'))) {
    try { Probe 'clear' $newFront } catch { Write-Warning 'G29 synthetic cleanup failed; disposable runner will be destroyed' }
  } elseif($browserWritten -and (Test-Path -LiteralPath (Join-Path $oldFront 'index.html'))) {

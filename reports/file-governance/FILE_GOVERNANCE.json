@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 550,
-  "classified_files_total": 546,
-  "docs_content_inspected": 131,
+  "tracked_files_total": 564,
+  "classified_files_total": 560,
+  "docs_content_inspected": 140,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,23 +12,24 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 124,
+    "document": 133,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
-    "source": 157,
-    "test": 150,
+    "source": 159,
+    "test": 151,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 67
+    "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "b964f900dbc8e6f2f73520b6f845858f908d349079563526ea7e52bd0ca549be",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "d8479800ce5324a1f570ce29ba17bee6a04f64b0d03fb132fcc9251ebdd41d1d",
+  "evidence_fingerprint": "9170f35b774ecd6ca3f804d0337cb09c039e3150dbb56683dfb6964c68cdba69",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -458,11 +459,25 @@
       "blob": "b0f638995e20787c980486d33799be09d6685290"
     },
     {
+      "path": ".github/workflows/granada-g8-verified-native-footprint.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "c0a7df4e13483abce567ae8ca7fbcd622cecd46d"
+    },
+    {
       "path": ".github/workflows/granada-multiregion-energy.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "079ae9a046373726f9b5f2e64cb15e32dfa9ca6c"
+    },
+    {
+      "path": ".github/workflows/granada-official-windows-upgrade.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "db6dee423a61dcc214d913ab2f7ab3e522869544"
     },
     {
       "path": ".github/workflows/granada-original-command-search.yml",
@@ -595,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "65c635fb31eb1e3078d98be3bb2d255877d9a33e"
+      "blob": "294dd87134ec19e07350c849ca2b1a49b6e469f4"
     },
     {
       "path": ".michelslab/project.yml",
@@ -616,7 +631,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "f0d0c715d180731870cc36a31602193f7b25d9d9"
+      "blob": "e9a481a7086c62cc97ea6a105a5bc716bea61fe3"
     },
     {
       "path": "LICENSE",
@@ -637,7 +652,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "a0132e9e764fc3114805184bc2139f942e4435d8"
+      "blob": "8b6b02eb8da808d63b2eca776dffd6bcb840e886"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -651,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "6a1fd6fbb0baaeb3aa2f5796c4f40808b25defb2"
+      "blob": "fa86b5348daa20df95670f930af63021ea85a7ab"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -665,7 +680,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "68a74d5f6001899b826e44aa118c8f26cf8d4197"
+      "blob": "284fe8580125d85ff8bd080959b4956fd8b7645f"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -707,7 +722,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "d07972b767820bf614db25bcd0e242b329513123"
+      "blob": "5e575a4f1d1e25b9fe10582657cc3cd584069553"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -833,7 +848,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "e143f3877c6f8aa1cf4256d50c57a14a24e750f0"
+      "blob": "b4394e48a5a9ed0ee366d8e94ca439dadfe1fff0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -1127,7 +1142,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2f9ba89bf6ad97f5db9682fae8f6123280171222"
+      "blob": "b294790117e6bdc8ce94863cf2ea4b96c419dabd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js",
@@ -1204,14 +1219,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "82773328cb72593badf59ded947f706219dade72"
+      "blob": "5a2fcab3bda969737ee2774b49e63e4b4f2cd6c0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cad73d4194eb5d18e7b5f0bb6f47f9faee973242"
+      "blob": "f446bac26fe508f8f7ab7ffeff55e56abbd45e95"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js",
@@ -1512,7 +1527,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6832a818b45a98f419fe52bed6a7bb9ae94c83b3"
+      "blob": "be673a04c2e1b44442a1a2a998fc0de7743545be"
     },
     {
       "path": "desktop/tests/experimental-validation.test.cjs",
@@ -2044,7 +2059,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76276bd077a2ee39a68f3efeeb5badf1038767c2"
+      "blob": "7d8c0af5f3b5541fb28c2e7c30a40fdb0145e7d9"
     },
     {
       "path": "desktop/tests/solidification-front-role-window.spec.cjs",
@@ -2114,7 +2129,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bd6cb91fbbd840ba2cd6a228907b334fa7123c5c"
+      "blob": "e4a1a2bfcbcbbd805d2921bd9ecc9a8eed56956c"
     },
     {
       "path": "desktop/tests/timeseries-provenance.test.cjs",
@@ -2289,7 +2304,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "62c1ed6afcece086ff86a92b3733b374a8168930"
+      "blob": "3c16957ee1ed5c7dd1f87bff7f93c3d66a978a54"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2474,11 +2489,25 @@
       "blob": "e726a11107fa6c2c722a1ca5fe369da63b11318c"
     },
     {
+      "path": "docs/GRANADA_CELL_ARRIVAL_RESIDENCE_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ec26da073685670ca422c4dec0ae979e85201df8"
+    },
+    {
       "path": "docs/GRANADA_CELL_BUDGET_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "9058323996f718c54a3d862760a0889b34fb96d6"
+    },
+    {
+      "path": "docs/GRANADA_CELL_HISTORY_SPATIAL_SLAB_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "9cae88468a5ab58ddc71a85d2bb6d8c8fd85b8d7"
     },
     {
       "path": "docs/GRANADA_DERIVED_FIELDS_2026-11-27.md",
@@ -2500,6 +2529,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "3620444fa8124e8ee0d25f2640589265a54e7e9e"
+    },
+    {
+      "path": "docs/GRANADA_EXACT_EQUIVALENT_OBSERVABLES_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "a76162c9f9db4c49c9100f88c3f935fec2c929a5"
     },
     {
       "path": "docs/GRANADA_EXPERIMENTAL_PHASE_ROLE_2026-11-03.md",
@@ -2747,6 +2783,13 @@
       "blob": "54473f55f315dbf7825455e7bf97e8a196772b24"
     },
     {
+      "path": "docs/GRANADA_G8_REAL_B13_NATIVE_CAPTURE_2026-10-21.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0202ef8e3c14a45ffac99ab4ad72c8cf0f23b8e1"
+    },
+    {
       "path": "docs/GRANADA_G8_TIMESERIES_COMPACT_2026-10-21.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2787,6 +2830,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "8bce469fb07fca2957e4079f12b6d879cf6134b2"
+    },
+    {
+      "path": "docs/GRANADA_OFFICIAL_RESIDUE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "aaf436d05d6439025e4006d94e52f376731e40d5"
+    },
+    {
+      "path": "docs/GRANADA_OFFICIAL_UPGRADE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "2bf4663fd0bccf46f9a1ee80edb1dabf7321b391"
     },
     {
       "path": "docs/GRANADA_ORIGINAL_COMMAND_SEARCH_2026-10-21.md",
@@ -2831,6 +2888,13 @@
       "blob": "7ddc5cc77bd9404c50217ae822f79767756490f6"
     },
     {
+      "path": "docs/GRANADA_SCIENCE_EXTRACTION_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "1f08a297e5d08ebeaeac5a46925186230f5bf099"
+    },
+    {
       "path": "docs/GRANADA_SCIENTIFIC_REPORT_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2857,6 +2921,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "c49257f8cf8259390b0db0cd1c3b2791db412c47"
+    },
+    {
+      "path": "docs/GRANADA_THERMAL_CURVE_TEMPORAL_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "fbcbb1e9e19058d502593366043751735b78450d"
+    },
+    {
+      "path": "docs/GRANADA_THERMAL_LEVELS_COOLING_PLOT_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5cf698d434ebac2591d026feee50bcccacc8f242"
     },
     {
       "path": "docs/GRANADA_THERMAL_PHASE_PREVIEW_2026-11-27.md",
@@ -2954,7 +3032,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5d47e48f84d7bccd6a3cdeb27fc38f95deab2269"
+      "blob": "ac855ef4b4fa965779e77dcd9ccb2e8e5ef5a87d"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3458,14 +3536,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a32ab46c79e69dfcaa438357f7d01411f16a3af7"
+      "blob": "290c2ad78fe32df7797ce1fc7aa9e43bfe91ebc1"
     },
     {
       "path": "tools/granada_g29_upgrade_guards.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c28deef6bb76ee40679813951ce2c36964a9ce77"
+      "blob": "8ccbd0740fcb138f8a15480d76d4835186767f96"
     },
     {
       "path": "tools/granada_g30_browser_network_probe/FoamLensG30BrowserNetworkProbe.csproj",
@@ -3592,6 +3670,20 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "7973dd5389b60cac31da52988f37c330acda7368"
+    },
+    {
+      "path": "tools/granada_g8_native_plot_visibility_gate.py",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "d722283bdc0b7b3789a1e78f55f1d52af36458ff"
+    },
+    {
+      "path": "tools/granada_official_windows_upgrade.test.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "259f7a359b7f51c1bcb1deb2418f1c1255a8ffdb"
     },
     {
       "path": "tools/granada_visual_review.cjs",
@@ -3741,6 +3833,13 @@
       "blob": "512811c07b1815165e2affebc67ddce928442ba1"
     },
     {
+      "path": "tools/test_granada_g8_native_plot_visibility_gate.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "26676ec9eb9c6e2f541985034828d058efbeecb0"
+    },
+    {
       "path": "tools/test_granada_visual_review.cjs",
       "role": "test",
       "purpose": "code/test implementation",
@@ -3854,6 +3953,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "6f39e2c55f0db2b9",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js, desktop/tests/solidification-front-proxy.spec.cjs, desktop/tests/thermocouple-xyz-mapping.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",

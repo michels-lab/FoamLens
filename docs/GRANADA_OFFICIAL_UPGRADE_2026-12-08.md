@@ -1,0 +1,3 @@
+# Granada — actual official 1.8.10 → 1.8.25 upgrade
+
+P0 #252 and #238 remain open. Exact public tags share Inno AppId and new source uses trusted embedded loader. Reuse G29 with explicit version parameters and G24 independent Chromium probe. Download four actual official executables; check pinned SHA256 plus official sidecars. Actual same-directory upgrade, LocalStorage/IndexedDB, origin/developer isolation and synthetic cleanup. No user data, release, or signing claim. Actual native CI pending; residue rejection remains separately covered by historical G49 and requires current official-binary revalidation. No claim of full closure.

@@ -1,3 +1,11 @@
+## Desktop v1.8.26 — Scientific HD photography and adaptive numerical integrity (2026-12-08)
+
+- HD Photo: independent optional color scale, physical simulation time and projected XYZ axes. Default scale/time on, axes off. Real GPU rendering, eight combinations including clean scene, exact PNG, white/black/transparent backgrounds, 1920/3840/7680/custom long edge and viewport restoration.
+- Actual uploaded manual/shared/per-region color range, palette, field/component and units. Uniform fields and percent difference handled; geometry-only layers have no invented measured scale. Time and projected physical XYZ axes correspond to the selected view.
+- Adaptive temporal/spatial derivatives, exact piecewise-linear weighted thermal RMS, observed heating/cooling and phase variation conserving net signal change, missing numeric inputs not treated as measured zeros (#395).
+- #396 passed actual Windows installed/portable PNG decoding, eight option combinations, secondary view, restoration and G5 36/36 captures. [Exact source publisher and post-publication integrity audit](https://github.com/michels-lab/FoamLens/actions/runs/48159792509) passed; [v1.8.26](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26) stable. Owner physical and experimental acceptance pending.
+- Strict refined snappyHexMesh remains diagnostic-only; no quality gate relaxed and no #386 experiments integrated.
+
 ## Desktop v1.8.25 — HD 3D photography and floating Field (2026-11-27)
 
 - Permanent 3D camera tools and direct HD Photo on each view A–D/Δ; actual GPU render at requested long edge (1920, 3840, 7680 or custom), white/black/transparent backgrounds and original viewport restoration. Scene-only PNG; annotated thesis figures remain available through Multi-panel export.
@@ -7,7 +15,7 @@
 - Cellwise calculator, gradients, native-time statistics, Fourier flux, phase volumes and explicitly scoped transient mass/energy/shrinkage diagnostics. Constant or tabulated Cp, k and phase densities; no extrapolation or latent-heat double counting. Material CSV/TSV, JSON and OpenFOAM table-pair fragments.
 - Discrete interface/void candidates, not certified shrinkage cavities; contextual scientific tools and HTML/JSON research report snapshots. Full raw exports remain separate. Existing configurable resource budgets and convex geometry restrictions apply.
 - Scientific Case Health (#380): independent asynchronous log/checkMesh/CSV ownership and correct nonfatal Foundation sigFpe startup; actual failures remain detectable.
-- Source candidate only until exact Windows build, strict native visual matrix, official publisher and public integrity audit succeed. Actual B14/C14 and owner interaction/scientific acceptance pending. Case Builder and selected-distro routing (#386) excluded; refined snappyHexMesh remains diagnostic-only (#148).
+- Published after exact Windows build and protected publisher run 46093586120 succeeded; historical release v1.8.25. Actual B14/C14 and owner interaction/scientific acceptance pending. Case Builder and selected-distro routing (#386) excluded; refined snappyHexMesh remains diagnostic-only (#148).
 
 ## Desktop v1.8.24 — GRANADA CAD and native Mesh Studio (2026-11-25)
 

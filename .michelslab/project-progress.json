@@ -9,11 +9,11 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Reconciled #386 CAD/WSL/Case Builder/front/thermocouples candidate with integrated scientific HD photos",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/386",
-  "source_head_sha": "120aba3425fc8c729f96fc7d54e3081487bdc2dd",
-  "latest_verified_stable": "v1.8.25",
-  "release_hold": true,
+  "phase": "Stable v1.8.26; #402 front/TC integrated; #400 native test repaired; #403 Windows and Foundation gates passed, overall gate queued; #404 exact multipanel candidate",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/402",
+  "source_head_sha": "1ad34d35b68594b3edd8803ba38db43f58c3ac01",
+  "latest_verified_stable": "v1.8.26",
+  "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
     {
@@ -48,7 +48,8 @@
       "status": "verified",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/actions/runs/44610914730",
-        "https://github.com/michels-lab/FoamLens/pull/371"
+        "https://github.com/michels-lab/FoamLens/pull/371",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48167065224"
       ]
     },
     {
@@ -117,7 +118,8 @@
       "status": "pending",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/151",
-        "https://github.com/michels-lab/FoamLens/issues/152"
+        "https://github.com/michels-lab/FoamLens/issues/152",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48166533061"
       ]
     },
     {
@@ -127,7 +129,10 @@
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/153",
         "https://github.com/michels-lab/FoamLens/issues/154",
-        "https://github.com/michels-lab/FoamLens/issues/156"
+        "https://github.com/michels-lab/FoamLens/issues/156",
+        "https://github.com/michels-lab/FoamLens/pull/401",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+        "https://github.com/michels-lab/FoamLens/pull/402"
       ]
     },
     {
@@ -139,7 +144,9 @@
         "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.21",
         "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.23",
         "https://github.com/michels-lab/FoamLens/actions/runs/45453842079",
-        "https://github.com/michels-lab/FoamLens/actions/runs/45455714749"
+        "https://github.com/michels-lab/FoamLens/actions/runs/45455714749",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
       ]
     },
     {
@@ -151,24 +158,45 @@
       ]
     }
   ],
-  "next_step": "Exact combined CI; repair strict native quality failures; preserve separate #397 release convergence",
-  "limitations": "Historical 8/15, V2 N/D. Draft reconciliation, no product acceptance or release claim. Owner physical acceptance and strict refined snappy remain pending.",
+  "next_step": "Exact #400/#404 Windows/Granada CI; complete remaining #403 global gate and reconcile #386 strict CAD after independent extraction merges; owner physical acceptance and next exact stable release remain pending.",
+  "limitations": "8/15 verified milestones unchanged; V2 baseline N/D. #402 integrated; #400/#403/#404 not yet public. #403 actual Foundation 13/14 and Windows pass, global gate queued. #386 strict snappy unresolved. Plot identity in #404 metadata-based, not sample hash. Full frame/aligned arrays remain in RAM; actual owner B14/C14, DPI and experimental acceptance outstanding.",
   "last_granada": {
-    "as_of": "2026-11-25",
+    "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "b88df9f67f260053848c960856df862b1525f267",
-    "scope": "Official stable v1.8.24 verified; start G-C 4.1 WSL preflight",
+    "source_code_sha": "946f281008084c8744bfb783ca5b63b13af2cb07",
+    "scope": "Integrate independent solidification-front and thermocouple science; deliver exact multipanel thesis export candidate; repair native field streaming test after fresh-read API change; converge existing Case Builder validation.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45738655721"
+      "https://github.com/michels-lab/FoamLens/pull/210",
+      "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48167065224",
+      "https://github.com/michels-lab/FoamLens/pull/401",
+      "https://github.com/michels-lab/FoamLens/commit/2cfaff503467af6526582af05f36dd79f3007974",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+      "https://github.com/michels-lab/FoamLens/pull/400",
+      "https://github.com/michels-lab/FoamLens/commit/06ec54b0c97f718d5a29ed26c02ac1c5a476b744",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165177133",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168070060",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168070041",
+      "https://github.com/michels-lab/FoamLens/pull/402",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166532982",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166533061",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166533270",
+      "https://github.com/michels-lab/FoamLens/pull/403",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168537696",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48154544233",
+      "https://github.com/michels-lab/FoamLens/commit/946f281008084c8744bfb783ca5b63b13af2cb07",
+      "https://github.com/michels-lab/FoamLens/commit/3a41deffb00ef5cea667a786eeb9b613d7654c1e",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48170963397",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168537755",
+      "https://github.com/michels-lab/FoamLens/pull/404",
+      "https://github.com/michels-lab/FoamLens/commit/9e0846f3952d004a956813c9145003fcdae4a69c",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48171115407",
+      "https://github.com/michels-lab/FoamLens/pull/386"
     ],
-    "pending": "Validate exact native/Windows CI for #383; add explicit distribution selection and staging evidence; resolve strict snappy 4.3; owner acceptance."
+    "pending": "Exact #400/#404 Windows/Granada CI; complete remaining #403 global gate and reconcile #386 strict CAD after independent extraction merges; owner physical acceptance and next exact stable release remain pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -191,46 +219,21 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "v1.8.25 published; owner physical acceptance and strict snappy still pending",
+      "status": "v1.8.26 officially published; native strict snappy quality and owner physical acceptance pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
         "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
         "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
         "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
-        "https://github.com/michels-lab/FoamLens/actions/runs/45738655721"
+        "https://github.com/michels-lab/FoamLens/actions/runs/45738655721",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
       ],
       "pending": [
         "owner real C3D04/C3D05",
         "4.3 strict refined snappy remains diagnostic-only"
       ]
-    }
-  },
-  "granada_wsl_native_checkpoint": {
-    "candidate": "7678251a28f88fffd1cbcf6c856d894b367d6c2c",
-    "windows_build_errors": 0,
-    "cad_cartesian_self_test_exit": 0,
-    "foundation": {
-      "13": {
-        "passed": 13,
-        "total": 17,
-        "concave_single_multi_advanced": [
-          144,
-          132,
-          489
-        ],
-        "small_determinant_conformal_bands": 96
-      },
-      "14": {
-        "passed": 13,
-        "total": 17,
-        "concave_single_multi_advanced": [
-          144,
-          132,
-          490
-        ],
-        "small_determinant_conformal_bands": 96
-      }
     }
   }
 }

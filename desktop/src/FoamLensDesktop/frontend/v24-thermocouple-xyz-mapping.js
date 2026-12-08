@@ -85,18 +85,18 @@ function tcLocate(mesh,xyz,contains,nearby){
     cellId:actual[0].cellId,centerDistanceM:actual[0].dist,pointM:xyz,verified:true,
     touchingCells:actual.length}
 }
-function tcInterpolate(p,t,exact=false){
+function tcInterpolate(p,t){
   if(p.length<2||t<p[0][0]||t>p.at(-1)[0])return null;
   let l=0,r=p.length-1;
   while(l<=r){
     const m=(l+r)>>1;
-    if(exact?p[m][0]===t:Math.abs(p[m][0]-t)<=1e-12*Math.max(1,Math.abs(t),Math.abs(p[m][0])))
+    if(p[m][0]===t)
       return{value:p[m][1],method:'source-time'};
     if(p[m][0]<t)l=m+1;else r=m-1
   }
   if(l<=0||l>=p.length)return null;
   const a=p[l-1],b=p[l],w=(t-a[0])/(b[0]-a[0]);
-  return{value:a[1]+w*(b[1]-a[1]),method:'linear-time'}
+  return{value:a[1]*(1-w)+b[1]*w,method:'linear-time'}
 }
 
 // Incremental import reuses the shared CSV delimiter/number grammar.
@@ -269,8 +269,9 @@ function tcCompare(sim,experimental,settings={}){
   const overlapStart=Math.max(a[0][0],expShifted[0][0]),overlapEnd=Math.min(a.at(-1)[0],expShifted.at(-1)[0]);
   const requestedStart=settings.startTimeS==null||settings.startTimeS===''?null:tcNumber(settings.startTimeS),requestedEnd=settings.endTimeS==null||settings.endTimeS===''?null:tcNumber(settings.endTimeS);
   if(requestedStart!==null&&!Number.isFinite(requestedStart)||requestedEnd!==null&&!Number.isFinite(requestedEnd)||requestedStart!==null&&requestedEnd!==null&&requestedEnd<=requestedStart)return invalid('Invalid explicit physical time window');
-  const commonStart=Math.max(overlapStart,requestedStart??overlapStart),commonEnd=Math.min(overlapEnd,requestedEnd??overlapEnd);
-  if(!(commonEnd>commonStart))return invalid('No shared real physical-time interval; extrapolation forbidden');
+  const commonStart=requestedStart??overlapStart,commonEnd=requestedEnd??overlapEnd;
+  if(!(commonEnd>commonStart)||commonStart<overlapStart||commonEnd>overlapEnd)
+    return invalid('Requested physical-time interval must be entirely inside original shared coverage; extrapolation forbidden');
   const rows=[];
   for(const [t,e] of expShifted){
     if(t<commonStart||t>commonEnd)continue;

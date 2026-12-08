@@ -14,8 +14,9 @@ function verify(s,w){
   has(s,/RUNNER_ENVIRONMENT\s+-eq\s+'github-hosted'/,'G29 must refuse real user Windows machines');
   has(s,/RUNNER_OS\s+-eq\s+'Windows'/,'G29 must require Windows runner');
   has(s,/\$OldSha\s+-ne\s+\$MainSha/,'must genuinely compare distinct versions');
-  has(s,/FoamLens-Setup-v1\.8\.9\.exe/,'real old installer required');
-  has(s,/FoamLens-Setup-v1\.8\.10\.exe/,'real new installer required');
+  has(s,/FoamLens-Setup-v\$OldVersion\.exe/,'real old installer required');
+  has(s,/FoamLens-Setup-v\$NewVersion\.exe/,'real new installer required');
+  has(s,/\[version\]\$NewVersion -gt \[version\]\$OldVersion/,'strict increasing versions required');
   has(s,/Install\s+\$oldSetup[\s\S]*Install\s+\$newSetup/,'old installed must be upgraded in-place to new installed');
   has(s,/Probe 'write' \$oldFront/,'real old version must write Chromium state');
   has(s,/Probe 'verify' \$newFront/,'new original frontend must read unchanged browser state');
@@ -41,7 +42,7 @@ function verify(s,w){
 }
 test('original two-version source and fail-closed Windows workflow',()=>verify(script,workflow));
 test('negative: cannot swap in same-version test',()=>{
- assert.throws(()=>verify(script.replace('FoamLens-Setup-v1.8.9.exe','FoamLens-Setup-v1.8.10.exe'),workflow),/old installer/);
+ assert.throws(()=>verify(script.replace('FoamLens-Setup-v$OldVersion.exe',()=> 'FoamLens-Setup-v$NewVersion.exe'),workflow),/old installer/);
 });
 test('negative: must reject tampered browser readback',()=>{
  assert.throws(()=>verify(script.replace('($token+\'-WRONG\')','($token)'),workflow),/tampered-token/);

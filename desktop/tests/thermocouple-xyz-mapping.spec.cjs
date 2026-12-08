@@ -205,3 +205,17 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  }
  console.log('Experimental >4 MiB incremental parser, exact row count, strict rows, close physical times PASS');
 }
+
+
+// Exact source clocks: a requested interval outside measured overlap is not
+// silently clipped, and neighboring representable source times are distinct.
+{
+ assert(!api.compare(sim,exp,{...config,startTimeS:-.5,endTimeS:1.5}).valid);
+ assert(!api.compare(sim,exp,{...config,startTimeS:.5,endTimeS:2.5}).valid);
+ const x=new Function(source.slice(p,q)+';return tcInterpolate')();
+ const fine=[[0,300],[1e-13,310],[2e-13,320],[1,330]];
+ assert.equal(x(fine,1e-13).value,310);
+ assert.equal(x(fine,1.5e-13).method,'linear-time');
+ near(x(fine,1.5e-13).value,315);
+ assert.equal(x(fine,-1e-14),null);
+}
