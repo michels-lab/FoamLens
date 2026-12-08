@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 591,
-  "classified_files_total": 587,
-  "docs_content_inspected": 161,
+  "tracked_files_total": 592,
+  "classified_files_total": 588,
+  "docs_content_inspected": 162,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 153,
+    "document": 154,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -24,11 +24,12 @@
     "workflow": 70
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "16489422d22f6bb5c7c731b0638ab8599cb6331e476dc3e8a5107f2630934102",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "ac139b04939af60ef7259ee9cae245349c756b2e5098746961949fedb02cca98",
+  "evidence_fingerprint": "1d44de683d804b2ab54130df6339e2449a40fc25eee38defb5c2acd745280f55",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1057,7 +1058,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b9893e48f7fb6ad6791685204c50cebadc0307aa"
+      "blob": "5684de50f01d83d71db1bca2d28ee95900591253"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1827,7 +1828,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ef7aa670609078b7352457687d7a911cf59f42fb"
+      "blob": "06c28b2e67cd3463af6c7beb4d049775d6465211"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2584,6 +2585,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "7b09e3ef1a9469584dbc70ef5b21bf7c50f2f075"
+    },
+    {
+      "path": "docs/GRANADA_FIGURE_VIEWPORT_ASPECT_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "975b7f52e2ed27c916f661915b7852e519f683c3"
     },
     {
       "path": "docs/GRANADA_FULL_EXECUTION_2026-11-17.md",
@@ -4141,6 +4149,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "b891825a731751b9",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
