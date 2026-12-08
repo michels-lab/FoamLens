@@ -63,7 +63,9 @@ function rxDimensions(s){return String(s?.field?.dimensions||s?.dimensions||'')}
 function rxField(s){return String(s?.field?.canonical||s?.field?.raw||s?.field?.name||s?.name||'')}
 function rxPayload(s){
   if(!s)return null;
-  const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=Number(s?.profileTime);
+  const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=rxScientificNumber(s?.profileTime),logSubIteration=rxScientificNumber(s?.logSubIter);
+  const sourceXCount=Array.isArray(s.t)?s.t.length:0,sourceYCount=Array.isArray(s.y)?s.y.length:0,pairedCount=Math.min(sourceXCount,sourceYCount);
+  const coverage={sourceXCount,sourceYCount,pairedCount,exportedCount:points.length,invalidPairedCount:pairedCount-points.length,unpairedXCount:sourceXCount-pairedCount,unpairedYCount:sourceYCount-pairedCount,complete:sourceXCount===sourceYCount&&points.length===pairedCount};
   const axis=dtype==='profile'?'spatial-coordinate':dtype==='log'?'physical-time / timestep-index':'physical-time';
   const rows=points.map((p,i)=>{
     if(dtype==='profile')return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:Number.isFinite(profileTime)?profileTime:null};
@@ -90,9 +92,10 @@ function rxPayload(s){
       unit,
       xSemantic:axis,
       profile:{time:Number.isFinite(profileTime)?profileTime:null,line:s?.profileLine||'',lineKey:s?.profileLineKey||'',axis:s?.profileAxis||'',coordinateUnit:s?.profileCoordUnit||''},
-      log:{family:s?.logFamily||'',root:s?.logRoot||'',metric:s?.logMetric||'',subIteration:Number.isFinite(Number(s?.logSubIter))?Number(s.logSubIter):null},
+      log:{family:s?.logFamily||'',root:s?.logRoot||'',metric:s?.logMetric||'',subIteration:logSubIteration},
       provenance:rxProvenance(s)
     },
+    coverage,
     statistics:rxStats(points),
     points:rows
   }
@@ -127,6 +130,7 @@ function rxCsv(payload){
     '# sourcePath='+(d.provenance?.sourcePath||''),
     '# derivedKind='+(d.provenance?.derivedKind||''),
     '# provenance='+JSON.stringify(d.provenance||{}),
+    ...(payload.coverage?['# coverage='+JSON.stringify(payload.coverage)]:[]),
     '# statistics='+JSON.stringify(payload.statistics||{})
   ];
   let header;
@@ -146,7 +150,7 @@ function rxFileStem(s){
   return raw.replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,120)||'FoamLens_series'
 }
 function rxDownload(format){
-  const s=rxSelectedSeries(),p=rxPayload(s);if(!p||!rxFinitePoints(s).length){flSetIssue('rxExportNote','export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});return}flClearIssue('rxExportNote');
+  const s=rxSelectedSeries(),p=rxPayload(s);if(!p||!p.points.length){flSetIssue('rxExportNote','export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});return}flClearIssue('rxExportNote');
   const stem=rxFileStem(s);
   if(format==='csv')downloadText(stem+'.csv',rxCsv(p),'text/csv');
   else downloadText(stem+'.json',JSON.stringify(p,null,2),'application/json')
@@ -156,7 +160,7 @@ function rxRefresh(){
   const points=s?rxFinitePoints(s):[],ready=!!(s&&points.length),note=document.getElementById('rxExportNote');
   const j=document.getElementById('rxExportJson'),c=document.getElementById('rxExportCsv');if(j)j.disabled=!ready;if(c)c.disabled=!ready;
   if(!ready){flSetIssue(note,'export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});}
-  else{flClearIssue(note);if(note)note.textContent=(typeof diagEs==='function'&&diagEs())?'Incluye datos, unidades, estadísticas, caso/región y procedencia de la transformación.':'Includes data, units, statistics, case/region, and transformation provenance.'}
+  else{flClearIssue(note);if(note){const es=typeof diagEs==='function'&&diagEs(),sourceX=Array.isArray(s.t)?s.t.length:0,sourceY=Array.isArray(s.y)?s.y.length:0,omitted=Math.max(sourceX,sourceY)-points.length;note.textContent=(es?'Incluye datos, unidades, estadísticas, caso/región y procedencia de la transformación.':'Includes data, units, statistics, case/region, and transformation provenance.')+' '+(es?'Muestras válidas: ':'Valid samples: ')+points.length+'/'+Math.max(sourceX,sourceY)+(omitted?' · '+(es?'Omitidas (inválidas o sin pareja): ':'Omitted (invalid or unpaired): ')+omitted:'')}}
   if(j)j.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (JSON)':'Export series + metadata (JSON)';
   if(c)c.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (CSV)':'Export series + metadata (CSV)'
 }
