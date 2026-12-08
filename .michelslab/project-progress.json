@@ -161,8 +161,8 @@
       ]
     }
   ],
-  "next_step": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending.",
-  "limitations": "8/15 unchanged (53% rounded; 53.3% exact), V2 N/D. Actual Foundation 13/14 cuboid fixtures 512/1200 cells, zero concavity and nonorthogonality, determinant 1; complete prior core workflow failed after scenario PASS from disposed JsonDocument; new harness candidate unverified. Original strict snappy 144/132/489 concavity and determinant failure remains; #405 baseline red. #411 21 direct V8 assertions and syntax PASS, native pending. #408 old 6/6 PASS including Windows, new head must be revalidated. #409 doc merge not functional milestone. No new release, owner data or CFD changed. Store pause retained; source guard is valid, master literal audit drift remains blocked on overlap with #51.",
+  "next_step": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending. Revalidate Windows exact base with repaired README release-version contract after pending native runs.",
+  "limitations": "8/15 unchanged (53% rounded; 53.3% exact), V2 N/D. Actual Foundation 13/14 cuboid fixtures 512/1200 cells, zero concavity and nonorthogonality, determinant 1; complete prior core workflow failed after scenario PASS from disposed JsonDocument; new harness candidate unverified. Original strict snappy 144/132/489 concavity and determinant failure remains; #405 baseline red. #411 21 direct V8 assertions and syntax PASS, native pending. #408 old 6/6 PASS including Windows, new head must be revalidated. #409 doc merge not functional milestone. No new release, owner data or CFD changed. Store pause retained; source guard is valid, master literal audit drift remains blocked on overlap with #51. Additional Windows exact #386 failure: synthetic merge c7c919f combined correct native 1.8.27 with README missing literal 'for Windows'; restored README contract on main without altering version or gate. Original negative reproduced and fixed assertion passed directly; new CI required.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
@@ -272,7 +272,7 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48183884050",
       "https://github.com/michels-lab/FoamLens/actions/runs/48183884009"
     ],
-    "pending": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending."
+    "pending": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending. Revalidate Windows exact base with repaired README release-version contract after pending native runs."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",

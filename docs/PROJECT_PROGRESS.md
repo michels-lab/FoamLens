@@ -1,3 +1,7 @@
+## 2026-12-08 — follow-up: Windows version consistency P0
+
+Actual #386 [Windows CI](https://github.com/michels-lab/FoamLens/actions/runs/48183425613) QuickCup PASS; build failed `version-consistency.test.cjs:32` on merge c7c919f. Both candidate project and public README correctly identified v1.8.27, but the current README lacked literal `for Windows` required by the unchanged regression. Restored that phrase on main, reproduced the exact assertion failure with old README and verified it with fixed README using direct V8 adapter (not full Windows suite). No version change, test weakening or new release. Existing native runs retained; reconcile and revalidate on current base. 8/15 unchanged.
+
 ## 2026-12-08 — GRANADA extensa: CAD native receipt, scientific viewport aspect, Case Health convergence
 
 **53% → 53% (8/15, 53.3% exact; V2 N/D).** Stable [v1.8.27](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27) unchanged; independent [published audit 48180865750](https://github.com/michels-lab/FoamLens/actions/runs/48180865750) SUCCESS. No new public binaries.
