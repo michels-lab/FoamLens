@@ -115,7 +115,7 @@ assert(Number.isNaN(api.finite(null)));
 assert.deepStrictEqual(api.unique([2,'1',1,NaN,0]),[0,1,2]);
 for(const token of ["id='pePanel'","id=\"peCase\"","id=\"peType\"","id=\"peRegion\"",
  'id="peField"','id="peComponent"','id="peStatistic"','id="pePlot"','id="peExport"',
- 'pmLoadFieldSet(c.id','pmAlignedComponents(','pmFilterByPhase(',
+ 'pmLoadRecord(r,{fresh:true})','pmAlignedComponents(','pmFilterByPhase(',
  "noExtrapolation:true","noAutomaticPhysicsInference:true","window.FoamLensPhysicsEvidenceExplorer"])
  assert(source.includes(token),'Required source-backed UI/scientific control missing '+token);
 for(const forbidden of ['QuickCup','B14','C14','thermalAlphaMetal'])
@@ -173,10 +173,71 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
    assert(!invalidProvenance.ok,'A removed source path must invalidate the previous report');
    const cancelled=await api.reaudit(bound,read,stats,()=>false);
    assert(!cancelled.ok,'Changing case during source reload must cancel stale export');
-   assert(source.includes('async function peExport(){')&&
+   assert(source.includes("async function peExport(format='json'){")&&
      source.includes('await peReauditEvidence(bound,')&&
-     source.includes('sourceDigest:peEvidenceDigest(samples)'),
+     source.includes('sourceDigest:scan.sourceDigest'),
      'The real Analysis export button must re-read all original cells before saving');
    console.log('Granada Phase/Momentum source replay PASS: same-mean mutation, provenance, invalid time, cancellation');
  })().catch(e=>{console.error(e);process.exitCode=1});
+}
+
+
+// Exact-time selection, adaptive frame reduction and source validation.
+{
+ const x=new Function(source.slice(first,last)+';return {scan:peScan,window:peWindow,load:peLoadExact,same:peSamePartitions,csv:peCsv,assemble:peAssemble,reaudit:peReauditEvidence}')();
+ const times=[0,1e-13,2e-13,...Array.from({length:1201},(_,i)=>i+1)],d={...T,times};
+ const config={...cfg,subset:'whole',statistic:'mean'};
+ const read=async time=>({time,ok:true,values:[1,3],total:2,countKnown:true,sources:['case/'+time+'/T'],issues:[]});
+ (async()=>{
+   const scan=await x.scan(config,d,times,read,stats,()=>true);
+   assert(scan.report.ok);assert.equal(scan.report.rows.length,times.length);
+   assert.equal(scan.report.rows[1].timeS,1e-13);assert.equal(scan.report.rows[2].timeS,2e-13);
+   assert.deepStrictEqual(x.window(times,'0','2e-13'),[0,1e-13,2e-13]);
+   assert.throws(()=>x.window(times,'3','2'));assert.throws(()=>x.window(times,'bad',''));
+   assert.equal(x.assemble(config,d,[await read(0),await read(1e-13)],stats).excluded.length,times.length-2);
+   const bound={fieldSet:times,config,descriptor:d,reportSignature:JSON.stringify(scan.report),sourceDigest:scan.sourceDigest};
+   assert((await x.reaudit(bound,read,stats,()=>true)).ok);
+   assert(!(await x.reaudit(bound,async time=>({...await read(time),values:[0,4]}),stats,()=>true)).ok);
+   let alive=true;assert((await x.scan(config,d,times,read,stats,()=>alive,()=>{alive=false})).cancelled);
+   assert.equal(x.csv(scan.report).split('\n').length,times.length+2);
+   const r={name:'T',region:'metal',time:0,partition:'processor0',sourcePath:'p0/0/T'},near={...r,time:1e-13,sourcePath:'p0/close/T'},c={volumeFieldInventory:[r,near]};
+   const load=async r=>({...r,supported:true,kind:'scalar',dimensions:d.dimensions[0],uniform:false,values:[1,2],count:2,declaredCount:2});
+   assert.equal((await x.load(c,d,0,load)).length,1);
+   await assert.rejects(()=>x.load({volumeFieldInventory:[r,r]},d,0,load),/Ambiguous/);
+   await assert.rejects(()=>x.load({volumeFieldInventory:[r,{...r,partition:'',sourcePath:'r/T'}]},d,0,load),/Mixed/);
+   await assert.rejects(()=>x.load(c,d,0,async r=>({...await load(r),declaredCount:3})),/Incomplete/);
+   await assert.rejects(()=>x.load(c,d,0,async r=>({...await load(r),time:1e-13})),/identity/);
+   await assert.rejects(()=>x.load(c,d,0,async r=>({...await load(r),values:[null,2]})),/Incomplete/);
+   assert(!x.same([r],[{...r,partition:'processor1'}]));
+   const empty={...await read(0),values:[]};
+   assert.equal(x.assemble({...config,statistic:'count',subset:'solid'},{...d,times:[0]},[empty],stats).rows[0].value,0);
+   assert(!x.assemble(config,{...d,times:[0]},[empty],stats).ok);
+   assert(!source.includes('limit=600'));assert(!source.includes('records.push(...'));
+   assert(source.includes('rawDigest:raw.finish()')&&source.includes('peSamePartitions(fieldSet,phaseSet)'));
+   console.log('Granada #156 exact time/1204 frames, full export, cancellation and strict partition regression PASS');
+ })().catch(e=>{console.error(e);process.exitCode=1})
+}
+
+
+// One-pass source index and selected-statistic processing of large original frames.
+{
+ const x=new Function(source.slice(first,last)+';return {stats:peSelectedStats,index:peSourceIndex,exact:peExactRecords,load:peLoadExact}')();
+ const values=[-1e308,1e308];
+ assert.equal(x.stats(values,2,'mean').mean,0);assert.equal(x.stats(values,2,'std').std,1e308);
+ assert.equal(x.stats([1e308,1e308],2,'mean').mean,1e308);
+ assert.equal(x.stats([1e308,1e308],2,'std').std,0);
+ assert.equal(x.stats(values,2,'median').median,0);
+ assert.equal(x.stats([1,2,3,4],4,'p25').p25,1.75);
+ assert.equal(x.stats([1,2,3,4],4,'min').min,1);assert.equal(x.stats([1,2,3,4],4,'max').max,4);
+ assert.equal(x.stats([1,2,3,4],4,'count').count,4);
+ const large=Array.from({length:240001},(_,i)=>i%3-1);
+ const summary=x.stats(large,large.length,'mean');
+ assert(Math.abs(summary.mean+1/large.length)<1e-12);
+ const inv={volumeFieldInventory:[...Array.from({length:3001},(_,i)=>({name:'T',region:'metal',time:i,partition:'processor0',sourcePath:'case/'+i+'/T'})),{name:'T',region:'mold',time:0,sourcePath:'other/T'}]};
+ const d={name:'T',region:'metal'},index=x.index(inv,d);
+ assert.equal(index.size,3001);assert.equal(x.exact(inv,d,3000,index)[0].sourcePath,'case/3000/T');
+ assert.equal(x.exact(inv,d,0,index).length,1);
+ assert(source.includes('indexes={field:peSourceIndex(c,d)'));
+ assert(source.includes('physical population count unavailable'));
+ console.log('One-pass source index, selected-statistic large frame, scaled mean/std/quantile PASS');
 }

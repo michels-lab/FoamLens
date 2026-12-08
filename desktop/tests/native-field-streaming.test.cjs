@@ -56,9 +56,11 @@ test('uniform primitive fields and binary formats have explicit paths',()=>{
 });
 
 test('Desktop routes every native-backed field through the native parser before JS fallback',()=>{
-  const start=index.indexOf('async function pmLoadRecord(record){');
+  const start=index.indexOf('async function pmLoadRecord(');
   const end=index.indexOf('async function pmLoadFieldSet',start);
+  assert(start>=0&&end>start,'Native field loader body missing');
   const body=index.slice(start,end);
+  assert(body.includes('record,{fresh=false}={}'),'Fresh-read opt-in must not change ordinary native routing');
   assert(body.includes("nativeReadable=!!(FOAMLENS_NATIVE&&record.file?._nativeToken)"));
   assert(body.includes('if(nativeReadable){'));
   assert(body.includes('await pmParseNativeOpenFOAMField(record.file,record.sourcePath)'));
