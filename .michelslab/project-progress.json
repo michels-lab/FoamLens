@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Stable v1.8.26; #210 QA and #401 exact 2D/3D integrated; independent front/TC and Case Builder extraction in CI",
+  "phase": "Stable v1.8.26; #402 front/TC integrated; #400 native test repaired; #403 Windows and Foundation gates passed, overall gate queued; #404 exact multipanel candidate",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/402",
   "source_head_sha": "1ad34d35b68594b3edd8803ba38db43f58c3ac01",
   "latest_verified_stable": "v1.8.26",
@@ -158,16 +158,16 @@
       ]
     }
   ],
-  "next_step": "Complete exact #400 Windows and remaining CI, #402 native packaged runtime, #403 independent Foundation 13/14 and Windows gates; after extraction merges reconcile #386, keeping strict failures; owner physical/scientific acceptance and next exact release pending.",
-  "limitations": "8/15 physical/source milestones unchanged; V2 baseline N/D. #210 verified actual public v1.8.26, #401 code integrated after exact Windows CI; #400/#402/#403 candidates not public. Full frame and aligned arrays remain in RAM; owner physical/case acceptance and strict snappy unresolved.",
+  "next_step": "Exact #400/#404 Windows/Granada CI; complete remaining #403 global gate and reconcile #386 strict CAD after independent extraction merges; owner physical acceptance and next exact stable release remain pending.",
+  "limitations": "8/15 verified milestones unchanged; V2 baseline N/D. #402 integrated; #400/#403/#404 not yet public. #403 actual Foundation 13/14 and Windows pass, global gate queued. #386 strict snappy unresolved. Plot identity in #404 metadata-based, not sample hash. Full frame/aligned arrays remain in RAM; actual owner B14/C14, DPI and experimental acceptance outstanding.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "2cfaff503467af6526582af05f36dd79f3007974",
-    "scope": "Convergence of historical native QA and exact measured 2D/3D; repair Phase/Momentum Windows regression; separate independent front/TC and Case Builder from strict CAD failures.",
+    "source_code_sha": "946f281008084c8744bfb783ca5b63b13af2cb07",
+    "scope": "Integrate independent solidification-front and thermocouple science; deliver exact multipanel thesis export candidate; repair native field streaming test after fresh-read API change; converge existing Case Builder validation.",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -186,9 +186,17 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48166533270",
       "https://github.com/michels-lab/FoamLens/pull/403",
       "https://github.com/michels-lab/FoamLens/actions/runs/48168537696",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48154544233"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48154544233",
+      "https://github.com/michels-lab/FoamLens/commit/946f281008084c8744bfb783ca5b63b13af2cb07",
+      "https://github.com/michels-lab/FoamLens/commit/3a41deffb00ef5cea667a786eeb9b613d7654c1e",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48170963397",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168537755",
+      "https://github.com/michels-lab/FoamLens/pull/404",
+      "https://github.com/michels-lab/FoamLens/commit/9e0846f3952d004a956813c9145003fcdae4a69c",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48171115407",
+      "https://github.com/michels-lab/FoamLens/pull/386"
     ],
-    "pending": "Complete exact #400 Windows and remaining CI, #402 native packaged runtime, #403 independent Foundation 13/14 and Windows gates; after extraction merges reconcile #386, keeping strict failures; owner physical/scientific acceptance and next exact release pending."
+    "pending": "Exact #400/#404 Windows/Granada CI; complete remaining #403 global gate and reconcile #386 strict CAD after independent extraction merges; owner physical acceptance and next exact stable release remain pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
