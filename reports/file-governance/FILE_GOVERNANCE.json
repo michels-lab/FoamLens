@@ -24,12 +24,11 @@
     "workflow": 70
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "7319228e49c43e77315c8f75d815a7c9aeae5ad48218e1b1e0796a035cbfbe4c",
-  "evidence_fingerprint": "2d55744c8c02c8153ca0d709195dfb5f553cc9302459a9e430ccb66075de3226",
+  "finding_total": 2,
+  "inventory_fingerprint": "4a940602769456d7b6ec26a2341805138c6437fabd4d09db831b7d41d55f25e1",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -617,7 +616,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "8154efee6518a5d1488fa088e6f8348569c10474"
+      "blob": "2b9bd79cfdca23a952d64b4777578f624dedd264"
     },
     {
       "path": ".michelslab/project.yml",
@@ -638,7 +637,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "e9a481a7086c62cc97ea6a105a5bc716bea61fe3"
+      "blob": "609960b8591889c14648b85eba47d59b343af3a6"
     },
     {
       "path": "LICENSE",
@@ -659,7 +658,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "8b6b02eb8da808d63b2eca776dffd6bcb840e886"
+      "blob": "260c8248bef47af5c64c72df92cfca92510a115d"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -673,7 +672,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "fa86b5348daa20df95670f930af63021ea85a7ab"
+      "blob": "5931c5d78dd132b35008e6ae53b06bbdc0f50547"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -687,7 +686,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "284fe8580125d85ff8bd080959b4956fd8b7645f"
+      "blob": "4f41ddaf916f958cbdf8498e41ccfa1b383fcf9b"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -729,7 +728,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "5e575a4f1d1e25b9fe10582657cc3cd584069553"
+      "blob": "61e95f2be28984894d9ae3322545262cf00b68c6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -855,7 +854,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "ed155b88242694b204502430fe277fa2207a8197"
+      "blob": "1c2e4467c303ccbc1d8e4b1b701fe38cd5e4e7ca"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -2325,7 +2324,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "7e6cc2df47bba7dbf33ee8f4d5a124feed29d60b"
+      "blob": "3cc8957051fcc3896c5457063b18641c66e90e6e"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3074,7 +3073,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "fd27de35f507265dd0bcc18da65664dbe1dc71bd"
+      "blob": "66d8dc2bef4c4b6cca476bc1d4f778b4610d1526"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4002,15 +4001,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "d481c3b5627bfac8",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-physics-evidence.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js, desktop/tests/incremental-field-parser.test.cjs, desktop/tests/multipanel-performance.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
