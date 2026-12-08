@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 569,
-  "classified_files_total": 565,
-  "docs_content_inspected": 141,
+  "tracked_files_total": 571,
+  "classified_files_total": 567,
+  "docs_content_inspected": 143,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 134,
+    "document": 136,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
@@ -24,11 +24,12 @@
     "workflow": 70
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "c0271fe6258ecdd7b0ffc4d6bb9aa19765fc405fcfdce7b3551d7287bcf63a2f",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "7319228e49c43e77315c8f75d815a7c9aeae5ad48218e1b1e0796a035cbfbe4c",
+  "evidence_fingerprint": "2d55744c8c02c8153ca0d709195dfb5f553cc9302459a9e430ccb66075de3226",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -497,7 +498,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "67d7cfbf1d82310c0e67b724f377b22daf761494"
+      "blob": "3efb5e27eefdad84c604703f3710b88afc8ecd93"
     },
     {
       "path": ".github/workflows/granada-postrun-case-health.yml",
@@ -854,7 +855,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "b4394e48a5a9ed0ee366d8e94ca439dadfe1fff0"
+      "blob": "ed155b88242694b204502430fe277fa2207a8197"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -1057,7 +1058,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f951dc4dbd89ad654b49f4ccc1fb38a449096c60"
+      "blob": "65c517f507cbd1270ecedfa2b89db85a552bcdb8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1204,7 +1205,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e4a76ba9e0ee23e8777fa2b88379d940f70dae65"
+      "blob": "a2a0f45a6b704717543315de41f6aa3a4c47163c"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js",
@@ -1764,7 +1765,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "12a8b8214b2762b2a79c1d75b83ff67a4221cde8"
+      "blob": "76d286128cf8ec01a3e02ce2fe0537020fcaa5c6"
     },
     {
       "path": "desktop/tests/incremental-temporal-parser.test.cjs",
@@ -1827,7 +1828,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1ac01817889221699fb7d25635457711bbd47f42"
+      "blob": "b64c5e9c31a8b871af57ae737dd70d80953526c9"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -1862,7 +1863,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ed83056040334f466e5d232ba71ac6ecce653f85"
+      "blob": "2b3ac5358aefae47ad80ea5866908302ef891e25"
     },
     {
       "path": "desktop/tests/native-performance.test.cjs",
@@ -1918,14 +1919,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "630792717dcbb8e0ee18c9d5b4e75fc23db7589a"
+      "blob": "2025a36e5eb5252fd3856fa6eab185af42b926eb"
     },
     {
       "path": "desktop/tests/physics-evidence-loader.spec.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "55223bd2537271612de8c2bde9dd131b4e2616cb"
+      "blob": "e85d0475f50878a8744a065ff3ac6e0658c45ccb"
     },
     {
       "path": "desktop/tests/plot-surfaces.test.cjs",
@@ -2556,6 +2557,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "a76162c9f9db4c49c9100f88c3f935fec2c929a5"
+    },
+    {
+      "path": "docs/GRANADA_EXACT_MULTIPANEL_EXPORT_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "38395169df2691e6c30f0c3efc29963f00bf03bd"
+    },
+    {
+      "path": "docs/GRANADA_EXACT_PHASE_MOMENTUM_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "727be29cd4dd843eb8519c8c685d4c09fc78d7c6"
     },
     {
       "path": "docs/GRANADA_EXPERIMENTAL_PHASE_ROLE_2026-11-03.md",
@@ -3987,6 +4002,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "d481c3b5627bfac8",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-physics-evidence.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js, desktop/tests/incremental-field-parser.test.cjs, desktop/tests/multipanel-performance.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
