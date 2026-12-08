@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.27 independently audited PASS; #409 Sources v2.1 integrated; #386 disposed native receipt repaired; #408 exact previous six gates PASS, reconciled current base; #410 P0 shared contract and #411 viewport-aspect export candidates pending",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/411",
-  "source_head_sha": "374525a7ca3428f065b850dd1d4824e474a35f1a",
+  "phase": "P0 shared contract merged; native Foundation 13/14 core PASS; #411/#408 reconciled repaired base; #412 scientific series coverage and #413 verified video encoder candidates in Windows CI",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/413",
+  "source_head_sha": "7506f0e21147158a3143431b5e9a2a80ab713a0e",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,16 +161,16 @@
       ]
     }
   ],
-  "next_step": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending. Revalidate Windows exact base with repaired README release-version contract after pending native runs.",
-  "limitations": "8/15 unchanged (53% rounded; 53.3% exact), V2 N/D. Actual Foundation 13/14 cuboid fixtures 512/1200 cells, zero concavity and nonorthogonality, determinant 1; complete prior core workflow failed after scenario PASS from disposed JsonDocument; new harness candidate unverified. Original strict snappy 144/132/489 concavity and determinant failure remains; #405 baseline red. #411 21 direct V8 assertions and syntax PASS, native pending. #408 old 6/6 PASS including Windows, new head must be revalidated. #409 doc merge not functional milestone. No new release, owner data or CFD changed. Store pause retained; source guard is valid, master literal audit drift remains blocked on overlap with #51. Additional Windows exact #386 failure: synthetic merge c7c919f combined correct native 1.8.27 with README missing literal 'for Windows'; restored README contract on main without altering version or gate. Original negative reproduced and fixed assertion passed directly; new CI required.",
+  "next_step": "Complete exact-head Windows/QuickCup and rendered export tests, merge eligible nonoverlapping #411/#408/#412/#413; #386 strict snappy remains blocked by 144/132/489 concave cells and 96 underdetermined conformal-band cells; #405 overlaps #386. Owner physical/DPI/B14/C14 and scientific acceptance remain pending. Store submission paused; separate master distribution auditor overlap #51.",
+  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. #386 full actual core jobs 147892115707/147892115824 PASS including typed receipt; both strict snappy jobs FAIL. #411/#408 previous Windows failure same README literal on stale base, QuickCup PASS, now exact candidate blobs preserved on repaired main. #412 39 direct V8 assertions plus G38 CI PASS; #413 10 direct V8 assertions including old canvas reset, Field contract CI PASS; not WebView2 or actual codec proof. All four Windows builds pending at checkpoint. #410 merged after two exact governance CI PASS and canonical body equality. No functional milestone/owner acceptance or release change.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "2e5229bf496f15f35f6a32215919ca7b7a7e8d2c",
-    "scope": "Repair native CAD receipt lifetime, preserve scientific figure viewport aspect, converge Case Health and P0 managed contract, integrate exact Sources archive and verify published audit",
+    "source_code_sha": "7df58d89b8f5dffaeb92cc033f4a358377528d51",
+    "scope": "Converge existing candidates; validate native CAD receipts; correct scientific CSV/JSON coverage and actual video media integrity",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -270,9 +270,26 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48184249605",
       "https://github.com/michels-lab/FoamLens/actions/runs/48183883966",
       "https://github.com/michels-lab/FoamLens/actions/runs/48183884050",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48183884009"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48183884009",
+      "https://github.com/michels-lab/FoamLens/commit/f9cda7c1dc6a3bf7b89cd826e26934c3623d9a7c",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48183425684/job/147892115707",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48183425684/job/147892115824",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48183425684/job/147892115511",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48183425684/job/147892115766",
+      "https://github.com/michels-lab/FoamLens/commit/b568c44d0a71e3452d0bf91532178adaa9a4ecc9",
+      "https://github.com/michels-lab/FoamLens/commit/1ed4c738d3d690562fe1d1d3d26f9c302536b683",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48185739870",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48185775132",
+      "https://github.com/michels-lab/FoamLens/pull/412",
+      "https://github.com/michels-lab/FoamLens/commit/08a1461770ae4bf409294b85a41e5c8656f5d956",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48185980127",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48185979915",
+      "https://github.com/michels-lab/FoamLens/pull/413",
+      "https://github.com/michels-lab/FoamLens/commit/7506f0e21147158a3143431b5e9a2a80ab713a0e",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48186253539",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48186253506"
     ],
-    "pending": "Complete new exact-head #386 native summary and strict snappy quality without relaxing thresholds; #408 reconciled CI and integration; #410 shared-contract CI; #411 Windows/QuickCup and visual capture; #405 inherited strict baseline failure; distribution audit false positive coordinated separately from overlapping master #51. Owner physical/scientific acceptance and V2 milestone inventory pending. Revalidate Windows exact base with repaired README release-version contract after pending native runs."
+    "pending": "Complete exact-head Windows/QuickCup and rendered export tests, merge eligible nonoverlapping #411/#408/#412/#413; #386 strict snappy remains blocked by 144/132/489 concave cells and 96 underdetermined conformal-band cells; #405 overlaps #386. Owner physical/DPI/B14/C14 and scientific acceptance remain pending. Store submission paused; separate master distribution auditor overlap #51."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
