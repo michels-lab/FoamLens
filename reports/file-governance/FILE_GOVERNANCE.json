@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 595,
-  "classified_files_total": 591,
-  "docs_content_inspected": 165,
+  "tracked_files_total": 596,
+  "classified_files_total": 592,
+  "docs_content_inspected": 166,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 157,
+    "document": 158,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -24,11 +24,12 @@
     "workflow": 70
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "02956b143d2ca603a0c9d3c702362122c86174f427a28a0a9b8cbafc3d27e03a",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "0c8f7de7cacf1a6dbe4a81adb3dba78203fb51f6dcd48954c30ea849354cb3dc",
+  "evidence_fingerprint": "0cd9109f3082612f401f767b6e4f15fa559eb1bc72c35480391d017a99f4a031",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -945,7 +946,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ebc78143fbc220cd837530ea1dced6479f48d617"
+      "blob": "0d8a2148b8fe7f75125dba1593512a1d6a25a9cc"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1673,7 +1674,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "59da2d6f2540656b4ad85a2b744e2ec8656aedd0"
+      "blob": "fa53a98bca0419033674b3431a67589736a4e782"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -3027,6 +3028,13 @@
       "blob": "5bb9e6d7ccf29b326ab3da2127048f634371bc48"
     },
     {
+      "path": "docs/GRANADA_VIDEO_PAINTED_LEGENDS_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "d048a7cf4fee6197b2c1036adad317b5c43f9445"
+    },
+    {
       "path": "docs/GRANADA_VOLUME_RESAMPLE_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -4169,6 +4177,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "1a2e9164adb27f11",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/field-view.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
