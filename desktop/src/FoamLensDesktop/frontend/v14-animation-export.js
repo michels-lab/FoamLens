@@ -39,22 +39,50 @@ function vaAccumulateRanges(target,descriptors){
 function vaApplyRanges(ranges){
   vaState.ranges=ranges||null;try{window.FoamLensFieldView?.setVideoRangeOverride?.(ranges?.primary||null)}catch{}try{window.FoamLensFieldCompare?.setVideoRanges?.(ranges||null)}catch{}try{window.FoamLensRegionScene?.setVideoRanges?.(ranges?.regions||null)}catch{}
 }
-function vaPaletteCssStops(){
-  try{const name=document.getElementById('fvPalette')?.value||'viridis';return fvPaletteStops(name)}catch{return[[0,[.267,.005,.329]],[1,[.993,.906,.144]]]}
+// Share the existing HD photo's actual painted-range evidence. Never infer
+// a scale from A's palette or from the requested (possibly unapplied) range.
+function vaViewLegends(descriptor){
+  const key=descriptor.key,view=key==='primary'?'A':key==='view2'?'B':key==='difference'?'Δ':/^view[3-9][0-9]*$/.test(key)?key.slice(4):null;
+  if(!view)throw Error('Unknown scientific video viewport: '+key);
+  const source=mePhotoSource(view);
+  if(!meSameDescriptor(descriptor,source.descriptor))throw Error('Video viewport source changed before capture: '+key);
+  return mePhotoLegends(key,source.state,source.descriptor);
 }
-function vaDrawGradient(ctx,x,y,w,h){
-  const g=ctx.createLinearGradient(x,y,x+w,y);for(const [at,rgb] of vaPaletteCssStops())g.addColorStop(at,'rgb('+rgb.map(v=>Math.round(v*255)).join(',')+')');ctx.fillStyle=g;ctx.fillRect(x,y,w,h)
+function vaDrawGradient(ctx,x,y,w,h,legend){
+  const rgb=v=>'rgb('+v.map(c=>Math.round(c*255)).join(',')+')';
+  if(legend.min===legend.max)ctx.fillStyle=rgb(legend.uniformRgb);
+  else{const g=ctx.createLinearGradient(x,y,x+w,y);for(const [at,color] of legend.stops)g.addColorStop(at,rgb(color));ctx.fillStyle=g}
+  ctx.fillRect(x,y,w,h)
+}
+function vaLegendEvidence(legend){
+  return {region:legend.region,field:legend.field,component:legend.component,unit:legend.unit,sourceTime:legend.time,min:legend.min,max:legend.max,palette:legend.palette}
 }
 function vaDrawComposite(out,width,height,descriptors){
   if(out.width!==width)out.width=width;if(out.height!==height)out.height=height;const ctx=out.getContext('2d');ctx.fillStyle='#08111c';ctx.fillRect(0,0,width,height);
   const n=Math.max(1,descriptors.length),cols=n===1?1:2,rows=Math.ceil(n/cols),gap=Math.max(8,Math.round(width*.008)),header=Math.max(42,Math.round(height*.055)),cellW=(width-gap*(cols+1))/cols,cellH=(height-header-gap*(rows+1))/rows;
   ctx.fillStyle='#f5f7fa';ctx.font='600 '+Math.max(16,Math.round(height*.022))+'px system-ui, sans-serif';ctx.textBaseline='middle';const primaryTime=descriptors.find(d=>d.key==='primary')?.time;ctx.fillText('FoamLens · '+(Number.isFinite(primaryTime)?'t = '+vaFmt(primaryTime)+' s':'3D animation'),gap,header*.52);
+  const painted=[];
   descriptors.forEach((d,i)=>{
-    const canvas=document.getElementById(d.canvasId);if(!canvas)return;const col=i%cols,row=Math.floor(i/cols),x=gap+col*(cellW+gap),y=header+gap+row*(cellH+gap),pad=Math.max(6,Math.round(cellW*.012)),labelH=Math.max(48,Math.round(cellH*.12));
-    ctx.fillStyle='#0d1825';ctx.fillRect(x,y,cellW,cellH);const srcW=Math.max(1,canvas.width),srcH=Math.max(1,canvas.height),availH=cellH-labelH,scale=Math.min(cellW/srcW,availH/srcH),dw=srcW*scale,dh=srcH*scale,dx=x+(cellW-dw)/2,dy=y+(availH-dh)/2;ctx.drawImage(canvas,dx,dy,dw,dh);
-    ctx.fillStyle='rgba(4,10,17,.88)';ctx.fillRect(x,y+cellH-labelH,cellW,labelH);ctx.fillStyle='#f5f7fa';ctx.font='600 '+Math.max(12,Math.round(height*.014))+'px system-ui, sans-serif';ctx.textBaseline='top';const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(Number.isFinite(d.time)?' · t='+vaFmt(d.time)+' s':'');ctx.fillText(title,x+pad,y+cellH-labelH+pad);
-    const r=vaState.ranges?.[d.key]||d.range;if(r?.valid){const lineY=y+cellH-labelH+pad+Math.max(17,Math.round(height*.018)),gw=Math.min(130,cellW*.28),gh=Math.max(6,Math.round(height*.007));vaDrawGradient(ctx,x+pad,lineY+3,gw,gh);ctx.fillStyle='#cbd5df';ctx.font='500 '+Math.max(10,Math.round(height*.011))+'px system-ui, sans-serif';ctx.fillText(vaFmt(r.min)+' → '+vaFmt(r.max),x+pad+gw+8,lineY)}
-  })
+    const canvas=document.getElementById(d.canvasId);if(!canvas||!canvas.width||!canvas.height)throw Error('Video source canvas unavailable: '+d.key);
+    const legends=vaViewLegends(d),col=i%cols,row=Math.floor(i/cols),x=gap+col*(cellW+gap),y=header+gap+row*(cellH+gap),pad=Math.max(6,Math.round(cellW*.012));
+    const font=Math.max(10,Math.round(height*.011)),titleFont=Math.max(12,Math.round(height*.014)),lineH=Math.ceil(font*1.35),legendH=lineH*2+4,labelH=pad*2+titleFont+5+legends.length*legendH;
+    const availH=cellH-labelH;if(availH<Math.max(32,cellH*.25))throw Error(vaUi('Too many visible scales for readable video; increase resolution or hide unused regions.','Demasiadas escalas visibles para un video legible; aumenta la resolución u oculta regiones no utilizadas.'));
+    ctx.fillStyle='#0d1825';ctx.fillRect(x,y,cellW,cellH);
+    const scale=Math.min(cellW/canvas.width,availH/canvas.height),dw=canvas.width*scale,dh=canvas.height*scale,dx=x+(cellW-dw)/2,dy=y+(availH-dh)/2;ctx.drawImage(canvas,dx,dy,dw,dh);
+    ctx.fillStyle='rgba(4,10,17,.88)';ctx.fillRect(x,y+availH,cellW,labelH);ctx.fillStyle='#f5f7fa';ctx.font='600 '+titleFont+'px system-ui, sans-serif';ctx.textBaseline='top';ctx.textAlign='left';
+    const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(Number.isFinite(d.time)?' · t='+String(d.time)+' s':'');
+    mePhotoLegendText(ctx,title,x+pad,y+availH+pad,cellW-2*pad);
+    ctx.font='500 '+font+'px system-ui, sans-serif';
+    legends.forEach((legend,k)=>{
+      const lineY=y+availH+pad+titleFont+5+k*legendH,gw=Math.min(130,cellW*.25),gh=Math.max(6,Math.round(font*.65));
+      const label=[legend.region,legend.field,legend.component&&legend.component!=='value'?legend.component:'',legend.unit?'['+legend.unit+']':'',legend.time!==d.time?'t='+String(legend.time)+' s':''].filter(Boolean).join(' · ');
+      ctx.fillStyle='#cbd5df';mePhotoLegendText(ctx,label,x+pad,lineY,cellW-2*pad);
+      vaDrawGradient(ctx,x+pad,lineY+lineH+2,gw,gh,legend);ctx.fillStyle='#cbd5df';
+      mePhotoLegendText(ctx,legend.min===legend.max?'= '+String(legend.min):String(legend.min)+' → '+String(legend.max),x+pad+gw+8,lineY+lineH,cellW-2*pad-gw-8)
+    });
+    painted.push({key:d.key,legends:legends.map(vaLegendEvidence)})
+  });
+  return painted
 }
 function vaMime(format){
   if(typeof MediaRecorder==='undefined')return null;const candidates=format==='mp4'?['video/mp4;codecs=avc1','video/mp4']:format==='webm'?['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']:['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -143,7 +171,7 @@ async function vaExport(){
     const composite=document.createElement('canvas'),initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaDrawComposite(composite,width,height,initial);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
     recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);await vaDelay(100);
-    let frame=0,total=Math.floor((end-start)/step)+1;const physicalFrames=[];for(let i=start;i<=end;i+=step){const begun=performance.now();await fvLoadFrame(i);const descriptors=vaDescriptorList();const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map(d=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,sourceTime:Number.isFinite(d.time)?d.time:null}))});vaDrawComposite(composite,width,height,descriptors);frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);const spent=performance.now()-begun;await vaDelay(Math.max(1,1000/fps-spent))}
+    let frame=0,total=Math.floor((end-start)/step)+1;const physicalFrames=[];for(let i=start;i<=end;i+=step){const begun=performance.now();await fvLoadFrame(i);const descriptors=vaDescriptorList();const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const painted=vaDrawComposite(composite,width,height,descriptors);physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,sourceTime:Number.isFinite(d.time)?d.time:null,paintedLegends:painted[k].legends}))});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);const spent=performance.now()-begun;await vaDelay(Math.max(1,1000/fps-spent))}
     await vaDelay(Math.max(80,1000/fps));recorder.stop();await stopped;const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob),a=document.createElement('a'),caseName=(typeof fvCase==='function'?fvCase()?.name:'FoamLens')||'FoamLens',field=(typeof fvState!=='undefined'?fvState.fieldName:'field')||'field';a.href=url;a.download=(caseName+'_'+field+'_'+vaFmt(times[start])+'-'+vaFmt(times[end])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);vaState.lastExportProvenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName:a.download,caseName,field,fps,resolution:{width,height},step,media:{mimeType:type,container:ext,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,encodedFrameCount:null},frames:physicalFrames};if(reportButton)reportButton.disabled=false;vaSetStatus(vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.')+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples (encoded frame count not measured)','muestras de origen (frames codificados no medidos)'))
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);vaApplyRanges(null);try{await fvLoadFrame(originalIndex)}catch{}vaState.exporting=false;if(button)button.disabled=false}
 }
