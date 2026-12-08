@@ -104,13 +104,13 @@ assert(source.includes('window.FoamLensRibbonMeasureChrome=measure')&&source.inc
   'Ribbon navigation must synchronously measure the chrome before placing the sidebar');
 console.log('FoamLens v1.6 Ribbon/context/activity scope audit passed:',tabs.length,'top-level tabs.');
 
-assert(source.includes('function flRibbonFieldSubbars')&&source.includes("shelf.classList.toggle('hidden',!enabled)"),'One-at-a-time contextual 3D subbars are missing.');
+assert(source.includes('function flRibbonFieldSubbars')&&source.includes("shelf.classList.toggle('hidden',scope.hidden)"),'Permanent camera shelf and contextual subbars are missing.');
 assert(source.includes('.flRibbonTimeGroup{min-width:300px')&&source.includes('flRibbonCacheAdvanced'),'Field ribbon must be compact and cache configuration collapsible.');
 assert(!source.includes("flRibbonActionHtml('flRaAbout'"),'About must not disappear when the Home ribbon tab is not active.');
 assert(source.includes("document.getElementById('fcEnabled')?.checked")&&source.includes("setInspector?.(true)"),'Compare must reveal explicit second-view controls.');
 
 for(const id of ['flRaCameraIso','flRaCameraFront','flRaCameraBack','flRaCameraLeft','flRaCameraRight','flRaCameraTop','flRaCameraBottom','flRaQuickIso','flRaQuickFront','flRaQuickBack','flRaQuickLeft','flRaQuickRight','flRaQuickTop','flRaQuickBottom'])assert(source.includes(id),'Camera preset missing: '+id);
-assert(source.includes('flRibbonCameraTools')&&source.includes('flCameraToolsActive'),'Orbit/pan/zoom tools must live in contextual Camera subbar.');
+assert(source.includes('flRibbonCameraTools')&&source.includes('flCameraToolsActive'),'Orbit/pan/zoom tools must live in permanent 3D camera shelf.');
 
 assert(source.includes("flRibbonBind('flRaDataTimeSeries',()=>flRibbonOpenDataView('timeseries'))")&&source.includes("setAppMode('data');setDataView(view)"),'Data Time series must use canonical Data workspace view navigation.');
 assert(source.includes("flRibbonBind('flRaDataProfiles',()=>flRibbonOpenDataView('profile'))"),'Data spatial profiles must use canonical Data workspace view navigation.');
@@ -209,3 +209,98 @@ assert(source.includes('#flFieldContextShelf .flRibbonCameraTools .fvNavPresets{
 
 for(const id of ['flRaDataProfiles','flRaDataTimeSeries','flRaDataLogs','flRaDataCompare'])
   assert(source.includes(id),'Data must expose its own plotting and compare actions: '+id);
+
+
+// Granada: Ribbon and workspace share ONE A/B/C/D lifecycle. A Ribbon event
+// is synthetic even when initiated by the user's real mouse click; therefore
+// the workspace's isTrusted-only DOM fallback cannot clear a stale B request.
+{
+  const wsStart=workspace.indexOf('function fwComparisonExplicitlyRequested(){');
+  const wsEnd=workspace.indexOf('const fwTimeState=',wsStart);
+  const riStart=source.indexOf('function flRibbonToggleCheck(id){');
+  const riEnd=source.indexOf('function flRibbonSetLayout(',riStart);
+  assert(wsStart>=0&&wsEnd>wsStart&&riStart>0&&riEnd>riStart,
+    'source-owned Field comparison and Ribbon command contracts must exist');
+  const checkbox={checked:false,events:[],dispatchEvent(event){this.events.push(event)}};
+  const panel={open:false},elements={fcEnabled:checkbox,fcPanel:panel};
+  const document={getElementById:id=>elements[id]||null};
+  const fwState={compareUserRequested:false},fcState={enabled:false};
+  let layouts=0,inspectorOpens=0,adds=0;
+  const originals=new Function('fwState','document','fcState','fcUpdateLayout',
+    workspace.slice(wsStart,wsEnd)+
+    ';return {fwComparisonExplicitlyRequested,fwComparisonDisabled};')(
+    fwState,document,fcState,()=>layouts++);
+  const owner={
+    requestCompare:originals.fwComparisonExplicitlyRequested,
+    disableCompare:originals.fwComparisonDisabled,
+    setInspector:on=>{if(on)inspectorOpens++},
+    add3DView:()=>{adds++;return true}
+  };
+  class MockEvent{
+    constructor(type,options){this.type=type;this.bubbles=options?.bubbles;this.isTrusted=false}
+  }
+  const handlers=new Function('document','window','Event',
+    source.slice(riStart,riEnd)+
+    ';return {flRibbonToggleFieldComparison,flRibbonAddFieldView};')(
+    document,{FoamLensFieldWorkspace:owner},MockEvent);
+  assert.equal(handlers.flRibbonToggleFieldComparison(),true);
+  assert.equal(checkbox.checked,true);
+  assert.equal(fwState.compareUserRequested,true);
+  assert.equal(inspectorOpens,1);
+  assert.equal(panel.open,true);
+  assert.equal(checkbox.events.length,1);
+  assert.equal(checkbox.events[0].isTrusted,false,'Ribbon events remain synthetic');
+  assert.equal(handlers.flRibbonToggleFieldComparison(),true);
+  assert.equal(checkbox.checked,false);
+  assert.equal(fwState.compareUserRequested,false,
+    'disabling comparison from Ribbon must clear explicit compare intent');
+  assert.equal(fcState.enabled,false);
+  assert.equal(layouts,1,'actual original A-only layout must be restored');
+  assert.equal(checkbox.events.length,2);
+  assert.equal(handlers.flRibbonToggleFieldComparison(),true);
+  assert.equal(checkbox.checked,true);
+  assert.equal(fwState.compareUserRequested,true,'B may return ONLY after a new explicit action');
+  assert.equal(handlers.flRibbonAddFieldView(),true);
+  assert.equal(adds,1,'Ribbon Add View must invoke canonical workspace Add View once');
+  assert.equal(checkbox.events.length,3,'Add View must not toggle the checkbox itself');
+  assert(source.includes("flRibbonBind('flRaCompare3D',()=>flRibbonField(flRibbonToggleFieldComparison,'field'))"));
+  assert(source.includes("flRibbonBind('flRaCompareAddView',()=>flRibbonField(flRibbonAddFieldView,'field'))"));
+  assert(!source.includes("flRibbonClick('fcAddView')"),
+    'Ribbon must not directly allocate C while B is still disabled');
+  assert(workspace.includes('disableCompare:fwComparisonDisabled'),
+    'the Ribbon must be able to clear the exact original workspace state');
+  assert(workspace.includes("const enabled=document.getElementById('fcEnabled')"),
+    'canonical Add View still starts B before adding C/D');
+  assert(workspace.includes('const added=fcExtraAdd();if(added)fwComparisonExplicitlyRequested()'),
+    'only successful C/D view adds may mark comparison as requested');
+  const empty=new Function('document','window','Event',source.slice(riStart,riEnd)+
+    ';return {flRibbonToggleFieldComparison,flRibbonAddFieldView};')(
+    {getElementById:()=>null},{},MockEvent);
+  assert.equal(empty.flRibbonToggleFieldComparison(),false,
+    'unmounted comparison controls must never create phantom views');
+  assert.equal(empty.flRibbonAddFieldView(),false,
+    'unmounted Field must not reserve C/D slots');
+  console.log('Granada Ribbon/Field A-only lifecycle PASS: enable, disable, synthetic event, re-enable, Add View and absent owner');
+}
+
+
+// The Field 3D card owns the visible +Add action. The Ribbon still retains
+// its handler as a fallback where the 3D card is not rendered, but the user
+// must not see TWO Add buttons in the same Field workspace.
+{
+  const a=source.indexOf('function flRibbonCss()'),b=source.indexOf('function flRibbonSelectTab(',a);
+  assert(a>=0&&b>a,'Ribbon CSS source required');
+  const css=new Function(source.slice(a,b)+';return flRibbonCss()')();
+  assert(css.includes('body.flRibbonReady.appMode-field:has(.fwGrid:not(.layout-plot) #fwAdd3DViewVisible) #flRaCompareAddView{display:none!important}'),
+    'one visible Add View action when real 3D Field card exists');
+  assert(!css.includes('body.appMode-field #fwAdd3DViewVisible{display:none'),
+    'the canonical 3D Add View button must remain available');
+  assert(source.includes('flRibbonAddFieldView'),
+    'Ribbon fallback must still delegate to original Add View action');
+  console.log('Granada Field chrome PASS: one visible Add View, Ribbon uses same original controller');
+}
+
+const scopeStart=source.indexOf('function flRibbonFieldShelfState('),scopeEnd=source.indexOf('function flRibbonUpdateFieldScope()',scopeStart);
+const scopeFn=new Function(source.slice(scopeStart,scopeEnd)+';return flRibbonFieldShelfState')();
+for(const selected of [null,'camera','inspect','compare']){const a=scopeFn(true,selected);assert.equal(a.hidden,false);assert.equal(a.camera,true);assert.equal(a.inspect,selected==='inspect');assert.equal(a.compare,selected==='compare');assert.deepStrictEqual(scopeFn(false,selected),{hidden:true,camera:false,inspect:false,compare:false})}
+assert(source.includes("group.dataset.flShelfGroup=key"));assert(source.includes("state.layout!=='plot'"));assert(source.includes("flRibbonActionHtml('flRaPhotoHd','image','HD Photo','Foto HD')"));assert(source.includes("openPhoto?.('A')"));assert(source.includes("overflow:visible!important;max-height:none!important;height:auto!important"));

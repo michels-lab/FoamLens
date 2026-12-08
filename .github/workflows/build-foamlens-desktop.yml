@@ -17,6 +17,9 @@ on:
       - 'tools/make_visual_evidence.py'
       - 'tools/test_visual_evidence.py'
       - 'tools/generate_windows_icon.py'
+      - 'tools/granada_g21_signing_guard.cjs'
+      - 'tools/granada_g21_signing_guard.test.cjs'
+      - 'tools/granada_g21_native_signing.ps1'
       - 'tools/visual_release_gate.py'
       - 'tools/measure_gpu_process_memory.ps1'
       - 'tools/test_gpu_process_memory.ps1'
@@ -51,6 +54,9 @@ on:
       - 'tools/make_visual_evidence.py'
       - 'tools/test_visual_evidence.py'
       - 'tools/generate_windows_icon.py'
+      - 'tools/granada_g21_signing_guard.cjs'
+      - 'tools/granada_g21_signing_guard.test.cjs'
+      - 'tools/granada_g21_native_signing.ps1'
       - 'tools/visual_release_gate.py'
       - 'tools/measure_gpu_process_memory.ps1'
       - 'tools/test_gpu_process_memory.ps1'
@@ -321,6 +327,22 @@ jobs:
           dotnet restore desktop/src/FoamLensDesktop/FoamLensDesktop.csproj -r win-x64
           dotnet build desktop/src/FoamLensDesktop/FoamLensDesktop.csproj -c Release -r win-x64 --self-contained true --no-restore
 
+      - name: Verify compiled OCCT BREP format identity and embedded real FreeCAD script
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'desktop/src/FoamLensDesktop/bin/Release/net8.0-windows/win-x64/FoamLens.exe').Path
+          $test = Start-Process -FilePath $exe -ArgumentList '--cad-occt-self-test' -PassThru -Wait
+          if ($test.ExitCode -ne 0) { throw "Native CAD OCCT input/security guard failed: exit $($test.ExitCode)" }
+          Write-Host 'Native OCCT compiled self-test PASS; actual FreeCAD installation not available in CI'
+
+      - name: Verify compiled native CAD surfaceCheck allowlist and STL validation
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'desktop/src/FoamLensDesktop/bin/Release/net8.0-windows/win-x64/FoamLens.exe').Path
+          $test = Start-Process -FilePath $exe -ArgumentList '--cad-surfacecheck-self-test' -PassThru -Wait
+          if ($test.ExitCode -ne 0) { throw "Native CAD STL/command allowlist regression failed: exit $($test.ExitCode)" }
+          Write-Host 'Native CAD surfaceCheck security and input validation self-test PASS (no WSL invocation in CI)'
+
       - name: Verify native scientific temporal cache and stale-file rejection
         shell: pwsh
         run: |
@@ -422,6 +444,18 @@ jobs:
       - name: Test solidification and remelting analysis
         shell: pwsh
         run: node desktop/tests/solidification-analysis.test.cjs
+
+      - name: Test real polyMesh 3D source-backed phase volumes and safe front proxy
+        shell: pwsh
+        run: node desktop/tests/solidification-front-proxy.spec.cjs
+
+      - name: Test native trusted embedded source and safe front analysis integration
+        shell: pwsh
+        run: node desktop/tests/solidification-front-loader.spec.cjs
+
+      - name: Test original alphaS-alphaL meaning and exact 120-frame source windows
+        shell: pwsh
+        run: node desktop/tests/solidification-front-role-window.spec.cjs
 
       - name: Test general Thermal Analysis
         shell: pwsh
@@ -582,13 +616,25 @@ jobs:
         shell: pwsh
         run: node desktop/tests/surface-boundary.test.cjs
 
+      - name: Test real source-backed multi-region per-view geometry and metric XYZ axes
+        shell: pwsh
+        run: node desktop/tests/field-multiregion-views.test.cjs
+
       - name: Test independent Field views, drag positioning and zoom
         shell: pwsh
         run: node desktop/tests/field-multiview-ux.test.cjs
 
+      - name: Regress single-case A-only view, selected region and matching viewport controls
+        shell: pwsh
+        run: node desktop/tests/field-single-case-view-a-only.test.cjs
+
       - name: Test strict 3D difference field comparison
         shell: pwsh
         run: node desktop/tests/field-compare.test.cjs
+
+      - name: Test original A–D Field copy source functionality and isolation
+        shell: pwsh
+        run: node desktop/tests/field-source-copy.test.cjs
 
       - name: Test collapsible sidebar sections
         shell: pwsh
@@ -602,9 +648,64 @@ jobs:
         shell: pwsh
         run: node desktop/tests/timeseries-source-catalog.test.cjs
 
+      - name: Test real field association and independent multicaso Time Series selection
+        shell: pwsh
+        run: node desktop/tests/field-timeseries-association.test.cjs
+
+      - name: Sample original A–D 3D spatial profiles with independent cases and real physical times
+        shell: pwsh
+        run: node desktop/tests/field-multiview-profile-source.test.cjs
+
+      - name: Compare native Field 3D profile sources across independently timed A–D cases
+        shell: pwsh
+        run: node desktop/tests/field-multiview-profile-comparison.test.cjs
+
+      - name: Export original A–D spatial Field profile CSV with measured sources and Excel safety
+        shell: pwsh
+        run: node desktop/tests/field-multiview-profile-csv.test.cjs
+
+      - name: Test T1 source provenance, unknown field labels, metadata compatibility, filters and DOM safety
+        shell: pwsh
+        run: node desktop/tests/timeseries-provenance.test.cjs
+
       - name: Test source-only OpenFOAM checkMesh report and explicit missing metrics
         shell: pwsh
         run: node desktop/tests/mesh-quality-audit.test.cjs
+
+      - name: Test CAD surface import, topology, units and triSurface export
+        shell: pwsh
+        run: node desktop/tests/cad-surface-inspector.test.cjs
+      - name: CAD Cartesian designer and native request
+        run: node desktop/tests/cad-blockmesh-designer.test.cjs
+      - name: CAD Mesh Studio scientific topology and Gmsh
+        run: node desktop/tests/cad-mesh-studio.test.cjs
+
+      - name: Test original CAD assembly model-part visibility, isolate and restore, and export selection
+        shell: pwsh
+        run: node desktop/tests/cad-assembly-visibility.test.cjs
+
+      - name: Test OpenFOAM Foundation and .com geometry staging with SI source provenance
+        shell: pwsh
+        run: node desktop/tests/cad-openfoam-staging.test.cjs
+
+      - name: Test OpenFOAM source-role edition selector and staged ZIP UI
+        shell: pwsh
+        run: node desktop/tests/cad-openfoam-staging-ui.test.cjs
+
+      - name: Test original CAD native surfaceCheck request, cancellation and permission gates
+        shell: pwsh
+        run: node desktop/tests/cad-native-surfacecheck.test.cjs
+      - name: Test native STEP IGES BREP CAD import and provenance
+        shell: pwsh
+        run: node desktop/tests/cad-occt-native.test.cjs
+
+      - name: Test bundled OCCT FreeCAD Python conversion script (mock kernel only)
+        shell: pwsh
+        run: python desktop/tests/cad-occt-freecad.test.py
+
+      - name: Test Granada 2D/3D source-backed equivalent observables
+        shell: pwsh
+        run: node desktop/tests/equivalent-observables.test.cjs
 
       - name: Test dual-variable Time-Series Focus
         shell: pwsh
@@ -665,6 +766,10 @@ jobs:
       - name: Field camera, cache, ownership regression
         shell: pwsh
         run: node desktop/tests/field-3d-navigation-cache.test.cjs
+
+      - name: Granada G2 original Field camera workbench source and keyboard regression
+        shell: pwsh
+        run: node desktop/tests/granada-177-g2-field-source-dock.test.cjs
 
       - name: Test stable 2D plot surfaces
         shell: pwsh
@@ -950,6 +1055,42 @@ jobs:
           python tools/visual_release_gate.py --manifest artifacts/visual/manifest.json --source-sha $env:GITHUB_SHA --platforms windows --surfaces home,about,data,field --capture-only --require-portable --artifact "artifacts/FoamLens-Setup-v$v.exe" --portable-artifact "artifacts/FoamLens-Portable-v$v.exe" @realMultiregion
           if ($LASTEXITCODE -ne 0) { throw 'Rendered UI evidence failed: missing, blank, stale, or incorrect screenshots.' }
 
+      # The shipping smoke covers only Home/About/Data/Field. Preserve the
+      # exact Setup/Portable-bound 36-slot matrix (including missing workspaces)
+      # for owner inspection instead of equating 16 captured images to approval.
+      - name: G5 generate offline full-workspace visual review (no artificial approval)
+        shell: pwsh
+        run: |
+          node tools/test_granada_visual_review.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'G5 visual-review regression failed.' }
+          $v='${{ steps.ver.outputs.version }}'
+          node tools/granada_visual_review.cjs --manifest artifacts/visual/manifest.json --output artifacts/visual/FoamLens-G5-Review.html --json artifacts/visual/FoamLens-G5-Matrix.json --sha $env:GITHUB_SHA --setup "artifacts/FoamLens-Setup-v$v.exe" --portable "artifacts/FoamLens-Portable-v$v.exe"
+          $reviewExit=$LASTEXITCODE
+          $review=Get-Content artifacts/visual/FoamLens-G5-Matrix.json -Raw | ConvertFrom-Json
+          $missing=($review.missing_surfaces -join ', ')
+          $ambiguous=@($review.issues | Where-Object { $_.code -eq 'indistinguishable-same-workspace' }).Count
+          Write-Host "G5 original native review: $($review.status); $($review.captured_slots)/$($review.required_slots) independently proven UI capture slots; ambiguous identical pixels: $ambiguous; missing: $missing"
+          if ($review.human_approved -ne $false) { throw 'Automated G5 review must never claim owner approval.' }
+          @(
+            "### FoamLens G5 original Windows UI review",
+            "- Exact SHA: $env:GITHUB_SHA",
+            "- Setup/Portable: $($review.captured_slots)/$($review.required_slots) native screenshots",
+            "- Result: **$($review.status)** (not owner approval)",
+            "- Identical-looking same-workspace captures without independent pixel evidence: $ambiguous",
+            "- Missing workspaces: $missing",
+            "- Download the FoamLens-Windows build artifact to inspect visual/FoamLens-G5-Review.html"
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($reviewExit -ne 0 -or $review.status -ne 'REQUIRES_HUMAN_REVIEW') {
+            # Retain the original bytes and explanation for triage; any
+            # missing workspace continues to BLOCK stable release below.
+            Write-Warning 'G5 native matrix is incomplete/invalid; stable publication must remain blocked.'
+          }
+          # The native build tests legitimate original product + QA independently.
+          # A partial G5 gallery must block publish, NOT erase a passing Setup /
+          # Portable smoke. An invalid report and its raw images stay in the
+          # artifact for diagnosis; --strict in publish still exits non-zero.
+          exit 0
+
       - name: Sync canonical Windows ICO for future design builds
         if: ${{ startsWith(github.ref, 'refs/heads/design/') }}
         shell: bash
@@ -971,6 +1112,17 @@ jobs:
           echo 'Regenerated ICO committed, revalidating new exact branch HEAD (Windows only).'
           gh workflow run build-foamlens-desktop.yml --ref "${GITHUB_REF_NAME}"
 
+      # Authenticode is OPTIONAL for a direct GitHub release. If a cert is configured,
+      # retain the original fail-closed native certificate and publisher checks.
+      - name: G21 verify native Windows Authenticode + signed checksum before a final stable publication
+        if: ${{ env.HAS_WINDOWS_CERT == 'true' && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release:'))) }}
+        shell: pwsh
+        run: |
+          $v='${{ steps.ver.outputs.version }}'
+          ./tools/granada_g21_native_signing.ps1 -Portable "artifacts/FoamLens-Portable-v$v.exe" -Setup "artifacts/FoamLens-Setup-v$v.exe" -Output artifacts/g21-authenticode-report.json -SourceSha $env:GITHUB_SHA -Version $v
+          if ($LASTEXITCODE -ne 0) { throw 'Official stable release blocked by unsigned or untrusted Windows distribution assets.' }
+          node tools/granada_g21_signing_guard.cjs artifacts/g21-authenticode-report.json artifacts $env:GITHUB_SHA $v
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned/tampered original assets are not eligible for FoamLens stable release.' }
       - name: Upload FoamLens Windows build
         uses: actions/upload-artifact@v4
         with:
@@ -991,6 +1143,7 @@ jobs:
             artifacts/foam-gpu-installed.json
             artifacts/foam-gpu-portable-loaded.json
             artifacts/foam-gpu-installed-loaded.json
+            artifacts/g21-authenticode-report.json
             artifacts/visual/
           if-no-files-found: error
 
@@ -1028,6 +1181,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Verify automated screenshot and exact-artifact integrity
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1051,8 +1207,38 @@ jobs:
           pdigest=hashlib.sha256(portable.read_bytes()).hexdigest()
           if digest!=doc['artifact_sha256']['windows']: raise SystemExit('BLOCKED: validated screenshots belong to a different Setup digest')
           if pdigest!=doc.get('portable_artifact_sha256',{}).get('windows'): raise SystemExit('BLOCKED: portable binary differs from UI-validated candidate')
-          print('Release installer and portable validated against source/screenshot manifest:',digest,pdigest)
+          # An unsigned public EXE still needs exact digest-bound published sidecars.
+          for exe,actual in [(setup,digest),(portable,pdigest)]:
+              sidecar=exe.with_name(exe.name+'.sha256')
+              if not sidecar.is_file() or sidecar.read_text(encoding='utf-8').strip()!=f'{actual}  {exe.name}':
+                  raise SystemExit(f'BLOCKED: missing or incorrect SHA-256 sidecar: {sidecar}')
+          print('Release installer, portable, screenshot evidence and both sidecars verified:',digest,pdigest)
           PY
+      # Fail closed at the FINAL publishing boundary, not the developer build:
+      # a valid Home/About/Data/Field-only manifest is 16/36, not an owner
+      # approved 36-workspace review. The reviewed image source must be the
+      # same exact installed/portable binary bytes used by this publish job.
+      - name: G5 block stable release without original 36-slot Windows workspace evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          setup="$(find artifacts -maxdepth 1 -name 'FoamLens-Setup-v*.exe' -print -quit)"
+          portable="$(find artifacts -maxdepth 1 -name 'FoamLens-Portable-v*.exe' -print -quit)"
+          test -n "$setup" && test -n "$portable"
+          node tools/granada_visual_review.cjs \
+            --manifest artifacts/visual/manifest.json \
+            --output artifacts/visual/FoamLens-G5-Review.html \
+            --json artifacts/visual/FoamLens-G5-Matrix.json \
+            --sha "$GITHUB_SHA" --setup "$setup" --portable "$portable" --strict
+      - name: G21 rebind exact signed Windows-native attestation to downloaded stable assets
+        if: ${{ env.HAS_WINDOWS_CERT == 'true' }}
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -f artifacts/g21-authenticode-report.json || { echo 'BLOCKED: no native Authenticode report in artifact'; exit 1; }
+          node tools/granada_g21_signing_guard.cjs artifacts/g21-authenticode-report.json artifacts "$GITHUB_SHA" "$RELEASE_VERSION"
       - name: Publish verified GitHub Release
         shell: bash
         env:
@@ -1063,19 +1249,27 @@ jobs:
           v="$VERSION"
           if [[ "$GITHUB_REF_NAME" == v* ]]; then tag="$GITHUB_REF_NAME"; else tag="v$v"; fi
           python - "$v" <<'PY'
-          import re,sys
+          import os,re,sys
           from pathlib import Path
           v=sys.argv[1]
           text=Path('CHANGELOG.md').read_text(encoding='utf-8')
           match=re.search(r'(?ms)^## Desktop v'+re.escape(v)+r'\b.*?(?=^## |\Z)',text)
-          Path('artifacts/release-notes.md').write_text(match.group(0).strip() if match else f'FoamLens Windows release v{v}.',encoding='utf-8')
+          notes=match.group(0).strip() if match else f'FoamLens Windows release v{v}.'
+          if os.environ.get('HAS_WINDOWS_CERT')!='true':
+              notes+='\n\n**Windows installer signature: unsigned.** These executables are distributed directly via GitHub with SHA-256 checksum files and automated Windows validation. Windows SmartScreen may warn before first launch. This is not Microsoft Store certification or publisher signing.'
+          else:
+              notes+='\n\n**Windows installer signature:** native Authenticode verification was required for this release.'
+          Path('artifacts/release-notes.md').write_text(notes,encoding='utf-8')
           PY
           assets=("artifacts/FoamLens-Portable-v$v.exe" "artifacts/FoamLens-Portable-v$v.exe.sha256" "artifacts/FoamLens-Setup-v$v.exe" "artifacts/FoamLens-Setup-v$v.exe.sha256")
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::BLOCKED: $tag already exists. Published release artifacts and owner review evidence are immutable; bump the version and validate a new candidate instead."
             exit 1
           fi
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "FoamLens $tag" --notes-file artifacts/release-notes.md
+          # A steward/automation may advance main while this build runs.
+          # Bind the public release TAG to the exact commit whose binaries,
+          # native G5 screenshots and SHA sidecars were validated above.
+          gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "FoamLens $tag" --notes-file artifacts/release-notes.md
       - name: Verify actual newly published Windows Setup and Portable checksums
         shell: bash
         env:

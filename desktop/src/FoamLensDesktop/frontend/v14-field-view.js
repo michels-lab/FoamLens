@@ -107,39 +107,63 @@ function fvBoundaryPatchCoverage(mesh){
 }
 function fvCombinePartitionMeshes(parts){
   parts=(parts||[]).filter(x=>x?.mesh?.supported&&String(x?.partition||''));if(!parts.length)return{supported:false,reason:'no-valid-partition-meshes',format:'decomposed'};
-  const internal=[],boundary=[],points=[],centers=[],ranges=[],partitionMeshes=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];let pointOffset=0,cellOffset=0,internalOffset=0;
+  // Two passes preserve OpenFOAM ordering (ALL internal faces first, then
+  // physical and processor boundary patches) without allocating a temporary
+  // object and a second point-index array for *every* original mesh face.
+  // On large processor meshes those retained intermediate face records were
+  // comparable in size to the final mesh topology itself.
+  const points=[],centers=[],ranges=[],partitionMeshes=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  let pointOffset=0,cellOffset=0,internalOffset=0;
   for(const part of parts){
     const m=part.mesh,coverage=fvBoundaryPatchCoverage(m);if(!coverage.valid)return{supported:false,reason:String(part.partition)+':'+coverage.reason,format:'decomposed'};
-    const localPoints=m.points||[],localCenters=m.cellCenters||[];points.push(...localPoints);centers.push(...localCenters);
+    const localPoints=m.points||[],localCenters=m.cellCenters||[];
+    for(let i=0;i<localPoints.length;i++)points.push(localPoints[i]);
+    for(let i=0;i<localCenters.length;i++)centers.push(localCenters[i]);
     for(let i=0;i<localPoints.length;i+=3)for(let a=0;a<3;a++){const v=Number(localPoints[i+a]);if(Number.isFinite(v)){min[a]=Math.min(min[a],v);max[a]=Math.max(max[a],v)}}
     const range={partition:String(part.partition),pointStart:pointOffset,pointCount:Number(m.pointCount)||0,cellStart:cellOffset,cellCount:Number(m.cellCount)||0,internalFaceStart:internalOffset,internalFaceCount:Number(m.internalFaceCount)||0};
     ranges.push(range);partitionMeshes.push({partition:String(part.partition),mesh:m,range});
-    for(let fi=0;fi<(m.internalFaceCount||0);fi++)internal.push({partition:String(part.partition),points:fvMeshFacePoints(m,fi).map(pi=>pi+pointOffset),owner:Number(m.owners?.[fi])+cellOffset,neighbour:Number(m.neighbours?.[fi])+cellOffset,localFace:fi});
-    const patches=[...(m.boundaryPatches||[])].sort((a,b)=>Number(a.startFace)-Number(b.startFace));
-    for(const patch of patches)for(let fi=Number(patch.startFace);fi<Number(patch.startFace)+Number(patch.nFaces);fi++)boundary.push({partition:String(part.partition),points:fvMeshFacePoints(m,fi).map(pi=>pi+pointOffset),owner:Number(m.owners?.[fi])+cellOffset,localFace:fi,patch});
     pointOffset+=Number(m.pointCount)||0;cellOffset+=Number(m.cellCount)||0;internalOffset+=Number(m.internalFaceCount)||0
   }
   const faceOffsets=[0],facePoints=[],owners=[],neighbours=[],globalBoundaryPatches=[],surfaceTriangles=[],surfaceOwners=[],surfaceTriangleFaces=[],surfaceEdges=[],edgeSet=new Set(),facePartition=[],faceLocal=[];
-  const addFace=(rec,isInternal)=>{const fi=owners.length;facePoints.push(...rec.points);faceOffsets.push(facePoints.length);owners.push(rec.owner);if(isInternal)neighbours.push(rec.neighbour);facePartition.push(rec.partition);faceLocal.push(rec.localFace);return fi};
-  for(const rec of internal)addFace(rec,true);
-  let bi=0;
-  while(bi<boundary.length){
-    const first=boundary[bi],patch=first.patch,part=first.partition,startFace=owners.length;let count=0;
-    while(bi<boundary.length&&boundary[bi].partition===part&&boundary[bi].patch===patch){
-      const rec=boundary[bi++],globalFace=addFace(rec,false),face=rec.points;count++;
-      if(!fvIsProcessorPatch(patch)){
-        for(let j=1;j<face.length-1;j++){surfaceTriangles.push(face[0],face[j],face[j+1]);surfaceOwners.push(rec.owner);surfaceTriangleFaces.push(globalFace)}
-        for(let j=0;j<face.length;j++){const a=face[j],b=face[(j+1)%face.length],lo=Math.min(a,b),hi=Math.max(a,b),key=lo+':'+hi;if(!edgeSet.has(key)){edgeSet.add(key);surfaceEdges.push(lo,hi)}}
+  // Materialize each face exactly once, from its original local polyMesh
+  // indices. The short-lived local face is discarded after use; neither
+  // internals nor boundaries are held in another full-size face list.
+  const appendFace=(m,range,fi,isInternal,face=fvMeshFacePoints(m,fi))=>{
+    const globalFace=owners.length;
+    for(let i=0;i<face.length;i++)facePoints.push(face[i]+range.pointStart);
+    faceOffsets.push(facePoints.length);
+    owners.push(Number(m.owners?.[fi])+range.cellStart);
+    if(isInternal)neighbours.push(Number(m.neighbours?.[fi])+range.cellStart);
+    facePartition.push(range.partition);faceLocal.push(fi);
+    return globalFace
+  };
+  for(const {mesh:m,range} of partitionMeshes)
+    for(let fi=0;fi<(m.internalFaceCount||0);fi++)appendFace(m,range,fi,true);
+  for(const {mesh:m,range} of partitionMeshes){
+    const patches=[...(m.boundaryPatches||[])].sort((a,b)=>Number(a.startFace)-Number(b.startFace));
+    for(const patch of patches){
+      const startFace=owners.length,processor=fvIsProcessorPatch(patch);
+      let count=0;
+      for(let fi=Number(patch.startFace);fi<Number(patch.startFace)+Number(patch.nFaces);fi++){
+        const face=fvMeshFacePoints(m,fi),globalFace=appendFace(m,range,fi,false,face);count++;
+        if(!processor){
+          const offset=range.pointStart,owner=Number(m.owners?.[fi])+range.cellStart;
+          for(let j=1;j<face.length-1;j++){surfaceTriangles.push(face[0]+offset,face[j]+offset,face[j+1]+offset);surfaceOwners.push(owner);surfaceTriangleFaces.push(globalFace)}
+          for(let j=0;j<face.length;j++){
+            const a=face[j]+offset,b=face[(j+1)%face.length]+offset,lo=Math.min(a,b),hi=Math.max(a,b),key=lo+':'+hi;
+            if(!edgeSet.has(key)){edgeSet.add(key);surfaceEdges.push(lo,hi)}
+          }
+        }
       }
+      globalBoundaryPatches.push({name:range.partition+':'+String(patch?.name||''),sourceName:String(patch?.name||''),type:String(patch?.type||''),partition:range.partition,startFace,nFaces:count,processor})
     }
-    globalBoundaryPatches.push({name:String(part)+':'+String(patch?.name||''),sourceName:String(patch?.name||''),type:String(patch?.type||''),partition:part,startFace,nFaces:count,processor:fvIsProcessorPatch(patch)})
   }
   if(!min.every(Number.isFinite)||!max.every(Number.isFinite))return{supported:false,reason:'partition-bounds-invalid',format:'decomposed'};
   return{
     supported:true,reason:'',format:'decomposed',decomposed:true,partitions:ranges.map(r=>r.partition),partitionRanges:ranges,partitionMeshes,
     points,surfaceTriangles,surfaceOwners,surfaceTriangleFaces,surfaceEdges,cellCenters:centers,faceOffsets,facePoints,owners,neighbours,
     facePartition,faceLocal,boundaryPatches:globalBoundaryPatches,boundaryPatchStatus:'decomposed-explicit',
-    pointCount:pointOffset,faceCount:owners.length,internalFaceCount:internal.length,boundaryFaceCount:boundary.length,cellCount:cellOffset,
+    pointCount:pointOffset,faceCount:owners.length,internalFaceCount:internalOffset,boundaryFaceCount:owners.length-internalOffset,cellCount:cellOffset,
     boundsMin:min,boundsMax:max,cellCenterMethod:'decomposed-partition-centroids',sourceBytes:parts.reduce((n,p)=>n+(Number(p.mesh?.sourceBytes)||0),0)
   }
 }
@@ -152,7 +176,9 @@ function fvCombinePartitionFieldValues(mesh,set,component,storage){
   const byPart=new Map((set||[]).filter(x=>String(x?.partition||'')).map(x=>[String(x.partition),x])),out=[];let representative=null;
   for(const range of mesh.partitionRanges||[]){const parsed=byPart.get(range.partition);if(!parsed)return{ok:false,reason:'field-partition-missing:'+range.partition,values:[]};
     const expected=storage==='point'?range.pointCount:storage==='surface'?range.internalFaceCount:range.cellCount,v=pmComponentValues(parsed,component,expected);if(!v.ok||v.values.length!==expected)return{ok:false,reason:'partition-association-count-mismatch:'+range.partition,values:[]};
-    if(!representative)representative=parsed;out.push(...v.values)
+    if(!representative)representative=parsed;
+    // Large processor fields cannot safely be spread into function arguments.
+    for(let i=0;i<v.values.length;i++)out.push(v.values[i])
   }
   if(byPart.size!==(mesh.partitionRanges||[]).length)return{ok:false,reason:'field-mesh-partition-set-mismatch',values:[]};
   return{ok:true,reason:'',values:out,parsed:representative}
@@ -254,9 +280,19 @@ function fvPaletteStops(name){
   if(name==='turbo')return[[0,[.19,.071,.232]],[.2,[.16,.49,.86]],[.4,[.11,.82,.55]],[.6,[.72,.91,.18]],[.8,[.98,.54,.09]],[1,[.48,.016,.011]]];
   return[[0,[.267,.005,.329]],[.25,[.23,.322,.545]],[.5,[.128,.567,.551]],[.75,[.369,.789,.383]],[1,[.993,.906,.144]]]
 }
+// The three immutable palette definitions are shared by the entire Field
+// workspace. Building nested stop arrays once per triangle/point color used
+// to add massive short-lived allocations when scrubbing large OpenFOAM cases.
+const fvPaletteStopCache=new Map();
+function fvPaletteStopsStable(name){
+  const key=name==='coolwarm'||name==='turbo'?name:'viridis';
+  let stops=fvPaletteStopCache.get(key);
+  if(!stops){stops=fvPaletteStops(key);fvPaletteStopCache.set(key,stops)}
+  return stops
+}
 function fvColorMap(value,min,max,palette='viridis'){
   value=Number(value);min=Number(min);max=Number(max);let t=(Number.isFinite(value)&&Number.isFinite(min)&&Number.isFinite(max)&&max>min)?(value-min)/(max-min):.5;t=fvClamp(t,0,1);
-  const s=fvPaletteStops(palette);let a=s[0],b=s.at(-1);for(let i=1;i<s.length;i++)if(t<=s[i][0]){a=s[i-1];b=s[i];break}
+  const s=fvPaletteStopsStable(palette);let a=s[0],b=s.at(-1);for(let i=1;i<s.length;i++)if(t<=s[i][0]){a=s[i-1];b=s[i];break}
   const f=b[0]===a[0]?0:(t-a[0])/(b[0]-a[0]);return a[1].map((v,i)=>v+(b[1][i]-v)*f)
 }
 function fvLegendGradient(name){
@@ -506,7 +542,7 @@ const fvState={
 
 // Physical OpenFOAM regions are separate scene layers. This is NOT a processor
 // partition merge: each region retains its own mesh/field/time association.
-const fvRegionScene={caseId:null,choices:new Map(),layers:new Map(),sequence:0,fitPending:false,rangeScan:null,videoRanges:null};
+const fvRegionScene={caseId:null,choices:new Map(),savedByCase:new Map(),layers:new Map(),sequence:0,fitPending:false,rangeScan:null,videoRanges:null};
 function fvRegionRangeKey(region,choice,data){
   return JSON.stringify([region,data?.group?.name||'',choice?.component||'value',data?.storage||'',data?.parsed?.dimensions||null])
 }
@@ -601,19 +637,41 @@ function fvRegionClearLayers(){
 function fvRegionEnsureCase(c){
   const id=c?.id==null?null:String(c.id);
   if(fvRegionScene.caseId===id)return;
-  fvRegionClearLayers();fvRegionScene.caseId=id;fvRegionScene.choices.clear();fvRegionScene.fitPending=true
+  // Remember explicit region overlays PER imported case, not per field view
+  // or viewport count. Do not let case B inherit case A's mold/metal choices.
+  fvRegionScene.savedByCase??=new Map();
+  if(fvRegionScene.caseId!==null)fvRegionScene.savedByCase.set(fvRegionScene.caseId,
+    new Map([...fvRegionScene.choices].map(([region,choice])=>[region,{...choice}])));
+  fvRegionClearLayers();
+  fvRegionScene.caseId=id;
+  fvRegionScene.choices=new Map([...fvRegionScene.savedByCase.get(id)||[]].map(([region,choice])=>[region,{...choice}]));
+  fvRegionScene.fitPending=true
 }
 function fvRegionChoice(c,region){
   fvRegionEnsureCase(c);
   if(!fvRegionScene.choices.has(region)){
     const fields=fvFieldGroups(c,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind));
     const primaryName=document.getElementById('fvField')?.value||'';
-    // A transparent default for secondary layers keeps adjacent/encasing
-    // solid regions inspectable together (e.g. metal inside mold).
+    // The active region selects the physical FIELD, not the full 3D body.
+    // Display the actual metal AND mold on first load, using a transparent
+    // secondary mesh; only an explicit user choice may hide a region.
     const primaryRegion=document.getElementById('fvRegion')?.value||'';
-    fvRegionScene.choices.set(region,{visible:true,field:fields.some(g=>g.name===primaryName)?primaryName:(fields[0]?.name||''),component:'value',opacity:region===primaryRegion?1:.48,palette:document.getElementById('fvPalette')?.value||'viridis'})
+    const initial=fields.find(g=>g.name===primaryName)||fields[0];
+    fvRegionScene.choices.set(region,{visible:true,visibilityExplicit:false,
+      field:initial?.name||'',storage:String(initial?.storage||''),component:'value',
+      opacity:region===primaryRegion?1:.48,palette:document.getElementById('fvPalette')?.value||'viridis'})
   }
-  return fvRegionScene.choices.get(region)
+  const choice=fvRegionScene.choices.get(region);
+  if(!choice.storage&&choice.field){
+    // Older saved choices have only a field name. Recover association
+    // automatically only when that original OpenFOAM name is unambiguous.
+    const same=fvFieldGroups(c,region,null,'any').filter(g=>g.name===choice.field&&['scalar','vector'].includes(g.kind));
+    if(same.length===1)choice.storage=String(same[0].storage||'')
+  }
+  // Switching the active field/region must not silently hide the physical
+  // mold or metal. An explicit per-case visibility choice remains authoritative.
+  if(!choice.visibilityExplicit)choice.visible=true;
+  return choice
 }
 function fvRegionPrimaryVisible(){
   const c=fvCase(),region=document.getElementById('fvRegion')?.value||'';
@@ -634,7 +692,7 @@ function fvRegionLegendMarkup(layer,choice){
   const palette=fvRegionPalette(choice),unit=layer.parsed?.dimensions&&typeof pmUnitFromDimensions==='function'
     ?pmUnitFromDimensions(layer.parsed.dimensions):'';
   const prefix=fvEsc((layer.field||'')+' · t='+fvFmt(sourceTime)+' s · '+fvAssociationLabel(layer.storage));
-  const lo=fvEsc(fvFmtRange(range.min,range)),hi=fvEsc(fvFmtRange(range.max,range)),suffix=unit?' '+fvEsc(unit):'';
+  const lo=fvEsc(fvLegendNumber(range.min,range)),hi=fvEsc(fvLegendNumber(range.max,range)),suffix=unit?' '+fvEsc(unit):'';
   if(range.min===range.max){
     const rgb=fvColorMap(range.min,range.min,range.max,palette).map(v=>Math.round(255*v));
     return '<div class="fvRegionLegendLabel">'+prefix+'</div>'+
@@ -692,7 +750,7 @@ function fvRegionRefreshList(){
   if(names.length<2){root.replaceChildren();return}
   root.innerHTML=names.map(region=>{
     const choice=fvRegionChoice(c,region),active=region===primary,fields=fvFieldGroups(c,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind)),layer=fvRegionScene.layers.get(region);
-    const options=fields.map(g=>'<option value="'+fvEsc(g.name)+'"'+(choice.field===g.name?' selected':'')+'>'+fvEsc(g.name)+' ('+fvEsc(fvAssociationLabel(g.storage))+')</option>').join('');
+    const options=fields.map(g=>'<option value="'+fvEsc(g.name)+'" data-storage="'+fvEsc(g.storage||'')+'"'+(choice.field===g.name&&String(choice.storage||'')===String(g.storage||'')?' selected':'')+'>'+fvEsc(g.name)+' ('+fvEsc(fvAssociationLabel(g.storage))+')</option>').join('');
     const label=fvEsc(region||flUi('Default region','Región predeterminada'));
     return '<div class="fvRegionRow" data-fv-region-row="'+fvEsc(region)+'"><label class="inlineCheck"><input type="checkbox" data-fv-region-visible '+(choice.visible?'checked ':'')+'aria-label="'+label+'">'+label+'</label>'+
       '<span class="fvRegionStatus">'+(active?flUi('Primary / probe region','Región principal / sonda'):(layer?.status||flUi('Waiting for physical-time frame','Esperando frame de tiempo físico')))+'</span>'+
@@ -728,18 +786,18 @@ function fvRegionInstallEvents(){
   document.addEventListener('foamlens-language-change',fvRegionRefreshList);
   document.getElementById('fvRegionShowAll')?.addEventListener('click',()=>{
     const c=fvCase();if(!c)return;
-    for(const region of fvRegionNames(c))fvRegionChoice(c,region).visible=true;
+    for(const region of fvRegionNames(c)){const choice=fvRegionChoice(c,region);choice.visible=true;choice.visibilityExplicit=true}
     fvRegionApplyVisibility(c)
   });
   document.getElementById('fvRegionOnlyPrimary')?.addEventListener('click',()=>{
     const c=fvCase(),primary=document.getElementById('fvRegion')?.value||'';if(!c)return;
-    for(const region of fvRegionNames(c))fvRegionChoice(c,region).visible=region===primary;
+    for(const region of fvRegionNames(c)){const choice=fvRegionChoice(c,region);choice.visible=region===primary;choice.visibilityExplicit=true}
     fvRegionApplyVisibility(c)
   });
   root.addEventListener('change',e=>{
     const row=e.target.closest('[data-fv-region-row]'),c=fvCase();if(!row||!c)return;
     const region=row.dataset.fvRegionRow,choice=fvRegionChoice(c,region);
-    if(e.target.matches('[data-fv-region-visible]')){choice.visible=!!e.target.checked;fvRegionApplyVisibility(c);return}
+    if(e.target.matches('[data-fv-region-visible]')){choice.visible=!!e.target.checked;choice.visibilityExplicit=true;fvRegionApplyVisibility(c);return}
     if(e.target.matches('[data-fv-region-palette]')){
       choice.palette=['viridis','turbo','coolwarm'].includes(e.target.value)?e.target.value:'viridis';
       const layer=fvRegionScene.layers.get(region);
@@ -747,7 +805,7 @@ function fvRegionInstallEvents(){
       fvRegionUpdateLegend(region);fvRender();return
     }
     if(e.target.matches('[data-fv-region-field]')){
-      choice.field=e.target.value;choice.component='value';
+      choice.field=e.target.value;choice.storage=String(e.target.selectedOptions?.[0]?.dataset?.storage||'');choice.component='value';
       fvRegionLoadFrame(c,fvState.time).catch(err=>fvRegionStatus(region,String(err?.message||err)))
     }
   });
@@ -771,10 +829,13 @@ function fvRegionMakeBuffer(gl,values,layer){
     throw error
   }
 }
-function fvRegionBuildLayer(region,mesh,data,choice,time){
-  const gl=fvState.renderer?.gl;if(!gl)return null;
+function fvRegionBuildLayer(region,mesh,data,choice,time,renderer=fvState.renderer){
+  const gl=renderer?.gl;if(!gl)return null;
   const shape=fvBuildSurfaceBuffers(mesh),palette=fvRegionPalette(choice);
-  const storage=data?.storage||'',range=data?.range,values=data?.fieldValues,paintRange=fvRegionScene.videoRanges?.[fvRegionRangeKey(region,choice,data)]||range;
+  const storage=data?.storage||'',range=data?.range,values=data?.fieldValues;
+  let paintRange=fvRegionScene.videoRanges?.[fvRegionRangeKey(region,choice,data)]||range;
+  // A's video ranges are local to A's scientific field, never applied to B/C/D.
+  if(renderer!==fvState.renderer)paintRange=range;
   const measuredPaintRange=fvRegionMeasuredRange(range)&&fvRegionMeasuredRange(paintRange);
   let colors,colored=false;
   if(storage==='volume'&&values?.length===mesh.cellCount&&measuredPaintRange){
@@ -1318,19 +1379,27 @@ async function fvRegionLoadFrame(c,time,{preserveLoaded=false}={}){
   const canPreserve=!!preserveLoaded&&[...fvRegionScene.layers].every(([region,layer])=>
     !!layer&&layer.gl===fvState.renderer.gl&&fvRegionScene.choices.get(region)?.visible&&
     fvTimeEqual(fvRegionPhysicalTime(layer.time),time));
-  if(!canPreserve){
-    for(const layer of fvRegionScene.layers.values())fvRegionReleaseLayer(layer);
-    fvRegionScene.layers.clear();fvRender()
-  }
+  // Prepare a full physical-time snapshot away from the visible scene. The
+  // old code deleted/drew each mold/metal layer BEFORE its next-time field
+  // finished loading, flashing empty geometry and oscillating linked fit.
+  const nextLayers=new Map(canPreserve?fvRegionScene.layers:[]),nextStatus=new Map();
+  const discard=()=>{
+    for(const [region,layer] of nextLayers)
+      if(fvRegionScene.layers.get(region)!==layer)fvRegionReleaseLayer(layer)
+  };
   const regions=fvRegionNames(c).filter(region=>region!==primary&&fvRegionChoice(c,region).visible&&
-    (!canPreserve||!fvRegionScene.layers.has(region))),failedVisible=[];
+    (!canPreserve||!nextLayers.has(region))),failedVisible=[];
   // Bound simultaneous real OpenFOAM parses to protect desktop memory.
   const loadOne=async region=>{
     if(!current())return;
     const choice=fvRegionChoice(c,region);
-    fvRegionStatus(region,flUi('Loading region…','Cargando región…'));fvRegionUpdateLegend(region);
+    // Keep per-region selector layout stable during timestep I/O. The old
+    // Loading status and legend replacement moved the canvas mid-frame.
     const groups=fvFieldGroups(c,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind));
-    const selected=groups.find(g=>g.name===choice.field);
+    const candidates=groups.filter(g=>g.name===choice.field&&
+      (!choice.storage||String(g.storage||'')===String(choice.storage)));
+    const selected=candidates.length===1?candidates[0]:null;
+    // Ambiguous same-named fields cannot be silently displayed as physical T/U.
     const exact=selected?fvRegionExactTime(selected.times,time):undefined;
     try{
       let data=null,mesh=null,status='';
@@ -1353,16 +1422,24 @@ async function fvRegionLoadFrame(c,time,{preserveLoaded=false}={}){
           ?flUi('Real internal-face colors; boundary patches neutral','Colores reales de caras internas; parches de frontera neutros')
           :flUi('No renderable internal faces; neutral geometry','Sin caras internas renderizables; geometría neutra'))
       }
-      if(layer){layer.status=status;fvRegionScene.layers.set(region,layer);fvRender()}
-      fvRegionStatus(region,status);fvRegionUpdateLegend(region)
-    }catch(error){if(current()){const problem=String(error?.message||error);fvRegionStatus(region,problem);fvRegionUpdateLegend(region);if(choice.visible)failedVisible.push(region+': '+problem)}}
+      if(layer){layer.status=status;nextLayers.set(region,layer)}
+      nextStatus.set(region,status)
+    }catch(error){if(current()){const problem=String(error?.message||error);nextStatus.set(region,problem);if(choice.visible)failedVisible.push(region+': '+problem)}}
   };
   for(let i=0;i<regions.length&&current();i+=2)
     await Promise.all(regions.slice(i,i+2).map(loadOne));
-  if(!current())return;
-  if(fvRegionScene.layers.size&&(fvRegionScene.fitPending||(canPreserve&&regions.length))){
+  if(!current()){discard();return}
+  // Commit once, after all concurrently read regions have settled. Stale
+  // requests release only their private staged GPU buffers, never the last
+  // valid source frame or a newer request's real original meshes.
+  for(const [region,layer] of fvRegionScene.layers)
+    if(nextLayers.get(region)!==layer)fvRegionReleaseLayer(layer);
+  fvRegionScene.layers=nextLayers;
+  for(const [region,status] of nextStatus)fvRegionStatus(region,status);
+  for(const region of regions)fvRegionUpdateLegend(region);
+  if(nextLayers.size&&(fvRegionScene.fitPending||(canPreserve&&regions.length))){
     fvRegionScene.fitPending=false;fvRegionFitCamera()
-  }else fvRender()
+  }else fvRender();
   if(failedVisible.length&&window.FoamLensAnimationExport?.isExporting?.())throw new Error('Cannot export an incomplete multiregion frame: '+failedVisible.join('; '))
 }
 window.FoamLensRegionScene={
@@ -1378,6 +1455,15 @@ function fvFmtRange(v,range){
   if(!Number.isFinite(span)||span===0)return fvFmt(v);if(span/mag<1e-7)return v.toPrecision(Math.min(12,Math.max(7,Math.ceil(-Math.log10(span/mag))+3)));
   const step=span/5,dec=Math.max(0,Math.min(9,Math.ceil(-Math.log10(Math.max(step,1e-15)))+1));return v.toLocaleString(undefined,{minimumFractionDigits:Math.min(dec,6),maximumFractionDigits:dec})
 }
+function fvLegendNumber(value,range){
+  if(value===null||value===undefined||!Number.isFinite(Number(value)))return '—';
+  const v=Number(value),a=Math.abs(v),lo=Number(range?.min),hi=Number(range?.max),span=Math.abs(hi-lo),mag=Math.max(Math.abs(lo),Math.abs(hi),a);
+  if(v===0)return '0';
+  const sig=span>0&&Number.isFinite(span)&&mag>0?Math.min(12,Math.max(5,Math.ceil(Math.log10(mag/span))+3)):5;
+  if(a<1e-3||a>=1e5)return v.toExponential(sig-1).replace(/(\.\d*?[1-9])0+e/,'$1e').replace(/\.0+e/,'e');
+  return Number(v.toPrecision(sig)).toString()
+}
+function fvLegendTick(value,range){return '<span title="'+fvEsc(String(value))+'">'+fvEsc(fvLegendNumber(value,range))+'</span>'}
 function fvRangeUniform(range){const min=Number(range?.min),max=Number(range?.max),scale=Math.max(Math.abs(min),Math.abs(max),1);return Number.isFinite(min)&&Number.isFinite(max)&&Math.abs(max-min)<=scale*1e-12}
 function fvFieldCacheKey(caseId,name,time,region){return[String(caseId??''),String(region||''),String(name||''),Number(time)].join('|')}
 function fvUpdateCacheReadout(extra=''){
@@ -1425,11 +1511,34 @@ function fvNormalizeNativeMesh(data){
     cellCount:Number(data?.cellCount)||0,boundsMin:(data?.boundsMin||[]).map(Number),boundsMax:(data?.boundsMax||[]).map(Number),cellCenterMethod:String(data?.cellCenterMethod||''),sourceBytes:Number(data?.sourceBytes)||0,boundaryPatches:(data?.boundaryPatches||[]).map(p=>({name:String(p?.name||''),type:String(p?.type||''),startFace:Number(p?.startFace),nFaces:Number(p?.nFaces)})),boundaryPatchStatus:String(data?.boundaryPatchStatus||'not-provided')
   }
 }
+// Different fields and physical overlays may require the same original
+// polyMesh simultaneously. Share only an in-flight mesh parse/composition,
+// then use the existing bounded-by-workspace meshCache for settled meshes.
+const fvMeshInflight=new Map();
 async function fvLoadMesh(c,g){
   if(!c||!g?.complete)throw new Error(flUi('No complete polyMesh state is available for this region/time.','No hay un estado polyMesh completo disponible para esta región/tiempo.'));
-  const key=fvMeshCacheKey(c,g);if(fvState.meshCache.has(key))return fvState.meshCache.get(key);
+  const key=fvMeshCacheKey(c,g);
+  if(fvState.meshCache.has(key))return fvState.meshCache.get(key);
+  const existing=fvMeshInflight.get(key);
+  if(existing)return existing;
+  const task=fvLoadMeshUncached(c,g,key);
+  fvMeshInflight.set(key,task);
+  const cleanup=()=>{if(fvMeshInflight.get(key)===task)fvMeshInflight.delete(key)};
+  task.then(cleanup,cleanup);
+  return task
+}
+async function fvLoadMeshUncached(c,g,key){
   if(g.decomposed){
-    const loaded=[];for(const part of g.parts||[]){const mesh=await fvLoadMesh(c,part.snapshot);loaded.push({partition:part.partition,mesh})}
+    const parts=g.parts||[],loaded=new Array(parts.length);
+    // Parse independent processor meshes concurrently without starting
+    // hundreds of memory-heavy native parsers at once. Preserve original
+    // partition order, critical to cell/face/point source indices.
+    let next=0;
+    const worker=async()=>{while(next<parts.length){
+      const index=next++,part=parts[index];
+      loaded[index]={partition:part.partition,mesh:await fvLoadMesh(c,part.snapshot)}
+    }};
+    await Promise.all(Array.from({length:Math.min(3,parts.length)},()=>worker()));
     const composite=fvCombinePartitionMeshes(loaded);if(!composite.supported)throw new Error(flUi('Decomposed mesh composition failed: ','Falló la composición de la malla descompuesta: ')+composite.reason);
     composite.meshTime=Number.isFinite(Number(g.time))?Number(g.time):null;composite.meshTimeLabel=g.timeLabel||String(g.time??'');composite.dynamicMesh=!!g.dynamic;composite.changedMeshFiles=[...(g.changed||[])];fvState.meshCache.set(key,composite);return composite
   }
@@ -1531,6 +1640,44 @@ function fvMetricScale(span){
 function fvMetricLabel(value,scale){
   const n=value*scale.factor;return Number.isFinite(n)?Number(n.toPrecision(15)).toLocaleString('en-US',{maximumFractionDigits:10}):'—'
 }
+// Shared projected-axis label packing, using CSS-pixel-scaled glyphs.
+function fvAxisLabelLayout(candidates,width,height,scale=1){
+  const used=[],out=[],font=11*scale,pad=4*scale;
+  const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+  for(const c of candidates.slice().sort((a,b)=>b.priority-a.priority||a.axis-b.axis||a.tick-b.tick)){
+    if(!c.p?.inside||!Number.isFinite(c.p.x)||!Number.isFinite(c.p.y))continue;
+    const w=Math.max(font*2,c.label.length*font*.68)+pad*2,h=font*1.45+pad,g=8*scale;
+    const offsets=[[g,-h-g],[-w-g,-h-g],[g,g],[-w-g,g],[g,-h/2],[-w-g,-h/2],[0,-h-3*g],[0,3*g]];
+    for(const [dx,dy] of offsets.slice(0,c.priority>=2?8:4)){
+      const box={x:c.p.x+dx,y:c.p.y+dy,w,h};
+      if(box.x<pad||box.y<pad||box.x+w>width-pad||box.y+h>height-pad||used.some(b=>overlap(box,b)))continue;
+      used.push(box);out.push({...c,box,font,pad});break
+    }
+  }return out
+}
+function fvPhysicalAxesMarkup(bounds,mvp,w,h,cssWidth=w){
+  if(!bounds||!(w>0&&h>0))return '';
+  const scale=Math.max(1,Math.min(2,w/Math.max(1,cssWidth))),span=bounds.max.map((v,i)=>v-bounds.min[i]),project=p=>fvProjectWorld(p,mvp,w,h);
+  const line=(a,b,color,opacity=1,width=1)=>a&&b?'<line x1="'+a.x.toFixed(2)+'" y1="'+a.y.toFixed(2)+'" x2="'+b.x.toFixed(2)+'" y2="'+b.y.toFixed(2)+'" stroke="'+color+'" stroke-opacity="'+opacity+'" stroke-width="'+(width*scale)+'"/>':'';
+  const corners=Array.from({length:8},(_,i)=>[0,1,2].map(a=>(i&(1<<a))?bounds.max[a]:bounds.min[a])),screen=corners.map(project),candidates=[];
+  let markup='';for(const [a,b] of [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]])markup+=line(screen[a],screen[b],'#9cb4c9',.3,.8);
+  for(let axis=0;axis<3;axis++){
+    const color=['#ef5350','#66bb6a','#42a5f5'][axis],u=fvMetricScale(span[axis]),end=bounds.min.map((v,i)=>i===axis?bounds.max[i]:v),a=project(bounds.min),b=project(end);
+    markup+=line(a,b,color,1,2);if(!(span[axis]>0)||!a||!b)continue;
+    const length=Math.hypot(b.x-a.x,b.y-a.y)/scale,ticks=length>=145?4:length>=78?2:1;
+    for(let j=1;j<=ticks;j++){
+      const world=bounds.min.map((v,i)=>i===axis?v+span[i]*j/ticks:v),p=project(world);if(!p?.inside)continue;
+      markup+='<circle cx="'+p.x.toFixed(2)+'" cy="'+p.y.toFixed(2)+'" r="'+(2.6*scale)+'" fill="'+color+'"/>';
+      const label=(j===ticks?['X','Y','Z'][axis]+' ':'')+fvMetricLabel(world[axis],u)+(j===ticks?' '+u.unit:'');
+      candidates.push({axis,tick:j,priority:j===ticks?3:1,p,label,color})
+    }
+  }
+  for(const c of fvAxisLabelLayout(candidates,w,h,scale)){
+    const b=c.box,x=b.x+c.pad,y=b.y+c.pad+c.font;
+    markup+=line(c.p,{x:Math.max(b.x,Math.min(c.p.x,b.x+b.w)),y:Math.max(b.y,Math.min(c.p.y,b.y+b.h))},c.color,.65,.8);
+    markup+='<text x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" fill="#f7fbff" stroke="#08131f" stroke-width="'+(2.5*scale)+'" paint-order="stroke" font-size="'+c.font+'">'+fvEsc(c.label)+'</text>'
+  }return markup
+}
 function fvMeshVertexNearestAt(meshes,x,y,mvp,width,height,radius=18){
   let best=null,bestD=radius*radius;
   for(const mesh of meshes||[]){
@@ -1599,14 +1746,27 @@ function fvBuildSurfaceBuffers(mesh){
   return{surfacePositions:pos,edgePositions:ep}
 }
 function fvSurfaceColors(mesh,values,min,max,palette){
-  const owners=mesh.surfaceOwners||[],out=new Float32Array(owners.length*9);
-  for(let ti=0;ti<owners.length;ti++){const rgb=fvColorMap(values?.[owners[ti]],min,max,palette);for(let v=0;v<3;v++){const base=(ti*3+v)*3;out[base]=rgb[0];out[base+1]=rgb[1];out[base+2]=rgb[2]}}
+  const owners=mesh.surfaceOwners||[],out=new Float32Array(owners.length*9),colors=new Map();
+  for(let ti=0;ti<owners.length;ti++){const rgb=fvIndexedFrameColor(owners[ti],values,min,max,palette,colors);for(let v=0;v<3;v++){const base=(ti*3+v)*3;out[base]=rgb[0];out[base+1]=rgb[1];out[base+2]=rgb[2]}}
   return out
 }
 function fvPointSurfaceColors(mesh,values,min,max,palette){
-  const tri=mesh?.surfaceTriangles||[],out=new Float32Array(tri.length*3);
-  for(let v=0;v<tri.length;v++){const rgb=fvColorMap(values?.[tri[v]],min,max,palette);out[3*v]=rgb[0];out[3*v+1]=rgb[1];out[3*v+2]=rgb[2]}
+  const tri=mesh?.surfaceTriangles||[],out=new Float32Array(tri.length*3),colors=new Map();
+  for(let v=0;v<tri.length;v++){const rgb=fvIndexedFrameColor(tri[v],values,min,max,palette,colors);out[3*v]=rgb[0];out[3*v+1]=rgb[1];out[3*v+2]=rgb[2]}
   return out
+}
+// A rendered OpenFOAM cell, mesh vertex or internal face is shared by many
+// triangles. Map its color once per *field-array/range/palette invocation*,
+// not once per triangle. Discard the memo after the frame so a new measured
+// field, range, component or palette can never inherit stale scientific color.
+// Clear after a bounded number of distinct indices to avoid an unbounded
+// color table for multi-million-element meshes.
+function fvIndexedFrameColor(index,values,min,max,palette,colors){
+  if(colors.has(index))return colors.get(index);
+  const rgb=fvColorMap(values?.[index],min,max,palette);
+  if(colors.size>=8192)colors.clear();
+  colors.set(index,rgb);
+  return rgb
 }
 function fvBuildInternalFaceBuffers(mesh){
   const pts=mesh?.points||[],positions=[],triangleFaces=[],n=Math.max(0,Number(mesh?.internalFaceCount)||0);
@@ -1614,8 +1774,8 @@ function fvBuildInternalFaceBuffers(mesh){
   return{positions:new Float32Array(positions),triangleFaces}
 }
 function fvInternalFaceColors(triangleFaces,values,min,max,palette){
-  const out=new Float32Array((triangleFaces?.length||0)*9);
-  for(let ti=0;ti<(triangleFaces?.length||0);ti++){const rgb=fvColorMap(values?.[triangleFaces[ti]],min,max,palette);for(let v=0;v<3;v++){const b=(ti*3+v)*3;out[b]=rgb[0];out[b+1]=rgb[1];out[b+2]=rgb[2]}}
+  const out=new Float32Array((triangleFaces?.length||0)*9),colors=new Map();
+  for(let ti=0;ti<(triangleFaces?.length||0);ti++){const rgb=fvIndexedFrameColor(triangleFaces[ti],values,min,max,palette,colors);for(let v=0;v<3;v++){const b=(ti*3+v)*3;out[b]=rgb[0];out[b+1]=rgb[1];out[b+2]=rgb[2]}}
   return out
 }
 function fvAssociationLabel(storage){
@@ -1763,27 +1923,7 @@ function fvPhysicalOverlayRender(canvas){
       '" x2="'+b.x.toFixed(2)+'" y2="'+b.y.toFixed(2)+
       '" stroke="'+stroke+'" stroke-opacity="'+alpha+'" stroke-width="'+width+'"/>'
   };
-  if(axes){
-    const edgePairs=[[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]],
-      corners=Array.from({length:8},(_,i)=>[0,1,2].map(a=>(i&(1<<a))?bounds.max[a]:bounds.min[a])),
-      screen=corners.map(project);
-    for(const [a,b] of edgePairs)markup+=line(screen[a],screen[b],'#9cb4c9',.3,.8);
-    for(let axis=0;axis<3;axis++){
-      const color=['#ef5350','#66bb6a','#42a5f5'][axis],u=fvMetricScale(span[axis]),
-        end=bounds.min.map((v,i)=>axis===i?bounds.max[i]:v);
-      markup+=line(project(bounds.min),project(end),color,1,2);
-      if(!(span[axis]>0))continue;
-      for(let j=0;j<=4;j++){
-        const world=bounds.min.map((v,i)=>i===axis?v+span[i]*j/4:v),p=project(world);
-        if(!p)continue;
-        const t=fvMetricLabel(world[axis],u)+(j===4?' '+u.unit:'');
-        markup+='<circle cx="'+p.x.toFixed(2)+'" cy="'+p.y.toFixed(2)+
-          '" r="2.7" fill="'+color+'"/><text x="'+(p.x+6).toFixed(2)+
-          '" y="'+(p.y-7).toFixed(2)+'" fill="#f7fbff" stroke="#08131f" stroke-width="2.5" paint-order="stroke" font-size="11">'+
-          fvEsc((j===4?['X','Y','Z'][axis]+' ':'')+t)+'</text>'
-      }
-    }
-  }
+  if(axes)markup+=fvPhysicalAxesMarkup(bounds,mvp,w,h,canvas.getBoundingClientRect().width);
   if(fvPhysicalMeasure.points.length){
     const a=project(fvPhysicalMeasure.points[0]),b=fvPhysicalMeasure.points[1]?project(fvPhysicalMeasure.points[1]):null;
     markup+=line(a,b,'#ffd166',1,2.4);
@@ -1825,8 +1965,25 @@ function fvSetPhysicalProjection(name){
 }
 
 function fvRender(exportSize=null){
+  // A playback frame is presented only after its real multi-region payload
+  // is complete, preventing blank/half-painted intermediate OpenFOAM times.
+  if((fvState._fvFrameHold||fvState._fvGroupHold)&&!exportSize)return;
   const r=fvState.renderer,canvas=document.getElementById('fvCanvas');if(!r||!canvas)return;const gl=r.gl,rect=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),forced=exportSize&&Number(exportSize.width)>1&&Number(exportSize.height)>1,w=forced?Math.round(Number(exportSize.width)):Math.max(2,Math.round(rect.width*dpr)),h=forced?Math.round(Number(exportSize.height)):Math.max(2,Math.round(rect.height*dpr));
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(r.program);gl.uniformMatrix4fv(r.mvp,false,fvMvp(canvas));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  // A missing measured OpenFOAM source must not redraw buffers belonging
+  // to the previous case/time. Active frame holds above prevent flicker
+  // while the NEXT valid physical timestep is still loading.
+  if(!fvState.mesh||!fvState.fieldValues){
+    const axes=document.getElementById('fvPhysicalAxes'),
+      dimensions=document.getElementById('fvMeshDimensions'),
+      secondary=document.getElementById('fvSecondaryScaleLegends');
+    if(axes)axes.replaceChildren();
+    if(dimensions){dimensions.textContent='';dimensions.hidden=true}
+    if(secondary)secondary.innerHTML='';
+    if(typeof window!=='undefined')window.FoamLensSpatialOverlayDraw?.('A',fvState,canvas,null,false);
+    return
+  }
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(r.program);gl.uniformMatrix4fv(r.mvp,false,fvMvp(canvas));
   const primaryVisible=fvRegionPrimaryVisible(),showSurface=primaryVisible&&document.getElementById('fvSurface')?.checked!==false,showEdges=primaryVisible&&document.getElementById('fvEdges')?.checked!==false,showSlice=primaryVisible&&!!document.getElementById('fvSlice')?.checked,showIso=primaryVisible&&!!document.getElementById('fvIso')?.checked,opacity=fvClamp(document.getElementById('fvOpacity')?.value??.92,.05,1),sliceOpacity=fvClamp(document.getElementById('fvSliceOpacity')?.value??.96,.05,1),isoOpacity=fvClamp(document.getElementById('fvIsoOpacity')?.value??.88,.05,1),interiorActive=showSlice||showIso;
   // One shared WebGL scene: write opaque physical geometry to depth first,
   // then composite transparent primary/secondary regions back-to-front.
@@ -1873,7 +2030,8 @@ function fvRender(exportSize=null){
   // A pin may belong to any physical region, including a mold behind an
   // enclosing translucent shell. Draw its scientific marker after ALL regions.
   if(r.probeCount){gl.depthFunc(gl.ALWAYS);gl.depthMask(false);fvBindDraw(r,r.probePos,r.probeColor,r.probeCount,gl.LINES,1);gl.depthMask(true);gl.depthFunc(gl.LEQUAL)}
-  fvUpdateAxisGizmo();fvPhysicalOverlayRender(canvas)
+  fvUpdateAxisGizmo();fvPhysicalOverlayRender(canvas);
+  if(!exportSize&&typeof window!=='undefined')window.FoamLensSpatialOverlayDraw?.('A',fvState,canvas,fvMvp(canvas),primaryVisible)
 }
 function fvUpdateMeshBuffers(mesh,resetCamera=true){
   const canvas=document.getElementById('fvCanvas');if(!fvState.renderer)fvState.renderer=fvCreateRenderer(canvas);const r=fvState.renderer,b=fvBuildSurfaceBuffers(mesh),fb=fvBuildInternalFaceBuffers(mesh);mesh._internalTriangleFaces=fb.triangleFaces;
@@ -1893,6 +2051,7 @@ function fvUpdateSurfaceColors(values,range,storage=fvState.fieldStorage){
   }else{
     fvUploadBuffer(r,'surfaceColor',fvSurfaceColors(m,values,range.min,range.max,palette),r.gl.DYNAMIC_DRAW)
   }
+  r.photoPaint={mesh:m,values,range:{valid:true,min:range.min,max:range.max},palette};
   fvRender()
 }
 function fvSetStatus(text,error=false){const el=document.getElementById('fvStatus');if(!el)return;if(error&&typeof flSetIssue==='function'){flSetIssue(el,text,{view:'Field View',field:document.getElementById('fvField')?.value||'',region:document.getElementById('fvRegion')?.value||'',time:Number(document.getElementById('fvTime')?.textContent)});return}if(typeof flClearIssue==='function')flClearIssue(el);el.textContent=String(text||'');el.classList.toggle('error',!!error)}
@@ -1903,11 +2062,38 @@ function fvSetStats(mesh,range,parsed){
 function fvLegend(range,parsed){
   const e=document.getElementById('fvLegend');if(!e)return;const unit=parsed?.dimensions&&typeof pmUnitFromDimensions==='function'?pmUnitFromDimensions(parsed.dimensions):'',palette=document.getElementById('fvPalette')?.value||'viridis',uniform=fvRangeUniform(range),mode=fvCurrentRangeMode(),title=fvEsc(parsed?.object||fvState.fieldName||'Field');
   if(uniform){const rgb=fvColorMap(range?.min,range?.min,range?.max,palette).map(v=>Math.round(v*255));e.innerHTML=`<div class="fvLegendTitle">${title}${unit?` <span>[${fvEsc(unit)}]</span>`:''}</div><div class="fvUniformRange"><span class="fvUniformSwatch" style="background:rgb(${rgb.join(',')})"></span><b>${flUi('Uniform field','Campo uniforme')}: ${fvFmtRange(range?.min,range)}</b></div><div class="fvLegendMode">${fvEsc(mode)}</div>`;return}
-  e.innerHTML=`<div class="fvLegendTitle">${title}${unit?` <span>[${fvEsc(unit)}]</span>`:''}</div><div class="fvLegendBar" style="background:${fvEsc(fvLegendGradient(palette))}"></div><div class="fvLegendTicks"><span>${fvFmtRange(range?.min,range)}</span><span>${fvFmtRange((range?.min+range?.max)/2,range)}</span><span>${fvFmtRange(range?.max,range)}</span></div><div class="fvLegendMode">${fvEsc(mode)} · Δ ${fvFmtRange(Number(range?.max)-Number(range?.min),{min:0,max:Math.abs(Number(range?.max)-Number(range?.min))})}</div>`
+  e.innerHTML=`<div class="fvLegendTitle">${title}${unit?` <span>[${fvEsc(unit)}]</span>`:''}</div><div class="fvLegendBar" style="background:${fvEsc(fvLegendGradient(palette))}"></div><div class="fvLegendTicks">${fvLegendTick(range?.min,range)}${fvLegendTick(Number(range?.min)/2+Number(range?.max)/2,range)}${fvLegendTick(range?.max,range)}</div><div class="fvLegendMode">${fvEsc(mode)} · Δ ${fvFmtRange(Number(range?.max)-Number(range?.min),{min:0,max:Math.abs(Number(range?.max)-Number(range?.min))})}</div>`
 }
 function fvPickFieldPart(set){const exact=(set||[]).find(x=>!x.partition);if(exact)return exact;return (set||[]).length===1?set[0]:null}
 function fvFieldComponents(group){return group?.kind==='vector'?[{v:'magnitude',t:flUi('Magnitude','Magnitud')},{v:'x',t:'X'},{v:'y',t:'Y'},{v:'z',t:'Z'}]:[{v:'value',t:flUi('Value','Valor')}]}
+// Field A/B/C/D and physical region overlays can request the exact same
+// measured frame concurrently. The native field and mesh caches already
+// coalesce reads, but decoding components and mapping processor partitions
+// were still repeated for every viewport. Share *only* in-flight preparations,
+// keyed by actual case/field object identity and the entire source selection.
+// Nothing persists after settle, so large field arrays cannot accumulate here.
+const fvFrameDataInflight=new WeakMap();
 async function fvLoadFrameData(c,g,region,time,component,{includeBoundary=true}={}){
+  const options={includeBoundary};
+  if(!c||typeof c!=='object'||!g||typeof g!=='object')
+    return fvLoadFrameDataUncached(c,g,region,time,component,options);
+  let groups=fvFrameDataInflight.get(c);
+  if(!groups){groups=new WeakMap();fvFrameDataInflight.set(c,groups)}
+  let requests=groups.get(g);
+  if(!requests){requests=new Map();groups.set(g,requests)}
+  const key=JSON.stringify([region,time,component,includeBoundary]);
+  let pending=requests.get(key);
+  if(!pending){
+    pending=fvLoadFrameDataUncached(c,g,region,time,component,options);
+    requests.set(key,pending);
+    const release=()=>{if(requests.get(key)===pending)requests.delete(key)};
+    // Both outcomes remove the promise. Avoid an unobserved rejected promise
+    // from .finally(), which would otherwise surface during fast scrubbing.
+    pending.then(release,release)
+  }
+  return pending
+}
+async function fvLoadFrameDataUncached(c,g,region,time,component,{includeBoundary=true}={}){
   const layout=fvResolveFieldMeshLayout(c,region,g,time);if(!layout.valid)throw new Error(flUi('No safe field/mesh correspondence exists for this timestep: ','No existe una correspondencia campo/malla segura para este timestep: ')+layout.reason);
   const meshInfo=await fvLoadMeshForLayout(c,layout,region,time),mesh=meshInfo.mesh,set=await fvLoadFieldSetCached(c.id,g.name,time,region),storage=String(g.storage||'volume');let parsed,fieldValues,surfaceBoundary=null;
   if(layout.mode==='decomposed'){
@@ -1932,7 +2118,12 @@ async function fvComputeGlobalRange(){
 async function fvLoadFrame(index=null,options={}){
   const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvCurrentFieldGroup();if(!c||!g)return;if(typeof fpClear==='function')fpClear();
   const times=(g.times||[]).map(fvRegionPhysicalTime).filter(Number.isFinite).sort((a,b)=>a-b),slider=document.getElementById('fvTimeSlider');if(!times.length)throw new Error('Selected OpenFOAM field has no valid physical timestamps.');let i=index==null?Number(slider?.value)||0:Number(index);i=Math.max(0,Math.min(times.length-1,Math.round(i)));if(slider){slider.max=String(Math.max(0,times.length-1));slider.value=String(i)}
-  const time=times[i],seq=++fvState.frameSeq,component=document.getElementById('fvComponent')?.value||'value';fvRegionClearLayers();fvSetStatus(`${flUi('Loading','Cargando')} ${g.name} · t=${fvFmt(time)} s…`);
+  const time=times[i],seq=++fvState.frameSeq,component=document.getElementById('fvComponent')?.value||'value';
+  // WebGL keeps displaying the last complete, correctly labeled frame while
+  // all original physical regions for the next source time are prepared.
+  fvState._fvFrameHold=seq;
+  fvSetStatus(`${flUi('Loading','Cargando')} ${g.name} · t=${fvFmt(time)} s…`);
+  try{
   const data=await fvLoadFrameData(c,g,region,time,component,{includeBoundary:true});if(seq!==fvState.frameSeq)return;
   const {layout,meshInfo,mesh,storage,parsed,fieldValues,surfaceBoundary,range}=data;
   if(fvState.meshCacheKey!==meshInfo.key||fvState.mesh!==mesh){fvState.mesh=mesh;fvState.meshSnapshot=meshInfo.snapshot;fvState.meshCacheKey=meshInfo.key;fvUpdateMeshBuffers(mesh,!!options.resetCamera)}else fvState.meshSnapshot=meshInfo.snapshot;
@@ -1942,8 +2133,19 @@ async function fvLoadFrame(index=null,options={}){
   fvUpdateSurfaceColors(fieldValues,displayRange,storage);fvSetStats(mesh,range,parsed);fvLegend(displayRange,parsed);const read=document.getElementById('fvTimeReadout');if(read)read.textContent=`t = ${fvFmt(time)} s · ${i+1}/${times.length}${fvMeshStateLabel()?' · '+fvMeshStateLabel():''}`;
   fvSetStatus(`${c.name} · ${region||flUi('default region','región predeterminada')} · ${g.name} · ${fvAssociationLabel(storage)} · t=${fvFmt(time)} s${layout.mode==='decomposed'?' · '+layout.parts.length+' processors':''}${fvMeshStateLabel()?' · '+fvMeshStateLabel():''}`);
   if(window.FoamLensPerformance?.mode?.()!=='baseline')await new Promise(resolve=>requestAnimationFrame(()=>resolve()));if(seq!==fvState.frameSeq)return;
-  fvUpdateSlice(displayRange);if(typeof fvUpdateIso==='function')fvUpdateIso(displayRange);const regionTask=fvRegionLoadFrame(c,time);if(window.FoamLensAnimationExport?.isExporting?.()){await regionTask;if(seq!==fvState.frameSeq)return}else regionTask.catch(e=>console.warn('Multi-region scene:',e));fvSchedulePrefetch(c,g,region,times,i);fvUpdateStreamlines(time,seq).catch(e=>{if(seq===fvState.frameSeq)fvSetStatus(String(e?.message||e),true)});
+  fvUpdateSlice(displayRange);if(typeof fvUpdateIso==='function')fvUpdateIso(displayRange);await fvRegionLoadFrame(c,time);if(seq!==fvState.frameSeq)return;
+  fvSchedulePrefetch(c,g,region,times,i);fvUpdateStreamlines(time,seq).catch(e=>{if(seq===fvState.frameSeq)fvSetStatus(String(e?.message||e),true)});
   if(fvCurrentRangeMode()==='global'&&(!fvState.globalRange?.valid||fvState.globalRangeKey!==fvRangeKey(c,g,region,component)))fvComputeGlobalRange().catch(e=>fvSetStatus(String(e?.message||e),true))
+  }catch(error){
+    if(seq===fvState.frameSeq)fvSetStatus(String(error?.message||error),true);
+    throw error
+  }finally{
+    // Never unlock a superseded read; only its newest source owner may
+    // advance WebGL from the previous complete physical-time image.
+    if(seq===fvState.frameSeq&&fvState._fvFrameHold===seq){
+      fvState._fvFrameHold=0;fvRender()
+    }
+  }
 }
 function fvVectorArray(parsed,count){
   if(!parsed?.supported||parsed.kind!=='vector')return null;if(parsed.uniform){const v=(parsed.uniformValue||[]).map(Number);return v.length===3?Array.from({length:count},()=>v.slice()):null}
@@ -2100,10 +2302,75 @@ async function fvHandleCaseChange(){
   const loadedCase=fvCase();
   if(!loadedCase||Number(loadedCase.id)!==selectedId)throw new Error(flUi('3D renderer is not bound to the selected case.','El renderer 3D no está vinculado al caso seleccionado.'));
 }
+// On an unavailable selected case or a failed active frame load, invalidate
+// both A's measured values and its graphics. A superseded asynchronous load
+// is not permitted to erase a newer valid user selection.
+function fvInvalidateUnavailableSelection(){
+  ++fvState.frameSeq;
+  fvState._fvFrameHold=0;fvState._fvGroupHold=0;
+  fvState.mesh=null;fvState.meshSnapshot=null;fvState.meshCacheKey='';
+  fvState.time=NaN;fvState.fieldValues=null;fvState.fieldParsed=null;
+  fvState.surfaceBoundary=null;fvState.surfaceBoundaryGeometry=null;
+  fvState.vectorValues=null;fvState.vectorTime=NaN;fvState.spatialHash=null;
+  fvState.streamlines=[];fvState.sliceGeometry=null;fvState.isoGeometry=null;
+  fvState.globalRange=null;fvState.globalRangeKey='';
+  fvRegionClearLayers();
+  const r=fvState.renderer;
+  if(r)for(const key of ['surfaceCount','faceFieldCount','boundaryFieldCount',
+      'edgeCount','sliceCount','isoCount','vectorCount','lineCount','probeCount'])r[key]=0;
+  const readout=document.getElementById('fvTimeReadout');
+  if(readout)readout.textContent='t = —';
+  const badge=document.getElementById('fcPrimaryTimeBadge');
+  if(badge)badge.textContent='A · —';
+  const legend=document.getElementById('fvLegend');
+  if(legend)legend.innerHTML='';
+  const association=document.getElementById('fvAssociation');
+  if(association)association.textContent=flUi('Association: —','Asociación: —');
+  fvSetStats(null,null,null);
+  fvRender()
+}
+// Read-only diagnostic from the imported index, not a claim about files on disk.
+function fvCaseSourceDiagnosis(c){
+  const meshes=c?.meshInventory||[],fields=(c?.discoveryModel?.fields||[]).filter(f=>['volume','surface','point'].includes(String(f?.storage||''))&&['scalar','vector'].includes(String(f?.kind||''))&&Array.isArray(f?.times)&&f.times.length);
+  const names=[...new Set([...meshes,...fields].map(x=>String(x.region||'')))],required=['points','faces','owner','neighbour'];
+  const rows=names.map(region=>{
+    const groups=meshes.filter(m=>String(m.region||'')===region),fg=fields.filter(f=>String(f.region||'')===region),times=[...new Set(fg.flatMap(f=>f.times).filter(t=>typeof t==='number'||typeof t==='string'&&t.trim()).map(Number).filter(Number.isFinite))].sort((a,b)=>a-b);
+    const incomplete=groups.filter(g=>!g.complete).map(g=>{const known=g.baseSourcePaths||g.sourcePaths||g.baseFiles||g.files;return{partition:g.partition||'',missing:known?required.filter(k=>!known[k]):null}});
+    return{region,meshGroups:groups.length,completeGroups:groups.filter(g=>g.complete).length,fields:fg.length,times,incomplete}
+  });
+  const summary=(c?.name||flUi('No selected case','Sin caso seleccionado'))+' · '+flUi('Indexed mesh groups: ','Grupos de malla indexados: ')+meshes.length+' · '+flUi('Compatible fields: ','Campos compatibles: ')+fields.length+' · '+fvAvailability(c).reason;
+  return{summary,rows}
+}
+function fvCaseDiagnosisMarkup(c){
+  const d=fvCaseSourceDiagnosis(c),availability=fvAvailability(c);
+  const mesh=d.rows.some(row=>row.completeGroups>0),fields=d.rows.some(row=>row.fields>0);
+  const code=!c?'field-case-missing':!mesh?'field-mesh-missing':!fields?'field-results-missing':!availability.ready?'field-region-mismatch':'field-selection-missing';
+  const issue=flIssueDescriptor(availability.reason,{code,analysis:'3D Field',view:'A'});
+  return '<div class="smallnote" style="overflow-wrap:anywhere"><b>'+fvEsc(issue.problem)+'</b><div>'+fvEsc(issue.cause)+'</div><div>'+fvEsc(issue.action)+'</div></div><div class="smallnote" style="overflow-wrap:anywhere">'+fvEsc(d.summary)+'</div>'+
+    (d.rows.length?d.rows.map(row=>'<div style="margin-top:6px;padding:6px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere"><b>'+fvEsc(row.region||flUi('Default region','Región predeterminada'))+'</b> · '+row.completeGroups+'/'+row.meshGroups+' '+flUi('complete mesh groups','grupos de malla completos')+' · '+row.fields+' '+flUi('fields','campos')+' · '+row.times.length+' '+flUi('saved times','tiempos guardados')+(row.times.length?' ('+fvEsc(String(row.times[0]))+' – '+fvEsc(String(row.times.at(-1)))+' s)':'')+row.incomplete.map(g=>'<div class="smallnote">'+fvEsc(g.partition||'constant/polyMesh')+' · '+fvEsc(g.missing?.length?flUi('Not indexed: ','No indexado: ')+g.missing.join(', '):flUi('Incomplete mesh inventory','Inventario de malla incompleto'))+'</div>').join('')+'</div>').join(''):'<div>'+flUi('No mesh or field regions were indexed.','No se indexaron regiones de malla ni campos.')+'</div>')+
+    '<div class="smallnote">'+flUi('Imported index only. Missing index entries do not prove files were deleted. Reimport the case root after external changes.','Solo inventario importado. Una entrada no indexada no demuestra que se borró el archivo. Reimporta la raíz tras cambios externos.')+'</div>'
+}
 async function fvLoadSelection(){
   fvStopPlayback();fvRefreshSelectors(true);const c=fvCase(),availability=fvAvailability(c),region=document.getElementById('fvRegion')?.value||'',fg=fvCurrentFieldGroup();
-  if(!availability.ready||!c||!fg){fvState.mesh=null;fvState.meshSnapshot=null;fvState.meshCacheKey='';const issue=typeof flIssueDescriptor==='function'?flIssueDescriptor(availability.reason,{view:'Field View',field:fg?.name||'',region:document.getElementById('fvRegion')?.value||''}):{problem:availability.reason,action:''};fvSetStatus(availability.reason,true);fvSetStats(null,null,null);const legend=document.getElementById('fvLegend');if(legend)legend.innerHTML='<div class="fvLegendTitle">'+fvEsc(issue.problem||flUi('3D data unavailable','Datos 3D no disponibles'))+'</div>'+(issue.action?'<div>'+fvEsc(issue.action)+'</div>':'');fvRender();return}
-  try{fvSetStatus(flUi('Loading mesh and field…','Cargando malla y campo…'));fvState.caseId=c.id;fvState.region=region;fvState.mesh=null;fvState.meshSnapshot=null;fvState.meshCacheKey='';await fvLoadFrame(0,{resetCamera:true})}catch(e){console.error(e);fvSetStatus(String(e?.message||e),true)}
+  if(!availability.ready||!c||!fg){fvInvalidateUnavailableSelection();const detail=fvCaseSourceDiagnosis(c).summary;fvSetStatus(detail,true);const legend=document.getElementById('fvLegend');if(legend)legend.innerHTML='<div class="fvLegendTitle">'+fvEsc(availability.reason)+'</div>'+fvCaseDiagnosisMarkup(c);fvRender();return false}
+  let requestSeq=fvState.frameSeq;
+  try{
+    fvSetStatus(flUi('Loading mesh and field…','Cargando malla y campo…'));
+    fvState.caseId=c.id;fvState.region=region;
+    fvState.mesh=null;fvState.meshSnapshot=null;fvState.meshCacheKey='';
+    const request=fvLoadFrame(0,{resetCamera:true});
+    requestSeq=fvState.frameSeq;
+    await request;
+    // An older completed read is not success for a newer user selection.
+    return requestSeq===fvState.frameSeq&&!!fvState.mesh&&!!fvState.fieldValues
+  }catch(error){
+    // Only the still-current selected source can clear A's previous frame.
+    if(requestSeq===fvState.frameSeq){
+      fvInvalidateUnavailableSelection();
+      console.error(error);fvSetStatus(String(error?.message||error),true)
+    }
+    return false
+  }
 }
 function fvSyncComponent(){
   const g=fvCurrentFieldGroup(),comp=document.getElementById('fvComponent'),old=comp.value;comp.innerHTML=fvFieldComponents(g).map(o=>`<option value="${o.v}">${fvEsc(o.t)}</option>`).join('');if([...comp.options].some(o=>o.value===old))comp.value=old;
@@ -2163,7 +2430,7 @@ function fvPanelHtml(){
         </div>
         <details class="fvNavPresets"><summary data-fl-en="Camera views · X/Y/Z" data-fl-es="Vistas de cámara · X/Y/Z">Camera views · X/Y/Z</summary><div class="fvToolRow fvPresetRow" aria-label="Seven physical camera directions"><button class="btn tiny" data-fv-view="front" type="button" title="Front · view from +Z toward −Z" aria-label="Front view from positive Z toward negative Z" data-fl-en="Front · +Z" data-fl-es="Frontal · +Z">Front · +Z</button><button class="btn tiny" data-fv-view="back" type="button" title="Back · view from −Z toward +Z" aria-label="Back view from negative Z toward positive Z" data-fl-en="Back · −Z" data-fl-es="Posterior · −Z">Back · −Z</button><button class="btn tiny" data-fv-view="left" type="button" title="Left · view from −X toward +X" aria-label="Left view from negative X toward positive X" data-fl-en="Left · −X" data-fl-es="Izquierda · −X">Left · −X</button><button class="btn tiny" data-fv-view="right" type="button" title="Right · view from +X toward −X" aria-label="Right view from positive X toward negative X" data-fl-en="Right · +X" data-fl-es="Derecha · +X">Right · +X</button><button class="btn tiny" data-fv-view="top" type="button" title="Top · view from +Y toward −Y" aria-label="Top view from positive Y toward negative Y" data-fl-en="Top · +Y" data-fl-es="Superior · +Y">Top · +Y</button><button class="btn tiny" data-fv-view="bottom" type="button" title="Bottom · view from −Y toward +Y" aria-label="Bottom view from negative Y toward positive Y" data-fl-en="Bottom · −Y" data-fl-es="Inferior · −Y">Bottom · −Y</button><button class="btn tiny" data-fv-view="iso" type="button" title="Isometric · view from +X/+Y/+Z" aria-label="Isometric view from positive X Y and Z" data-fl-en="Isometric · XYZ" data-fl-es="Isométrica · XYZ">Isometric · XYZ</button></div></details>
       </div>
-    <div class="fvViewport">
+    <div class="fvViewport" id="fvViewport">
       <canvas id="fvCanvas" aria-label="3D OpenFOAM field visualization"></canvas>
       <svg id="fvPhysicalAxes" class="fvPhysicalAxes" role="img" aria-label="Metric axes and mesh bounds from OpenFOAM points"></svg>
       <div id="fvMeshDimensions" class="fvMeshDimensions" aria-live="polite"></div>

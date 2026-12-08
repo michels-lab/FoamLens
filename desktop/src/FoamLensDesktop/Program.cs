@@ -33,6 +33,28 @@ internal static class Program
             return;
         }
 #endif
+        if (args.Any(arg => string.Equals(arg, "--checkmesh-sha256-self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            NativeCheckMeshFileHash.RunSelfTestAsync().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Any(arg => string.Equals(arg, "--cad-occt-self-test",
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            NativeCadOcctConverter.SelfTest();
+            return;
+        }
+        if (args.Any(arg => string.Equals(arg, "--cad-cartesian-self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            NativeCartesianMesh.SelfTest();
+            return;
+        }
+        if (args.Any(arg => string.Equals(arg, "--cad-surfacecheck-self-test",
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            NativeCadSurfaceCheck.SelfTest();
+            return;
+        }
         ApplicationConfiguration.Initialize();
         var developerSmoke = args.Any(arg =>
             string.Equals(arg, "--developer-audit-smoke-test", StringComparison.OrdinalIgnoreCase));
@@ -50,6 +72,8 @@ internal sealed class FoamLensForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly bool _smokeTest;
     private readonly bool _developerAuditSmoke;
+    // Each original packaged Windows process owns its own non-reused CDP capture receipt.
+    private readonly string _nativeCaptureSession = Guid.NewGuid().ToString("N");
     private readonly ConcurrentDictionary<string, string> _fileTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _operations = new(StringComparer.Ordinal);
     private long _tokenSequence;
@@ -114,6 +138,43 @@ internal sealed class FoamLensForm : Form
         Shown += async (_, _) => await InitializeAsync();
     }
 
+    private bool _viewFullscreen;
+    private FormWindowState _viewFullscreenPriorState;
+    private FormBorderStyle _viewFullscreenPriorBorder;
+    private Rectangle _viewFullscreenPriorBounds;
+    private Size _viewFullscreenPriorMinimum;
+    private bool _viewFullscreenPriorTopMost;
+
+    // WebView2's actual HTML fullscreen event drives the native monitor window.
+    // Do not create another WebView or move/reload the original case renderer.
+    private void SetViewFullscreen(bool enter)
+    {
+        if (enter == _viewFullscreen || IsDisposed) return;
+        if (enter)
+        {
+            var monitor = Screen.FromControl(this).Bounds;
+            _viewFullscreenPriorState = WindowState;
+            _viewFullscreenPriorBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            _viewFullscreenPriorBorder = FormBorderStyle;
+            _viewFullscreenPriorMinimum = MinimumSize;
+            _viewFullscreenPriorTopMost = TopMost;
+            _viewFullscreen = true;
+            WindowState = FormWindowState.Normal;
+            MinimumSize = Size.Empty;
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = monitor;
+            TopMost = true;
+            return;
+        }
+        _viewFullscreen = false;
+        TopMost = _viewFullscreenPriorTopMost;
+        WindowState = FormWindowState.Normal;
+        FormBorderStyle = _viewFullscreenPriorBorder;
+        MinimumSize = _viewFullscreenPriorMinimum;
+        Bounds = _viewFullscreenPriorBounds;
+        WindowState = _viewFullscreenPriorState;
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -121,9 +182,19 @@ internal sealed class FoamLensForm : Form
             MaterializeBundle();
             ApplyFrontendExtensions();
             ValidateMaterializedFrontend();
-            Directory.CreateDirectory(Path.Combine(
+            // G57: isolate ONLY opt-in private B13 numerical smoke user-data.
+            // Normal Installed/Portable apps retain their original WebView2 path.
+            // No user profiles are migrated, deleted, or reused for the witness.
+            var originalWebView2Data = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                ProductDataFolder, "Desktop", "WebView2"));
+                ProductDataFolder, "Desktop", "WebView2");
+            var isolatedG56Smoke = _smokeTest && string.Equals(
+                Environment.GetEnvironmentVariable("FOAMLENS_SMOKE_TIMESERIES_B13"),
+                "1", StringComparison.Ordinal);
+            var userData = isolatedG56Smoke
+                ? Path.Combine(originalWebView2Data, "G56-PrivateNumericSmoke")
+                : originalWebView2Data;
+            Directory.CreateDirectory(userData);
 
             // These Chromium switches are intentional: FoamLens performs long scientific
             // analyses and must not be throttled merely because its window is minimized,
@@ -138,9 +209,6 @@ internal sealed class FoamLensForm : Form
                     "--disable-features=CalculateNativeWinOcclusion"
                 })
             };
-            var userData = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                ProductDataFolder, "Desktop", "WebView2");
             var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
             await _web.EnsureCoreWebView2Async(environment);
 
@@ -150,6 +218,7 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            _web.CoreWebView2.ContainsFullScreenElementChanged += (_, _) => SetViewFullscreen(_web.CoreWebView2.ContainsFullScreenElement);
 #if FOAMLENS_DEVELOPER
             // Inject the developer-only auditor at document creation.
             // This assembly resource is not embedded in the normal FoamLens binary
@@ -158,21 +227,24 @@ internal sealed class FoamLensForm : Form
 #endif
             _web.CoreWebView2.NewWindowRequested += (_, e) =>
             {
+                // The browser owns ONLY the secure local FoamLens origin.
+                // Windows ShellExecute must never receive WebView2 custom schemes.
                 e.Handled = true;
                 OpenExternal(e.Uri);
             };
             _web.CoreWebView2.NavigationStarting += (_, e) =>
             {
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
-                    !string.Equals(uri.Host, "foamlens.local", StringComparison.OrdinalIgnoreCase) &&
-                    uri.Scheme is "http" or "https")
+                if (!ExternalNavigationPolicy.IsInternalNavigation(e.Uri))
                 {
+                    // Cancel all unrecognized navigation, even file:, ms-*,
+                    // javascript:, about:, HTTP-local host and invalid URLs.
                     e.Cancel = true;
                     OpenExternal(e.Uri);
                 }
             };
             _web.CoreWebView2.ProcessFailed += (_, e) =>
             {
+                SetViewFullscreen(false);
                 Log($"WebView2 process failed: {e.ProcessFailedKind}");
 #if FOAMLENS_DEVELOPER
                 try
@@ -450,6 +522,16 @@ internal sealed class FoamLensForm : Form
                         window.FoamLensFieldWorkspace?.getState?.().view==='3d';
                       const playRect=document.getElementById('fwTimePlay')?.getBoundingClientRect();
                       const playButton=document.getElementById('fwTimePlay');
+                      // G41: attribution only. Preserve the original binary Play gate,
+                      // source time checks, visible strings and app layout unchanged.
+                      // Only primitive booleans/pixels are exported to the test-only
+                      // sanitized evidence; never transfer raw WebView2 text.
+                      const playComputed=playButton?getComputedStyle(playButton):null;
+                      const playLabelReady=!!playButton&&/Play|Reproducir/.test(playButton.textContent||'');
+                      const playPauseLabel=!!playButton&&/Pause|Pausa/.test(playButton.textContent||'');
+                      const playLoopAriaReady=!!playButton&&/(loop|bucle)/i.test(playButton.getAttribute('aria-label')||'');
+                      const playTransportContainsPlay=!!document.getElementById('fwTimeTransport')?.contains(playButton);
+                      const playCompactClassAtWide=innerWidth>=1025&&!!document.getElementById('appShell')?.classList.contains('gfwCompact');
                       const playNotCollapsed=!!playRect&&playRect.width>=100&&playRect.height>=28&&
                         playButton.scrollWidth<=playButton.clientWidth+2&&
                         /Play|Reproducir/.test(playButton.textContent||'')&&
@@ -480,6 +562,17 @@ internal sealed class FoamLensForm : Form
                         regionLegendMeasured,independentRegionPalette,region:secondaryName,
                         regionTime:measuredLayer?.sourceTime,regionPalette:regionPalette?.value,
                         cameraDocked,distinctCameras,cameraNamesReadable,fieldNavHidden,playNotCollapsed,cachePopoverValid,
+                        // QA-only primitive measurements for intermittent original Play failures.
+                        playWidth:playRect?.width,playHeight:playRect?.height,
+                        playLeft:playRect?.left,playRight:playRect?.right,
+                        playClientWidth:playButton?.clientWidth,playScrollWidth:playButton?.scrollWidth,
+                        playComputedWidth:playComputed?Number.parseFloat(playComputed.width):null,
+                        playMinWidthAtLeast100:!!playComputed&&Number.parseFloat(playComputed.minWidth)>=100,
+                        playLabelReady,playPauseLabel,playLoopAriaReady,playTransportContainsPlay,
+                        playCompactClassAtWide,
+                        playG12StylesheetPresent:!!document.getElementById('flG12WideFieldRibbonStyle'),
+                        playG16StylesheetPresent:!!document.getElementById('flG16WidePlayCascadeGuard'),
+                        playG7StylesheetPresent:!!document.getElementById('gfwG7Style'),
                         toolbarHeight:b?.height,toolbarWidth:b?.width,
                         toolbarLeft:b?.left,toolbarRight:b?.right,toolbarCanvasOverlap:overlap,
                         shelfScrollLeft:shelf?.scrollLeft,shelfScrollWidth:shelf?.scrollWidth,
@@ -514,18 +607,40 @@ internal sealed class FoamLensForm : Form
                     """
                     (() => {
                       document.getElementById('flRibbonTab-data')?.click();
+                      // G5's generic Data screenshot must show the ORIGINAL
+                      // loaded OpenFOAM source CATALOG, rather than simply
+                      // duplicating its default Time Series screen's pixels.
+                      // Both user views are selected through real Ribbon actions.
+                      const catalogAction=document.getElementById('flRaCatalog');
+                      if(catalogAction&&!catalogAction.disabled)catalogAction.click();
                       const panel=document.getElementById('fieldViewPanel');
                       const compare=document.getElementById('flDataComparisonCard');
                       const tools=['flRaDataTimeSeries','flRaDataProfiles','flRaDataLogs','flRaCatalog','flRaDataCompare'];
                       const own=tools.every(id=>!!document.getElementById(id));
                       const fieldRect=panel?.getBoundingClientRect();
                       const fieldHidden=!fieldRect||fieldRect.width<1||getComputedStyle(panel).display==='none';
+                      // The original Data catalog has a CENTER result pane
+                      // and optional sidebar filters. A collapsed sidebar is
+                      // legitimate; requiring its filters to have nonzero
+                      // bounds incorrectly rejects a rendered source catalog.
+                      const result=document.getElementById('dataCatalogPanel');
                       const chart=document.getElementById('chartViewport');
-                      const rect=chart?.getBoundingClientRect();
-                      const ok=own&&!!compare&&!!chart&&!!rect&&rect.width>180&&
-                        fieldHidden&&!chart.contains(panel);
+                      const tab=document.getElementById('catalogTab');
+                      const source=document.getElementById('catalogCase');
+                      const rows=document.getElementById('catalogTableBody');
+                      const box=result?.getBoundingClientRect();
+                      const catalogVisible=!!box&&box.width>180&&box.height>100&&
+                        getComputedStyle(result).display!=='none'&&
+                        box.right>0&&box.left<innerWidth&&
+                        box.bottom>0&&box.top<innerHeight;
+                      const catalogSelected=!!tab&&tab.classList.contains('active')&&
+                        chart?.classList.contains('catalogActive')===true;
+                      const originalSources=!!source&&source.options.length>0&&
+                        !!rows&&rows.querySelectorAll('tr').length>0;
+                      const ok=own&&!!compare&&fieldHidden&&catalogVisible&&
+                        catalogSelected&&originalSources;
                       return {ok,viewport:innerWidth,dataTools:tools.length,fieldHidden,
-                        chartWidth:rect?.width,chartHeight:rect?.height,comparisonCard:!!compare};
+                        catalogVisible,catalogSelected,originalSources,comparisonCard:!!compare};
                     })()
                     """);
                 if (!JsonDocument.Parse(dataState).RootElement.GetProperty("ok").GetBoolean())
@@ -533,12 +648,260 @@ internal sealed class FoamLensForm : Form
                 await Task.Delay(140);
                 await CaptureCdpPngAsync(Path.Combine(root, $"data-{size.Name}.png"));
                 Log("FoamLens real Data/Field screenshot geometry passed: field=" + fieldState + " data=" + dataState);
+                // GRANADA G58: inspect the actual native Data > Time Series workspace
+                // with the original private B13 imported (not a synthetic DOM).
+                // Only primitive booleans are retained; the real screenshot stays
+                // inside the disposable Windows QA runner, never uploaded.
+                var t2Geometry = await _web.CoreWebView2.ExecuteScriptAsync(
+                    """
+                    (() => {
+                      document.getElementById('flRaDataTimeSeries')?.click();
+                      const el=id=>document.getElementById(id);
+                      const panel=el('timeSeriesControls');
+                      const existing=el('gr176ExistingCard'),history=el('gr176HistoryCard');
+                      const first=el('fwTsCase1'),region=el('fwTsRegion1'),
+                        variable=el('fwTsField1'),component=el('fwTsComponent1');
+                      const secondary=el('fwTsCase2'),enable2=el('fwTsEnable2');
+                      const build=el('fwBuildFieldHistories'),cancel=el('gr176Cancel');
+                      const chart=el('chartViewport'),catalog=el('tsdSourceFieldCount');
+                      const rect=node=>node?.getBoundingClientRect();
+                      const visible=node=>{
+                        const r=rect(node),style=node?getComputedStyle(node):null;
+                        return !!r&&r.width>0&&r.height>0&&
+                          style.display!=='none'&&style.visibility!=='hidden';
+                      };
+                      const historyRect=rect(history),existingRect=rect(existing),
+                        chartRect=rect(chart),buildRect=rect(build);
+                      const visibleSources=!!first&&!!region&&!!variable&&!!component&&
+                        !!secondary&&!!enable2&&
+                        [first,region,variable,component,secondary,enable2].every(visible);
+                      // The real Field T option is a structured original
+                      // OpenFOAM name/storage/kind token after Granada #341.
+                      // A bare display label cannot certify physical source
+                      // identity (e.g. the same T on cells vs faces).
+                      const realOriginalField=!!variable&&
+                        Array.from(variable.options||[]).some(option=>{
+                          try{
+                            const identity=JSON.parse(option.value);
+                            return Array.isArray(identity)&&identity.length===3&&
+                              identity[0]==='T'&&
+                              ['volume','surface','point'].includes(identity[1])&&
+                              identity[2]==='scalar';
+                          }catch{return false}
+                        });
+                      const originalCatalog=!!catalog&&/OpenFOAM/.test(catalog.textContent||'');
+                      const noHorizontalOverflow=!!history&&
+                        history.scrollWidth<=history.clientWidth+3&&
+                        (!panel||panel.scrollWidth<=panel.clientWidth+3);
+                      const properSurfaces=!!history&&!!existing&&
+                        history.contains(build)&&history.contains(cancel)&&
+                        existing.contains(el('timeSeriesVariable'));
+                      const ok=!!panel&&visible(panel)&&
+                        visible(panel)&&
+                        properSurfaces&&visible(history)&&visible(existing)&&
+                        visible(build)&&visible(cancel)&&visible(chart)&&
+                        visibleSources&&realOriginalField&&originalCatalog&&
+                        buildRect.width>=90&&chartRect.width>180&&
+                        historyRect.width>180&&existingRect.width>180&&
+                        noHorizontalOverflow&&!!cancel.disabled;
+                      return{ok,timeSeriesDataView:visible(panel),
+                        properSurfaces,visibleSources,realOriginalField,
+                        originalCatalog,noHorizontalOverflow,buildVisible:visible(build),
+                        cancelVisible:visible(cancel),chartVisible:visible(chart),
+                        cancelIdleDisabled:!!cancel?.disabled,
+                        sourcePanels:document.querySelectorAll('#gr176HistoryCard .fwTsSeries').length,
+                        chartWideEnough:!!chartRect&&chartRect.width>180,
+                        historyWideEnough:!!historyRect&&historyRect.width>180};
+                    })()
+                    """);
+                using var t2Checked = JsonDocument.Parse(t2Geometry);
+                if (!t2Checked.RootElement.GetProperty("ok").GetBoolean())
+                {
+                    // G59: source/private OpenFOAM values stay out of public CI logs.
+                    // Report only allowlisted rendered-DOM booleans and source slot count,
+                    // so the actual native failing condition is independently diagnosable.
+                    var safeKeys = new[] { "timeSeriesDataView", "properSurfaces",
+                        "visibleSources", "realOriginalField", "originalCatalog",
+                        "noHorizontalOverflow", "buildVisible", "cancelVisible",
+                        "chartVisible", "cancelIdleDisabled", "chartWideEnough",
+                        "historyWideEnough" };
+                    var safeBits = new List<string>();
+                    foreach (var key in safeKeys)
+                    {
+                        if (t2Checked.RootElement.TryGetProperty(key, out var bit) &&
+                            (bit.ValueKind == JsonValueKind.True || bit.ValueKind == JsonValueKind.False))
+                            safeBits.Add(key + "=" + bit.GetBoolean().ToString().ToLowerInvariant());
+                    }
+                    if (t2Checked.RootElement.TryGetProperty("sourcePanels", out var slots) &&
+                        slots.ValueKind == JsonValueKind.Number && slots.TryGetInt32(out var slotCount) &&
+                        slotCount >= 0 && slotCount <= 2)
+                        safeBits.Add("sourcePanels=" + slotCount);
+                    throw new InvalidOperationException(
+                        "G58 actual packaged Time Series controls/layout contract failed at " +
+                        size.Name + " (source values withheld); sanitized visual checks: " + string.Join("; ", safeBits));
+                }
+                await Task.Delay(150);
+                await CaptureCdpPngAsync(Path.Combine(root, $"time-series-{size.Name}.png"));
+                Log("G58 original native B13 Time Series layout and source-controls passed at " +
+                    size.Name + ": original chart, real T field, two slots, Build and Cancel visible.");
+                await CaptureGranadaSecondaryWorkspacesAsync(root, size.Name);
+
             }
         }
         finally
         {
             await _web.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride", "{}");
             await _web.CoreWebView2.ExecuteScriptAsync("document.getElementById('flRibbonTab-field')?.click()");
+        }
+    }
+
+    // G5: original live WebView2 capture of the four previously missing
+    // workspaces. Programmatic clicks use the SAME product controls as users.
+    // No synthetic images, injected mock cases or fabricated physical values.
+    // A missing surface or failed rendered geometry aborts native smoke.
+    private async Task CaptureGranadaSecondaryWorkspacesAsync(string root, string viewport)
+    {
+        foreach (var mode in new[] { "field-compare", "analysis", "review", "live" })
+        {
+            var navigateScript = """
+                (() => {
+                  const mode=__MODE__;
+                  const id={
+                    'field-compare':'flRaCompare3D',
+                    analysis:'flRaAnalysisGeneral',
+                    review:'flRaReview',
+                    live:'flRaLive'
+                  }[mode];
+                  const action=document.getElementById(id);
+                  if(!action||action.disabled)
+                    return {ok:false,actionAvailable:false};
+                  if(mode==='field-compare'){
+                    // Re-enter the original Field workspace first. The
+                    // product's comparison lifecycle can reset B on entry;
+                    // do not race this transition with the A/B toggle.
+                    document.getElementById('flRaFieldWorkspace')?.click();
+                    return {ok:true,actionAvailable:true,phase:'enter-field'};
+                  }
+                  action.click();
+                  return {ok:true,actionAvailable:true};
+                })()
+                """.Replace("__MODE__", JsonSerializer.Serialize(mode), StringComparison.Ordinal);
+            using (var navigate = JsonDocument.Parse(await _web.CoreWebView2.ExecuteScriptAsync(navigateScript)))
+            {
+                if (!navigate.RootElement.TryGetProperty("ok", out var navOk) || !navOk.GetBoolean())
+                    throw new InvalidOperationException(
+                        "Granada G5 original native workspace action unavailable: " + mode);
+            }
+            if (mode == "field-compare")
+            {
+                await Task.Delay(220);
+                var comparisonActionScript = """
+                    (() => {
+                      const action=document.getElementById('flRaCompare3D');
+                      const checkbox=document.getElementById('fcEnabled');
+                      if(!action||!checkbox||action.disabled)
+                        return {ok:false,actionAvailable:!!action&&!action.disabled,
+                          checkboxPresent:!!checkbox};
+                      if(!checkbox.checked)action.click();
+                      return {ok:true,actionAvailable:true,checkboxPresent:true};
+                    })()
+                    """;
+                using var actionResult=JsonDocument.Parse(
+                    await _web.CoreWebView2.ExecuteScriptAsync(comparisonActionScript));
+                if (!actionResult.RootElement.TryGetProperty("ok", out var actionOk) ||
+                    !actionOk.GetBoolean())
+                    throw new InvalidOperationException(
+                        "Granada G5 original Compare 3D action or checkbox missing after re-entering Field.");
+            }
+            await Task.Delay(350);
+            var inspectScript = """
+                (() => {
+                  const mode=__MODE__, expectedMode=mode==='field-compare'?'field':mode;
+                  const id={
+                    'field-compare':'fcViewport',
+                    analysis:'workspace',
+                    review:'reviewSurface',
+                    live:'liveSurface'
+                  }[mode];
+                  const target=document.getElementById(id);
+                  // The original Field scene can be legitimately scrollable
+                  // below the toolbar. Navigate it into the visible native
+                  // WebView2 viewport instead of treating off-screen pixels
+                  // as an invisible or broken comparison.
+                  if(mode==='field-compare'&&target&&!target.classList.contains('hidden'))
+                    target.scrollIntoView({block:'nearest',inline:'nearest'});
+                  const rect=target?.getBoundingClientRect();
+                  const style=target?getComputedStyle(target):null;
+                  // activeAppMode is scoped inside the original frontend IIFE,
+                  // NOT exposed to WebView2.ExecuteScriptAsync. Read the real
+                  // product DOM appMode class that controls visible surfaces.
+                  const active=document.body.classList.contains('appMode-'+expectedMode);
+                  const comparison=mode!=='field-compare'||(
+                    document.getElementById('fcEnabled')?.checked===true&&
+                    !target?.classList.contains('hidden')&&
+                    !!document.getElementById('fcCase'));
+                  const analysisControls=mode!=='analysis'||!!document.getElementById('generalAnalysisNav');
+                  const inViewport=!!rect&&rect.right>0&&rect.left<innerWidth&&
+                    rect.bottom>0&&rect.top<innerHeight;
+                  const rendered=!!rect&&rect.width>=150&&rect.height>=110&&
+                    style?.display!=='none'&&style?.visibility!=='hidden'&&
+                    inViewport;
+                  return {ok:active&&rendered&&comparison&&analysisControls,
+                    activeModeMatches:active,rendered,comparison,analysisControls,
+                    targetExists:!!target,
+                    targetHidden:!!target?.classList.contains('hidden'),
+                    checkboxChecked:document.getElementById('fcEnabled')?.checked===true,
+                    compareCaseControl:!!document.getElementById('fcCase'),
+                    comparisonRequested:window.FoamLensFieldWorkspace?.getState?.().compareUserRequested===true,
+                    viewportIntersects:inViewport,viewportWidth:innerWidth,
+                    width:Math.round(rect?.width||0),height:Math.round(rect?.height||0)};
+
+                })()
+                """.Replace("__MODE__", JsonSerializer.Serialize(mode), StringComparison.Ordinal);
+            // Real WebView2 frame/render work is asynchronous. Wait for
+            // original DOM geometry, not for a fixed guessed animation delay.
+            // Never downgrade the validation: no capture until ALL checks pass.
+            bool verified=false;
+            JsonElement lastEvidence=default;
+            for (var attempt=0; attempt<20; ++attempt)
+            {
+                using var geometry=JsonDocument.Parse(
+                    await _web.CoreWebView2.ExecuteScriptAsync(inspectScript));
+                if (geometry.RootElement.ValueKind==JsonValueKind.Object)
+                {
+                    lastEvidence=geometry.RootElement.Clone();
+                    if (lastEvidence.TryGetProperty("ok", out var ok) && ok.GetBoolean())
+                    {
+                        verified=true;
+                        break;
+                    }
+                }
+                await Task.Delay(200);
+            }
+            if (!verified)
+            {
+                // Keep the actual native screenshot for diagnosing the same
+                // error; no generated fallback image or fake mode activation.
+                try { await CaptureCdpPngAsync(Path.Combine(root, mode+"-failed-"+viewport+".png")); }
+                catch (Exception screenshotError)
+                { Log("Granada G5 failed-capture diagnostics: "+screenshotError.GetType().Name); }
+                string Bool(string key) =>
+                    lastEvidence.ValueKind==JsonValueKind.Object &&
+                    lastEvidence.TryGetProperty(key,out var bit) &&
+                    (bit.ValueKind==JsonValueKind.True||bit.ValueKind==JsonValueKind.False)
+                    ? bit.GetBoolean().ToString().ToLowerInvariant() : "missing";
+                var safeKeys=new []{"activeModeMatches","rendered","comparison",
+                    "analysisControls","targetExists","targetHidden","checkboxChecked",
+                    "compareCaseControl","comparisonRequested","viewportIntersects"};
+                var flags=string.Join(",",safeKeys.Select(key=>key+"="+Bool(key)));
+                throw new InvalidOperationException(
+                    "Granada G5 native "+mode+" rendered layout failed at "+viewport+
+                    "; original WebView2 boolean geometry: "+flags+
+                    " (no private case names or measured data logged).");
+            }
+            await Task.Delay(140);
+            await CaptureCdpPngAsync(Path.Combine(root, mode + "-" + viewport + ".png"));
+            Log("Granada G5 original native Windows UI capture passed: " + mode + " / " + viewport);
         }
     }
 
@@ -550,6 +913,23 @@ internal sealed class FoamLensForm : Form
         var png = Convert.FromBase64String(json.RootElement.GetProperty("data").GetString() ?? "");
         if (png.Length < 10_000) throw new InvalidOperationException("Rendered branding PNG evidence is unexpectedly small: " + fullPath);
         await File.WriteAllBytesAsync(fullPath, png);
+        // This receipt is produced by the original WinForms/WebView2 PROCESS
+        // that actually captured the image, not by make_visual_evidence.py.
+        // Independent processes can legitimately produce bit-identical PNGs;
+        // the per-process session identifies that separate observation.
+        var receipt = new
+        {
+            schema = "foamlens/native-cdp-capture-receipt/1",
+            session = _nativeCaptureSession,
+            processId = Environment.ProcessId,
+            method = "Page.captureScreenshot",
+            file = Path.GetFileName(fullPath),
+            sha256 = Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant(),
+            capturedAtUtc = DateTimeOffset.UtcNow.ToString("O"),
+            version = DesktopVersionText
+        };
+        await File.WriteAllTextAsync(fullPath + ".receipt.json",
+            JsonSerializer.Serialize(receipt));
     }
 
 #if FOAMLENS_DEVELOPER
@@ -618,6 +998,21 @@ internal sealed class FoamLensForm : Form
     {
         RunBinaryMeshParserSelfTest();
         await RunFoamLogParserSelfTestAsync();
+        // Smoke-only boot witness installed before navigation. Capture JS parse
+        // and initialization failures rather than misreporting every missing
+        // downstream module as a checkMesh error. Never collect user sessions.
+        var bootWitnessId = await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+            """
+            (() => {
+              const errors=[];
+              Object.defineProperty(window,'__foamLensSmokeBootErrors',{value:errors});
+              const add=(message,line,column)=>{if(errors.length<16)errors.push({
+                message:String(message||'Unknown error').slice(0,300),
+                line:Number(line)||0,column:Number(column)||0})};
+              window.addEventListener('error',e=>add(e.message,e.lineno,e.colno));
+              window.addEventListener('unhandledrejection',e=>add(e.reason?.message||e.reason,0,0));
+            })();
+            """);
 
         var smokeUrl = "https://foamlens.local/index.html?desktop=1&smoke=1" +
             (StoreDistributionChannel ? "&store=1" : "");
@@ -710,6 +1105,9 @@ internal sealed class FoamLensForm : Form
                 throw new InvalidOperationException(
                     $"FoamLens launch surface was not visibly rendered after navigation: {launchStateJson}");
             Log($"FoamLens launch surface smoke passed: {launchStateJson}");
+            var bootErrorsJson = await _web.CoreWebView2.ExecuteScriptAsync(
+                "JSON.stringify(window.__foamLensSmokeBootErrors || [])");
+            Log("FoamLens smoke boot JavaScript evidence: " + bootErrorsJson);
             // The Mesh & Geometry Auditor is a public scientific report
             // inspector, separate from the private Developer software auditor.
             // Confirm that the *packaged* frontend loaded it into WebView2.
@@ -746,6 +1144,81 @@ internal sealed class FoamLensForm : Form
             Log("FoamLens checkMesh scientific report inspector WebView2 smoke passed: " +
                 meshAuditSurfaceJson);
 
+
+            // Confirm the CAD surface inspector is usable inside the real packaged WebView2.
+            // STL surfaces have no implied physical units, and are not volume meshes.
+            var cadSurfaceJson = await _web.CoreWebView2.ExecuteScriptAsync(
+                """
+                (() => {
+                  const api=window.FoamLensCadSurface,launch=document.getElementById('cgLaunch'),
+                    nav=document.getElementById('cgNav'),
+                    panel=document.getElementById('cgShell'),canvas=document.getElementById('cgCanvas');
+                  if(!api||!launch||!nav||!panel||!canvas)return{ok:false,reason:'CAD inspector not mounted'};
+                  const obj=api.parseObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3','native-smoke.obj');
+                  const sum=api.summarize(obj.triangles);
+                  const ascii=api.exportAsciiStl(obj.triangles,'native-smoke',.001);
+                  const stl=api.parseStl(new TextEncoder().encode(ascii).buffer,'native-smoke.stl');
+                  const exportBtn=document.getElementById('cgExportStl');
+                  nav.click();
+                  const opened=!panel.hidden&&canvas.getBoundingClientRect().width>200;
+                  panel.querySelector('#cgClose')?.click();
+                  const closed=panel.hidden;
+                  const ok=opened&&closed&&sum.triangles===1&&sum.boundaryEdges===3&&
+                    sum.enclosedVolumeEstimate===null&&sum.bounds.size[0]===1&&
+                    stl.triangles.length===1&&api.unitScale('unknown')===null&&
+                    exportBtn?.disabled===true;
+                  return{ok,format:stl.format,triangles:sum.triangles,unitUnconfirmed:exportBtn?.disabled};
+                })()
+                """);
+            using (var cadJson = JsonDocument.Parse(cadSurfaceJson))
+            {
+                if (!cadJson.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                    throw new InvalidOperationException(
+                        "FoamLens CAD surface packaged WebView2 smoke failed: " + cadSurfaceJson);
+            }
+            Log("FoamLens CAD STL/OBJ WebView2 smoke passed: " + cadSurfaceJson);
+
+            // Granada #154: the actual packaged WebView2 must expose scientific
+            // observable comparison, without pretending that 2D/3D meshes match.
+            var equivalentObservableJson = await _web.CoreWebView2.ExecuteScriptAsync(
+                """
+                (() => {
+                  const api=window.FoamLensEquivalentObservables, panel=document.getElementById('eoPanel');
+                  if(!api||!panel)return{ok:false,reason:'2D/3D comparator did not mount'};
+                  const sample=(caseId,unit,y)=>({
+                    datasetType:'timeseries',caseId,caseName:'CI '+caseId,
+                    sourcePath:'postProcessing/probes/0/T',field:{canonical:'T',unit,dimensions:'[0 0 0 1 0 0 0]'},
+                    t:[0,1,2],y
+                  });
+                  const r=api.compare(sample(1,'K',[300,310,320]),sample(2,'K',[301,311,321]),{
+                    observable:'matched test temperature',basis:'physical-point',
+                    mapping:'CI synthetic matching physical location metadata only',
+                    confirmed:true
+                  });
+                  const denied=api.compare(sample(1,'K',[300,310,320]),sample(2,'W',[1,2,3]),{
+                    observable:'invalid physical units',basis:'physical-point',
+                    mapping:'CI synthetic location equivalence guard',
+                    confirmed:true
+                  });
+                  const open=panel.querySelector('#eoCalculate')!==null&&
+                    panel.querySelector('#eoSource2d')!==null&&
+                    panel.querySelector('#eoSource3d')!==null;
+                  return{ok:open&&r.valid&&r.metrics.n===3&&
+                    Math.abs(r.metrics.bias3dMinus2d-1)<1e-10&&
+                    r.methods.noFieldSubtraction===true&&r.methods.noExtrapolation===true&&
+                    denied.valid===false,
+                    mounted:open,valid:r.valid,points:r.metrics?.n||0,invalidRejected:!denied.valid};
+                })()
+                """);
+            using (var observableJson = JsonDocument.Parse(equivalentObservableJson))
+            {
+                if (!observableJson.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                    throw new InvalidOperationException(
+                        "FoamLens Granada equivalent-observables native WebView2 smoke failed: " +
+                        equivalentObservableJson);
+            }
+            Log("FoamLens Granada equivalent-observables WebView2 smoke passed: " +
+                equivalentObservableJson);
 
             var hasBridge = await _web.CoreWebView2.ExecuteScriptAsync(
                 "typeof window.chrome?.webview?.postMessage === 'function'");
@@ -1084,6 +1557,9 @@ internal sealed class FoamLensForm : Form
                   const compareRuntimeEnabled=window.FoamLensFieldCompare?.isEnabled?.();
                   const tools=document.querySelector('.fvViewTools');
                   const bounds=ribbon?.getBoundingClientRect();
+                  const geometry=el=>{if(!el)return null;const b=el.getBoundingClientRect(),css=getComputedStyle(el);return {id:el.id,classes:el.className,width:b.width,height:b.height,left:b.left,top:b.top,display:css.display,visibility:css.visibility,opacity:css.opacity,parent:el.parentElement?.className||''}};
+                  const visible=el=>!!el&&el.getBoundingClientRect().width>=20&&el.getBoundingClientRect().height>=20&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility!=='hidden';
+                  const permanentCamera=()=>!!shelf&&!shelf.classList.contains('hidden')&&shelf.classList.contains('flCameraToolsActive')&&visible(document.getElementById('flRaCameraIso'))&&visible(document.getElementById('flRaPhotoHd'));
                   const checks={
                     fieldActive:document.body.classList.contains('appMode-field'),
                     nonOverlappingRows:(()=>{
@@ -1097,12 +1573,14 @@ internal sealed class FoamLensForm : Form
                       return inside&&parts.every((el,i)=>parts.slice(i+1).every(other=>!overlap(el.getBoundingClientRect(),other.getBoundingClientRect())))
                     })(),
                     noClippedPrimaryRow:!!ribbon&&ribbon.scrollWidth<=ribbon.clientWidth+8,
-                    subbarsInitiallyClosed:!!shelf&&shelf.classList.contains('hidden'),
+                    cameraInitiallyVisible:permanentCamera(),
+                    contextualInitiallyClosed:!!shelf&&!shelf.querySelector('[data-fl-shelf-group="inspect"].flSubbarActive,[data-fl-shelf-group="compare"].flSubbarActive'),
+                    primaryPhotoVisible:visible(document.querySelector('[data-fc-toolbar="A"] [data-fc-photo="A"]')),
                     caseSelectorsIndependent:!!caseHost&&caseHost.contains(a)&&caseHost.contains(b)&&a!==b,
                     addViewVisible:(()=>{const el=document.getElementById('fwAdd3DViewVisible');return !!el&&el.getBoundingClientRect().width>65&&getComputedStyle(el).display!=='none'})(),
                     importCaseVisible:(()=>{const el=document.getElementById('fwImport3DCase');return !!el&&el.getBoundingClientRect().width>65&&getComputedStyle(el).display!=='none'})(),
-                    primaryViewPropertyVisible:(()=>{const el=document.querySelector('#fcViewGrid [data-fc-toolbar="A"] [data-fc-bind="Field"]');return !!el&&el.getBoundingClientRect().width>60})(),
-                    primaryViewZoomVisible:(()=>{const bar=document.querySelector('#fcViewGrid [data-fc-toolbar="A"]');return !!bar&&['in','out'].every(dir=>bar.querySelector('[data-fc-zoom="'+dir+'"]')?.getBoundingClientRect().width>=28)&&!!bar.querySelector('.fcMoveHandle[draggable="true"]')})(),
+                    primaryViewPropertyVisible:(()=>{const details=document.querySelector('#fcViewGrid [data-fc-toolbar="A"] .fcViewSourceDetails');if(!details)return false;const summary=details.querySelector('summary'),initial=details.open;const reachable=!!summary&&summary.getBoundingClientRect().width>60;if(!initial)summary?.click();const el=details.querySelector('[data-fc-bind="Field"]'),valid=reachable&&details.open&&!!el&&el.getBoundingClientRect().width>60;if(!initial)summary?.click();return valid})(),
+                    primaryViewZoomVisible:(()=>{const bar=document.querySelector('#fcViewGrid [data-fc-toolbar="A"]');return !!bar&&['in','out'].every(dir=>bar.querySelector('[data-fc-zoom="'+dir+'"]')?.getBoundingClientRect().width>=28)&&(()=>{const handle=bar.querySelector('button.fcMoveHandle');return !!handle&&!handle.draggable&&handle.tabIndex>=0&&handle.getBoundingClientRect().width>=30&&getComputedStyle(handle).touchAction==='none'})()})(),
                     caseCanCompareItself:!!a&&!!b&&[...b.options].some(opt=>opt.value===a.value),
                     primarySelectorVisible:!!a&&a.getBoundingClientRect().width>30,
                     compareOffByDefault:!!compare&&!compare.checked&&compareRuntimeEnabled===false,
@@ -1127,8 +1605,19 @@ internal sealed class FoamLensForm : Form
                       getComputedStyle(button).display!=='none');
                   if(namedMenu)namedMenu.open=false;
                   cameraTab?.click();
-                  checks.cameraCloses=!!shelf&&shelf.classList.contains('hidden');
-                  return{ok:Object.values(checks).every(Boolean),checks,compareChecked:!!compare?.checked,compareRuntimeEnabled,compareUserRequested:window.FoamLensFieldWorkspace?.getState?.().compareUserRequested===true,ribbonHeight:bounds?.height||0,
+                  checks.cameraPersistsAfterToggle=permanentCamera();
+                  const inspect=tabs?.querySelector('[data-fl-subbar="inspect"]'),compareTab=tabs?.querySelector('[data-fl-subbar="compare"]');
+                  inspect?.click();
+                  checks.cameraWithInspect=permanentCamera()&&!!shelf.querySelector('[data-fl-shelf-group="inspect"].flSubbarActive');
+                  compareTab?.click();
+                  checks.cameraWithCompare=permanentCamera()&&!!shelf.querySelector('[data-fl-shelf-group="compare"].flSubbarActive')&&!shelf.querySelector('[data-fl-shelf-group="inspect"].flSubbarActive');
+                  compareTab?.click();
+                  checks.cameraAfterContextClose=permanentCamera()&&!shelf.querySelector('[data-fl-shelf-group="inspect"].flSubbarActive,[data-fl-shelf-group="compare"].flSubbarActive');
+                  document.getElementById('flRaPhotoHd')?.click();
+                  checks.photoDialogOpens=!!document.getElementById('mePhotoDialog')?.open&&!!document.getElementById('mePhotoSave')&&!!document.getElementById('mePhotoEdge');
+                  document.getElementById('mePhotoClose')?.click();
+                  checks.photoDialogCloses=!document.getElementById('mePhotoDialog')?.open;
+                  return{ok:Object.values(checks).every(Boolean),checks,photoGeometry:{global:geometry(document.getElementById('flRaPhotoHd')),primary:geometry(document.querySelector('[data-fc-toolbar="A"] [data-fc-photo="A"]')),iso:geometry(iso),shelf:geometry(shelf),cameraGroup:geometry(shelf?.querySelector('[data-fl-shelf-group="camera"]'))},compareChecked:!!compare?.checked,compareRuntimeEnabled,compareUserRequested:window.FoamLensFieldWorkspace?.getState?.().compareUserRequested===true,ribbonHeight:bounds?.height||0,
                     ribbonWidth:ribbon?.clientWidth||0,ribbonScrollWidth:ribbon?.scrollWidth||0};
                 })()
                 """);
@@ -1234,6 +1723,22 @@ internal sealed class FoamLensForm : Form
                     .every(v=>!!v?.querySelector('.fcViewportScene')&&!!v.querySelector('.fcViewportCaption'));
                   checks.captionOwnsCompareLabel=label?.parentElement?.classList.contains('fcViewportCaption')===true;
                   checks.actualSecondViewVisible=!!secondary&&rect(secondary)?.width>=240&&getComputedStyle(secondary).display!=='none';
+                  // Exercise the real pointer-reorder control's keyboard path on
+                  // existing viewport nodes, not a synthetic draggable attribute.
+                  const grid=document.getElementById('fcViewGrid'),aPane=document.getElementById('fvViewport'),
+                    bHandle=secondary?.querySelector('button.fcMoveHandle');
+                  if(grid&&aPane&&secondary&&bHandle&&checks.actualSecondViewVisible){
+                    const originalNodes=[...grid.children],canvas=secondary.querySelector('canvas'),
+                      key='foamlens.field.viewport.order.v1';
+                    let saved=null;try{saved=localStorage.getItem(key)}catch{}
+                    const before=[...grid.children].indexOf(secondary)<[...grid.children].indexOf(aPane);
+                    bHandle.dispatchEvent(new KeyboardEvent('keydown',{key:before?'End':'Home',bubbles:true,cancelable:true}));
+                    const after=[...grid.children].indexOf(secondary)<[...grid.children].indexOf(aPane);
+                    checks.viewReorderPreservesCanvas=before!==after&&secondary.querySelector('canvas')===canvas&&canvas?.isConnected===true;
+                    // Restore the exact original node order and saved preference.
+                    let next=null;for(let j=originalNodes.length-1;j>=0;j--){const node=originalNodes[j];if(node.nextSibling!==next){if(typeof grid.moveBefore==='function')grid.moveBefore(node,next);else grid.insertBefore(node,next)}next=node}
+                    try{if(saved===null)localStorage.removeItem(key);else localStorage.setItem(key,saved)}catch{}
+                  }else checks.viewReorderPreservesCanvas=false;
                   const sRect=rect(secondary?.querySelector('.fcViewportScene')),
                     caption=rect(secondary?.querySelector('.fcViewportCaption'));
                   checks.captionBelowScene=!!sRect&&!!caption&&caption.top>=sRect.bottom-2;
@@ -1769,7 +2274,13 @@ internal sealed class FoamLensForm : Form
                         throw new InvalidOperationException(
                             $"FoamLens stable Data / Analysis / Field plot-surface runtime smoke failed: {realCaseJson}");
 
-                    if (!data.TryGetProperty("sessionRestored", out var sessionRestoredNode) ||
+                    if (!data.TryGetProperty("sessionSavedFresh", out var sessionSavedFreshNode) ||
+                        !sessionSavedFreshNode.GetBoolean() ||
+                        !data.TryGetProperty("sessionReplayApiPresent", out var sessionReplayApiNode) ||
+                        !sessionReplayApiNode.GetBoolean() ||
+                        !data.TryGetProperty("sessionStoredFieldSelectionPresent", out var sessionSelectionNode) ||
+                        !sessionSelectionNode.GetBoolean() ||
+                        !data.TryGetProperty("sessionRestored", out var sessionRestoredNode) ||
                         !sessionRestoredNode.GetBoolean() ||
                         !data.TryGetProperty("sessionStoredSchema", out var sessionStoredSchemaNode) ||
                         sessionStoredSchemaNode.GetInt32() != 1 ||
@@ -1798,7 +2309,80 @@ internal sealed class FoamLensForm : Form
                         !data.TryGetProperty("sessionSmokeError", out var sessionSmokeErrorNode) ||
                         !string.IsNullOrWhiteSpace(sessionSmokeErrorNode.GetString()))
                         throw new InvalidOperationException(
-                            $"FoamLens cross-session state round-trip smoke failed: {realCaseJson}");
+                            "FoamLens cross-session state round-trip smoke failed; sanitized " +
+                            "savedFresh=" +
+                            (data.TryGetProperty("sessionSavedFresh", out var saveFlag) &&
+                             saveFlag.ValueKind == JsonValueKind.True).ToString().ToLowerInvariant() +
+                            "; replayApiPresent=" +
+                            (data.TryGetProperty("sessionReplayApiPresent", out var replayApiFlag) &&
+                             replayApiFlag.ValueKind == JsonValueKind.True).ToString().ToLowerInvariant() +
+                            "; savedDataViewEqualsRestored=" +
+                            (data.TryGetProperty("sessionStoredDataView", out var savedView) &&
+                             data.TryGetProperty("sessionRestoredDataView", out var restoredView) &&
+                             savedView.ValueKind == JsonValueKind.String &&
+                             restoredView.ValueKind == JsonValueKind.String &&
+                             string.Equals(savedView.GetString(), restoredView.GetString(), StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; savedCatalog=" +
+                            (data.TryGetProperty("sessionStoredDataView", out var storedCatalogNode) &&
+                             storedCatalogNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(storedCatalogNode.GetString(), "catalog", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; restoredCatalog=" +
+                            (data.TryGetProperty("sessionRestoredDataView", out var restoredCatalogNode) &&
+                             restoredCatalogNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(restoredCatalogNode.GetString(), "catalog", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; restoredTimeSeries=" +
+                            (data.TryGetProperty("sessionRestoredDataView", out var restoredTimeseriesNode) &&
+                             restoredTimeseriesNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(restoredTimeseriesNode.GetString(), "timeseries", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replayApplied=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replayAppliedNode) &&
+                             replayAppliedNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(replayAppliedNode.GetString(), "applied", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replaySuperseded=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replaySupersededNode) &&
+                             replaySupersededNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(replaySupersededNode.GetString(), "superseded", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replayModeChanged=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replayModeNode) &&
+                             replayModeNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(replayModeNode.GetString(), "mode-changed", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replayNoField=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replayNoFieldNode) &&
+                             replayNoFieldNode.ValueKind == JsonValueKind.String &&
+                             (string.Equals(replayNoFieldNode.GetString(), "no-field", StringComparison.Ordinal) ||
+                              string.Equals(replayNoFieldNode.GetString(), "applied-no-field", StringComparison.Ordinal))
+                            ).ToString().ToLowerInvariant() +
+                            "; replayPending=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replayPendingNode) &&
+                             replayPendingNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(replayPendingNode.GetString(), "pending", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replayNoPlots=" +
+                            (data.TryGetProperty("sessionReplayStatus", out var replayNoPlotsNode) &&
+                             replayNoPlotsNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(replayNoPlotsNode.GetString(), "no-plots", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; replayUnavailable=" +
+                            (!data.TryGetProperty("sessionReplayStatus", out var replayUnavailableNode) ||
+                             replayUnavailableNode.ValueKind != JsonValueKind.String ||
+                             string.Equals(replayUnavailableNode.GetString(), "unavailable", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant() +
+                            "; fieldSelectionPresent=" +
+                            (data.TryGetProperty("sessionStoredFieldSelectionPresent", out var selectionNode) &&
+                             selectionNode.ValueKind == JsonValueKind.True
+                            ).ToString().ToLowerInvariant() +
+                            "; restoredModeField=" +
+                            (data.TryGetProperty("sessionRestoredMode", out var fieldModeNode) &&
+                             fieldModeNode.ValueKind == JsonValueKind.String &&
+                             string.Equals(fieldModeNode.GetString(), "field", StringComparison.Ordinal)
+                            ).ToString().ToLowerInvariant());
 
                     if (!data.TryGetProperty("fieldRibbonVisible", out var fieldRibbonVisibleNode) ||
                         !fieldRibbonVisibleNode.GetBoolean() ||
@@ -1934,6 +2518,96 @@ internal sealed class FoamLensForm : Form
 
                 if (expectedPhysicalRegions.Length > 1)
                 {
+                    // Regression for the owner-reported View B defect: A shows
+                    // metal+mold while B previously painted only its primary
+                    // metal mesh and omitted physical X/Y/Z axes.
+                    await _web.CoreWebView2.ExecuteScriptAsync(
+                        """
+                        window.__foamLensPhysicalViewBSmoke=null;
+                        (async()=>{
+                          try{
+                            const api=window.FoamLensFieldCompare;
+                            if(typeof api?.getPhysicalRegionDescriptors!=='function'||
+                               typeof api?.fcRefreshFrame!=='function')
+                              throw new Error('Independent physical-region API unavailable');
+                            const enabled=document.getElementById('fcEnabled'),
+                              caseSel=document.getElementById('fcCase'),
+                              regionSel=document.getElementById('fvRegion'),
+                              primaryCase=document.getElementById('fvCase')?.value;
+                            if(!enabled||!caseSel||!regionSel||!primaryCase)
+                              throw new Error('Physical Field comparison selectors unavailable');
+                            if(!enabled.checked){
+                              enabled.checked=true;enabled.dispatchEvent(new Event('change',{bubbles:true}));
+                            }
+                            caseSel.value=String(primaryCase);
+                            caseSel.dispatchEvent(new Event('change',{bubbles:true}));
+                            await api.fcRefreshFrame();
+                            // This independent B case defaults to its selected region
+                            // only, exactly like A. Opt in to the real secondary
+                            // regions through B's own owner-facing checkboxes.
+                            // The smoke must never assume mold is auto-visible.
+                            const selectedB=String(document.getElementById('fcRegion')?.value||'');
+                            const regionRows=[...document.querySelectorAll('#fcViewport [data-fc-region]')];
+                            let requestedSecondary=0;
+                            for(const row of regionRows){
+                              if(String(row.dataset.fcRegion)===selectedB)continue;
+                              const toggle=row.querySelector('[data-fc-visible]');
+                              if(!toggle)throw new Error('View B physical-region checkbox missing: '+row.dataset.fcRegion);
+                              if(!toggle.checked){
+                                toggle.checked=true;
+                                toggle.dispatchEvent(new Event('change',{bubbles:true}));
+                              }
+                              requestedSecondary++;
+                            }
+                            if(!requestedSecondary)throw new Error('View B has no genuine selectable secondary OpenFOAM region');
+                            await api.fcRefreshFrame();
+                            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                            const desc=api.getPhysicalRegionDescriptors().find(v=>v.id==='view2');
+                            const visible=desc?.regions?.filter(region=>region.visible)||[];
+                            const secondary=visible.filter(region=>!region.primary);
+                            const canvas=document.getElementById('fcCanvas');
+                            const axes=document.querySelector('#fcViewport .fcMetricAxes');
+                            const ok=!!desc&&String(desc.caseId)===String(primaryCase)&&
+                              visible.length>=2&&secondary.some(r=>r.loaded)&&
+                              !!desc.bounds&&desc.bounds.min.length===3&&
+                              desc.bounds.max.length===3&&
+                              ['X:','Y:','Z:'].every(t=>desc.metricsText.includes(t))&&
+                              !!axes&&axes.querySelectorAll('line').length>=3&&
+                              (canvas?.getBoundingClientRect().width||0)>0;
+                            window.__foamLensPhysicalViewBSmoke={
+                              ok,caseId:desc?.caseId,visible:visible.map(r=>r.region),
+                              secondary:secondary.map(r=>({region:r.region,loaded:r.loaded,
+                                geometryOnly:r.geometryOnly,sourceTime:r.sourceTime})),
+                              bounds:desc?.bounds,metricsText:desc?.metricsText,
+                              axisLines:axes?.querySelectorAll('line').length||0
+                            };
+                          }catch(e){
+                            window.__foamLensPhysicalViewBSmoke={ok:false,error:String(e?.stack||e)};
+                          }
+                        })()
+                        """);
+                    string viewBSmoke = "null";
+                    var viewBDeadline = Stopwatch.StartNew();
+                    while (viewBDeadline.Elapsed < TimeSpan.FromSeconds(70))
+                    {
+                        await Task.Delay(130);
+                        viewBSmoke=await _web.CoreWebView2.ExecuteScriptAsync(
+                            "window.__foamLensPhysicalViewBSmoke");
+                        if (!string.Equals(viewBSmoke.Trim(),"null",StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(viewBSmoke.Trim(),"undefined",StringComparison.OrdinalIgnoreCase))
+                            break;
+                    }
+                    using (var smoke = JsonDocument.Parse(viewBSmoke))
+                    {
+                        if (!smoke.RootElement.TryGetProperty("ok",out var ok) || !ok.GetBoolean())
+                            throw new InvalidOperationException(
+                                "FoamLens real multi-region View B with independent XYZ dimensions failed: " + viewBSmoke);
+                    }
+                    Log("FoamLens real OpenFOAM View B metal+mold and metric XYZ smoke passed: " + viewBSmoke);
+                }
+
+                if (expectedPhysicalRegions.Length > 1)
+                {
                     var evidence = Environment.GetEnvironmentVariable("FOAMLENS_BRAND_EVIDENCE_DIR");
                     if (!string.IsNullOrWhiteSpace(evidence))
                     {
@@ -2047,6 +2721,37 @@ internal sealed class FoamLensForm : Form
                         const primaryRestored=Number(primaryCanvas?.width||0)===primaryWidthBefore&&Number(primaryCanvas?.height||0)===primaryHeightBefore;
                         const hiResMeta=multiApi.getLastHiRes?.()||null;
                         const highResRerendered=!!hiResMeta?.rerendered&&Number(hiResMeta?.width)===1800&&Number(hiResMeta?.height)===1200;
+                        if(typeof multiApi.capturePhoto!=='function')throw new Error('Direct HD photo API unavailable.');
+                        const directPhoto=await multiApi.capturePhoto('A',1920,'white');
+                        const pngHeader=new DataView(await directPhoto.blob.slice(0,24).arrayBuffer());
+                        const photoPngHeader=pngHeader.getUint32(0)===0x89504e47&&pngHeader.getUint32(4)===0x0d0a1a0a&&pngHeader.getUint32(12)===0x49484452&&pngHeader.getUint32(16)===directPhoto.size.width&&pngHeader.getUint32(20)===directPhoto.size.height;
+                        const photoBitmap=await createImageBitmap(directPhoto.blob);
+                        const photoSizeValid=Math.max(photoBitmap.width,photoBitmap.height)===1920&&photoBitmap.width===directPhoto.size.width&&photoBitmap.height===directPhoto.size.height;
+                        const photoCheck=document.createElement('canvas');photoCheck.width=photoBitmap.width;photoCheck.height=photoBitmap.height;const photoCtx=photoCheck.getContext('2d');photoCtx.drawImage(photoBitmap,0,0);photoBitmap.close();
+                        const pixels=photoCtx.getImageData(0,0,photoCheck.width,photoCheck.height).data;let colored=0,opaque=0;
+                        for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]===255)opaque++;if(Math.min(pixels[i],pixels[i+1],pixels[i+2])<240)colored++}
+                        const photoContentValid=colored>100&&opaque===photoCheck.width*photoCheck.height;
+                        const photoRestored=primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
+                        // Decode every independent option combination into actual PNG pixels.
+                        const photoOverlayPixels=async(mask,view='A',background='transparent')=>{
+                          const options={scale:!!(mask&1),time:!!(mask&2),axes:!!(mask&4)};
+                          const result=await multiApi.capturePhoto(view,640,background,options),bitmap=await createImageBitmap(result.blob);
+                          const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+                          const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+                          const data=ctx.getImageData(0,0,canvas.width,canvas.height).data,a=result.annotations;
+                          return{data,valid:Math.max(canvas.width,canvas.height)===640&&a.scale===options.scale&&a.time===options.time&&a.axes===options.axes&&
+                            (options.scale?a.scales.length>0&&a.scales.every(x=>Number.isFinite(x.min)&&Number.isFinite(x.max)&&x.min<=x.max):a.scales.length===0)&&
+                            (options.time?a.physicalTime===result.descriptor.time:a.physicalTime===null)};
+                        };
+                        const overlayBaseline=await photoOverlayPixels(0);let photoOverlayCombinations=overlayBaseline.valid;
+                        for(let mask=1;mask<8;mask++){
+                          const shot=await photoOverlayPixels(mask);let changed=0;
+                          if(shot.data.length!==overlayBaseline.data.length)photoOverlayCombinations=false;
+                          else for(let k=0;k<shot.data.length;k+=4)if(shot.data[k]!==overlayBaseline.data[k]||shot.data[k+1]!==overlayBaseline.data[k+1]||shot.data[k+2]!==overlayBaseline.data[k+2]||shot.data[k+3]!==overlayBaseline.data[k+3])changed++;
+                          photoOverlayCombinations=photoOverlayCombinations&&shot.valid&&changed>20;
+                        }
+                        const photoOverlaySecondary=(await photoOverlayPixels(7,'B','black')).valid;
+                        const photoOverlayRestored=primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
                         const multiResult=await multiApi.compose(multiSources.filter(x=>x.key==='primary'||x.key==='view2').slice(0,2));
                         const multiPanelSourceCount=multiResult?.sources?.length||0;
                         const multiPanelWidth=Number(multiResult?.canvas?.width||0);
@@ -2151,6 +2856,7 @@ internal sealed class FoamLensForm : Form
                           hiRes3DWidth,
                           hiRes3DHeight,
                           highResRerendered,
+                          photoPngHeader,photoSizeValid,photoContentValid,photoRestored,photoOverlayCombinations,photoOverlaySecondary,photoOverlayRestored,
                           primaryRestored,
                           multiPanelWidth,
                           multiPanelHeight,
@@ -2205,6 +2911,13 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("hiRes3DWidth", out var hiRes3DWidth) || hiRes3DWidth.GetInt32() != 1800 ||
                         !root.TryGetProperty("hiRes3DHeight", out var hiRes3DHeight) || hiRes3DHeight.GetInt32() != 1200 ||
                         !root.TryGetProperty("highResRerendered", out var highResRerendered) || !highResRerendered.GetBoolean() ||
+                        !root.TryGetProperty("photoPngHeader", out var photoPngHeader) || !photoPngHeader.GetBoolean() ||
+                        !root.TryGetProperty("photoSizeValid", out var photoSizeValid) || !photoSizeValid.GetBoolean() ||
+                        !root.TryGetProperty("photoContentValid", out var photoContentValid) || !photoContentValid.GetBoolean() ||
+                        !root.TryGetProperty("photoRestored", out var photoRestored) || !photoRestored.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlayCombinations", out var photoOverlayCombinations) || !photoOverlayCombinations.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlaySecondary", out var photoOverlaySecondary) || !photoOverlaySecondary.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlayRestored", out var photoOverlayRestored) || !photoOverlayRestored.GetBoolean() ||
                         !root.TryGetProperty("primaryRestored", out var primaryRestored) || !primaryRestored.GetBoolean() ||
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||
@@ -2230,6 +2943,151 @@ internal sealed class FoamLensForm : Form
                     "delete window.__foamLensRealCaseSmokeResult;");
                 Log($"FoamLens real OpenFOAM packaged runtime smoke passed: {realCaseJson}");
                 await CaptureScientificWorkspaceEvidenceAsync();
+
+                // G56 original native B13 source numerical validation: private CI only.
+                if (string.Equals(Environment.GetEnvironmentVariable("FOAMLENS_SMOKE_TIMESERIES_B13"),
+                        "1", StringComparison.Ordinal))
+                {
+                    await _web.CoreWebView2.ExecuteScriptAsync("window.__foamLensB13TwoRegionTimeseriesResult=null;");
+                    await _web.CoreWebView2.ExecuteScriptAsync(
+                        """
+                        (async()=>{
+                         let stage='init',chosen=[];
+                         const result={ok:false};
+                         try{
+                          const bridge=window.__foamLensB13NumericBridge;
+                          if(!bridge)throw Error('original field history smoke-only bridge missing');
+                          const {fwBuildFieldTimeSeries,fvLoadFrameData,fwRefreshFieldTsSlot,fwPhysicalTimes,
+                            fwEnsureFieldTsControls,fwFieldTsCase,fwFieldTsRegion,fwFieldTsGroup,
+                            fwFieldTsSourceKey,setAppMode,setDataView}=bridge;
+                          const cases=bridge.caseList(),series=bridge.seriesList();
+                          if(typeof fwBuildFieldTimeSeries!=='function'||typeof fvLoadFrameData!=='function')throw Error('original field history missing');
+                          stage='select';
+                          const c=(cases||[]).find(x=>String(x?.name||'').includes('B13_prghPressure_airGapOF14'));
+                          if(!c?.discoveryModel)throw Error('original B13 case missing');
+                          setAppMode('data');setDataView('timeseries');
+                          if(!fwEnsureFieldTsControls())throw Error('original history controls missing');
+                          document.getElementById('fwDataFieldHistories').open=true;
+                          document.getElementById('fwTsEnable2').checked=true;
+                          for(const [slot,region] of [[1,'metal'],[2,'mold']]){
+                           const el=id=>document.getElementById(id+slot);
+                           el('fwTsSource').value='global';fwRefreshFieldTsSlot(slot,false);
+                           el('fwTsCase').value=String(c.id);fwRefreshFieldTsSlot(slot,true);
+                           el('fwTsRegion').value=region;fwRefreshFieldTsSlot(slot,true);
+                           el('fwTsField').value='T';fwRefreshFieldTsSlot(slot,true);
+                           el('fwTsComponent').value='value';el('fwTsStat').value='mean';
+                           const found=fwFieldTsCase(slot),r=fwFieldTsRegion(slot),g=fwFieldTsGroup(slot);
+                           if(String(found?.id)!==String(c.id)||r!==region||g?.name!=='T'||g.kind!=='scalar'||g.storage!=='volume')throw Error('B13 region T source not selected');
+                           chosen.push({c:found,r,g,original:g.times});
+                          }
+                          if(chosen[0].g===chosen[1].g)throw Error('two physical field sources not independent');
+                          stage='physical-times';
+                          const ta=fwPhysicalTimes(chosen[0].g.times),tb=fwPhysicalTimes(chosen[1].g.times);
+                          const common=ta.filter(t=>tb.includes(t));
+                          if(common.length<2)throw Error('B13 requires two common original physical times');
+                          const times=[...new Set([common[0],common[Math.floor((common.length-1)/2)],common[common.length-1]])];
+                          stage='original-generator';
+                          try{
+                           for(const item of chosen)item.g.times=times.slice();
+                           await fwBuildFieldTimeSeries();
+                           const built=chosen.map(item=>(series||[]).find(s=>s.fieldHistoryKey===fwFieldTsSourceKey(item.c,item.r,item.g,'value','mean')&&s.visible===true));
+                           if(built.some(s=>!s))throw Error('original two-source commit missing');
+                           stage='source-recompute';
+                           let matched=0,numericCells=0;
+                           for(let i=0;i<2;i++){
+                            const item=chosen[i],curve=built[i],ev=curve.fieldHistoryEvidence;
+                            if(String(curve.caseId)!==String(item.c.id)||curve.location!==item.r||ev?.region!==item.r||!ev.verifiedDimensions||
+                               ev?.sourceKind!=='global'||ev?.statistic!=='mean'||ev.temporalInterpolation!==false||
+                               ev.originalTimeCount!==times.length||ev.finiteSampleCount!==times.length||
+                               curve.t.length!==times.length||curve.y.length!==times.length||curve.t.some((t,j)=>t!==times[j]))
+                              throw Error('original B13 source or physical-time provenance mismatch');
+                            for(let j=0;j<times.length;j++){
+                             const frame=await fvLoadFrameData(item.c,item.g,item.r,times[j],'value',{includeBoundary:false});
+                             if(!frame?.range?.valid||!frame.fieldValues||!frame.parsed?.dimensions)throw Error('actual source frame not verified');
+                             let sum=0,count=0;
+                             for(const raw of frame.fieldValues){const value=Number(raw);if(Number.isFinite(value)){sum+=value;count++}}
+                             if(!count)throw Error('source has no finite cells');
+                             numericCells+=count;
+                             const reference=sum/count,actual=Number(curve.y[j]);
+                             if(!Number.isFinite(actual)||Math.abs(actual-reference)>Math.max(1e-7,Math.abs(reference)*1e-9))
+                              throw Error('original generated mean differs from source cell arithmetic');
+                             matched++;
+                            }
+                           }
+                           if(matched!==2*times.length||numericCells<matched||
+                              !built[0].y.some((v,j)=>Math.abs(v-built[1].y[j])>1e-7))
+                             throw Error('independent metal/mold original values were not distinguished');
+                           Object.assign(result,{ok:true,caseAndRegionsVerified:true,originalNumericAgreement:true,
+                             sampledPhysicalTimes:times.length,independentSourceFrames:matched,noInterpolation:true,
+                             originalSourceValuesUploaded:false});
+                          }finally{for(const item of chosen)item.g.times=item.original}
+                         }catch(e){Object.assign(result,{ok:false,stage,reason:String(e?.message||e).slice(0,140)})}
+                         window.__foamLensB13TwoRegionTimeseriesResult=result;
+                        })();
+                        """);
+                    string checkedJson = "null";
+                    var checkDeadline = Stopwatch.StartNew();
+                    while (checkDeadline.Elapsed < TimeSpan.FromSeconds(180))
+                    {
+                        await Task.Delay(180);
+                        checkedJson = await _web.CoreWebView2.ExecuteScriptAsync(
+                            "window.__foamLensB13TwoRegionTimeseriesResult");
+                        if (!string.Equals(checkedJson.Trim(), "null", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(checkedJson.Trim(), "undefined", StringComparison.OrdinalIgnoreCase))
+                            break;
+                    }
+                    using (var checkDoc = JsonDocument.Parse(checkedJson))
+                    {
+                        var proof = checkDoc.RootElement;
+                        bool yes(string key) => proof.TryGetProperty(key, out var p) &&
+                            p.ValueKind == JsonValueKind.True;
+                        bool minimum(string key, int lower) => proof.TryGetProperty(key, out var p) &&
+                            p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out int n) && n >= lower;
+                        if (!yes("ok") || !yes("caseAndRegionsVerified") ||
+                            !yes("originalNumericAgreement") || !yes("noInterpolation") ||
+                            !minimum("sampledPhysicalTimes", 2) || !minimum("independentSourceFrames", 4) ||
+                            !proof.TryGetProperty("originalSourceValuesUploaded", out var upload) ||
+                            upload.ValueKind != JsonValueKind.False)
+                        {
+                            // Fixed enums only: never leak private source paths or cell values.
+                            var stageRaw = proof.TryGetProperty("stage", out var st) &&
+                                st.ValueKind == JsonValueKind.String ? st.GetString() : "";
+                            var stageSafe = stageRaw switch
+                            {
+                                "init" => "init",
+                                "select" => "select",
+                                "physical-times" => "physical-times",
+                                "original-generator" => "original-generator",
+                                "source-recompute" => "source-recompute",
+                                _ => "unknown"
+                            };
+                            var reasonRaw = proof.TryGetProperty("reason", out var rs) &&
+                                rs.ValueKind == JsonValueKind.String ? rs.GetString() : "";
+                            var reasonCode = reasonRaw switch
+                            {
+                                "original field history missing" => "missing-source-generator",
+                                "original field history smoke-only bridge missing" => "missing-smoke-bridge",
+                                "original B13 case missing" => "missing-b13-case",
+                                "original history controls missing" => "missing-controls",
+                                "B13 region T source not selected" => "source-selector",
+                                "two physical field sources not independent" => "region-alias",
+                                "B13 requires two common original physical times" => "insufficient-times",
+                                "original two-source commit missing" => "history-commit",
+                                "original B13 source or physical-time provenance mismatch" => "history-provenance",
+                                "actual source frame not verified" => "invalid-source-frame",
+                                "source has no finite cells" => "nonfinite-source",
+                                "original generated mean differs from source cell arithmetic" => "mean-disagreement",
+                                "independent metal/mold original values were not distinguished" => "no-regional-difference",
+                                _ => "unclassified"
+                            };
+                            Log("G56 SAFE FAIL stage=" + stageSafe + " code=" + reasonCode);
+                            throw new InvalidOperationException("G56 original B13 numerical validation failed, safe stage " + stageSafe + ".");
+                        }
+                    }
+                    Log("FoamLens original B13 two-region Time Series numeric smoke passed: physical time and original source cells independently reduced, no private scientific values exported.");
+                    await _web.CoreWebView2.ExecuteScriptAsync("delete window.__foamLensB13TwoRegionTimeseriesResult;");
+                }
+
 
                 // Optional CI handshake: keep the actual rendered metal/mold case
                 // alive while the parent runner samples GPU Process Memory counters.
@@ -2325,6 +3183,7 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.NavigationStarting -= OnSmokeNavigationStarting;
             _web.CoreWebView2.NavigationCompleted -= OnNavigationCompleted;
             _web.CoreWebView2.WebResourceResponseReceived -= OnWebResourceResponseReceived;
+            _web.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(bootWitnessId);
         }
     }
 
@@ -2396,10 +3255,9 @@ internal sealed class FoamLensForm : Form
     private void ApplyFrontendExtensions()
     {
         var indexPath = Path.Combine(AppRoot, "index.html");
-        var extensionPaths = Directory.GetFiles(AppRoot, "v*-*.js")
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        if (extensionPaths.Length == 0) return;
+        // G35: only authoritative embedded original AppBundle JavaScript is executable.
+        // Never enumerate mutable per-user AppRoot v*-*.js residues after ZIP extraction.
+        var bundledExtensions = TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly();
 
         var html = File.ReadAllText(indexPath, Encoding.UTF8);
         // Bind the packaged frontend to the assembly version without depending on a historical source-version replacement.
@@ -2429,8 +3287,22 @@ internal sealed class FoamLensForm : Form
 
         // Versioned modules are injected inside the main frontend IIFE so they
         // share the live case/series model without exporting private state.
-        var extension = string.Join(Environment.NewLine,
-            extensionPaths.Select(path => File.ReadAllText(path, Encoding.UTF8)));
+        var extension = string.Join(Environment.NewLine, bundledExtensions);
+        // G56: bridge ONLY while the exact native --smoke-test has explicitly
+        // opted in to the original private B13 numerical test. Never export the
+        // main IIFE's source model or parsing functions to regular user sessions.
+        if (_smokeTest && string.Equals(Environment.GetEnvironmentVariable(
+                "FOAMLENS_SMOKE_TIMESERIES_B13"), "1", StringComparison.Ordinal))
+        {
+            extension += Environment.NewLine + """
+window.__foamLensB13NumericBridge={
+  caseList:()=>cases,seriesList:()=>series,
+  fwBuildFieldTimeSeries,fvLoadFrameData,fwRefreshFieldTsSlot,fwPhysicalTimes,
+  fwEnsureFieldTsControls,fwFieldTsCase,fwFieldTsRegion,fwFieldTsGroup,
+  fwFieldTsSourceKey,setAppMode,setDataView
+};
+""";
+        }
         if (_smokeTest)
         {
             extension += Environment.NewLine + """
@@ -2558,15 +3430,29 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
     try{setAppMode('field')}catch{}
   }
   let sessionSmoke=null,sessionSmokeError='';
+  let sessionSavedFresh=false,sessionReplayApiPresent=false,sessionSavedFieldSelectionPresent=false;
   try{
     const ss=window.FoamLensSessionState,ctx=window.FoamLensContextStore,ps=window.FoamLensPlotSurfaces;
     if(!ss||!ctx||!ps)throw new Error('Session persistence APIs are incomplete.');
+    sessionReplayApiPresent=typeof ss.replayStatus==='function';
+    if(!sessionReplayApiPresent)throw new Error('Current packaged session replay API is missing.');
     ctx.set({caseId:Number(switchedCase.id),region:String(fvState.region||'')},{source:'session-smoke',apply:false});
     window.FoamLensFieldWorkspace?.setInspector?.(true);
     setAppMode('field');
-    ss.save();
+    // G68: never read an OLD WebView2 localStorage snapshot after a guarded
+    // save returned false while the original Field restoration was active.
+    // Wait for the real stored-session restore and boundedly retry the
+    // original public save API; do not bypass its source-state guards.
+    if(typeof ss.whenRestored==='function')await ss.whenRestored();
+    for(let attempt=0;attempt<50&&!sessionSavedFresh;attempt++){
+      sessionSavedFresh=ss.save()===true;
+      if(!sessionSavedFresh)await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    if(!sessionSavedFresh)throw new Error('Guarded session save could not settle before native persistence QA.');
     const stored=ss.load();
-    if(!stored)throw new Error('Session state was not written to localStorage.');
+    sessionSavedFieldSelectionPresent=!!(stored&&Object.prototype.hasOwnProperty.call(stored,'fieldSelection'));
+    if(!stored||!sessionSavedFieldSelectionPresent)
+      throw new Error('Fresh session snapshot is missing the original Field selection.');
     const storedDataView=String(stored?.plots?.surfaces?.data?.view||'');
     const storedRoot=String(stored?.context?.caseRoot||'');
     const expectedRoot=String(caseById(Number(switchedCase.id))?.rootPath||'');
@@ -2595,6 +3481,9 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
       restoredRegion:String(restoredContext.region||''),
       storedDataView,
       restoredDataView:String(ps.state?.('data')?.view||''),
+      // Only a bounded replay-decision enum; never export cases, paths or values.
+      sessionReplayStatus:String(ss.replayStatus?.()||'unavailable'),
+      sessionStoredFieldSelectionPresent:!!stored?.fieldSelection,
       inspectorRestored:fieldState.inspector===true,
       fieldViewRestored:String(fieldState.view||'')===String(stored?.field?.view||''),
       fieldCompanionRestored:String(fieldState.companion||'')===String(stored?.field?.companion||'')
@@ -2637,7 +3526,18 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
     if(expected.some(name=>!discovered.includes(name)))
       throw new Error('OpenFOAM physical-region inventory mismatch: '+JSON.stringify({expected,discovered}));
     if(!expected.includes(primary))throw new Error('The loaded primary region is not in the real physical-region fixture: '+primary);
-    for(const region of expected)fvRegionChoice(c,region).visible=true;
+    // ACCEPTANCE OF THE PRODUCT DEFAULT, not a smoke-test manual override:
+    // the actual imported QuickCup case must already have metal + mold
+    // visible with their own real OpenFOAM geometry. This used to require
+    // clicking "Show all regions" and caused B/C/D to show metal alone.
+    const firstLoadRegions=expected.map(region=>{
+      const choice=fvRegionChoice(c,region);
+      return{region,visible:choice.visible===true,
+        explicit:choice.visibilityExplicit===true,opacity:Number(choice.opacity)}
+    });
+    if(firstLoadRegions.some(x=>!x.visible))
+      throw new Error('Real QuickCup first-load metal/mold default is hidden: '+
+        JSON.stringify(firstLoadRegions));
     await api.load(c,fvState.time);
     fvCameraFitCurrent();fvRender();
     const scene=api.state(),gl=fvState.renderer?.gl,canvas=document.getElementById('fvCanvas');
@@ -2655,7 +3555,7 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
     const initialGpu=api.gpuPayloadStats?.();
     const loaded=secondary.every(s=>s.colored&&s.field==='T'&&s.exactTime&&s.cells>0&&
       s.surfaceVertices>0&&s.sameWebGL&&s.distinctMesh&&s.validRange);
-    physicalScene={expected,discovered,primary,primaryCells,frameTime,secondary,
+    physicalScene={expected,discovered,primary,primaryCells,frameTime,secondary,firstLoadRegions,
       oneCanvas:!!canvas&&(canvas.getContext('webgl2')===gl||canvas.getContext('webgl')===gl),
       secondaryCount:scene.layers.size,glError:gl?gl.getError():-1,
       secondaryGpuPayloadBytes:Number(initialGpu?.payloadBytes||0),
@@ -2665,6 +3565,102 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         primaryCells>0&&!!fvState.fieldValues?.length&&
         !!canvas&&(canvas.getContext('webgl2')===gl||canvas.getContext('webgl')===gl)};
     if(!physicalScene.ok)throw new Error('Real multiregion scene failed: '+JSON.stringify(physicalScene));
+    // Native A/B/C/D acceptance with the ACTUAL imported QuickCup source:
+    // all viewports must load their own metal/mold GPU scene, timestamp and
+    // metric XYZ. Do not supply synthetic fields or manually force region
+    // visibility. Restore the user's original comparison setup afterwards.
+    {
+      const compare=window.FoamLensFieldCompare,workspace=window.FoamLensFieldWorkspace,
+        link=document.getElementById('fcLinkTimes'),
+        wasLinked=link?.checked,wasEnabled=!!document.getElementById('fcEnabled')?.checked,
+        created=[];
+      if(!compare?.getPhysicalRegionDescriptors||!workspace?.add3DView)
+        throw new Error('Native multiview Field runtime unavailable');
+      try{
+        if(link)link.checked=true;
+        if(!document.getElementById('fcEnabled')?.checked)workspace.add3DView();
+        for(const id of [3,4]){
+          if(!document.getElementById('fcExtra'+id+'Viewport')){
+            workspace.add3DView();
+            if(!document.getElementById('fcExtra'+id+'Viewport'))
+              throw new Error('Original Field view '+id+' did not mount');
+            created.push(id)
+          }
+          // A viewport can be created while the original case catalog is
+          // being reconstructed. Refresh its OWN native selectors before
+          // assigning an existing imported OpenFOAM source. Do not inject
+          // option HTML or manufacture cases on behalf of this acceptance.
+          const state=typeof fcExtraViews==='undefined'?null:
+            fcExtraViews.find(view=>view.id===id);
+          if(!state||typeof fcExtraRefreshSelectors!=='function')
+            throw new Error('Native Field '+id+' source-selector controller missing');
+          fcExtraRefreshSelectors(state,false)
+        }
+        if(typeof fcRefreshSelectors==='function')fcRefreshSelectors(true);
+        for(const prefix of ['fc','fcExtra3','fcExtra4']){
+          const caseSelect=document.getElementById(prefix+'Case'),
+            actual=[...(caseSelect?.options||[])].map(option=>option.value);
+          if(!actual.includes(String(c.id)))
+            throw new Error('QuickCup case '+String(c.id)+' unavailable in '+prefix+
+              ': '+JSON.stringify({hasSelect:!!caseSelect,optionIds:actual,
+                loadedIds:(cases||[]).map(item=>String(item?.id??'')),
+                viewportPresent:!!document.getElementById(prefix+'Viewport')}));
+          caseSelect.value=String(c.id);
+          caseSelect.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        await new Promise(resolve=>setTimeout(resolve,0));
+        for(const prefix of ['fc','fcExtra3','fcExtra4']){
+          const regionSelect=document.getElementById(prefix+'Region'),
+            fieldSelect=document.getElementById(prefix+'Field');
+          if(!regionSelect||![...regionSelect.options].some(option=>option.value===primary))
+            throw new Error('Original primary physical region missing from '+prefix);
+          regionSelect.value=primary;
+          regionSelect.dispatchEvent(new Event('change',{bubbles:true}));
+          if(!fieldSelect||![...fieldSelect.options].some(option=>option.value==='T'))
+            throw new Error('Original T not selectable in '+prefix);
+          fieldSelect.value='T';
+        }
+        await compare.fcRefreshFrame();
+        await compare.refreshExtras();
+        compare.flushLayoutRender?.();
+        const measured=compare.getPhysicalRegionDescriptors(),
+          witnesses=['view2','view3','view4'].map(view=>{
+            const data=measured.find(item=>item.id===view)||null,
+              secondary=expected.filter(region=>region!==primary).map(region=>
+                data?.regions?.find(item=>item.region===region)||null),
+              all=expected.map(region=>data?.regions?.find(item=>item.region===region)||null);
+            const samePhysical=typeof data?.time==='number'&&
+              Number.isFinite(data.time)&&fvTimeEqual(data.time,fvState.time);
+            return{view,caseMatches:String(data?.caseId||'')===String(c.id),
+              regionMatches:data?.primaryRegion===primary,samePhysical,
+              allRegionsVisible:all.every(row=>row?.visible===true),
+              allRegionsLoaded:all.every(row=>row?.loaded===true),
+              secondarySourceMatched:secondary.every(row=>row&&
+                row.sourceTime!==null&&fvTimeEqual(row.sourceTime,fvState.time)&&
+                Number(row.gpuPayloadBytes)>0),
+              boundsValid:!!data?.bounds&&[0,1,2].every(axis=>
+                Number.isFinite(data.bounds.min[axis])&&Number.isFinite(data.bounds.max[axis])&&
+                data.bounds.max[axis]>data.bounds.min[axis]),
+              xyzLabeled:['X:','Y:','Z:'].every(axis=>
+                String(data?.metricsText||'').includes(axis))}
+          });
+        physicalScene.multiView={caseId:String(c.id),time:Number(fvState.time),witnesses,
+          ok:witnesses.length===3&&witnesses.every(v=>v.caseMatches&&
+            v.regionMatches&&v.samePhysical&&v.allRegionsVisible&&
+            v.allRegionsLoaded&&v.secondarySourceMatched&&v.boundsValid&&v.xyzLabeled)};
+        if(!physicalScene.multiView.ok)
+          throw new Error('Native original QuickCup B/C/D metal+mold/XYZ failed: '+
+            JSON.stringify(physicalScene.multiView));
+      }finally{
+        for(const id of created.reverse()){
+          if(typeof fcExtraRemove==='function')fcExtraRemove(id);
+          else document.getElementById('fcExtra'+id+'Remove')?.click()
+        }
+        if(!wasEnabled)workspace.disableCompare?.();
+        if(link)link.checked=wasLinked
+      }
+    }
+
     // Pixel-backed native WebView2 check: a real offscreen GPU canvas draws
     // two overlapping physical-region triangles in deliberately WRONG input
     // order. The production global triangle sorter must reorder them before
@@ -2912,6 +3908,12 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         await fvLoadSelection();
         const metalGroup=fvFieldGroups(c2,primary,null,'any').find(g=>g.name==='T');
         const moldName=expected.find(name=>name!==primary);
+        // An independent imported case must show the mold by DEFAULT,
+        // even when that region has geometry but no measured field at this
+        // requested physical time. Do not fabricate color or modify choices.
+        const asymmetricMoldChoice=fvRegionChoice(c2,moldName);
+        if(!asymmetricMoldChoice.visible)
+          throw new Error('Asymmetric original mold hidden on first load');
         const moldGroup=fvFieldGroups(c2,moldName,null,'any').find(g=>g.name==='T');
         const metalTimes=(metalGroup?.times||[]).map(api.physicalTime).filter(Number.isFinite);
         const moldTimes=(moldGroup?.times||[]).map(api.physicalTime).filter(Number.isFinite);
@@ -2947,6 +3949,12 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         const fieldControl=document.getElementById('fvField');
         fieldControl.value=previous.field;fvState.fieldName=previous.field;
         await fvLoadSelection();
+        // Restore the original test-selected multiregion view; switching to
+        // the asymmetric case must not leak its case-local visibility choices.
+        for(const region of expected){
+          const originalChoice=fvRegionChoice(fvCase(),region);
+          originalChoice.visible=true;originalChoice.visibilityExplicit=true;
+        }
         const restoredTimes=fvCurrentFieldGroup()?.times||[];
         const restoreIndex=restoredTimes.findIndex(t=>fvTimeEqual(api.physicalTime(t),previous.time));
         if(restoreIndex<0)throw new Error('Could not restore real selected OpenFOAM physical frame');
@@ -3002,6 +4010,12 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
     sessionRestoredRegion:String(sessionSmoke?.restoredRegion||''),
     sessionStoredDataView:String(sessionSmoke?.storedDataView||''),
     sessionRestoredDataView:String(sessionSmoke?.restoredDataView||''),
+    // These bounded flags must be EXPORTED by the native smoke JSON; keeping
+    // them only in sessionSmoke previously caused false diagnostic negatives.
+    sessionReplayStatus:String(sessionSmoke?.sessionReplayStatus||'unavailable'),
+    sessionSavedFresh,
+    sessionReplayApiPresent,
+    sessionStoredFieldSelectionPresent:sessionSavedFieldSelectionPresent,
     sessionInspectorRestored:!!sessionSmoke?.inspectorRestored,
     sessionFieldViewRestored:!!sessionSmoke?.fieldViewRestored,
     sessionFieldCompanionRestored:!!sessionSmoke?.fieldCompanionRestored,
@@ -3212,19 +4226,22 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
 
         var installerPath = Path.Combine(updateDir, release.InstallerName);
         var checksumPath = installerPath + ".sha256";
-        await DownloadUpdateFileAsync(release.InstallerUrl!, installerPath);
-        await DownloadUpdateFileAsync(release.ChecksumUrl!, checksumPath);
+        var officialInstallerUrl = UpdateAssetIntegrity.RequireOfficialReleaseAsset(
+            release.InstallerUrl!, release.Tag, release.InstallerName);
+        var officialChecksumUrl = UpdateAssetIntegrity.RequireOfficialReleaseAsset(
+            release.ChecksumUrl!, release.Tag, release.InstallerName + ".sha256");
+        await DownloadUpdateFileAsync(officialInstallerUrl.AbsoluteUri, installerPath);
+        await DownloadUpdateFileAsync(officialChecksumUrl.AbsoluteUri, checksumPath);
 
+        var checksumInfo = new FileInfo(checksumPath);
+        if (checksumInfo.Length is < 64 or > 4096)
+            throw new InvalidDataException("FoamLens update checksum exceeds the permitted manifest size.");
         var checksumText = await File.ReadAllTextAsync(checksumPath, Encoding.ASCII);
-        if (!checksumText.Contains(release.InstallerName, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The update checksum does not identify the downloaded installer.");
-        var match = Regex.Match(checksumText, @"\b[a-fA-F0-9]{64}\b");
-        if (!match.Success)
-            throw new InvalidDataException("The update checksum file does not contain a valid SHA-256 hash.");
+        var expectedHash = UpdateAssetIntegrity.RequireExactSha256(checksumText, release.InstallerName);
 
         await using var installerStream = File.OpenRead(installerPath);
         var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(installerStream));
-        if (!string.Equals(match.Value, actualHash, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("FoamLens update verification failed: installer SHA-256 does not match.");
 
         Log($"Verified FoamLens update {release.Tag}: {actualHash.ToLowerInvariant()}");
@@ -3269,6 +4286,24 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
                     break;
                 case "readSlice":
                     await HandleReadSliceAsync(root, requestId);
+                    break;
+                case "convertCadBrep":
+                    await HandleConvertCadBrepAsync(root, requestId);
+                    break;
+                case "runGmshMesh":
+                    await HandleRunCartesianMeshAsync(root, requestId, true);
+                    break;
+                case "probeFoamMeshEnvironment":
+                    await HandleProbeFoamMeshEnvironmentAsync(root, requestId);
+                    break;
+                case "runCartesianMesh":
+                    await HandleRunCartesianMeshAsync(root, requestId);
+                    break;
+                case "runCadSurfaceCheck":
+                    await HandleRunCadSurfaceCheckAsync(root, requestId);
+                    break;
+                case "hashRawMeshFile":
+                    await HandleHashRawMeshFileAsync(root, requestId);
                     break;
                 case "parseFoamLogBatch":
                     await HandleFoamLogBatchAsync(root, requestId);
@@ -3474,6 +4509,128 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         }
     }
 
+    private async Task HandleConvertCadBrepAsync(JsonElement root, string requestId)
+    {
+        // Native owns the executable, script and paths. The browser supplies
+        // only a bounded BREP byte stream, an allowlisted format and deflection.
+        var format = RequiredString(root, "format");
+        var base64 = RequiredString(root, "cadBase64");
+        double deflection = root.TryGetProperty("deflectionMm", out var tolerance)
+            ? tolerance.GetDouble() : 0.5;
+        var operation = BeginOperation(requestId);
+        try
+        {
+            var converted = await NativeCadOcctConverter.ConvertAsync(
+                format, base64, deflection, operation.Token);
+            Reply(requestId, true, converted, null);
+        }
+        catch (OperationCanceledException)
+        {
+            Reply(requestId, false, null, "CAD OCCT conversion cancelled.");
+        }
+        catch (ArgumentException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (NotSupportedException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (TimeoutException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Log("Native CAD OCCT conversion failed: " + ex.GetType().Name);
+            Reply(requestId, false, null,
+                "FreeCAD/OCCT could not convert the input. Verify default WSL and an installed " +
+                "FreeCADCmd. No original OpenFOAM case was modified.");
+        }
+        finally
+        {
+            EndOperation(requestId, operation);
+        }
+    }
+
+    private async Task HandleProbeFoamMeshEnvironmentAsync(JsonElement root, string requestId)
+    {
+        var operation=BeginOperation(requestId);
+        try
+        {
+            if(root.GetRawText().Length>4096)throw new ArgumentException("Preflight request too large.");
+            var report=await NativeCartesianMesh.ProbeAsync(RequiredString(root,"version"),operation.Token);
+            Reply(requestId,true,report,null);
+        }
+        catch(OperationCanceledException){Reply(requestId,false,null,"WSL preflight cancelled.");}
+        catch(ArgumentException ex){Reply(requestId,false,null,ex.Message);}
+        catch(NotSupportedException ex){Reply(requestId,false,null,ex.Message);}
+        catch(TimeoutException ex){Reply(requestId,false,null,ex.Message);}
+        catch(Exception ex){Log("Native WSL preflight failed: "+ex.GetType().Name);Reply(requestId,false,null,"WSL preflight failed; no case modified.");}
+        finally{EndOperation(requestId,operation);}
+    }
+
+    private async Task HandleRunCartesianMeshAsync(JsonElement root, string requestId, bool gmsh = false)
+    {
+        var operation = BeginOperation(requestId);
+        try
+        {
+            if (root.GetRawText().Length > (gmsh ? 36 * 1024 * 1024 : root.TryGetProperty("snappy",out _) ? 6 * 1024 * 1024 : 200000)) throw new ArgumentException("Cartesian request too large.");
+            var report = await NativeCartesianMesh.RunAsync(root, operation.Token, gmsh);
+            Reply(requestId, true, report, null);
+        }
+        catch (OperationCanceledException) { Reply(requestId, false, null, "Native mesh operation cancelled."); }
+        catch (ArgumentException ex) { Reply(requestId, false, null, ex.Message); }
+        catch (NotSupportedException ex) { Reply(requestId, false, null, ex.Message); }
+        catch (TimeoutException ex) { Reply(requestId, false, null, ex.Message); }
+        catch (Exception ex)
+        {
+            Log("Native Cartesian mesh failed: " + ex.GetType().Name);
+            Reply(requestId, false, null, "Invalid mesh plan or native WSL execution failed. Original case untouched.");
+        }
+        finally { EndOperation(requestId, operation); }
+    }
+
+    private async Task HandleRunCadSurfaceCheckAsync(JsonElement root, string requestId)
+    {
+        // Only a binary STL, NOT an executable, arbitrary file path, shell
+        // statement or OpenFOAM case path can be supplied by the browser.
+        var data = RequiredString(root, "stlBase64");
+        var operation = BeginOperation(requestId);
+        try
+        {
+            var report = await NativeCadSurfaceCheck.RunAsync(data, operation.Token);
+            Reply(requestId, true, report, null);
+        }
+        catch (OperationCanceledException)
+        {
+            Reply(requestId, false, null, "CAD surfaceCheck cancelled.");
+        }
+        catch (ArgumentException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (NotSupportedException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (TimeoutException ex)
+        {
+            Reply(requestId, false, null, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Log("Native CAD surfaceCheck failed: " + ex);
+            Reply(requestId, false, null,
+                "Local surfaceCheck invocation failed. Verify the default WSL distribution " +
+                "and OpenFOAM environment. The original case was not modified.");
+        }
+        finally
+        {
+            EndOperation(requestId, operation);
+        }
+    }
+
     private async Task HandleReadTextAsync(JsonElement root, string requestId)
     {
         var token = RequiredString(root, "token");
@@ -3502,6 +4659,24 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
             read += n;
         }
         Reply(requestId, true, Encoding.UTF8.GetString(buffer, 0, read), null);
+    }
+
+    private async Task HandleHashRawMeshFileAsync(JsonElement root, string requestId)
+    {
+        // Only file tokens issued by trusted native folder enumeration are usable.
+        // Never accept an arbitrary path from a WebView2 message.
+        try
+        {
+            var path = ResolveToken(RequiredString(root, "token"));
+            var data = await NativeCheckMeshFileHash.HashSelectedAsync(path);
+            Reply(requestId, true, data, null);
+        }
+        catch (Exception)
+        {
+            // Filesystem exceptions can include a private absolute user path.
+            // The UI receives a fixed, non-identifying failure reason.
+            Reply(requestId, false, null, "Original polyMesh raw SHA-256 unavailable.");
+        }
     }
 
     private async Task HandleTemporalFileAsync(JsonElement root, string requestId)
@@ -4967,14 +6142,17 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
     private void HandleOpenExternal(JsonElement root, string requestId)
     {
         var uri = RequiredString(root, "uri");
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) ||
-            (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp))
+        if (!ExternalNavigationPolicy.TryExternalHttpUrl(uri, out var externalUrl))
         {
-            Reply(requestId, false, null, "Only http/https external links are allowed.");
+            Reply(requestId, false, null, "Only safe external HTTP(S) browser links are allowed.");
             return;
         }
-        OpenExternal(parsed.ToString());
-        Reply(requestId, true, new { uri = parsed.ToString() }, null);
+        if (!OpenExternal(externalUrl))
+        {
+            Reply(requestId, false, null, "The system could not open this link.");
+            return;
+        }
+        Reply(requestId, true, new { uri = externalUrl }, null);
     }
 
     private void HandleCancelOperation(JsonElement root, string requestId)
@@ -5099,11 +6277,18 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         else _web.CoreWebView2?.PostWebMessageAsJson(json);
     }
 
-    private static void OpenExternal(string? uri)
+    private static bool OpenExternal(string? uri)
     {
-        if (string.IsNullOrWhiteSpace(uri)) return;
-        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
-        catch { /* External navigation should never crash FoamLens. */ }
+        // Last-resort defense for ALL callers: WebView2, About links,
+        // update links and the native JS bridge, not only click handlers.
+        if (!ExternalNavigationPolicy.TryExternalHttpUrl(uri, out var externalUrl))
+            return false;
+        try
+        {
+            Process.Start(new ProcessStartInfo(externalUrl) { UseShellExecute = true });
+            return true;
+        }
+        catch { return false; /* Never crash FoamLens if the OS browser is unavailable. */ }
     }
 
     private static void Log(string message)

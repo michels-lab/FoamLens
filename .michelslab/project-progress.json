@@ -1,0 +1,219 @@
+{
+  "schema": "michels-lab-project-progress-v1",
+  "project": "FoamLens",
+  "repository": "michels-lab/FoamLens",
+  "role": "application",
+  "as_of": "2026-12-08",
+  "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
+  "estimate_method": "equal_weight_verified_milestones",
+  "progress_percent": 53,
+  "verified_milestones": 8,
+  "total_milestones": 15,
+  "phase": "Stable v1.8.26 published and audited; independent exact-time scientific Phase/Momentum and 2D/3D PRs in validation",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/400",
+  "source_head_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
+  "latest_verified_stable": "v1.8.26",
+  "release_hold": false,
+  "owner_physical_acceptance": false,
+  "milestones": [
+    {
+      "key": "source_catalog",
+      "description": "Catálogo de casos/regiones/campos originales visible y seleccionable en A–D; aceptación de fuente/CI",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610913852",
+        "https://github.com/michels-lab/FoamLens/pull/371"
+      ]
+    },
+    {
+      "key": "time_sync",
+      "description": "Tiempos físicos originales por vista, vinculación opcional y preservación de A/B con un mismo caso; aceptación fuente/CI",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610913883",
+        "https://github.com/michels-lab/FoamLens/pull/371"
+      ]
+    },
+    {
+      "key": "multiregion_science",
+      "description": "Capas metal/molde e interfaces geométricas verificadas con QuickCup B13 y pruebas originales; no implica dueño B14/C14",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610914211"
+      ]
+    },
+    {
+      "key": "profiles_timeseries",
+      "description": "Perfiles 2D/3D, series con fuente real y coordenadas/tiempos medidos sin ceros inventados; fuente/CI",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610914730",
+        "https://github.com/michels-lab/FoamLens/pull/371"
+      ]
+    },
+    {
+      "key": "field_difference",
+      "description": "Diferencias 3D con verificación de fuente, dimensiones, asociación, malla y rangos, más pruebas ejecutables; fuente/CI",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610914186",
+        "https://github.com/michels-lab/FoamLens/pull/371"
+      ]
+    },
+    {
+      "key": "cad_source_surface",
+      "description": "CAD STL/OBJ, ensambles/exports de regiones y guardas de coordenadas/unidades; verificación de fuente/CI (no mallado real)",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610913842",
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610913824"
+      ]
+    },
+    {
+      "key": "windows_candidate_ci",
+      "description": "Pruebas integrales y compilación Windows del PR, QuickCup y artefactos CI temporales; NO publicación ni aceptación instalada",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610913820",
+        "https://github.com/michels-lab/FoamLens/actions/runs/44610914211"
+      ]
+    },
+    {
+      "key": "field_owner_visual",
+      "description": "Layout A–D con 1–4 vistas, filas de igual alto, sin barras solapadas, leyendas/cotas y DPI físico 125–200% aprobados en Windows",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/149"
+      ]
+    },
+    {
+      "key": "owner_real_cases",
+      "description": "Casos originales B14/C14 del propietario cargados físicamente en A/B/C/D con campos, metal+molde, perfiles y tiempos inspeccionados",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/145"
+      ]
+    },
+    {
+      "key": "cross_workspace_owner",
+      "description": "Data/Analysis/Review/Live y 3D+perfiles simultáneos, navegación, exportación y estado íntegros en ejecutable instalado",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/177"
+      ]
+    },
+    {
+      "key": "cad_multiphasic_meshing",
+      "description": "CAD FreeCAD/OCCT real y guía de versiones Foundation/OpenFOAM.com, blockMesh/snappyHexMesh, surfaceCheck y regiones sin inventar volumen",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/148",
+        "https://github.com/michels-lab/FoamLens/issues/147"
+      ]
+    },
+    {
+      "key": "energy_thermocouple",
+      "description": "Balance energético y termopares con datos originales experimentales y verificación física de resultados",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/151",
+        "https://github.com/michels-lab/FoamLens/issues/152"
+      ]
+    },
+    {
+      "key": "front_momentum_equivalence",
+      "description": "Frente de solidificación, asociación cambio de fase/momentum y análisis 2D vs 3D con criterios físicos corroborados",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/153",
+        "https://github.com/michels-lab/FoamLens/issues/154",
+        "https://github.com/michels-lab/FoamLens/issues/156"
+      ]
+    },
+    {
+      "key": "release_exact_main",
+      "description": "Publicación única estable exact-main con Windows Setup+Portable, SHA-256, updater y auditoría real de artefactos; sin RC/Developer",
+      "status": "verified",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/238",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.21",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.23",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45453842079",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45455714749",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
+      ]
+    },
+    {
+      "key": "owner_acceptance",
+      "description": "Aceptación funcional y estética final del propietario en Windows instalado con casos reales y comprobación de actualización",
+      "status": "pending",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/issues/131"
+      ]
+    }
+  ],
+  "next_step": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending.",
+  "limitations": "Historical 8/15 (53.3%), V2 N/D; v1.8.26 official exact tag da714138, protected publisher and actual public downloads PASS. #400 and #401 are separate product-code candidates, not published; full source suites pass 128 and 194 V8 adapter assertions, not native/Node runtime certification. Frame storage and full comparison arrays remain in RAM; actual owner case/DPI acceptance pending. Strict snappy diagnostics remain failed.",
+  "last_granada": {
+    "as_of": "2026-12-08",
+    "progress_before": 53,
+    "progress_after": 53,
+    "verified_milestones": 8,
+    "total_milestones": 15,
+    "source_code_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
+    "scope": "Verify official v1.8.26; implement exact adaptive phase/momentum and 2D/3D measured-observable analysis, explicit physical windows and full provenance export.",
+    "evidence": [
+      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48159792509",
+      "https://github.com/michels-lab/FoamLens/pull/400",
+      "https://github.com/michels-lab/FoamLens/commit/1892079a7265491fbbd7ae3c484d410b49e128f8",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165170435",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165177133",
+      "https://github.com/michels-lab/FoamLens/pull/401",
+      "https://github.com/michels-lab/FoamLens/commit/62f866fad2aaa87e005a5b592bf9d048f4a3e290",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48164929339",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48154544233"
+    ],
+    "pending": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending."
+  },
+  "roadmap_v2": {
+    "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
+    "document_commit": "9f952d68d8e6a0f3f4fe0b8936567307e6818f01",
+    "macro_blocks": 10,
+    "deliverables": 36,
+    "progress_percent": null,
+    "verified_deliverables": null,
+    "status": "baseline inventory pending; historical 8/15 unchanged",
+    "active_operation": "G-C",
+    "active_deliverables": [
+      "4.1",
+      "4.2",
+      "4.3"
+    ],
+    "deferred": [
+      "2.1–2.3 until G-F",
+      "10.1",
+      "10.2"
+    ],
+    "open_prs_at_planning": 13,
+    "block3_candidate": {
+      "status": "v1.8.26 officially published; native strict snappy quality and owner physical acceptance pending",
+      "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
+      "evidence": [
+        "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
+        "https://github.com/michels-lab/FoamLens/actions/runs/45738655721",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
+      ],
+      "pending": [
+        "owner real C3D04/C3D05",
+        "4.3 strict refined snappy remains diagnostic-only"
+      ]
+    }
+  }
+}

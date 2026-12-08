@@ -362,7 +362,9 @@ test('Data field histories reject false OpenFOAM t=0 in Probe, statistics and sp
 });
 
 test('Data two-curve histories commit atomically after successful OpenFOAM reads, never blanking previous plots',()=>{
-  const begin=field.indexOf('function fwCommitFieldHistoryDrafts(');
+  // Execute original G55 physical metadata guard together with original atomic commit.
+  // Isolating only the old commit helper misses the real function dependency.
+  const begin=field.indexOf('function fwFieldTsValidateComparableDrafts(');
   const end=field.indexOf('function fw3DProfileStatus(',begin);
   assert(begin>0&&end>begin,'Missing real atomic Data history commit implementation');
   const code=field.slice(begin,end);
@@ -450,7 +452,7 @@ test('Field/Data time badge and synchronization use measured OpenFOAM timestamps
   const a=field.indexOf('function fwPhysicalTime('),b=field.indexOf('function fwAdoptFieldNode(',a),
     c=field.indexOf('function fwUpdateTimeBadge()'),d=field.indexOf('function fwUpdateViewCount()',c);
   assert(a>=0&&b>a&&c>=0&&d>c,'Missing actual physical-clock or badge/sync implementation');
-  const state={companion:'profile',active:true,syncTime:true};
+  const state={companion:'profile',active:true,syncTime:true,layout:'split'};
   const inputs={
     fwPlotTime:{textContent:''},profileTimeInput:{value:''},profileTime:{value:''},
     logCurrentTime:{value:''}
@@ -478,7 +480,10 @@ test('Field/Data time badge and synchronization use measured OpenFOAM timestamps
   assert.deepStrictEqual(pushed,[],'Absent physical time cannot synchronize Data to an invented zero');
   api.sync('0');api.sync(9.8);
   assert.deepStrictEqual(pushed,[0,9.8]);
-  state.companion='log';inputs.logCurrentTime.value='';
+  state.layout='3d';api.sync(20);
+  assert.deepStrictEqual(pushed,[0,9.8],
+    'Hidden 3D-only Field must preserve the independent Data profile time');
+  state.layout='split';state.companion='log';inputs.logCurrentTime.value='';
   api.badge();assert.equal(inputs.fwPlotTime.textContent,'—','Blank log time is not t=0');
   inputs.logCurrentTime.value='0';
   api.badge();assert.equal(inputs.fwPlotTime.textContent,'t = 0 s');
@@ -495,17 +500,18 @@ test('A–B OpenFOAM line profile never fabricates a physical timestamp',()=>{
   const fnCode=field.slice(start,end);
   const build=env=>new Function('env',
     'const fwLineProfileState=env.lineState,fvState=env.fvState,series=env.series;let nextId=env.nextId;'+
-    "const document={getElementById:id=>id==='fw3DProfileSamples'?{value:'20'}:null};"+
+    "const document={getElementById:id=>id==='fw3DProfileSamples'?{value:'20'}:id==='fw3DProfileView'?{value:'A'}:null};"+
     "const fwCurrent3DProfileField=()=>env.info,fwSampleFieldAtPoint=()=>({value:303.063,distance:0});"+
     'const fw3DProfileStatus=(text,error)=>env.status.push({text,error}),fwUi=en=>en,fwPhysicalTime=env.physicalTime;'+
     'const fvFmt=String,automaticSeriesColor=()=>"#0077aa";'+
     'const refreshDatasetControls=()=>{},console={warn:()=>{}};'+
     fnCode+';return {build:fwBuild3DLineProfile,next:()=>nextId};')(env);
   const make=time=>{
-    const env={lineState:{a:[0,0,0],b:[1,0,0],seriesId:null},
+    const env={lineState:{a:[0,0,0],b:[1,0,0],seriesId:null,seriesIds:new Map()},
       fvState:{mesh:{cellCount:1},fieldValues:[303.063],fieldStorage:'volume',time,region:'metal'},
       series:[],nextId:12,status:[],
-      info:{caseObj:{id:1,name:'QuickCup',dash:'solid'},name:'T',component:'value',
+      info:{view:'A',caseObj:{id:1,name:'QuickCup',dash:'solid'},name:'T',component:'value',
+        region:'metal',storage:'volume',mesh:{cellCount:1},values:[303.063],time,
         field:{canonical:'field3d:T',display:'T',unit:'K',quantity:'temperature'}},
       physicalTime:raw=>(typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''&&
         Number.isFinite(Number(raw))?Number(raw):NaN};

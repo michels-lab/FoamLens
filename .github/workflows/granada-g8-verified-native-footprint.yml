@@ -1,0 +1,59 @@
+name: Granada G8 — historical compact plot footprint on verified current artifacts
+
+on:
+  pull_request:
+    paths:
+      - 'tools/granada_g8_native_plot_visibility_gate.py'
+      - 'tools/test_granada_g8_native_plot_visibility_gate.py'
+      - '.github/workflows/granada-g8-verified-native-footprint.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  footprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original positive and negative footprint / exact slot tests
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python tools/test_granada_g8_native_plot_visibility_gate.py
+      - name: Reuse the verified stable Windows run, never stage old product source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: '48159792509'
+          SOURCE_SHA: 'da7141383a485910f64f52cfa3c610b2d35cf867'
+          VERSION: '1.8.26'
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,event --jq '[.headSha,.conclusion,.event]|join(" ")')"
+          [[ "$actual" == "$SOURCE_SHA success push" ]]
+          mkdir -p candidate results
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "FoamLens-Windows-v$VERSION" --dir candidate
+          mapfile -t manifests < <(find candidate -type f -path '*/visual/manifest.json')
+          mapfile -t setups < <(find candidate -type f -name "FoamLens-Setup-v$VERSION.exe")
+          mapfile -t portables < <(find candidate -type f -name "FoamLens-Portable-v$VERSION.exe")
+          [[ ${#manifests[@]} -eq 1 && ${#setups[@]} -eq 1 && ${#portables[@]} -eq 1 ]]
+          # Strict original 36-slot receipt and both exact binary checks precede
+          # the historical pixel-footprint measurement. Do not retain private images.
+          node tools/granada_visual_review.cjs --manifest "${manifests[0]}" --sha "$SOURCE_SHA" --setup "${setups[0]}" --portable "${portables[0]}" --strict --output /tmp/g5-private-review.html
+          python tools/granada_g8_native_plot_visibility_gate.py --manifest "${manifests[0]}" --source-sha "$SOURCE_SHA" --output results/granada-g8-footprint.json
+      - name: Retain only source-bound geometry metrics (no PNG, binaries or research data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Granada-G8-verified-stable-footprint
+          path: results/granada-g8-footprint.json
+          if-no-files-found: warn
+          retention-days: 14

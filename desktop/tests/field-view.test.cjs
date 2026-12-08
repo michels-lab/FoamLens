@@ -247,6 +247,95 @@ test('decomposed mesh composition keeps processor interfaces out of the physical
   assert(m.surfaceTriangleFaces.every(fi=>!processorFaces.has(fi)),'processor interface leaked into physical surface');
 });
 
+
+test('streamed internal and boundary faces preserve original OpenFOAM indices, patch order and scientific topology',()=>{
+  const sourceStart=source.indexOf('function fvCombinePartitionMeshes(parts){');
+  const sourceEnd=source.indexOf('\n}',sourceStart)+2;
+  const implementation=source.slice(sourceStart,sourceEnd);
+  assert(implementation.includes('for(const {mesh:m,range} of partitionMeshes)'),
+    'Production must directly walk original processor meshes in internal-then-boundary order');
+  assert(!implementation.includes('internal.push(')&&!implementation.includes('boundary.push('),
+    'No temporary per-face internal or boundary record lists should survive');
+  const make=(shift)=>({
+    supported:true,
+    points:[shift,0,0, shift+1,0,0, shift+1,1,0, shift,1,0, shift,0,1, shift+1,0,1],
+    cellCenters:[shift+.25,.25,.25,shift+.75,.25,.5],
+    pointCount:6,cellCount:2,
+    faceOffsets:[0,4,7,11,14,17],
+    facePoints:[0,1,2,3, 0,1,4, 1,2,5,4, 0,3,4, 2,3,5],
+    owners:[0,1,0,1,0],neighbours:[1,0],
+    internalFaceCount:2,faceCount:5,boundaryFaceCount:3,
+    // Deliberately unordered. The original compositing algorithm sorts
+    // patches by local startFace before constructing global faces.
+    boundaryPatches:[
+      {name:'wall',type:'wall',startFace:3,nFaces:2},
+      {name:'processorPair',type:'processor',startFace:2,nFaces:1}
+    ],
+    sourceBytes:123
+  });
+  const meshes=[{partition:'processor0',mesh:make(0)},{partition:'processor1',mesh:make(2)}];
+  const out=api.fvCombinePartitionMeshes(meshes);
+  assert.equal(out.supported,true,out.reason);
+  assert.equal(out.pointCount,12);
+  assert.equal(out.cellCount,4);
+  assert.equal(out.internalFaceCount,4);
+  assert.equal(out.boundaryFaceCount,6);
+  assert.equal(out.faceCount,10);
+  assert.deepStrictEqual(out.facePartition,
+    ['processor0','processor0','processor1','processor1','processor0','processor0','processor0','processor1','processor1','processor1']);
+  assert.deepStrictEqual(out.faceLocal,[0,1,0,1,2,3,4,2,3,4]);
+  assert.deepStrictEqual(out.faceOffsets,[0,4,7,11,14,18,21,24,28,31,34],
+    'Face vertex offsets must remain internal-first, then sorted boundary patches');
+  assert.deepStrictEqual(out.owners,[0,1,2,3,0,1,0,2,3,2]);
+  assert.deepStrictEqual(out.neighbours,[1,0,3,2]);
+  assert.deepStrictEqual(out.boundaryPatches.map(p=>[p.name,p.startFace,p.nFaces,p.processor]),[
+    ['processor0:processorPair',4,1,true],['processor0:wall',5,2,false],
+    ['processor1:processorPair',7,1,true],['processor1:wall',8,2,false]
+  ]);
+  assert.deepStrictEqual(out.surfaceTriangleFaces,[5,6,8,9],
+    'Processor interface faces must be excluded from the physical surface');
+  assert.deepStrictEqual(out.surfaceOwners,[1,0,3,2]);
+  assert.deepStrictEqual(out.surfaceTriangles,[
+    0,3,4, 2,3,5, 6,9,10, 8,9,11
+  ]);
+  assert.deepStrictEqual(out.partitionRanges.map(p=>[p.partition,p.pointStart,p.cellStart,p.internalFaceStart]),[
+    ['processor0',0,0,0],['processor1',6,2,2]
+  ]);
+  assert.equal(out.sourceBytes,246);
+  const processorIds=new Set(out.boundaryPatches.filter(p=>p.processor)
+    .flatMap(p=>Array.from({length:p.nFaces},(_,i)=>p.startFace+i)));
+  assert(out.surfaceTriangleFaces.every(i=>!processorIds.has(i)),
+    'An original internal processor interface must never color the physical surface');
+});
+
+test('streamed large OpenFOAM polyMesh composes tens of thousands of internal and boundary faces',()=>{
+  const internals=18000,boundaries=12000,points=[0,0,0,1,0,0,0,1,0,0,0,1],
+    faceOffsets=new Int32Array(internals+boundaries+1),
+    facePoints=new Int32Array((internals+boundaries)*3),
+    owners=new Int32Array(internals+boundaries),neighbours=new Int32Array(internals);
+  for(let i=0;i<internals+boundaries;i++){
+    faceOffsets[i+1]=(i+1)*3;facePoints.set([0,1,2],i*3);
+  }
+  const mesh={supported:true,points,cellCenters:[.25,.25,.25,.75,.25,.25],
+    pointCount:4,cellCount:2,faceCount:internals+boundaries,
+    internalFaceCount:internals,boundaryFaceCount:boundaries,
+    faceOffsets,facePoints,owners,neighbours,boundaryPatches:[
+      {name:'processorInterface',type:'processor',startFace:internals,nFaces:1000},
+      {name:'wall',type:'wall',startFace:internals+1000,nFaces:boundaries-1000}
+    ]};
+  const combined=api.fvCombinePartitionMeshes([{partition:'processor0',mesh}]);
+  assert.equal(combined.supported,true,combined.reason);
+  assert.equal(combined.internalFaceCount,internals);
+  assert.equal(combined.boundaryFaceCount,boundaries);
+  assert.equal(combined.faceOffsets.length,internals+boundaries+1);
+  assert.equal(combined.facePoints.length,(internals+boundaries)*3);
+  assert.equal(combined.surfaceTriangleFaces.length,boundaries-1000);
+  assert.equal(combined.surfaceTriangleFaces[0],internals+1000);
+  assert.equal(combined.surfaceTriangleFaces.at(-1),internals+boundaries-1);
+  assert.equal(combined.neighbours.length,internals);
+  assert.equal(combined.facePartition.length,internals+boundaries);
+});
+
 test('decomposed composition refuses mesh partitions without complete patch topology',()=>{
   const mesh={supported:true,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:[0,0,0],pointCount:1,faceCount:1,internalFaceCount:0,boundaryFaceCount:1,cellCount:1,boundaryPatches:[]};
   const m=api.fvCombinePartitionMeshes([{partition:'processor0',mesh}]);
@@ -269,6 +358,118 @@ test('colormap stays finite and normalized',()=>{
       assert(c.every(x=>Number.isFinite(x)&&x>=0&&x<=1));
     }
   }
+});
+
+
+
+test('shared palette stops preserve exact legacy color mappings without per-triangle stop allocations',()=>{
+  const from=source.indexOf('function fvPaletteStops(name){');
+  const to=source.indexOf('function fvLegendGradient(name){',from);
+  assert(from>=0&&to>from,'Production original palette stops and mapper missing');
+  const palette=new Function('fvClamp',source.slice(from,to)+
+    ';return {fvPaletteStops,fvPaletteStopsStable,fvColorMap,fvPaletteStopCache};')(
+    (v,min,max)=>Math.max(min,Math.min(max,Number(v))));
+  const oldColor=(value,min,max,p)=>{
+    value=Number(value);min=Number(min);max=Number(max);
+    let t=(Number.isFinite(value)&&Number.isFinite(min)&&Number.isFinite(max)&&max>min)
+      ?(value-min)/(max-min):.5;
+    t=Math.max(0,Math.min(1,t));
+    const s=palette.fvPaletteStops(p);
+    let a=s[0],b=s.at(-1);
+    for(let i=1;i<s.length;i++)if(t<=s[i][0]){a=s[i-1];b=s[i];break}
+    const f=b[0]===a[0]?0:(t-a[0])/(b[0]-a[0]);
+    return a[1].map((v,i)=>v+(b[1][i]-v)*f)
+  };
+  for(const name of ['viridis','coolwarm','turbo','unknown']){
+    const a=palette.fvPaletteStopsStable(name);
+    const b=palette.fvPaletteStopsStable(name);
+    assert.strictEqual(a,b,'Same palette must use a single immutable set of stops');
+    const key=name==='coolwarm'||name==='turbo'?name:'viridis';
+    assert.deepStrictEqual(a,palette.fvPaletteStops(key));
+    for(const range of [[0,1],[100,100],[100,500]]){
+      for(const v of [undefined,null,NaN,-Infinity,-1,0,.5,1,2,250,Infinity]){
+        assert.deepStrictEqual(palette.fvColorMap(v,...range,name),oldColor(v,...range,name),
+          'Source physical values and default nonfinite mapping must not change')
+      }
+    }
+  }
+  assert.equal(palette.fvPaletteStopCache.size,3,
+    'An arbitrary palette name must not create an unbounded color-stop cache');
+});
+
+test('large 3D cell, point and internal-face colors memoize source indices per frame without changing measured RGB',()=>{
+  const start=source.indexOf('function fvSurfaceColors('),stop=source.indexOf('function fvConstantColors(',start);
+  assert(start>=0&&stop>start,'Real Field association color pipeline missing');
+  let paints=0;
+  const colors=new Function('fvColorMap',source.slice(start,stop)+
+    ';return {fvSurfaceColors,fvPointSurfaceColors,fvInternalFaceColors,fvIndexedFrameColor};')(
+    (...args)=>{paints++;return api.fvColorMap(...args)});
+  const expected=(indices,values,min,max,palette,face)=>{
+    const result=new Float32Array(indices.length*(face?9:3));
+    for(let i=0;i<indices.length;i++){
+      const rgb=api.fvColorMap(values?.[indices[i]],min,max,palette);
+      const count=face?3:1;
+      for(let v=0;v<count;v++){
+        const b=(i*count+v)*3;
+        result[b]=rgb[0];result[b+1]=rgb[1];result[b+2]=rgb[2]
+      }
+    }
+    return result
+  };
+  const values=Float64Array.from({length:96},(_,i)=>i*3.4+210);
+  const owners=Array.from({length:6400},(_,i)=>i%96);
+  const mesh={surfaceOwners:owners};
+  for(const palette of ['viridis','turbo','coolwarm']){
+    paints=0;
+    const actual=colors.fvSurfaceColors(mesh,values,210,530,palette);
+    assert.deepStrictEqual(actual,expected(owners,values,210,530,palette,true),
+      'Original cell-associated scientific RGB and triangle ownership must not change');
+    assert.equal(paints,96,'Color conversion must occur once per measured source cell');
+  }
+  const vertices=Array.from({length:9000},(_,i)=>(i*7)%64);
+  const pointValues=Float64Array.from({length:64},(_,i)=>.2*i);
+  paints=0;
+  assert.deepStrictEqual(colors.fvPointSurfaceColors({surfaceTriangles:vertices},pointValues,0,12,'turbo'),
+    expected(vertices,pointValues,0,12,'turbo',false));
+  assert.equal(paints,64,'Triangle vertices must reuse source point RGB');
+  const faces=Array.from({length:8000},(_,i)=>(i*5)%29);
+  const faceValues=Float64Array.from({length:29},(_,i)=>i*2.5);
+  paints=0;
+  assert.deepStrictEqual(colors.fvInternalFaceColors(faces,faceValues,0,70,'coolwarm'),
+    expected(faces,faceValues,0,70,'coolwarm',true));
+  assert.equal(paints,29,'Multiple triangles of the same internal face must use its one color');
+  // Missing/nonfinite values still obey the original legend's fallback
+  // semantics. Do not substitute zero for absent experimental measurements.
+  const sparse=[NaN,null,undefined,5,Infinity,-Infinity];
+  const ids=[0,1,2,3,4,5,0,2,3,1,5];
+  paints=0;
+  assert.deepStrictEqual(colors.fvSurfaceColors({surfaceOwners:ids},sparse,0,10,'viridis'),
+    expected(ids,sparse,0,10,'viridis',true));
+  assert.equal(paints,6);
+  const changing=Float64Array.from([300,305,310]);
+  const repeated=[0,1,2,0,1,2,0,1,2];
+  const previous=colors.fvSurfaceColors({surfaceOwners:repeated},changing,300,310,'viridis');
+  changing[0]=375;
+  const changed=colors.fvSurfaceColors({surfaceOwners:repeated},changing,300,400,'viridis');
+  assert.notDeepStrictEqual(previous,changed,'New measured source arrays/ranges must not reuse old frame RGB');
+  assert.deepStrictEqual(changed,expected(repeated,changing,300,400,'viridis',true));
+  assert.notDeepStrictEqual(changed,colors.fvSurfaceColors({surfaceOwners:repeated},changing,300,400,'turbo'),
+    'Changed palette must recompute scientifically correct RGB');
+  // Bound memo memory independently of the number of OpenFOAM mesh elements.
+  const bounded=new Map(),unique=14000;
+  for(let i=0;i<unique;i++){
+    colors.fvIndexedFrameColor(i,[],0,1,'viridis',bounded);
+    assert(bounded.size<=8192,'Color memo must remain bounded even for huge meshes')
+  }
+  assert.deepStrictEqual(colors.fvIndexedFrameColor(7,[6],0,10,'coolwarm',new Map()),
+    api.fvColorMap(undefined,0,10,'coolwarm'));
+  // Measure the cache by calls rather than asserting an ungrounded FPS claim.
+  paints=0;
+  for(let t=0;t<32;t++){
+    values[0]=220+t;
+    colors.fvSurfaceColors(mesh,values,210,530,'viridis')
+  }
+  assert.equal(paints,32*96,'A new physical frame must recolor each unique cell exactly once');
 });
 
 test('legend gradient follows the selected colormap',()=>{
@@ -558,6 +759,31 @@ test('all visible synchronized 3D views remain eligible for the same exported an
   ])assert((animationSource+'\n'+workspaceSource).includes(token),'Missing multi-view video token: '+token);
 });
 
+test('Video keeps the dragged viewport order and excludes hidden or absent canvases',()=>{
+  const start=animationSource.indexOf('function vaDescriptorList(){');
+  const end=animationSource.indexOf('function vaAccumulateRanges(',start);
+  const nodes={};
+  for(const [id,rank,hidden] of [['A',2,false],['B',1,false],['C',3,true],['D',0,false]]){
+    nodes[id]={rank,closest:()=>({classList:{contains:c=>c==='hidden'&&hidden}}),
+      compareDocumentPosition(other){return this.rank<other.rank?4:this.rank>other.rank?2:0}};
+  }
+  const primary={key:'primary',canvasId:'A',time:0},others=[{key:'view2',canvasId:'B',time:3},{key:'view3',canvasId:'C'},{key:'view4',canvasId:'D',time:5},{key:'missing',canvasId:'X'}];
+  const descriptorList=new Function('window','document',animationSource.slice(start,end)+';return vaDescriptorList;')(
+    {FoamLensFieldView:{getVideoDescriptor:()=>primary},FoamLensFieldCompare:{getVideoDescriptors:()=>others}},
+    {getElementById:id=>nodes[id]||null});
+  const list=descriptorList();
+  assert.deepStrictEqual(list.map(d=>d.key),['view4','view2','primary']);
+  assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
+  assert.equal(list[2].time,0,'Real zero remains valid');
+  nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
+  const a=animationSource.indexOf('function vaSelectedFrameIndex('),b=animationSource.indexOf('async function vaExport()',a);
+  const index=new Function(animationSource.slice(a,b)+';return vaSelectedFrameIndex')();
+  assert.equal(index('0',9),0,'Explicit first-frame end must not expand to entire timeline');
+  assert.equal(index('',9),9);assert.equal(index('bad',9),9);assert.equal(index('-1',9),9);
+  assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
+  assert(animationSource.includes('sourceTime:Number.isFinite(d.time)?d.time:null'),'Unknown view time cannot be serialized as zero');
+});
+
 test('Field View exposes explicit 3D navigation presets and an interactive XYZ gizmo',()=>{
   for(const token of [
     'fvOrbitMode','fvPanMode','fvZoomMode','fvFitCamera',
@@ -681,7 +907,7 @@ test('OpenFOAM video frame provenance distinguishes measured, missing, hidden an
   assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(9.8,{...main,time:0},scene,'metal'),/Primary field frame/);
   assert.throws(()=>capture(null,main,scene,'metal'),/Missing physical time/);
-  assert(animationSource.includes('physicalFrames.push({frameIndex:frame,...evidence})'),
+  assert(animationSource.includes('physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map'),
     'One provenance record per encoded frame is required');
   assert(animationSource.includes('fvVideoProvenance')&&animationSource.includes('vaDownloadProvenance'),
     'User must be able to download the per-video provenance sidecar');
@@ -847,8 +1073,22 @@ test('browser fallback stays explicit about binary mesh limitation',()=>{
   assert.equal(r.reason,'binary-format');
 });
 
-test('versioned frontend extensions are loaded generically',()=>{
-  assert(program.includes('Directory.GetFiles(AppRoot, "v*-*.js")'));
+test('versioned frontend extensions come only from trusted embedded ZIP, never writable local JS',()=>{
+  const helper=fs.readFileSync(path.join(root,'src','FoamLensDesktop','TrustedEmbeddedFrontendExtensions.cs'),'utf8');
+  const method=program.split('private void ApplyFrontendExtensions()',2)[1]
+    .split('private static HttpClient CreateUpdateHttpClient()',1)[0];
+  assert(method.includes('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()'),
+    'Native host must load approved modules from executable-embedded bundle');
+  assert(method.includes('string.Join(Environment.NewLine, bundledExtensions)'),
+    'The injected main IIFE must consume the official embedded modules');
+  assert(!method.includes('Directory.GetFiles(AppRoot, "v*-*.js")'),
+    'Do not reintroduce executing unbundled local JS from writable AppRoot');
+  assert(!method.includes('extensionPaths.Select(path => File.ReadAllText(path'),
+    'Never read arbitrary on-disk JavaScript for execution');
+  assert(helper.includes('GetManifestResourceStream(BundleResource)'),
+    'Trusted frontend source must originate from the actual embedded application resource');
+  assert(!helper.includes('Directory.GetFiles')&&!helper.includes('File.ReadAllText'),
+    'The product trusted-source helper must not consult mutable user JS files');
 });
 
 test('Field selector remount prefers the loaded renderer field and component',()=>{
@@ -946,7 +1186,7 @@ test('physical OpenFOAM region colormaps use independent measured field legends 
   const palette='coolwarm';
   const helpers=new Function('flUi','fvEsc','fvFmt','fvFmtRange','fvAssociationLabel',
     'fvLegendGradient','pmUnitFromDimensions','fvSurfaceColors','fvPointSurfaceColors','fvInternalFaceColors',
-    'fvRegionMeasuredRange',regionCode.slice(begin,end)+
+    'fvRegionMeasuredRange',source.slice(source.indexOf('function fvLegendNumber('),source.indexOf('function fvRangeUniform('))+regionCode.slice(begin,end)+
     ';return {fvRegionPalette,fvRegionLegendMarkup,fvRegionRecolorLayer}')(
       english=>english,s=>String(s).replace(/</g,'&lt;'),String,String,s=>s,
       name=>'linear-gradient(90deg, '+name+', #fff)',
@@ -1031,13 +1271,16 @@ test('native Windows QuickCup exercises actual independent mold legend without c
     "regionLegendMeasured&&independentRegionPalette",
     'field-{size.Name}.png'
   ])assert(actual.includes(required),'Missing actual OpenFOAM Win32 UI evidence: '+required);
-  assert(source.includes("fvRegionStatus(region,flUi('Loading region…','Cargando región…'));fvRegionUpdateLegend(region);"),
-    'The previous physical frame scale must vanish immediately on asynchronous frame changes');
-  assert(source.includes("fvRegionStatus(region,problem);fvRegionUpdateLegend(region);"),
-    'An OpenFOAM read failure must not leave stale numerical legend values visible');
+  assert(source.includes('const nextLayers=new Map(canPreserve?fvRegionScene.layers:[]),nextStatus=new Map();')&&
+    !source.includes("fvRegionStatus(region,flUi('Loading region…','Cargando región…'));fvRegionUpdateLegend(region);"),
+    'Keep the previous correctly labeled physical frame stable while next-time regions load; no temporary blank legend or layout jump');
+  assert(source.includes('nextStatus.set(region,problem)')&&
+    source.includes('for(const [region,status] of nextStatus)fvRegionStatus(region,status);')&&
+    source.includes('for(const region of regions)fvRegionUpdateLegend(region);'),
+    'An OpenFOAM read failure must update the physical legend and status only after the new source scene is settled');
 });
 
-test('default secondary physical-region opacity exposes an encasing mold while retaining primary visibility',()=>{
+test('default field view shows real metal and mold together with secondary transparency',()=>{
   const scene=new Function([
     'const window={};',
     'const document={getElementById:id=>id==="fvRegion"?{value:"metal"}:id==="fvField"?{value:"T"}:null};',
@@ -1048,10 +1291,10 @@ test('default secondary physical-region opacity exposes an encasing mold while r
     'return {primary:fvRegionChoice(c,"metal"),secondary:fvRegionChoice(c,"mold")};'
   ].join('\n'))();
   assert.equal(scene.primary.visible,true);
-  assert.equal(scene.secondary.visible,true);
+  assert.equal(scene.secondary.visible,true,'real mold must render by default on A alongside metal');
   assert.equal(scene.primary.opacity,1);
   assert(scene.secondary.opacity>0&&scene.secondary.opacity<.65,
-    'The enclosing mold must not default to an opaque wall hiding the metal');
+    'The default enclosing mold overlay stays translucent so metal remains visible');
   assert.equal(scene.primary.field,'T');
   assert.equal(scene.secondary.field,'T');
 });
@@ -1121,6 +1364,7 @@ test('real multi-region frame loader rejects missing clock metadata before relea
     'const fvRegionEnsureCase=()=>events.push("ensure-case");',
     'const fvRegionReleaseLayer=layer=>events.push("release:"+layer.label);',
     'const fvRender=()=>events.push("draw");',
+    'const fvRegionRefreshList=()=>{};',
     'const fvRegionNames=()=>["metal"];',
     'const fvRegionChoice=()=>({visible:true});',
     'const fvRegionFitCamera=()=>true;',
@@ -1180,8 +1424,8 @@ test('camera fit excludes hidden primary and secondary regions without inventing
   ].join('\n');
   const exercise=[
     'fvRegionScene.caseId="1";',
-    'fvRegionScene.choices.set("solid",{visible:false});',
-    'fvRegionScene.choices.set("fluid",{visible:true});',
+    'fvRegionScene.choices.set("solid",{visible:false,visibilityExplicit:true});',
+    'fvRegionScene.choices.set("fluid",{visible:true,visibilityExplicit:true});',
     'fvRegionScene.layers.set("fluid",{mesh:{boundsMin:[2,0,0],boundsMax:[4,2,2]}});',
     'const fit=fvRegionFitCamera(),target=fvState.camera.target.slice(),distance=fvState.camera.distance;',
     'fvRegionScene.choices.get("fluid").visible=false;',
@@ -1827,7 +2071,7 @@ test('real primary Field renderer does not let transparent slice, iso or line an
     'useProgram(){},uniformMatrix4fv(){},depthFunc(){},depthMask(value){depth=!!value}};',
     'const r={gl,program:1,mvp:2,probeCount:1};',
     'for(const key of ["surface","slice","iso","edge","vector","line","probe"]){r[key+"Pos"]=key;r[key+"Color"]=key+"-color";r[key+"Count"]=3}',
-    'const fvState={renderer:r,fieldStorage:"volume"};',
+    'const fvState={renderer:r,fieldStorage:"volume",mesh:{cellCount:1},fieldValues:[273]};',
     'const canvas={width:0,height:0,getBoundingClientRect(){return {width:750,height:450}}};',
     'const checked=new Set(["fvSurface","fvEdges","fvSlice","fvIso","fvVectors","fvStreamlines"]);',
     'const values={fvOpacity:".65",fvSliceOpacity:".55",fvIsoOpacity:".45"};',
@@ -1890,7 +2134,10 @@ test('hidden physical regions release GPU layers and are never eagerly loaded',(
   assert(regionCode.includes('fvRegionReleaseLayer(layer);'),'Invisible region buffers must be freed');
   assert(regionCode.includes('region!==primary&&fvRegionChoice(c,region).visible'),'Never parse fields for hidden secondary regions');
   assert(regionCode.includes('!fvRegionScene.layers.has(region)'),'Re-enabling a hidden region must request its missing layer');
-  assert(source.includes('fvRegionClearLayers();fvSetStatus('),'Old physical-time layers must be released BEFORE the next primary frame loads');
+  assert(!source.includes('fvRegionClearLayers();fvSetStatus(')&&
+    source.includes('fvState._fvFrameHold=seq;')&&source.includes('await fvRegionLoadFrame(c,time)')&&
+    source.includes('fvRegionScene.layers=nextLayers;'),
+    'Changing time must stage original measured regions and commit A once, not erase its existing GPU scene before source I/O');
   const setup=[
     'const window={};',
     'const calls=[];const gl={deleteBuffer:b=>calls.push(b)};',
@@ -1903,7 +2150,7 @@ test('hidden physical regions release GPU layers and are never eagerly loaded',(
   const exercise=[
     'fvRegionScene.caseId="1";',
     'fvRegionScene.choices.set("solid",{visible:true});',
-    'fvRegionScene.choices.set("fluid",{visible:false});',
+    'fvRegionScene.choices.set("fluid",{visible:false,visibilityExplicit:true});',
     'fvRegionScene.layers.set("fluid",{gl,surfacePos:1,surfaceColor:2,edgePos:3,edgeColor:4,mesh:{boundsMin:[-9,0,0],boundsMax:[-8,1,1]}});',
     'fvRegionApplyVisibility(c);',
     'return {remaining:fvRegionScene.layers.size,deletions:calls.slice(),camera:fvState.camera.target};'
@@ -2173,8 +2420,9 @@ test('native packaged Windows smoke validates real metal and mold physical meshe
 
 test('multiregion video waits for the exact physical frame and rejects missing visible layers',()=>{
   assert(animationSource.includes('isExporting:()=>vaState.exporting'),'Video exporting state must be exposed to Field frames');
-  assert(source.includes('if(window.FoamLensAnimationExport?.isExporting?.()){await regionTask;if(seq!==fvState.frameSeq)return}'),
-    'Video must not capture a frame before secondary physical-region layers complete');
+  assert(source.includes('await fvRegionLoadFrame(c,time);if(seq!==fvState.frameSeq)return;')&&
+    source.includes('fvState._fvFrameHold=seq;'),
+    'Every Field timestep, including video export, must await secondary regions before presenting its complete original physical frame');
   assert(source.includes('failedVisible.push(region+'),
     'Missing visible physical regions must be recorded as export failures');
   assert(source.includes('Cannot export an incomplete multiregion frame:'),
@@ -2278,7 +2526,7 @@ test('actual Field renderer composites opaque physical regions before transparen
     'const window={devicePixelRatio:1};',
     'const bounds=(z,x=0)=>({boundsMin:[x-.2,-.2,z],boundsMax:[x+.2,.2,z+1]});',
     'const r={gl,program:1,mvp:2,surfacePos:"metal",surfaceColor:"metal-col",surfaceCount:3,probeCount:0};',
-    'const fvState={renderer:r,fieldStorage:"volume",mesh:bounds(primaryDepth,primaryX||0),camera:{target:[0,0,0],distance:10,pitch:0,yaw:0}};',
+    'const fvState={renderer:r,fieldStorage:"volume",mesh:bounds(primaryDepth,primaryX||0),fieldValues:[273],camera:{target:[0,0,0],distance:10,pitch:0,yaw:0}};',
     'const moldMesh=bounds(moldDepth,moldX||0);if(invalidBounds==="null")moldMesh.boundsMin[2]=null;',
     'if(invalidBounds==="false")moldMesh.boundsMin[2]=false;',
     'if(invalidBounds==="empty")moldMesh.boundsMin[2]="";',
@@ -2356,3 +2604,250 @@ test('finite large physical-region bounds keep correct transparent fallback orde
   assert.deepStrictEqual(run(),['far','near'],
     'Finite OpenFOAM mesh bounds must sort by measured camera depth rather than overflow-to-Infinity and lexical tie order');
 });
+
+
+(async()=>{
+  // Run the actual production loader with source-shaped case/field identities.
+  // Native field-file caching alone does not remove duplicate concurrent
+  // component decoding, range computation or partition mapping in A–D.
+  const begin=source.indexOf('const fvFrameDataInflight=new WeakMap();');
+  const inner=source.indexOf('async function fvLoadFrameDataUncached(',begin);
+  const end=source.indexOf('\n}',inner)+2;
+  assert(begin>=0&&inner>begin&&end>inner,
+    'Real shared frame loader and original decoder are required');
+  let unblock;
+  const gate=new Promise(resolve=>{unblock=resolve});
+  const stats={layout:0,mesh:0,field:0,component:0,boundary:0,range:0};
+  const denied=new Set();
+  const helpers={
+    fvResolveFieldMeshLayout:(c,region,g,time)=>{
+      stats.layout++;
+      return {valid:true,mode:'reconstructed',snapshot:{region,time}}
+    },
+    fvLoadMeshForLayout:async(c,layout,region,time)=>{
+      stats.mesh++;await gate;
+      if(denied.has(time))throw Error('Original OpenFOAM field geometry unavailable');
+      return {mesh:{cellCount:3,region,time},key:'mesh:'+region+':'+time,
+        snapshot:layout.snapshot}
+    },
+    fvLoadFieldSetCached:async(caseId,name,time,region)=>{
+      stats.field++;return {parsed:{name,time,region}}
+    },
+    fvPickFieldPart:set=>set.parsed,
+    fvAssociationCount:()=>3,
+    pmComponentValues:(parsed,component,expected)=>{
+      stats.component++;
+      assert.equal(expected,3);
+      return{ok:true,values:[290,300,310]}
+    },
+    fvLoadSurfaceBoundaryValues:async()=>{
+      stats.boundary++;
+      return {values:new Map([['face-0',400]])}
+    },
+    fvFiniteRange:values=>{
+      stats.range++;
+      return{valid:true,min:Math.min(...values),max:Math.max(...values),count:values.length}
+    },
+    fvCombinePartitionFieldValues:()=>{throw Error('Reconstructed path expected')},
+    flUi:en=>en
+  };
+  const loader=new Function('helpers',
+    'const {'+Object.keys(helpers).join(',')+'}=helpers;'+source.slice(begin,end)+
+    ';return {fvLoadFrameData,fvFrameDataInflight};')(helpers);
+  const c={id:'B3'},g={name:'T',storage:'surface'};
+  const same=Array.from({length:4},()=>loader.fvLoadFrameData(c,g,'metal',9.8,'value',
+    {includeBoundary:true}));
+  assert.equal(stats.layout,1,'Four identical A–D requests must create one frame layout');
+  assert.equal(stats.mesh,1,'Only one original geometry preparation may run concurrently');
+  assert.equal(loader.fvFrameDataInflight.get(c).get(g).size,1,
+    'Exactly one in-flight task should be retained for the original source');
+  unblock();
+  const ready=await Promise.all(same);
+  assert.equal(stats.mesh,1);assert.equal(stats.field,1);
+  assert.equal(stats.component,1,'A–D must share one physical component decode');
+  assert.equal(stats.boundary,1,'Same requested boundary mode should be read once');
+  assert.equal(stats.range,1,'Identical source measurements need one finite-range pass');
+  assert(ready.every(x=>x===ready[0]),
+    'All consumers must receive the exact same settled, read-only frame data');
+  assert.equal(ready[0].range.max,400,'Explicit boundary values must be preserved');
+  assert.equal(loader.fvFrameDataInflight.get(c).get(g).size,0,
+    'Settled field arrays must not be retained in a permanent cache');
+
+  const before=stats.mesh;
+  await loader.fvLoadFrameData(c,g,'metal',9.8,'value',{includeBoundary:true});
+  assert.equal(stats.mesh,before+1,
+    'A settled frame must not be retained in memory and must be independently reloadable');
+
+  const cTwin={id:'B3'},gTwin={name:'T',storage:'surface'};
+  const beforeVariants=stats.mesh;
+  const distinct=[
+    loader.fvLoadFrameData(c,g,'metal',10,'value',{includeBoundary:true}),
+    loader.fvLoadFrameData(c,g,'metal',10,'value',{includeBoundary:false}),
+    loader.fvLoadFrameData(c,g,'mold',10,'value',{includeBoundary:false}),
+    loader.fvLoadFrameData(c,g,'metal',11,'value',{includeBoundary:false}),
+    loader.fvLoadFrameData(c,g,'metal',10,'x',{includeBoundary:false}),
+    loader.fvLoadFrameData(c,gTwin,'metal',10,'value',{includeBoundary:false}),
+    loader.fvLoadFrameData(cTwin,g,'metal',10,'value',{includeBoundary:false})
+  ];
+  const unique=await Promise.all(distinct);
+  assert.equal(stats.mesh,beforeVariants+7,
+    'Different physical times, region, component, boundary mode or original source identity must not coalesce');
+  assert.equal(unique[0].range.max,400);
+  assert.equal(unique[1].range.max,310,
+    'Boundary-excluded comparison frames must not inherit boundary-inclusive range');
+  assert(unique.every(x=>x.mesh),'Every independent selection needs its own valid original mesh');
+
+  const failedBefore=stats.mesh;
+  denied.add(19.6);
+  const failed=await Promise.allSettled([
+    loader.fvLoadFrameData(c,g,'metal',19.6,'value',{includeBoundary:false}),
+    loader.fvLoadFrameData(c,g,'metal',19.6,'value',{includeBoundary:false})
+  ]);
+  assert(failed.every(x=>x.status==='rejected'),'Both callers must see the real parse error');
+  assert.equal(stats.mesh,failedBefore+1,'Concurrent rejected work must also be coalesced');
+  assert.equal(loader.fvFrameDataInflight.get(c).get(g).size,0,
+    'A rejected frame must be cleared promptly; do not cache failures');
+  denied.delete(19.6);
+  const recovered=await loader.fvLoadFrameData(c,g,'metal',19.6,'value',{includeBoundary:false});
+  assert.equal(stats.mesh,failedBefore+2);
+  assert.equal(recovered.range.max,310,'Retry after failure must read fresh physical values');
+  console.log('Field A–D in-flight OpenFOAM frame coalescing PASS: same source, independent selections, boundary safety, memory cleanup and retry.');
+})().catch(error=>{console.error(error);process.exitCode=1});
+
+
+test('large original processor coordinate arrays combine without JavaScript spread argument limits',()=>{
+  // Realistic per-processor lengths previously raised "Maximum call stack
+  // size exceeded" on browsers that limit rest-argument count.
+  const pts=new Float64Array(240003),centers=new Float64Array(210000);
+  for(let i=0;i<pts.length;i++)pts[i]=i%3+(Math.floor(i/3)%100)/1000;
+  for(let i=0;i<centers.length;i++)centers[i]=(i%3)+.5;
+  const mesh={
+    supported:true,points:pts,cellCenters:centers,
+    pointCount:pts.length/3,cellCount:centers.length/3,
+    faceOffsets:[0,3],facePoints:[0,1,2],owners:[0],neighbours:[],
+    faceCount:1,internalFaceCount:0,boundaryFaceCount:1,
+    boundaryPatches:[{name:'wall',type:'wall',startFace:0,nFaces:1}]
+  };
+  const out=api.fvCombinePartitionMeshes([{partition:'processor0',mesh}]);
+  assert.equal(out.supported,true,out.reason);
+  assert.equal(out.points.length,pts.length);
+  assert.equal(out.cellCenters.length,centers.length);
+  assert.equal(out.pointCount,80001);
+  assert.equal(out.cellCount,70000);
+  assert.equal(out.surfaceTriangles.length,3);
+  assert.deepStrictEqual(out.partitionRanges.map(x=>x.partition),['processor0']);
+  assert.equal(out.points[pts.length-1],pts[pts.length-1]);
+  assert.equal(out.cellCenters[centers.length-1],centers[centers.length-1]);
+});
+
+test('large original decomposed scalar field combines without spread and preserves processor offsets',()=>{
+  const start=source.indexOf('function fvCombinePartitionFieldValues('),
+    end=source.indexOf('\n}',start)+2;
+  assert(start>=0&&end>start,'Real OpenFOAM partition component combiner required');
+  const combine=new Function('pmComponentValues',source.slice(start,end)+
+    ';return fvCombinePartitionFieldValues;')(
+    (part,component,expected)=>{
+      assert.equal(component,'value');
+      return {ok:part.data.length===expected,values:part.data}
+    });
+  const n=160000,values0=Float64Array.from({length:n},(_,i)=>200+i/100),
+    values1=Float64Array.from({length:n},(_,i)=>400+i/100);
+  const m={decomposed:true,partitionRanges:[
+    {partition:'processor0',cellCount:n,pointCount:1,internalFaceCount:0},
+    {partition:'processor1',cellCount:n,pointCount:1,internalFaceCount:0}
+  ]};
+  const p0={partition:'processor0',data:values0},p1={partition:'processor1',data:values1};
+  const result=combine(m,[p1,p0],'value','volume');
+  assert.equal(result.ok,true,result.reason);
+  assert.strictEqual(result.parsed,p0,'Representative dimensions stay tied to first mesh partition');
+  assert.equal(result.values.length,n*2);
+  assert.equal(result.values[0],values0[0]);
+  assert.equal(result.values[n-1],values0[n-1]);
+  assert.equal(result.values[n],values1[0]);
+  assert.equal(result.values[n*2-1],values1[n-1]);
+  assert.equal(combine(m,[p0],'value','volume').reason,'field-partition-missing:processor1');
+  const missingCount={partition:'processor1',data:values1.subarray(1)};
+  assert.equal(combine(m,[p0,missingCount],'value','volume').reason,
+    'partition-association-count-mismatch:processor1');
+});
+
+(async()=>{
+  // Exercise original fvLoadMesh + fvLoadMeshUncached, with artificially gated
+  // processor reads to verify concurrency, identity, bounded capacity,
+  // source order, failure cleanup and recovery against actual production code.
+  const begin=source.indexOf('const fvMeshInflight=new Map();'),
+    uncached=source.indexOf('async function fvLoadMeshUncached(',begin),
+    end=source.indexOf('\n}',uncached)+2;
+  assert(begin>=0&&uncached>begin&&end>uncached,'Original mesh load pipeline missing');
+  let unblock;const gate=new Promise(resolve=>{unblock=resolve});
+  const opened=[],active={current:0,peak:0},events={parses:0,composites:0},meshCache=new Map();
+  const fsFiles=()=>({
+    points:{text:async()=>{
+      opened.push('points');active.current++;active.peak=Math.max(active.peak,active.current);
+      await gate;active.current--;return 'points'
+    }},
+    faces:{text:async()=> 'faces'},
+    owner:{text:async()=> 'owner'},
+    neighbour:{text:async()=> 'neighbour'}
+  });
+  const snapshot=i=>({id:'part-'+i,complete:true,files:fsFiles(),time:9.8,
+    timeLabel:'9.8',dynamic:false});
+  const c={id:'B3'},parts=Array.from({length:7},(_,i)=>({
+    partition:'processor'+i,snapshot:snapshot(i)
+  }));
+  const composite={id:'composite-B3',complete:true,decomposed:true,
+    region:'metal',time:9.8,parts,timeLabel:'9.8',changed:[]};
+  const helpers={
+    fvState:{meshCache},
+    fvMeshCacheKey:(c,g)=>String(c.id)+':'+g.id,
+    flUi:en=>en,FOAMLENS_NATIVE:false,
+    fvBuildMeshFromTexts:()=>{
+      events.parses++;
+      return{supported:true,points:[0,0,0],boundaryPatches:[{name:'wall'}]}
+    },
+    fvCombinePartitionMeshes:loaded=>{
+      events.composites++;
+      assert.deepStrictEqual(loaded.map(x=>x.partition),parts.map(x=>x.partition),
+        'Bounded workers must not shuffle OpenFOAM processor order');
+      assert(loaded.every(x=>x.mesh?.supported));
+      return{supported:true,partitionRanges:loaded.map(x=>x.partition),decomposed:true}
+    }
+  };
+  const apiLoad=new Function('helpers',
+    'const {'+Object.keys(helpers).join(',')+'}=helpers;'+source.slice(begin,end)+
+    ';return {fvLoadMesh,fvMeshInflight};')(helpers);
+  const requests=Array.from({length:4},()=>apiLoad.fvLoadMesh(c,composite));
+  assert.equal(opened.length,3,
+    'Only 3 processor mesh reads may start concurrently, even across 4 A–D callers');
+  assert.equal(apiLoad.fvMeshInflight.size,4,
+    'One composite and only its three active processor parses should be pending');
+  unblock();
+  const results=await Promise.all(requests);
+  assert.equal(opened.length,7,'Seven distinct processor meshes should each be parsed once');
+  assert.equal(active.peak,3,'Large processor parsing must be capped to three in flight');
+  assert.equal(events.parses,7);
+  assert.equal(events.composites,1,'All A–D consumers must share one source composite');
+  assert(results.every(x=>x===results[0]),
+    'All identical requests must receive the exact same original polyMesh object');
+  assert.deepStrictEqual(results[0].partitionRanges,parts.map(x=>x.partition));
+  assert.equal(apiLoad.fvMeshInflight.size,0,'Settled in-flight records must be released');
+  assert.equal(meshCache.size,8,'Source and composite meshes retain existing mesh cache semantics');
+  const cached=await apiLoad.fvLoadMesh(c,composite);
+  assert.strictEqual(cached,results[0],'Subsequent call must reuse settled source-backed polyMesh');
+  assert.equal(events.parses,7);
+
+  let failOnce=true;
+  const bad=snapshot('failure');
+  bad.files.points.text=async()=>{
+    if(failOnce){failOnce=false;throw Error('Simulated native polyMesh read failure')}
+    return 'points'
+  };
+  const first=await Promise.allSettled([apiLoad.fvLoadMesh(c,bad),apiLoad.fvLoadMesh(c,bad)]);
+  assert(first.every(r=>r.status==='rejected'),'An in-flight source failure must reach every caller');
+  assert.equal(apiLoad.fvMeshInflight.size,0,'Failed loads must not leave poisoned promises');
+  assert.equal(meshCache.has('B3:part-failure'),false,'Failed meshes must not populate the cache');
+  const recovered=await apiLoad.fvLoadMesh(c,bad);
+  assert.equal(recovered.supported,true,'Original mesh must reload after transient parse failure');
+  assert.equal(apiLoad.fvMeshInflight.size,0);
+  console.log('Field decomposed mesh Granada PASS: 7 processors, <=3 concurrent, 4 A–D callers, exact order, retry.');
+})().catch(error=>{console.error(error);process.exitCode=1});

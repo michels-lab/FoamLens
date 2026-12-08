@@ -21,3 +21,8 @@
 
 ## Status
 - Source staged on separate branch; GitHub CI/run results must be recorded against exact final branch SHA after workflow completes. No G8 runtime success or aesthetic approval is claimed at document creation.
+
+
+## 2026-12-08 — Historical QA convergence onto current main
+
+Original #210 exact 8538c95d1d06cc947c7e536dfaed9283b6d0885d preserved as first parent, current main c2cfc5113fd8bb3d295f096ed62fcf2910d36d5d as second parent. Only the unique G8 footprint detector and tests are ported; no historical staged app source or composite runner restored. New read-only workflow verifies exact public v1.8.26 source da7141383a485910f64f52cfa3c610b2d35cf867 and successful release run 48159792509, downloads original Windows build artifact, checks strict 36-slot G5 native receipts and both binaries, then verifies two exact original compact Time Series PNG paths/hashes and runs the original 640x900 / 480px / 5-content-row light-chart check. This is a historical measurement on actual prior release, not new candidate runtime proof or a theme-independent visual approval. Old detector thresholds unchanged; absence, tampering or real layout failure rejects. Only numerical receipt JSON uploaded; no images, owner data, binaries or publication. Native evidence pending.

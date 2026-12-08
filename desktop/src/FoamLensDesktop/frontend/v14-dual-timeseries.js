@@ -18,22 +18,156 @@ function tsdMatchesVariable(canonical,primary,secondary){
   canonical=String(canonical||'');const selected=tsdVariableSet(primary,secondary);
   return !selected.length||selected.includes(canonical)
 }
+// Two series may share a numeric axis only if BOTH carry trustworthy,
+// complete source dimensions and declared units. An empty or guessed unit is
+// not evidence that values from separate cases/regions are comparable.
+// OpenFOAM dimensions require exactly seven finite exponents. Missing or
+// malformed dimensions are not evidence that different curves share units.
+function tsdDimensionPowers(dimensions){
+  const match=/^\[\s*([^\]]+?)\s*\]$/.exec(String(dimensions??'').trim().replace(/\s+/g,' '));
+  if(!match)return null;
+  const words=match[1].trim().split(/\s+/);
+  // OpenFOAM dimension exponents are signed decimal/scientific numbers.
+  // Number() alone accepts hex/binary/octal labels that are not physical exponents.
+  if(words.length!==7||words.some(w=>!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(w)))return null;
+  const powers=words.map(Number);
+  return powers.every(Number.isFinite)?powers:null
+}
+function tsdAxisMetadataVerified(field){
+  const f=field||{},unit=String(f.unit??'').trim(),quantity=String(f.quantity||f.canonical||f.name||'').trim();
+  const powers=tsdDimensionPowers(f.dimensions);
+  if(!powers||!unit||unit==='?'||unit.toLowerCase()==='unknown'||!quantity||
+     quantity.toLowerCase()==='unknown'||quantity==='?'||/^\d+(?:\.\d+)?$/.test(quantity))return false;
+  // '-' represents a VERIFIED dimensionless field only when every power is zero.
+  if(unit==='-'&&powers.some(p=>p!==0))return false;
+  return true
+}
+// A dash is a real dimensionless unit label when source dimensions support it;
+// a dash without such evidence is a missing unit, not a verified property.
+function tsdVerifiedEvidenceUnit(field){
+  const f=field||{},unit=String(f.unit??'').trim();
+  if(!unit||unit==='?'||unit.toLowerCase()==='unknown')return'';
+  return unit!=='-'||tsdAxisMetadataVerified(f)?unit:''
+}
 function tsdAxisPlan(primaryField,secondaryField){
   if(!primaryField)return{primary:'left',secondary:'left',separate:false};
   if(!secondaryField)return{primary:'left',secondary:'left',separate:false};
-  const separate=tsdFieldAxisKey(primaryField)!==tsdFieldAxisKey(secondaryField);
+  const separate=!tsdAxisMetadataVerified(primaryField)||
+    !tsdAxisMetadataVerified(secondaryField)||
+    tsdFieldAxisKey(primaryField)!==tsdFieldAxisKey(secondaryField);
   return{primary:'left',secondary:separate?'right':'left',separate}
 }
+
+// Preserve the literal imported scientific identity. A bare numeric column
+// identifier has no demonstrated physical quantity, even if it plots correctly.
+function tsdUnverifiedColumn(field){
+  const f=field||{},raw=String(f.canonical??'').trim();
+  if(!/^\d+(?:\.\d+)?$/.test(raw))return null;
+  const display=String(f.display??'').trim(),original=String(f.original??'').trim();
+  const quantity=String(f.quantity??'').trim().toLowerCase();
+  if((display&&display!==raw)||(original&&original!==raw)||
+     (quantity&&quantity!=='unknown'))return null;
+  return raw
+}
+function tsdEvidenceFieldLabel(field,locale='en'){
+  const column=tsdUnverifiedColumn(field);
+  if(column===null)return null;
+  return locale==='es'?'Columna '+column+' (sin identificar)':
+    'Column '+column+' (unidentified)'
+}
+function tsdSourceEvidence(allSeries,canonical){
+  const key=String(canonical??'');
+  const rows=(allSeries||[]).filter(s=>String(s?.field?.canonical??'')===key);
+  const distinct=a=>[...new Set(a.filter(Boolean))];
+  const fields=rows.map(s=>s.field||{});
+  const units=distinct(fields.map(tsdVerifiedEvidenceUnit));
+  const dimensions=distinct(fields.map(f=>String(f.dimensions??'').trim()).filter(v=>v&&v!=='?'));
+  const quantities=distinct(fields.map(f=>String(f.quantity??'').trim()).filter(v=>v&&v!=='unknown'));
+  // A derived: key is NOT a real OpenFOAM file path; keep case/region evidence
+  // but mark exact original per-frame file reference as unavailable.
+  const sources=distinct(rows.map(s=>String(s.sourcePath||s.fileName||'').trim()).filter(p=>!p.startsWith('derived:')));
+  const sourceFields=distinct(rows.map(s=>String(s.postProcessing?.fieldName||'').trim()));
+  // Preserve exact original case/region identity even for existing probe
+  // histories that have no fieldHistoryEvidence object.
+  const origins=distinct(rows.map(s=>{
+    const h=s.fieldHistoryEvidence||{};
+    const caseId=String(s.caseId??h.caseId??'').trim();
+    const name=String(s.caseName??h.caseName??'').trim();
+    const region=String(s.region??h.region??'').trim();
+    const label=name&&caseId&&name!==caseId?name+' ['+caseId+']':(name||caseId);
+    return[label,region].filter(Boolean).join(' · ')
+  }));
+  const unknownColumns=rows.some(s=>tsdUnverifiedColumn(s.field)!==null);
+  return {
+    canonical:key,curves:rows.length,sources,sourceFields,origins,units,dimensions,quantities,
+    unknownColumns,
+    inconsistentUnits:units.length>1,
+    inconsistentDimensions:dimensions.length>1,
+    inconsistentQuantities:quantities.length>1,
+    incompleteUnits:fields.some(f=>!tsdVerifiedEvidenceUnit(f)),
+    incompleteDimensions:fields.some(f=>!tsdDimensionPowers(f.dimensions)),
+    missingSource:rows.some(s=>!(s.sourcePath||s.fileName)||String(s.sourcePath||'').startsWith('derived:')),
+    histories:rows.filter(s=>s.fieldHistoryEvidence?.schema==='foamlens/field-history-evidence/1').map(s=>s.fieldHistoryEvidence),
+    incompleteHistories:rows.some(s=>s.fieldHistoryEvidence?.omittedTimeCount>0),
+    unverifiedHistoryDimensions:rows.some(s=>s.fieldHistoryEvidence&& !s.fieldHistoryEvidence.verifiedDimensions)
+  }
+}
+// A time-series chart has precisely two numeric Y axes. Before plotting,
+// check ACTUAL visible source records, not collapsed selector metadata.
+// Unknown metadata from independent cases is not evidence of compatibility.
+function tsdPlotAxisPreflight(visible){
+  const vis=Array.isArray(visible)?visible:[];
+  const groups=[],canonicalMetadata=new Map(),axisById=new Map();
+  for(const s of vis){
+    const f=s?.field||{},canonical=String(f.canonical??'').trim();
+    const unit=String(f.unit??'').trim(),quantity=String(f.quantity??'').trim();
+    const powers=tsdDimensionPowers(f.dimensions);
+    const dimensions=powers?powers.join(','):String(f.dimensions??'').trim();
+    const signature=JSON.stringify([quantity,unit,dimensions]);
+    if(canonical){
+      const previous=canonicalMetadata.get(canonical);
+      if(previous!==undefined&&previous!==signature)
+        return {ok:false,reason:'conflicting-source-metadata',groups:groups.length,axisById:new Map()};
+      canonicalMetadata.set(canonical,signature)
+    }
+    const verified=tsdAxisMetadataVerified(f);
+    const source=JSON.stringify([String(s?.caseId??''),String(s?.region??''),canonical,signature]);
+    const key=verified?'verified:'+signature:'unverified:'+source;
+    let index=groups.indexOf(key);
+    if(index<0){index=groups.length;groups.push(key)}
+    if(groups.length>2)
+      return {ok:false,reason:'more-than-two-physical-axes',groups:groups.length,axisById:new Map()};
+    axisById.set(s?.id,index===0?'left':'right')
+  }
+  return {ok:true,reason:'',groups:groups.length,axisById}
+}
+
 /* FOAMLENS_DUAL_TIMESERIES_CORE_END */
 
 function tsdUi(en,es){try{return typeof flUi==='function'?flUi(en,es):(document.getElementById('language')?.value==='es'?es:en)}catch{return en}}
-function tsdEsc(v){try{return typeof esc==='function'?esc(String(v??'')):String(v??'')}catch{return String(v??'')}}
+// OpenFOAM case/field labels are external input. Escape in both HTML text and
+// option-value attributes, including during early startup before index helpers load.
+function tsdEsc(v){
+  return String(v??'').replace(/[&<>"']/g,ch=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[ch])
+}
+// Blank, placeholder and dimensionless units are not literal "[undefined]"
+// or "[]" units and must never be presented as physically verified metadata.
+function tsdUnitHint(field){
+  const u=String(field?.unit??'').trim();
+  return !u||u==='-'||u==='?'||u.toLowerCase()==='unknown'?'':' ['+tsdEsc(u)+']'
+}
 function tsdInjectCss(){
   if(document.getElementById('tsdStyle'))return;
   const style=document.createElement('style');style.id='tsdStyle';style.textContent=`
 .timeSeriesControls .tsdGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr);gap:7px}
 .tsdAxisHint{display:inline-flex;margin-left:5px;padding:1px 5px;border:1px solid var(--line);border-radius:999px;font-size:8px;font-weight:800;color:var(--muted);vertical-align:middle}
 #timeSeriesVariable2:disabled{opacity:.55}
+.tsdScientificEvidence{margin-top:8px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.tsdScientificEvidence summary{cursor:pointer;font-weight:700;padding:6px 0}
+.tsdEvidenceGroup{padding:7px 0;border-top:1px solid var(--line);line-height:1.5}
+.tsdEvidenceWarning{margin:4px 0;color:var(--warning,#b86b24);font-weight:700}
 @media(max-width:640px){.timeSeriesControls .tsdGrid{grid-template-columns:1fr}}
 `;document.head.appendChild(style)
 }
@@ -55,13 +189,31 @@ function tsdUpdateLabels(){
   if(s)s.innerHTML=tsdEsc(tsdUi('Variable 2 (optional)','Variable 2 (opcional)'))+' <span class="tsdAxisHint">'+tsdEsc(tsdUi('auto Y','Y auto'))+'</span>'
 }
 function tsdFields(ts){
-  return[...new Map((ts||[]).map(s=>[s.field.canonical,s.field])).values()].sort((a,b)=>localizedFieldName(a).localeCompare(localizedFieldName(b),undefined,{numeric:true}))
+  // A canonical name may occur in several original cases/regions. The
+  // previous Map kept the last source's units and could advertise K for
+  // a mixture of K and degC (or vice versa), depending on import order.
+  const byCanonical=new Map();
+  for(const series of ts||[]){
+    const field=series?.field||{},canonical=String(field.canonical??'').trim();
+    if(!canonical)continue;
+    const existing=byCanonical.get(canonical);
+    if(!existing){byCanonical.set(canonical,{...field,canonical});continue}
+    for(const key of ['unit','dimensions','quantity']){
+      if(String(existing[key]??'').trim()!==String(field[key]??'').trim()){
+        // Unknown is intentional: display no invented unit/dimensions and
+        // prevent physically incompatible fields sharing a certified Y axis.
+        existing[key]=key==='quantity'?'unknown':'?'
+      }
+    }
+  }
+  return [...byCanonical.values()].sort((a,b)=>
+    localizedFieldName(a).localeCompare(localizedFieldName(b),undefined,{numeric:true}))
 }
 function tsdPopulateSecondary(vars,primary,preferred=''){
   const sel=document.getElementById('timeSeriesVariable2');if(!sel)return'';
   if(!primary){sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>';sel.value='';sel.disabled=true;return''}
   sel.disabled=false;const choices=vars.filter(f=>f.canonical!==primary);
-  sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>'+choices.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${f.unit==='-'?'':` [${tsdEsc(f.unit)}]`}</option>`).join('');
+  sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>'+choices.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${tsdUnitHint(f)}</option>`).join('');
   if(choices.some(f=>f.canonical===preferred))sel.value=preferred;else sel.value='';
   return sel.value
 }
@@ -76,21 +228,72 @@ function tsdMatchesFilters(s){
 }
 // Existing curves and available 3D OpenFOAM fields are different catalogs.
 // Preview field identity only; parsing thousands of frames requires Build.
+// Count only explicit, finite and distinct OpenFOAM physical time labels.
+function tsdIndexedPhysicalTimes(raw){
+  const times=new Set();let invalid=0;
+  if(!Array.isArray(raw))return{times:[],invalid:0};
+  // Physical OpenFOAM time directory labels use decimal/scientific notation.
+  // Number("0x10"), Number("0b10") and Number("0o10") also succeed in JS;
+  // they are not decimal physical-time labels and must not invent snapshots.
+  const physical=/^[+-]?(?:(?:\d+\.?\d*)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
+  for(const label of raw){
+    if(typeof label!=='number'&&typeof label!=='string'){invalid++;continue}
+    const literal=String(label).trim();
+    if(!physical.test(literal)){invalid++;continue}
+    const time=Number(literal);
+    if(!Number.isFinite(time)){invalid++;continue}
+    times.add(time)
+  }
+  return{times:[...times].sort((a,b)=>a-b),invalid}
+}
+
 function tsdSourceFieldCatalog(){
-  const fields=[];
+  // A failed region's inventory must not hide valid fields of another case.
+  // Read field metadata ONLY; Build owns the physical-frame reads.
+  const fields=[],issues=[];
+  let ready=[];
   try{
-    for(const c of (typeof fwFieldTsReadyCases==='function'?fwFieldTsReadyCases():[])){
-      const regions=typeof fvReadyRegions==='function'?fvReadyRegions(c):[];
-      for(const region of regions){
-        const groups=typeof fvFieldGroups==='function'?fvFieldGroups(c,region,null,'any'):[];
-        for(const group of groups)if(['scalar','vector'].includes(group.kind)&&group.name&&(group.times||[]).length){
-          fields.push({caseId:c.id,caseName:c.name||String(c.id),region,name:group.name,
-            kind:group.kind,components:group.kind==='vector'?['x','y','z','magnitude']:['value'],
-            timeCount:(group.times||[]).length})
-        }
+    ready=typeof fwFieldTsReadyCases==='function'?fwFieldTsReadyCases():[];
+    if(!Array.isArray(ready))throw new Error('Invalid case inventory');
+  }catch(e){
+    console.error('Time Series cases inventory',e);
+    issues.push({caseId:'',region:'',stage:'cases'});ready=[]
+  }
+  for(const c of ready){
+    let regions=[];
+    try{
+      regions=typeof fvReadyRegions==='function'?fvReadyRegions(c):[];
+      if(!Array.isArray(regions))throw new Error('Invalid region inventory');
+    }catch(e){
+      console.error('Time Series physical-region discovery',e);
+      issues.push({caseId:String(c?.id??''),region:'',stage:'regions'});continue
+    }
+    for(const region of regions){
+      let groups=[];
+      try{
+        groups=typeof fvFieldGroups==='function'?fvFieldGroups(c,region,null,'any'):[];
+        if(!Array.isArray(groups))throw new Error('Invalid field inventory');
+      }catch(e){
+        console.error('Time Series physical field discovery',e);
+        issues.push({caseId:String(c?.id??''),region:String(region||''),stage:'fields'});continue
+      }
+      for(const group of groups){
+        if(!group||!['scalar','vector'].includes(group.kind)||!group.name||
+           !Array.isArray(group.times)||!group.times.length)continue;
+        const indexed=tsdIndexedPhysicalTimes(group.times);
+        if(indexed.invalid)issues.push({caseId:String(c?.id??''),region:String(region||''),stage:'times'});
+        // Never parse source frames, interpolate, or invent t=0 during inventory.
+        if(!indexed.times.length)continue;
+        fields.push({caseId:c.id,caseName:c.name||String(c.id),region,name:group.name,
+          storage:String(group.storage||''),kind:group.kind,
+          components:group.kind==='vector'?['x','y','z','magnitude']:['value'],
+          timeCount:indexed.times.length,firstTime:indexed.times[0],lastTime:indexed.times.at(-1)})
       }
     }
-  }catch(e){console.error('Time Series field inventory',e)}
+  }
+  // Only bounded source-identification errors are shown; no scientific
+  // values or private file paths ever enter the status.
+  tsdSourceFieldCatalog.issues=issues;
   return fields
 }
 function tsdUpdateSourceCatalog(){
@@ -104,14 +307,138 @@ function tsdUpdateSourceCatalog(){
     (actions||panel).insertAdjacentElement('afterend',info)
   }
   const catalog=tsdSourceFieldCatalog(),datasets=timeSeriesOptionsBase();
-  const unique=new Set(catalog.map(g=>String(g.caseId)+'|'+String(g.region)+'|'+g.name)).size;
-  info.textContent=tsdUi('Existing measured time-series: '+datasets.length+' · OpenFOAM 3D fields available for explicit history generation: '+unique+'.',
-    'Series temporales existentes: '+datasets.length+' · Campos OpenFOAM 3D disponibles para generar historias explícitamente: '+unique+'.');
+  // Different OpenFOAM associations are distinct sources, even with one
+  // physical field name: T on cells, faces and points is not one history.
+  const unique=new Set(catalog.map(g=>JSON.stringify([
+    String(g.caseId),String(g.region),String(g.name),String(g.storage),String(g.kind)]))).size;
+  const casesWithFields=new Set(catalog.map(g=>String(g.caseId))).size;
+  const caseRegionsWithFields=new Set(catalog.map(g=>String(g.caseId)+'|'+String(g.region))).size;
+  const issues=tsdSourceFieldCatalog.issues||[];
+  info.textContent=tsdUi('Existing measured time-series: '+datasets.length+' · OpenFOAM 3D fields available for explicit history generation: '+unique+' across '+casesWithFields+' case(s), '+caseRegionsWithFields+' case-region source(s).',
+    'Series temporales existentes: '+datasets.length+' · Campos OpenFOAM 3D disponibles para generar historias explícitamente: '+unique+' en '+casesWithFields+' caso(s), '+caseRegionsWithFields+' fuente(s) de caso-región.')+
+    (issues.length?' '+tsdUi('Partial catalog: '+issues.length+' case/region source warning(s): incomplete metadata or invalid indexed physical times; available fields remain selectable. No missing frames or values were inferred.',
+      'Catálogo parcial: '+issues.length+' advertencia(s) de inventario caso/región: metadatos incompletos o tiempos físicos inválidos; los campos válidos siguen seleccionables. No se infirieron fotogramas ni valores faltantes.'):'');
   const details=document.getElementById('fwDataFieldHistories');
-  if(details&&catalog.length&&datasets.length===0){
+  // G59: a real imported postProcessing curve does NOT make newly imported
+  // OpenFOAM 3D source fields disappear. Refresh existing source selectors
+  // whenever their history workspace is open (or the empty-curves fallback
+  // must expose it), without parsing a single frame or creating a curve.
+  // Keep legacy collapsed details collapsed if existing curves are present.
+  const sourceWorkspaceOpen=!!details&&(details.open||
+    !!document.getElementById('gr176HistoryCard')||datasets.length===0);
+  if(sourceWorkspaceOpen&&catalog.length){
     details.open=true;
     try{if(typeof fwRefreshFieldTsControls==='function')fwRefreshFieldTsControls()}catch(e){console.error(e)}
   }
+}
+
+function tsdPatchScientificLabels(){
+  if(typeof localizedFieldName!=='function'||localizedFieldName.__tsdEvidencePatched)return;
+  const original=localizedFieldName;
+  localizedFieldName=function(field){
+    if(typeof currentDataView!=='undefined'&&currentDataView==='timeseries'){
+      const label=tsdEvidenceFieldLabel(field,tsdUi('en','es'));
+      if(label!==null)return label
+    }
+    return original.apply(this,arguments)
+  };
+  localizedFieldName.__tsdEvidencePatched=true
+}
+function tsdUpdateScientificEvidence(){
+  const hint=document.getElementById('timeSeriesFilterHint'),
+    primary=document.getElementById('timeSeriesVariable'),
+    secondary=document.getElementById('timeSeriesVariable2');
+  if(!hint||!primary)return;
+  let panel=document.getElementById('tsdScientificEvidence');
+  const rows=timeSeriesOptionsBase().filter(tsdMatchesFilters);
+  if(!rows.length||primary.dataset.showAll==='1'){
+    if(panel)panel.remove();
+    return
+  }
+  const selected=[primary.value,secondary?.value||''].filter(Boolean);
+  if(!selected.length){if(panel)panel.remove();return}
+  const evidence=selected.map(id=>tsdSourceEvidence(rows,id));
+  const warnings=evidence.filter(e=>e.unknownColumns||e.inconsistentUnits||
+    e.inconsistentDimensions||e.inconsistentQuantities||e.incompleteUnits||
+    e.incompleteDimensions||e.missingSource||e.incompleteHistories||
+    e.unverifiedHistoryDimensions);
+  if(!panel){
+    panel=document.createElement('details');panel.id='tsdScientificEvidence';
+    panel.className='timeSeriesHint tsdScientificEvidence';
+    hint.insertAdjacentElement('afterend',panel)
+  }
+  const wasOpen=panel.open;panel.replaceChildren();
+  const title=document.createElement('summary');
+  title.textContent=tsdUi('Scientific source evidence','Evidencia de origen científico')+
+    ' · '+evidence.length+' '+tsdUi('field(s)','campo(s)')+
+    (warnings.length?' · '+warnings.length+' '+tsdUi('warning(s)','advertencia(s)'):'');
+  panel.appendChild(title);
+  for(const e of evidence){
+    const group=document.createElement('div');group.className='tsdEvidenceGroup';
+    const line=document.createElement('strong');
+    line.textContent=e.canonical+' · '+e.curves+' '+tsdUi('curve(s)','curva(s)');
+    group.appendChild(line);
+    const entry=(label,values)=>{
+      const node=document.createElement('div');
+      node.textContent=label+': '+(values.length?values.join(' | '):tsdUi('not available','no disponible'));
+      group.appendChild(node)
+    };
+    for(const h of e.histories){
+      const detail=document.createElement('div');
+      detail.textContent=tsdUi('Source history','Historia de origen')+': '+
+        h.caseName+' ['+h.caseId+'] · '+(h.region||tsdUi('default region','región predeterminada'))+
+        ' · '+h.field+' · '+h.component+' · '+h.sourceKind+
+        ' · '+h.finiteSampleCount+'/'+h.originalTimeCount+' '+tsdUi('valid source times','tiempos de origen válidos')+
+        (h.aggregation==='arithmetic-unweighted'?' · '+tsdUi('unweighted arithmetic mean','media aritmética sin ponderación'):'');
+      group.appendChild(detail)
+    }
+    entry(tsdUi('Original case/region sources','Casos/regiones originales'),e.origins.slice(0,6));
+    if(e.origins.length>6)entry(tsdUi('Additional case/region sources','Casos/regiones adicionales'),[String(e.origins.length-6)]);
+    entry(tsdUi('Original source fields','Campos originales'),e.sourceFields);
+    entry(tsdUi('Units','Unidades'),e.units);
+    entry(tsdUi('Dimensions','Dimensiones'),e.dimensions);
+    entry(tsdUi('Source files','Archivos de origen'),e.sources.slice(0,4));
+    if(e.sources.length>4)entry(tsdUi('Additional sources','Fuentes adicionales'),[String(e.sources.length-4)]);
+    const notices=[];
+    if(e.unknownColumns)notices.push(tsdUi(
+      'Numeric column identifier is not a verified physical field. Confirm its source header before interpreting the curve.',
+      'El identificador numérico no es un campo físico verificado. Comprueba el encabezado original antes de interpretar la curva.'));
+    if(e.inconsistentUnits||e.inconsistentDimensions||e.inconsistentQuantities)
+      notices.push(tsdUi(
+        'Incompatible known unit/dimension/quantity metadata across curves: comparison requires review.',
+        'Metadatos conocidos de unidades/dimensiones/magnitudes incompatibles: revisa la comparación.'));
+    if(e.incompleteUnits)notices.push(tsdUi(
+      'At least one source has no verified unit; no unit is inferred.',
+      'Al menos una fuente no tiene unidades verificadas; no se infieren.'));
+    if(e.incompleteDimensions)notices.push(tsdUi(
+      'At least one source has missing or malformed physical dimensions; no dimensions are inferred.',
+      'Al menos una fuente carece de dimensiones físicas válidas; no se infieren dimensiones.'));
+    if(e.missingSource)notices.push(tsdUi(
+      'At least one curve lacks a source file reference.',
+      'Al menos una curva carece de referencia al archivo de origen.'));
+    if(e.incompleteHistories)notices.push(tsdUi(
+      'Some physical source times had no finite samples; no missing data was interpolated.',
+      'Algunos tiempos físicos no dieron muestras finitas; no se interpolaron datos faltantes.'));
+    if(e.unverifiedHistoryDimensions)notices.push(tsdUi(
+      'One source history lacks verified per-frame dimensions; confirm its OpenFOAM header.',
+      'Una historia carece de dimensiones verificadas por frame; comprueba su encabezado OpenFOAM.'));
+    if(notices.length){const warning=document.createElement('p');
+      warning.className='tsdEvidenceWarning';warning.textContent=notices.join(' ');
+      group.appendChild(warning)}
+    panel.appendChild(group)
+  }
+  panel.open=wasOpen||warnings.length>0
+}
+
+// The dual-variable override runs after the original Data controller. Keep
+// visibility scoped to its real workspace; otherwise a language/source refresh
+// can resurrect a hidden Time Series panel over Profiles or Field.
+function tsdShouldShowPanel(hasCurves){
+  const inData=typeof activeAppMode==='undefined'||activeAppMode==='data';
+  const inTimeSeries=typeof currentDataView==='undefined'||currentDataView==='timeseries';
+  const builder=!!document.getElementById('gr176HistoryCard')&&
+    !!document.getElementById('fwBuildFieldHistories');
+  return inData&&inTimeSeries&&(!!hasCurves||builder)
 }
 function tsdRefreshTimeSeriesControls(){
   const panel=document.getElementById('timeSeriesControls'),vSel=document.getElementById('timeSeriesVariable'),v2Sel=document.getElementById('timeSeriesVariable2'),pSel=document.getElementById('timeSeriesProbe'),fSel=document.getElementById('timeSeriesFamily');
@@ -120,72 +447,110 @@ function tsdRefreshTimeSeriesControls(){
   if(!ts.length){
     // Never hide the Field History builder merely because no histories have
     // been generated; that is precisely when it must be discoverable.
-    panel.classList.remove('hidden');
+    panel.classList.toggle('hidden',!tsdShouldShowPanel(false));
     vSel.innerHTML='<option value="">'+tsdEsc(tsdUi('No generated curves yet','Aún no hay curvas generadas'))+'</option>';
     v2Sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>';
     v2Sel.disabled=true;pSel.innerHTML='';fSel.innerHTML='';
     document.getElementById('timeSeriesFocusBadge').textContent=tsdUi('0 existing curves','0 curvas existentes');
-    document.getElementById('timeSeriesFilterHint').textContent=tsdUi(
+    const emptyHint=document.getElementById('timeSeriesFilterHint');
+    emptyHint.setAttribute('role','status');emptyHint.setAttribute('aria-live','polite');
+    emptyHint.textContent=tsdUi(
       'No measured time-series has been imported or built. Select an available 3D field below and explicitly build its physical-time history.',
       'No se ha importado o calculado una serie temporal medida. Selecciona abajo un campo 3D disponible y construye explícitamente su historia en tiempo físico.');
     delete vSel.dataset.autoinit;delete pSel.dataset.autoinit;
-    tsdUpdateSourceCatalog();return
+    tsdUpdateSourceCatalog();tsdUpdateScientificEvidence();return
   }
-  panel.classList.remove('hidden');
+  panel.classList.toggle('hidden',!tsdShouldShowPanel(true));
   const oldV=vSel.value||'',oldV2=v2Sel.value||'',oldP=pSel.value||'',oldF=fSel.value||'',vars=tsdFields(ts),showAll=vSel.dataset.showAll==='1';
-  vSel.innerHTML=vars.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${f.unit==='-'?'':` [${tsdEsc(f.unit)}]`}</option>`).join('');
+  vSel.innerHTML=vars.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${tsdUnitHint(f)}</option>`).join('');
   vSel.value=tsdPrimaryChoice(vars,oldV);
   vSel.dataset.autoinit='1';
   let secondary=tsdPopulateSecondary(vars,vSel.value,showAll?'':oldV2);
   if(showAll){v2Sel.value='';v2Sel.disabled=true;secondary=''}
   const selected=showAll?[]:tsdVariableSet(vSel.value,secondary);
   const byVars=selected.length?ts.filter(s=>selected.includes(s.field.canonical)):ts;
-  const probeEntries=[...new Set(byVars.map(s=>String(s.probe)).filter(v=>v!==''&&v!=='null'&&v!=='undefined'))].sort((a,b)=>Number(a)-Number(b)||String(a).localeCompare(String(b),undefined,{numeric:true}));
-  pSel.innerHTML='<option value="">'+tsdEsc(tsdUi('All probes','Todas las sondas'))+'</option>'+probeEntries.map(v=>`<option value="${tsdEsc(v)}">${tsdEsc(tr('probe'))} ${tsdEsc(v)}</option>`).join('');
-  if(probeEntries.some(v=>String(v)===String(oldP)))pSel.value=String(oldP);
-  else if(!pSel.dataset.autoinit&&probeEntries.length){pSel.value=String(probeEntries[0]);pSel.dataset.autoinit='1'}
-  else pSel.value='';
-  const byProbe=byVars.filter(s=>pSel.value===''||String(s.probe)===String(pSel.value)),caseMap=new Map();
-  for(const item of byProbe)if(item.caseId!=null&&!caseMap.has(item.caseId))caseMap.set(item.caseId,caseById(item.caseId)||{id:item.caseId,name:item.caseName||`Case ${item.caseId}`});
+  // Resolve cases before probes. The previous byProbe -> caseMap path hid
+  // loaded cases as soon as the user selected a probe present only in Case A.
+  // Case choices must be based on the selected physical variables, not on
+  // a probe ID belonging to a different simulation.
+  const caseMap=new Map();
+  for(const item of byVars)if(item.caseId!=null&&!caseMap.has(item.caseId))
+    caseMap.set(item.caseId,caseById(item.caseId)||{id:item.caseId,name:item.caseName||`Case ${item.caseId}`});
   const caseOptions=[...caseMap.values()].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true}));
-  fSel.innerHTML='<option value="">'+tsdEsc(tsdUi('All matching cases','Todos los casos coincidentes'))+'</option>'+caseOptions.map(c=>`<option value="case:${c.id}">${tsdEsc(c.name||`${tsdUi('Case','Caso')} ${c.id}`)}</option>`).join('');
+  fSel.innerHTML='<option value="">'+tsdEsc(tsdUi('All matching cases','Todos los casos coincidentes'))+'</option>'+caseOptions.map(c=>`<option value="case:${tsdEsc(String(c.id))}">${tsdEsc(c.name||`${tsdUi('Case','Caso')} ${c.id}`)}</option>`).join('');
   if([...fSel.options].some(o=>o.value===oldF)&&!String(oldF).startsWith('family:'))fSel.value=oldF;else fSel.value='';
+  // Selecting another case must immediately offer *that case's* real probes.
+  // Keep a valid explicit probe; otherwise show All probes instead of a
+  // fabricated or arbitrarily selected probe from the previous case.
+  const byCase=byVars.filter(s=>!fSel.value||fSel.value===`case:${s.caseId}`);
+  const probeEntries=[...new Set(byCase.map(s=>String(s.probe)).filter(v=>v!==''&&v!=='null'&&v!=='undefined'))]
+    .sort((a,b)=>Number(a)-Number(b)||String(a).localeCompare(String(b),undefined,{numeric:true}));
+  pSel.innerHTML='<option value="">'+tsdEsc(tsdUi('All probes','Todas las sondas'))+'</option>'+probeEntries.map(v=>`<option value="${tsdEsc(v)}">${tsdEsc(tr('probe'))} ${tsdEsc(v)}</option>`).join('');
+  pSel.value=probeEntries.some(v=>String(v)===String(oldP))?String(oldP):'';
+  pSel.dataset.autoinit='1';
   const caseLabel=document.querySelector('label[for="timeSeriesFamily"]');if(caseLabel)caseLabel.textContent=tsdUi('Cases','Casos');
   const matching=timeSeriesOptionsBase().filter(tsdMatchesFilters),uniqueCases=new Set(matching.map(s=>s.caseId)).size;
+  const selectedCase=caseOptions.find(c=>`case:${c.id}`===fSel.value);
+  const caseContext=selectedCase?String(selectedCase.name||`${tsdUi('Case','Caso')} ${selectedCase.id}`):tsdUi('all matching cases','todos los casos coincidentes');
   document.getElementById('timeSeriesFocusBadge').textContent=`${matching.length} ${tsdUi('curves','curvas')}`;
   const pf=vars.find(f=>f.canonical===vSel.value),sf=vars.find(f=>f.canonical===secondary),plan=tsdAxisPlan(pf,sf);
   const allButton=document.getElementById('timeSeriesShowAllVars');if(allButton){allButton.classList.toggle('primary',showAll);allButton.classList.toggle('soft',!showAll);allButton.textContent=showAll?tsdUi('Showing all variables','Mostrando todas'):tsdUi('Show all variables','Mostrar todas las variables')}
   const primaryText=showAll?tsdUi('all variables','todas las variables'):(pf?localizedFieldName(pf):''),secondaryText=!showAll&&sf?localizedFieldName(sf):'';
   const probeText=pSel.value!==''?`${tr('probe')} ${pSel.value}`:tsdUi('all probes','todas las sondas');
   const varsText=secondaryText?`${primaryText} [Y-L] + ${secondaryText} [${plan.separate?'Y-R':'Y-L'}]`:primaryText;
-  document.getElementById('timeSeriesFilterHint').textContent=tsdUi(
-    `Showing ${matching.length} matching time-series curves across ${uniqueCases} case(s) · ${varsText} · ${probeText}.`,
-    `Mostrando ${matching.length} curvas temporales coincidentes en ${uniqueCases} caso(s) · ${varsText} · ${probeText}.`
-  )
-;
-  tsdUpdateSourceCatalog()
+  const filterHint=document.getElementById('timeSeriesFilterHint');
+  filterHint.setAttribute('role','status');filterHint.setAttribute('aria-live','polite');
+  filterHint.textContent=matching.length?tsdUi(
+    `Showing ${matching.length} matching time-series curves across ${uniqueCases} case(s) · ${caseContext} · ${varsText} · ${probeText}.`,
+    `Mostrando ${matching.length} curvas temporales coincidentes en ${uniqueCases} caso(s) · ${caseContext} · ${varsText} · ${probeText}.`
+  ):tsdUi(
+    `No curves match · ${caseContext} · ${varsText} · ${probeText}. Try All probes, All matching cases or Show all variables.`,
+    `No hay curvas coincidentes · ${caseContext} · ${varsText} · ${probeText}. Prueba Todas las sondas, Todos los casos coincidentes o Mostrar todas las variables.`
+  );
+  tsdUpdateSourceCatalog();tsdUpdateScientificEvidence()
 }
 function tsdPatchAssignments(){
   if(typeof assignments!=='function'||assignments.__tsdPatched)return;
-  const previous=assignments;assignments=function(vis){
+  const previous=assignments;
+  assignments=function(vis){
     const out=previous.apply(this,arguments);
     if(currentDataView!=='timeseries')return out;
-    const primary=document.getElementById('timeSeriesVariable')?.value||'',secondary=document.getElementById('timeSeriesVariable2')?.value||'';
-    if(!primary||!secondary||primary===secondary)return out;
-    const fields=tsdFields(timeSeriesOptionsBase()),pf=fields.find(f=>f.canonical===primary),sf=fields.find(f=>f.canonical===secondary),plan=tsdAxisPlan(pf,sf);
+    const plan=tsdPlotAxisPreflight(vis);
+    // An invalid chart is blocked at visibleCurrentSeries(), before it
+    // reaches the renderer. Do not invent third-axis coordinates here.
+    if(!plan.ok)return out;
+    // One physical quantity preserves explicit user axis choices.
+    if(plan.groups<=1)return out;
+    // Two distinct compatible source families get two distinct axes even
+    // when the variable names overlap across cases or user style is stale.
     for(const item of vis||[]){
-      if(item.axis==='Left'||item.axis==='Right')continue;
-      if(item?.field?.canonical===primary)out.set(item.id,plan.primary);
-      else if(item?.field?.canonical===secondary)out.set(item.id,plan.secondary)
+      const required=plan.axisById.get(item.id)||'left';
+      if(item.axis==='Left'||item.axis==='Right'){
+        // Preserve explicit choices only when they already agree with
+        // scientific separation; never merge incompatible source scales.
+        if(out.get(item.id)===required)continue
+      }
+      out.set(item.id,required)
     }
     return out
   };assignments.__tsdPatched=true
 }
+function tsdWireCaseFilterRefresh(){
+  const select=document.getElementById('timeSeriesFamily');
+  if(!select||select.dataset.tsdCaseRefreshWired==='1')return false;
+  // The original source's Case change handler redraws but never rebuilds
+  // the dependent Probe selector. Capture before its redraw and recompute
+  // with the newly selected case; attach only once across UI remounts.
+  select.dataset.tsdCaseRefreshWired='1';
+  select.addEventListener('change',()=>refreshTimeSeriesControls(),true);
+  return true
+}
 function tsdInstall(){
-  tsdInjectCss();if(!tsdEnsureUi())return false;
+  tsdPatchScientificLabels();tsdInjectCss();if(!tsdEnsureUi())return false;
   timeSeriesMatchesSelection=tsdMatchesFilters;
   refreshTimeSeriesControls=tsdRefreshTimeSeriesControls;
   tsdPatchAssignments();
+  tsdWireCaseFilterRefresh();
   const primary=document.getElementById('timeSeriesVariable'),secondary=document.getElementById('timeSeriesVariable2');
   if(primary&&!primary.dataset.tsdModeWired){
     primary.dataset.tsdModeWired='1';primary.addEventListener('change',()=>{delete primary.dataset.showAll},true)
@@ -199,4 +564,4 @@ function tsdInstall(){
   refreshTimeSeriesControls();return true
 }
 tsdInstall();
-window.FoamLensDualTimeSeries={tsdFieldAxisKey,tsdVariableSet,tsdPrimaryChoice,tsdMatchesVariable,tsdAxisPlan,tsdRefreshTimeSeriesControls};
+window.FoamLensDualTimeSeries={tsdFieldAxisKey,tsdVariableSet,tsdPrimaryChoice,tsdMatchesVariable,tsdAxisPlan,tsdPlotAxisPreflight,tsdUnverifiedColumn,tsdEvidenceFieldLabel,tsdSourceEvidence,tsdRefreshTimeSeriesControls};

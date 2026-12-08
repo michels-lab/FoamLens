@@ -1,0 +1,96 @@
+name: Granada official v1.8.10 to v1.8.25 installed upgrade
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/granada-official-windows-upgrade.yml'
+      - 'tools/granada_g29_actual_cross_version_upgrade.ps1'
+      - 'tools/granada_official_windows_upgrade.test.cjs'
+  push:
+    branches: [test/granada-official-upgrade-1810-1825]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: official-upgrade-1810-1825
+  cancel-in-progress: true
+jobs:
+  official-upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Validate source guards and PowerShell syntax
+        run: |
+          node --test tools/granada_g29_upgrade_guards.test.cjs tools/granada_official_windows_upgrade.test.cjs
+          if($LASTEXITCODE -ne 0){throw 'Official upgrade guards failed'}
+          $tokens=$null;$problems=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/granada_g29_actual_cross_version_upgrade.ps1').Path,[ref]$tokens,[ref]$problems)
+          if($problems.Count){throw 'Upgrade PowerShell parse failed'}
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.8.10
+          path: old-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.8.25
+          path: new-source
+          persist-credentials: false
+      - name: Verify exact release tags and installer identity
+        run: |
+          $old=(git -C old-source rev-parse HEAD).Trim()
+          $new=(git -C new-source rev-parse HEAD).Trim()
+          if($old -cne '768413b1f5ba7c6c77be0ddad98fbd741d210f48' -or $new -cne '88f62018c7604577b86fe6075588e6d3fb4a8991'){throw 'Official tag drift'}
+          $a=Select-String -Path old-source/desktop/installer/FoamLens.iss -Pattern '^AppId='
+          $b=Select-String -Path new-source/desktop/installer/FoamLens.iss -Pattern '^AppId='
+          if(-not $a -or -not $b -or $a.Line -cne $b.Line){throw 'Installer AppId differs'}
+          $newHost=Get-Content new-source/desktop/src/FoamLensDesktop/Program.cs -Raw
+          if(-not $newHost.Contains('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()') -or $newHost.Contains('Directory.GetFiles(AppRoot, "v*-*.js")')){throw 'New release trusted source unavailable'}
+          if(Test-Path -LiteralPath 'new-source/desktop/src/FoamLensDesktop/frontend/v99-granada-official-residue.js'){throw 'Marker exists in original release source'}
+      - name: Download official binaries and independently check pinned and sidecar SHA256
+        run: |
+          $assets=@(
+            @{v='1.8.10';kind='Setup';sha='662c4c4f7b82fe92fa601d3048b94cd43976447daf050b3a6b9eac18d0dbf0ae'},
+            @{v='1.8.10';kind='Portable';sha='e77ff7e56dc223531e6f996e09d6aba5a5877f48400d6fa9398d406f4ef3a62a'},
+            @{v='1.8.25';kind='Setup';sha='d909078542e6c24bdc5491eea5b6c555b087da1e0d48cc9ac9c81f7a4e533269'},
+            @{v='1.8.25';kind='Portable';sha='06cd7e15d2f8667c86e96def7ef475460b7d68c32a84a41df4d768a7e20b0af6'}
+          )
+          foreach($a in $assets){
+            $dir="official-$($a.v)"
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            $name="FoamLens-$($a.kind)-v$($a.v).exe"
+            $url="https://github.com/michels-lab/FoamLens/releases/download/v$($a.v)/$name"
+            Invoke-WebRequest -Uri $url -OutFile "$dir/$name"
+            Invoke-WebRequest -Uri "$url.sha256" -OutFile "$dir/$name.sha256"
+            $declared=((Get-Content "$dir/$name.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual=(Get-FileHash "$dir/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if($actual -cne $a.sha -or $declared -cne $a.sha){throw "Official digest mismatch: $name"}
+            if($a.kind -eq 'Portable'){Copy-Item "$dir/$name" "$dir/FoamLens.exe"}
+          }
+      - name: Build existing independent genuine Chromium storage probe
+        run: |
+          dotnet build tools/granada_g24_webview2_storage_probe/FoamLensG24StorageProbe.csproj -c Release -o storage-probe
+          if($LASTEXITCODE -ne 0){throw 'Storage probe build failed'}
+      - name: Actual official in-place upgrade with profile persistence
+        run: |
+          ./tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'official-1.8.10/FoamLens.exe' -NewExe 'official-1.8.25/FoamLens.exe' -OldInstaller 'official-1.8.10/FoamLens-Setup-v1.8.10.exe' -NewInstaller 'official-1.8.25/FoamLens-Setup-v1.8.25.exe' -ProbeDll 'storage-probe/FoamLensG24StorageProbe.dll' -OldSha '768413b1f5ba7c6c77be0ddad98fbd741d210f48' -MainSha '88f62018c7604577b86fe6075588e6d3fb4a8991' -OldVersion '1.8.10' -NewVersion '1.8.25' -WorkDir 'official-upgrade-disposable' -Report 'official-upgrade-evidence/report.json' -VerifyTrustedResidue
+          $r=Get-Content 'official-upgrade-evidence/report.json' -Raw | ConvertFrom-Json
+          if($r.oldOriginalRef -cne 'v1.8.10' -or $r.newOriginalVersion -cne '1.8.25' -or $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realLocalStoragePreserved -ne $true -or $r.realIndexedDbPreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or $r.releaseReady -ne $false){throw 'Incomplete actual upgrade evidence'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-v1810-v1825-upgrade-evidence
+          path: official-upgrade-evidence/
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,8 +1,54 @@
-# FoamLens Desktop v1.8.10
+# FoamLens Desktop v1.8.26
+
+**FoamLens Desktop v1.8.26 with frontend v51** is the [published stable Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26), exact source `da7141383a485910f64f52cfa3c610b2d35cf867`. [Windows/QuickCup, 36-slot G5, publisher and actual downloaded public executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/48159792509) SUCCESS. Adds independent optional actual color scales, physical time and projected XYZ axes to HD PNGs and adaptive numerical corrections. Owner physical acceptance remains pending. Strict snappy diagnostic-only; #386, #400 and #401 features excluded.
+
+## Previous published stable: v1.8.25
+
+[v1.8.25](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25) is the official published Windows stable (2026-11-28 UTC). [Protected publisher](https://github.com/michels-lab/FoamLens/actions/runs/46093586120) succeeded on exact source 88f62018c7604577b86fe6075588e6d3fb4a8991; Setup and Portable with SHA-256 sidecars.
+
+## Previous published stable: v1.8.24
+
+[v1.8.24](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.24) is historical; [publisher](https://github.com/michels-lab/FoamLens/actions/runs/45737560786) and [public binary audit](https://github.com/michels-lab/FoamLens/actions/runs/45738655721) passed.
+
+## Previous published stable: v1.8.23
+
+[v1.8.23](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.23) is a historical stable release.
+
+## Previous published stable: v1.8.22
+
+[v1.8.22](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.22) published with Setup, Portable and SHA256 sidecars after [exact source release workflow](https://github.com/michels-lab/FoamLens/actions/runs/45338202552) SUCCESS. Real B14/C14 feedback remains unresolved until owner rechecks the new version.
+
+## Previous published stable: v1.8.21
+
+**FoamLens Desktop v1.8.21 with frontend v51** is the [**published stable Windows release**](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.21) from exact source commit [`98f5a958`](https://github.com/michels-lab/FoamLens/commit/98f5a95895a402b9f52783c555b5dbbeebea3268). [QuickCup, native 64-bit Setup/Portable runtime and visual evidence](https://github.com/michels-lab/FoamLens/actions/runs/44594122858) **SUCCESS**, followed by [independent actual downloaded executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/44595471470) **SUCCESS**. B/C/D source selectors enumerate every imported OpenFOAM case and accurately distinguish unready 3D data; an initially empty A now starts on a genuinely-ready case when present. Original measured times, source fields and GPU renderers remain unchanged. The B14 case's actual indexing readiness and owner's physical Windows aesthetic acceptance were not proven by CI; direct GitHub binaries may be unsigned.
+
+## Previous published stable: v1.8.20
+
+**FoamLens Desktop v1.8.20 with frontend v51** is the [**published stable Windows release**](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.20). Exact source [`d1d1d9bd`](https://github.com/michels-lab/FoamLens/commit/d1d1d9bd65a8d5cba3963ca155e6961dfdeb0d22) passed [QuickCup B13/VTK, scientific field and camera tests, native 64-bit Setup/Portable processes and visual release gate](https://github.com/michels-lab/FoamLens/actions/runs/44405665755) (**SUCCESS**). [Independent public binary/sidecar download and SHA-256 integrity audit](https://github.com/michels-lab/FoamLens/actions/runs/44407597973) also **SUCCESS**. Includes the F2 Size-grip fourth-child layout correction, native select baseline/44px height fix, wrapped B caption and statistics, true A/B–C/D row alignment and derived Δ view ordering. Preserves measured OpenFOAM fields, no fabricated physics. Owner physical Windows display aesthetics/125–200% DPI are not certified by CI; unsigned GitHub binaries may trigger SmartScreen.
+
+## Previous published stable: v1.8.19
+
+**FoamLens Desktop v1.8.19 with frontend v51** is the [**published stable Windows release**](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.19), built from exact source commit [`16d3d323`](https://github.com/michels-lab/FoamLens/commit/16d3d3239b9b1baf1876eb493ffdf9025a38083d). The [protected original Windows/QuickCup/G5 release run](https://github.com/michels-lab/FoamLens/actions/runs/44393085250) passed and the [independent downloaded public executable and SHA-256 audit](https://github.com/michels-lab/FoamLens/actions/runs/44395146854) independently passed. Actual Windows Setup + Portable and both SHA-256 sidecars are publicly uploaded, not RC/draft. Corrects the owner-reported v1.8.18 scrollbar regression by fitting A/B and C/D in the available width, matching canvas baselines and keeping genuine per-view Case controls visible while advanced field/material editors expand only by request (PR #367). Original OpenFOAM cases and physical values remain unchanged. Direct unsigned GitHub executables can trigger SmartScreen; automated screenshot evidence does not certify physical Windows DPI or owner final visual acceptance.
+
+## Previous stable release: v1.8.18
+
+**FoamLens Desktop v1.8.18 with frontend v51** is now the [**published stable Windows release**](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.18). Exact release source commit [`e5b502e`](https://github.com/michels-lab/FoamLens/commit/e5b502e8356f964f117820e16a5cb5cda300083b) passed [original QuickCup B13, Windows installer + portable smoke, 36-slot native visual and release SHA-256 gates](https://github.com/michels-lab/FoamLens/actions/runs/44381050449) and [independent downloaded public executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/44382486071). It includes aligned A/B/C/D two-column viewports, immediately editable per-view OpenFOAM case and field menus, readable toolbar controls and atomic full physical-time metal/mold GPU snapshots ([PR #366](https://github.com/michels-lab/FoamLens/pull/366)). Original Web v51/frontend solvers are unchanged. Public GitHub binaries are unsigned; SmartScreen may warn. Native screenshot automation does not certify physical DPI or final owner acceptance.
+
+## Previous published stable: v1.8.17
 
 Native Windows host embedding the **FoamLens v51 frontend**.
 
-**FoamLens Desktop v1.8.10 with frontend v51** is the source candidate. It adds synchronized two-variable spatial profiles, seven 3D orientation controls, corrected Data/Field workspace ownership and faster native folder handoff and physical-time selectors. [Official latest Setup and Portable release](https://github.com/michels-lab/FoamLens/releases/latest). Publication is gated on packaged Windows, real OpenFOAM and SHA-256 checks; the [verified v1.8.7 release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.7) remains available until a newer version passes those gates. No owner-machine 3,008-file speedup has yet been measured.
+**FoamLens Desktop v1.8.17 with frontend v51** is the [**published stable Windows release**](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.17). Actual 64-bit Setup and Portable executables and both SHA-256 sidecars were published from exactly [`c4be18ecca5e2fc0df454508b2bd6b88f5b27aa5`](https://github.com/michels-lab/FoamLens/commit/c4be18ecca5e2fc0df454508b2bd6b88f5b27aa5) after the [protected Windows native release workflow](https://github.com/michels-lab/FoamLens/actions/runs/44234222264) finished **success**, including original QuickCup B13, Field/CAD/Time Series scientific tests, installed and Portable process smoke, native UI provenance and verification of downloaded public assets. [Original 3D Difference corrections](https://github.com/michels-lab/FoamLens/pull/361) prevent partial cell comparisons, old nonfinite frame ranges and crashes from 300,000-element array spreads, replacing full-range copies with a streaming O(N) reduction. [Read-only benchmark improvements](https://github.com/michels-lab/FoamLens/pull/362) bind the SHA to the full OpenFOAM source tree, including empty physical-time directories, but **do not establish a faster import on the owner's real 3,008-file case**. GitHub distribution can remain unsigned and Windows SmartScreen may warn. Native CSS viewport images and automated screenshots do not certify physical OS DPI at 125–200%, final owner aesthetic approval or independent CFD accuracy.
+
+## Previous verified release: v1.8.16
+
+**FoamLens Desktop v1.8.16 with frontend v51** is merged stable release source at commit [`2b993913`](https://github.com/michels-lab/FoamLens/commit/2b993913ffd036de6b5176ebd2bdafa86daefa8d). It preserves original OpenFOAM time/field provenance, fixes source-backed failed-frame invalidation for Field B/C/D, and lets independent C/D 3D reads start concurrently without inventing OpenFOAM data or forcing synchronized clocks. The [stable v1.8.16 Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.16) is **publicly published** with original Setup, Portable and both SHA-256 sidecars after the [exact-source Windows release workflow](https://github.com/michels-lab/FoamLens/actions/runs/44228227055) passed native QuickCup B13, installed/portable and 36-workspace checks. The separate [published-release audit](https://github.com/michels-lab/FoamLens/actions/runs/44230314224) also passed. Code integration alone would not have counted as publication. The nine original app workspaces (Home, About, Data, Field, Time Series, Field compare, Analysis, Review and Live) are captured on two native viewport widths for each of the independent installed and portable executable processes, creating **36 binary-bound UI slots**. Native CDP screenshots carry per-process SHA-256 receipts, without fabricating scientific data or graphics. G5's complete matrix is **technical evidence**, not a declaration of physical OS DPI 125–200% or owner aesthetic approval.
+
+The preceding [published stable v1.8.15](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.15) retains source-owned Time Series T1 dimensional/units guards, independent Field physical times and native visual provenance; those scientific protections remain in v1.8.16. A source version, candidate build or CI artifact is **not** a published public release: a new tag is created only by the protected main-branch `release:` workflow after source-exact native QuickCup, Setup/Portable runtime checks, 36-slot visual evidence, checksum sidecars and strict publishing gate pass. Direct GitHub executables may remain **unsigned**, and Windows SmartScreen can warn before first launch.
+
+## Windows GitHub release process
+
+The original `Build FoamLens Desktop for Windows` workflow validates actual physical source data and the installed native package. A `release:` main commit requests a stable version; only successful genuine Windows validation may publish it. No RC or paid certificate is required for direct GitHub distribution.
 
 ## Architecture
 
