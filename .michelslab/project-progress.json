@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "P0 shared contract merged; native Foundation 13/14 core PASS; #411/#408 reconciled repaired base; #412 scientific series coverage and #413 verified video encoder candidates in Windows CI",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/413",
-  "source_head_sha": "7506f0e21147158a3143431b5e9a2a80ab713a0e",
+  "phase": "Four functional PRs #411/#408/#412/#413 integrated after 18/18 exact PR workflows PASS; combined main Windows gate pending; #414 correct per-view/region scientific video legends; master #129 scoped static Store auditor fix pending",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/414",
+  "source_head_sha": "0d4a282919b18ad58de7f2ff1fceb3876259e788",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,16 +161,16 @@
       ]
     }
   ],
-  "next_step": "Complete exact-head Windows/QuickCup and rendered export tests, merge eligible nonoverlapping #411/#408/#412/#413; #386 strict snappy remains blocked by 144/132/489 concave cells and 96 underdetermined conformal-band cells; #405 overlaps #386. Owner physical/DPI/B14/C14 and scientific acceptance remain pending. Store submission paused; separate master distribution auditor overlap #51.",
-  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. #386 full actual core jobs 147892115707/147892115824 PASS including typed receipt; both strict snappy jobs FAIL. #411/#408 previous Windows failure same README literal on stale base, QuickCup PASS, now exact candidate blobs preserved on repaired main. #412 39 direct V8 assertions plus G38 CI PASS; #413 10 direct V8 assertions including old canvas reset, Field contract CI PASS; not WebView2 or actual codec proof. All four Windows builds pending at checkpoint. #410 merged after two exact governance CI PASS and canonical body equality. No functional milestone/owner acceptance or release change.",
+  "next_step": "Complete exact integrated Windows 48188448480 and #414 Windows 48188914317; review actual video recording and rendered multi-panel figures; stable release only after applicable gates. #386 strict snappy 144/132/489 concave + 96 underdetermined cells remains red, #405 overlapping WSL staging retained. Owner real B14/C14/DPI/scientific acceptance separate. Master #129 Python CI and audit refresh; Store submission paused.",
+  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. 18/18 individual PR workflows PASS incl native QuickCup, Setup and Portable smoke, exact PNG header/dimensions/content and independent photo overlays/restore, G5 36/36 capture slots, no physical monitor acceptance. All four merged nonoverlapping. Combined main Windows pending due main CI queue; intermediate main runs cancelled, not counted as PASS. #414 11 direct V8 checks + syntax and 4/5 workflows PASS, native pending; actual codec and pixels not verified by adapter. Master #129 10 direct regex checks incl real old failure and unsafe guard negatives; Python CI pending; source Store guard unchanged. No new public binary, original simulation or signing claim.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "7df58d89b8f5dffaeb92cc033f4a358377528d51",
-    "scope": "Converge existing candidates; validate native CAD receipts; correct scientific CSV/JSON coverage and actual video media integrity",
+    "source_code_sha": "75100b7fd5ed04370a3bfe622ffa624bec033a5f",
+    "scope": "Converge and integrate thesis export, scientific case health, series coverage and video integrity; repair wrong video legend and scoped master Store auditor",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -287,9 +287,23 @@
       "https://github.com/michels-lab/FoamLens/pull/413",
       "https://github.com/michels-lab/FoamLens/commit/7506f0e21147158a3143431b5e9a2a80ab713a0e",
       "https://github.com/michels-lab/FoamLens/actions/runs/48186253539",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48186253506"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48186253506",
+      "https://github.com/michels-lab/FoamLens/commit/cf9bfdba26d79e465df09002cd96e428d9f7ff51",
+      "https://github.com/michels-lab/FoamLens/commit/0fc7ec3eb937035253c1d18d92d5259ed3747082",
+      "https://github.com/michels-lab/FoamLens/commit/73404c105e4747a0c036dc99f72387a01cb06fb2",
+      "https://github.com/michels-lab/FoamLens/commit/75100b7fd5ed04370a3bfe622ffa624bec033a5f",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188448480",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188448571",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188448495",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188448503",
+      "https://github.com/michels-lab/FoamLens/pull/414",
+      "https://github.com/michels-lab/FoamLens/commit/0d4a282919b18ad58de7f2ff1fceb3876259e788",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188914317",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48188914320",
+      "https://github.com/michels-lab/Michel-Software-Standards/pull/129",
+      "https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48189311410"
     ],
-    "pending": "Complete exact-head Windows/QuickCup and rendered export tests, merge eligible nonoverlapping #411/#408/#412/#413; #386 strict snappy remains blocked by 144/132/489 concave cells and 96 underdetermined conformal-band cells; #405 overlaps #386. Owner physical/DPI/B14/C14 and scientific acceptance remain pending. Store submission paused; separate master distribution auditor overlap #51."
+    "pending": "Complete exact integrated Windows 48188448480 and #414 Windows 48188914317; review actual video recording and rendered multi-panel figures; stable release only after applicable gates. #386 strict snappy 144/132/489 concave + 96 underdetermined cells remains red, #405 overlapping WSL staging retained. Owner real B14/C14/DPI/scientific acceptance separate. Master #129 Python CI and audit refresh; Store submission paused."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
