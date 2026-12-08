@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.27 exact-main protected publisher pending; v1.8.26 verified stable; #386 optional spacing balance and native failure receipts; #405 inherited strict CAD failures confirmed on main",
+  "phase": "v1.8.26 verified stable; v1.8.27 exact publisher queued; #386 four conformal recovery controls PASS on actual Foundation 13/14; #405 inherited strict failures; #407 optional figure provenance archive in QA",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/404",
   "source_head_sha": "9e0846f3952d004a956813c9145003fcdae4a69c",
   "latest_verified_stable": "v1.8.26",
@@ -158,8 +158,8 @@
       ]
     }
   ],
-  "next_step": "Verify exact v1.8.27 protected Windows/official publication, then native #386 balanced/offset fixtures and strict failure receipt summary; resolve #405 inherited baseline strict failures without bypassing gates; no owner scientific acceptance inferred.",
-  "limitations": "8/15 verified, V2 N/D; new CAD plan tested with JS adapters only. Old aligned recovery controls verified by actual Foundation 13/14. Original strict octree fails on both baseline and #405 (144/132/585 concave cells); #386 has additional determinant failure. WSL candidate not merged. Exact release publisher pending; no new public assets. Physical owner cases/experimental/DPI pending.",
+  "next_step": "Complete protected v1.8.27 publisher and official download audit; validate #407 actual Node/WebView2 and integrate if all exact gates pass; reconcile #386/#405 without suppressing strict native octree failures; owner physical/experimental gates pending.",
+  "limitations": "8/15 verified milestones unchanged, V2 N/D. Four production recovery fixtures passed actual Foundation 13/14, not general CAD or CFD acceptance. Original #386 strict failures 144/132/489 concave and 96 low-determinant cells remain. #405 Windows/global PASS but inherited strict CAD FAIL and cancelled security job. #407 520 V8 adapter assertions, actual Node/Windows pending; metadata and PNG digest not field hashes. No new release or owner acceptance.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
@@ -167,7 +167,7 @@
     "verified_milestones": 8,
     "total_milestones": 15,
     "source_code_sha": "0905112d8755fd163faf808a72cb73fffaa8a08f",
-    "scope": "Extend existing CAD recovery with optional monotonic adjacent spacing balance, explicit cell budgets and two actual production-generated native fixtures; preserve detailed quality failure receipts; compare #405 failures to versioned main baseline; maintain exact publisher and sync master.",
+    "scope": "Extend existing CAD recovery with optional monotonic adjacent spacing balance, explicit cell budgets and two actual production-generated native fixtures; preserve detailed quality failure receipts; compare #405 failures to versioned main baseline; maintain exact publisher and sync master.; independent optional exact PNG provenance ZIP for single/multipanel/separate exports (#407), confirm new actual Foundation results and structured failure receipts",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -211,9 +211,17 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48177087666",
       "https://github.com/michels-lab/FoamLens/actions/runs/48175729576",
       "https://github.com/michels-lab/FoamLens/actions/runs/48175729561",
-      "https://github.com/michels-lab/FoamLens/commit/8114f8786109e3954f64524fa180d993b908597d"
+      "https://github.com/michels-lab/FoamLens/commit/8114f8786109e3954f64524fa180d993b908597d",
+      "https://github.com/michels-lab/FoamLens/pull/407",
+      "https://github.com/michels-lab/FoamLens/commit/c1d5d415e5d62aa30e4488a1bdb39862d5531411",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48178570072",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48178570180",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48177087666/job/147869886650",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48177087666/job/147869886624",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175081202",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175081227"
     ],
-    "pending": "Verify exact v1.8.27 protected Windows/official publication, then native #386 balanced/offset fixtures and strict failure receipt summary; resolve #405 inherited baseline strict failures without bypassing gates; no owner scientific acceptance inferred."
+    "pending": "Complete protected v1.8.27 publisher and official download audit; validate #407 actual Node/WebView2 and integrate if all exact gates pass; reconcile #386/#405 without suppressing strict native octree failures; owner physical/experimental gates pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
