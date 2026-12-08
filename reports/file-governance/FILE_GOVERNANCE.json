@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 592,
-  "classified_files_total": 588,
-  "docs_content_inspected": 162,
+  "tracked_files_total": 595,
+  "classified_files_total": 591,
+  "docs_content_inspected": 165,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 154,
+    "document": 157,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "ac139b04939af60ef7259ee9cae245349c756b2e5098746961949fedb02cca98",
-  "evidence_fingerprint": "1d44de683d804b2ab54130df6339e2449a40fc25eee38defb5c2acd745280f55",
+  "inventory_fingerprint": "295c2e5f4541c69bad60dd44d05e71f20950ecc5a58980130296e485c8e98c8b",
+  "evidence_fingerprint": "64f61e63989b7631351deb8f87580be50834a6f5fd2e6018ad4f3715f0c4331a",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -904,7 +904,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0e23cfcdc83d471f416257ca4e4c9d8a6364df28"
+      "blob": "6b088786b2343c19b9a8c50bc3f52079f41627ff"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-solidification-analysis.js",
@@ -946,7 +946,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d7d9675a8966b26bf29e403ca3b83d8e1f637a0e"
+      "blob": "ebc78143fbc220cd837530ea1dced6479f48d617"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1212,7 +1212,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "840138a3ef2e3ce6caa922917acd41b6d8bff991"
+      "blob": "bb5dd683eaeb446cbd3f6ac929c73e96e93220fa"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -1674,7 +1674,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "97e4de8286d2ca667d9d5afb86ac5d744ece5f8a"
+      "blob": "59da2d6f2540656b4ad85a2b744e2ec8656aedd0"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -1961,7 +1961,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ee708c5c9755522fa39dbc383557ba43cf875af0"
+      "blob": "ac2a8172a7e966f2e66268d980636977f95ef631"
     },
     {
       "path": "desktop/tests/review-case-binding.test.cjs",
@@ -1989,7 +1989,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "07d3104a158de69c16a218640256289895d37433"
+      "blob": "b10814169a5c19f53cdbef55cf43f42e054dc1a0"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -2510,6 +2510,13 @@
       "blob": "e726a11107fa6c2c722a1ca5fe369da63b11318c"
     },
     {
+      "path": "docs/GRANADA_CASE_HEALTH_RANK_RESTART_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ea1c67712ef89381c023c7c3dc2ad5d5ef83375a"
+    },
+    {
       "path": "docs/GRANADA_CELL_ARRIVAL_RESIDENCE_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2958,6 +2965,13 @@
       "blob": "9aae97ff694bf4a58b89aec1564bbd48391e9649"
     },
     {
+      "path": "docs/GRANADA_SERIES_EXPORT_COVERAGE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "3273295fe1d65dad1dfb8133383f5417532b23e3"
+    },
+    {
       "path": "docs/GRANADA_SPATIAL_FULL_DOMAIN_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3005,6 +3019,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "2130ccc48ad3666b03fb505e5ba742a77e4cbe41"
+    },
+    {
+      "path": "docs/GRANADA_VIDEO_ENCODER_EVIDENCE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5bb9e6d7ccf29b326ab3da2127048f634371bc48"
     },
     {
       "path": "docs/GRANADA_VOLUME_RESAMPLE_2026-11-27.md",
@@ -4150,11 +4171,11 @@
   ],
   "findings": [
     {
-      "id": "b891825a731751b9",
+      "id": "caf08e7a19c70011",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/field-view.test.cjs, desktop/tests/multipanel-performance.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
