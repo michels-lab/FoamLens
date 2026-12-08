@@ -1,0 +1,3 @@
+# Granada — custom thesis figure raster and output verification
+
+Existing presets retained; 4K/8K and custom width/height available, exact raster preserved for separate panels with custom/4K/8K. Visible 3D DOM order preserved, plot remains last. Readable title and panel layout fail closed instead of clipping. Plain PNG and ZIP paths verify actual encoded IHDR dimensions and terminal chunk with bounded reads. Temporary 256 MiB RGBA allocation budget per composite canvas and 32767 pixel side guard; not a data/cell limit. Existing GPU limits still apply, no upscaling or source mutation. 16 direct V8 checks and source/test syntax PASS; actual WebView2 render, large allocation and CI pending.
