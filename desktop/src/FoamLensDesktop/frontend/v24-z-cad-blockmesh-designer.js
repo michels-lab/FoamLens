@@ -239,6 +239,80 @@ function cmbConformalRecovery(input,bounds,cfg,advanced,maxAdjacentRatio=null){
  if(onGrid.length)blockers.push('retained-point-on-grid-plane');
  return {schema:'foamlens/conformal-recovery-plan/1',axes,plan,settings,originalCells:original.cellCount,maxAdjacentRatio,unbalancedCells:unbalancedCounts.reduce((a,b)=>a*b,1),axisEvidence,clearances,onGrid,blockers,nativeEligible:!blockers.length,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
 }
+// Exact, deliberately narrow solid recognition. Bounds alone are never a
+// CAD-fit proof: require twelve outward corner triangles covering all six
+// faces, with a shared diagonal per face. Reject curved/rotated/subdivided STL.
+function cmbClosedCuboid(bytes){
+ const {min,max}=cmbRecoveryStlBounds(bytes),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(v.getUint32(80,true)!==12||min.some((x,d)=>!(max[d]>x)))throw Error('Only a closed axis-aligned cuboid with 12 corner triangles is supported');
+ const faces=Array.from({length:6},()=>[]);
+ for(let i=0;i<12;i++){
+  const p=Array.from({length:3},(_,j)=>Array.from({length:3},(_,d)=>v.getFloat32(96+i*50+j*12+d*4,true)));
+  const bits=p.map(q=>q.map((x,d)=>{if(x===min[d])return 0;if(x===max[d])return 1;throw Error('STL contains a non-corner vertex; not an exact cuboid')}));
+  const ids=bits.map(q=>q[0]+2*q[1]+4*q[2]);
+  if(new Set(ids).size!==3)throw Error('Degenerate cuboid triangle');
+  const flat=[0,1,2].filter(d=>bits.every(q=>q[d]===bits[0][d]));
+  if(flat.length!==1)throw Error('Non-planar cuboid face');
+  const d=flat[0],side=bits[0][d],u=p[1].map((x,j)=>x-p[0][j]),z=p[2].map((x,j)=>x-p[0][j]),n=u[(d+1)%3]*z[(d+2)%3]-u[(d+2)%3]*z[(d+1)%3];
+  if(!Number.isFinite(n)||!(side?n>0:n<0))throw Error('Cuboid triangles must have outward winding');
+  faces[2*d+side].push(ids)
+ }
+ for(const face of faces){
+  if(face.length!==2||new Set(face.flat()).size!==4)throw Error('Incomplete or duplicated cuboid face');
+  const shared=face[0].filter(id=>face[1].includes(id));
+  const diagonal=shared[0]^shared[1];
+  if(shared.length!==2||![3,5,6].includes(diagonal))throw Error('Cuboid face does not have a shared diagonal');
+ }
+ const volume=max.reduce((p,x,d)=>p*(x-min[d]),1);
+ if(!Number.isFinite(volume)||volume<=0)throw Error('Invalid cuboid volume');
+ return {min,max,volume_m3:volume,triangles:12,method:'exact float32 outward corner cuboid'}
+}
+function cmbCuboidRegions(input,sources,background,spacing,ratio=null){
+ const original=cmbPlan(input);
+ if(original.unassignedCells!==original.cellCount||String(input.zones||'').trim())throw Error('Export or clear existing zones before planning separate CAD regions');
+ if(original.axes.some(a=>a.grading.some(g=>g!==1)))throw Error('Cuboid region planner requires unit grading');
+ background=cmbName(background);
+ if(!Array.isArray(sources)||sources.length<1||sources.length>8||!Number.isFinite(spacing)||spacing<=0)throw Error('Select 1–8 closed cuboids and a positive cell size in meters');
+ if(ratio!==null&&(!Number.isFinite(ratio)||ratio<1.25||ratio>4))throw Error('Adjacent spacing ratio must be 1.25–4 or disabled');
+ const names=new Set([background]),solids=sources.map(({name,bytes})=>{
+  name=cmbName(name);if(names.has(name))throw Error('Region names must be unique');names.add(name);
+  const q=cmbClosedCuboid(bytes);
+  if(q.min.some((x,d)=>x<=original.axes[d].points[0]||q.max[d]>=original.axes[d].points.at(-1)))throw Error('Cuboids must lie strictly inside the existing outer domain');
+  return {name,...q}
+ });
+ // A zero gap (face, edge or corner contact) needs a separate CAD interface
+ // model. For this restricted tool, reject it instead of inventing topology.
+ for(let i=0;i<solids.length;i++)for(let j=0;j<i;j++)
+  if(solids[i].min.every((lo,d)=>lo<=solids[j].max[d]&&solids[i].max[d]>=solids[j].min[d]))throw Error('Touching or overlapping cuboids are not supported');
+ const diagnostics=[],axes=original.axes.map((axis,d)=>{
+  const points=[...new Set([...axis.points,...solids.flatMap(q=>[q.min[d],q.max[d]])])].sort((a,b)=>a-b);
+  if(points.length>17)throw Error('Cuboid region plan exceeds current axis interval budget');
+  let old=0;
+  const counts=points.slice(1).map((hi,i)=>{
+   const lo=points[i];while(old<axis.counts.length-1&&lo>=axis.points[old+1])old++;
+   const target=Math.min(spacing,(axis.points[old+1]-axis.points[old])/axis.counts[old]);
+   // At least two cells in every projected band, including thin exterior gaps.
+   const n=Math.max(2,Math.ceil((hi-lo)/target-1e-12));
+   if(!Number.isSafeInteger(n)||n>10000)throw Error('Cuboid region interval exceeds cell budget');return n
+  });
+  const b=cmbBandSpacing(points,counts,ratio);diagnostics.push({axis:'XYZ'[d],...b});
+  return [String(points[0]),...points.slice(1).map((hi,i)=>hi+' '+b.counts[i]+' 1')].join('\n')
+ });
+ const plain=cmbPlan({...input,axes,zones:''}),zoneRows=[],volumes=Object.fromEntries([...names].map(name=>[name,0]));
+ for(const b of plain.blocks){
+  const match=solids.filter(q=>b.ijk.every((n,d)=>plain.axes[d].points[n]>=q.min[d]&&plain.axes[d].points[n+1]<=q.max[d]));
+  if(match.length>1)throw Error('Ambiguous material block');
+  const name=match[0]?.name??background;zoneRows.push(b.ijk.join(' ')+' '+name);volumes[name]+=b.volume
+ }
+ const zones=zoneRows.join('\n'),plan=cmbPlan({...input,axes,zones});
+ for(const q of solids)if(Math.abs(volumes[q.name]/q.volume_m3-1)>1e-10||!plan.zoneCells[q.name])throw Error('CAD volume partition mismatch');
+ const interfaces=solids.map(q=>{
+  const faces=plan.interfaces.filter(v=>v.zones.includes(q.name)&&v.zones.includes(background)),area=faces.reduce((n,v)=>n+v.area_m2,0),expectedArea=[0,1,2].reduce((n,d)=>n+2*(q.max[(d+1)%3]-q.min[(d+1)%3])*(q.max[(d+2)%3]-q.min[(d+2)%3]),0);
+  if(!Number.isFinite(area)||Math.abs(area/expectedArea-1)>1e-10)throw Error('CAD interface area partition mismatch');
+  return {region:q.name,background,plannedFaces:faces.reduce((n,v)=>n+v.plannedFaces,0),area_m2:area}
+ });
+ return{schema:'foamlens/exact-cuboid-region-plan/1',axes,zones,plan,background,solids,volumes,interfaces,spacing,ratio,diagnostics,nativeEligible:plan.cellCount<=200000,sourceShape:'exact closed axis-aligned 12-triangle cuboids only',meshGenerated:false,interfaceVerified:false,qualityCertified:false}
+}
 function cmbDictionary(p){
   const list=a=>'('+a.join(' ')+')';
   return 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object blockMeshDict;\n}\n\n// Cartesian plan only; review and run in a new case.\nscale 1;\n\nvertices\n(\n'+p.vertices.map(v=>'    '+list(v)).join('\n')+'\n);\n\nblocks\n(\n'+p.blocks.map(b=>'    hex '+list(b.vertices)+(b.zone?' '+b.zone:'')+' '+list(b.counts)+' simpleGrading '+list(b.grading)).join('\n')+'\n);\n\nedges ();\n\nboundary\n(\n'+p.boundary.map(patch=>'    '+patch.name+'\n    {\n        type patch;\n        faces\n        (\n'+patch.faces.map(f=>'            '+list(f)).join('\n')+'\n        );\n    }').join('\n')+'\n);\n\nmergePatchPairs ();\n'
@@ -558,6 +632,7 @@ function cmbMount(){
     '<p class="cgNotice">'+tr('Coordinates in meters. First line: start. Each next line: end / cells / expansion ratio. Shared axis intervals ensure matching tangential subdivisions. No curved edges or automatic CAD fitting yet.','Coordenadas en metros. Primera línea: inicio. Siguientes: fin / celdas / relación de expansión. Intervalos compartidos aseguran subdivisión tangencial compatible. Aún sin arcos ni ajuste automático al CAD.')+'</p>'+
     '<button class="btn soft" id="cmbBounds" type="button">'+tr('Use visible CAD bounds','Usar límites CAD visibles')+'</button>'+
     '<details><summary>'+tr('Conformal CAD resolution bands (alternative to local octree refinement)','Bandas de resolución CAD conformes (alternativa al refinamiento octree local)')+'</summary><div class="cgTools"><label>'+tr('Fine spacing [m]','Paso fino [m]')+' <input id="cmbBandFine" placeholder="0.001"></label><label>'+tr('Coarse spacing [m]','Paso grueso [m]')+' <input id="cmbBandCoarse" placeholder="0.004"></label><label>'+tr('Fine-band padding [m]','Margen de banda fina [m]')+' <input id="cmbBandPad" value="0"></label><label><input id="cmbBandProtectClearance" type="checkbox" checked> '+tr('Protect one-cell exterior clearances','Proteger separaciones exteriores de una celda')+'</label><label><input id="cmbBandProtectGaps" type="checkbox"> '+tr('Protect one-cell projected CAD gaps','Proteger separaciones CAD proyectadas de una celda')+'</label><label>'+tr('Max adjacent cell-size ratio (optional)','Relación máxima de tamaños vecinos (opcional)')+' <input id="cmbBandMaxRatio" placeholder="2"></label><button class="btn soft" id="cmbBandPreview" type="button">'+tr('Preview bands','Previsualizar bandas')+'</button><button class="btn soft" id="cmbBandApply" type="button" disabled>'+tr('Apply preview to Cartesian plan','Aplicar vista previa al plan cartesiano')+'</button></div><p id="cmbBandStatus" class="cgNotice" aria-live="polite"></p><p class="cgNotice">'+tr('Uses all visible CAD bounds and existing outer domain, with shared axis planes and fine spacing through CAD bands. Tensor-product refinement extends across the domain. Applying replaces axis subdivisions only; use surface levels 0 0 for a separate no-octree snappy experiment. Does not change snap, layers, boxes or run settings.','Usa límites de todos los CAD visibles y dominio exterior existente, planos compartidos y paso fino en bandas CAD. El refinamiento tensorial se extiende por el dominio. Aplicar sustituye solo subdivisiones de ejes; usa niveles 0 0 para un experimento snappy separado sin octree. No modifica snap, capas, cajas ni ajustes de ejecución.')+'</p></details>'+
+    '<details><summary>'+tr('Exact rectangular material regions (no octree)','Regiones rectangulares exactas de material (sin octree)')+'</summary><p class="cgNotice">'+tr('Only closed, outward, axis-aligned STL cuboids with 12 corner triangles, strictly inside the current outer domain. No touching, overlapping, curved or nested shapes. Assign names explicitly; background fills the remainder. No boundary conditions or solver inferred.','Solo cuboides STL cerrados, orientados hacia fuera, alineados a ejes y con 12 triángulos de esquina, estrictamente dentro del dominio exterior. Sin contacto, solapamiento, curvas ni anidamiento. Asigna nombres explícitos; el fondo llena el resto. No se infieren condiciones de frontera ni solver.')+'</p><div class="cgTools"><button id="cmbBoxRegionList" class="btn soft" type="button">'+tr('List visible cuboids','Listar cuboides visibles')+'</button><label>'+tr('Background region','Región de fondo')+' <input id="cmbBoxRegionBackground" placeholder="mold"></label><label>'+tr('Maximum spacing [m]','Paso máximo [m]')+' <input id="cmbBoxRegionSpacing" placeholder="0.001"></label><label>'+tr('Maximum adjacent ratio (optional)','Relación vecina máxima (opcional)')+' <input id="cmbBoxRegionRatio" placeholder="2"></label></div><p id="cmbBoxRegionSources" class="cgNotice"></p><label>'+tr('One explicit region name per listed source, in order','Un nombre explícito de región por fuente listada, en orden')+'<textarea id="cmbBoxRegionNames" rows="3" style="width:100%;box-sizing:border-box"></textarea></label><div class="cgTools"><button id="cmbBoxRegionPreview" type="button" class="btn soft">'+tr('Preview material partition','Previsualizar partición de materiales')+'</button><button id="cmbBoxRegionExport" type="button" disabled class="btn soft">'+tr('Export exact plan ZIP','Exportar plan exacto ZIP')+'</button><button id="cmbBoxRegionApply" type="button" disabled class="btn soft">'+tr('Apply split-region plan','Aplicar plan de regiones separadas')+'</button></div><pre id="cmbBoxRegionStatus" class="cgNotice" style="white-space:pre-wrap" aria-live="polite"></pre></details>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">'+['X','Y','Z'].map(a=>'<label>'+a+' [m]<textarea id="cmb'+a+'" rows="4" placeholder="0\n0.01 10 1" style="display:block;width:100%;box-sizing:border-box"></textarea></label>').join('')+'</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px">'+['xMin','xMax','yMin','yMax','zMin','zMax'].map((p,i)=>'<label>'+p+'<input id="cmbPatch'+i+'" value="'+p+'" style="width:100%"></label>').join('')+'</div>'+
     '<p class="cgNotice">'+tr('Explicit cell zones: i j k zone, zero-based. Click a block in the slice to assign the typed zone. Blank zone clears it. Exterior patches remain generic patch; no BC is inferred.','Zonas de celdas: i j k zona, desde cero. Pulsa un bloque del corte para asignar la zona escrita; vacío la elimina. Fronteras externas tipo patch; no se infieren BC.')+'</p>'+
@@ -715,6 +790,55 @@ function cmbMount(){
    recoveryPreview=null;el('cmbRecoveryApply').disabled=true;el('cmbRecoveryExport').disabled=true;build();
    el('cmbRecoveryStatus').textContent=cgUi('Separate no-octree plan applied. Review snap, layers and retained point before running.','Plan separado sin octree aplicado. Revisa snap, capas y punto retenido antes de ejecutar.')
   }catch(e){el('cmbRecoveryStatus').textContent=e.message}};
+  let boxRegionSelection=null,boxRegionPreview=null;
+  function boxRegionInvalidate(){
+   boxRegionPreview=null;el('cmbBoxRegionApply').disabled=true;el('cmbBoxRegionExport').disabled=true;
+  }
+  function boxRegionInputs(){
+   if(nativeTask)throw Error('Finish or cancel the native operation first');
+   const selected=cmbVisibleSurfaces();
+   const sources=selected.map(v=>({part:v.part,unit:v.model.unit,sourceName:String(v.model.name||v.model.filename||'CAD'),stlBase64:cgBytesToBase64(v.bytes)}));
+   const sourceKey=JSON.stringify(sources);
+   if(!boxRegionSelection||boxRegionSelection!==sourceKey)throw Error(cgUi('Visible CAD changed; list and name the current parts again','Cambió el CAD visible; lista y nombra las partes actuales nuevamente'));
+   const names=el('cmbBoxRegionNames').value.trim().split(/\r?\n/).map(v=>v.trim()),background=el('cmbBoxRegionBackground').value.trim(),spacing=cmbNumber(el('cmbBoxRegionSpacing').value),ratioText=el('cmbBoxRegionRatio').value.trim(),ratio=ratioText?cmbNumber(ratioText):null;
+   if(names.length!==selected.length||names.some(v=>!v))throw Error('One nonempty region name per visible source is required');
+   const originalInput=input(),key=JSON.stringify({originalInput,sources,names,background,spacing,ratio,version:el('cmbVersion').value,distribution:el('cmbDistribution').value});
+   return{key,selected,sources,names,background,spacing,ratio,originalInput}
+  }
+  el('cmbBoxRegionList').onclick=()=>{
+   boxRegionSelection=null;boxRegionInvalidate();el('cmbBoxRegionSources').textContent='';el('cmbBoxRegionNames').value='';
+   try{
+    const selected=cmbVisibleSurfaces();if(!selected.length)throw Error('No visible CAD surfaces');
+    const sources=selected.map(v=>({part:v.part,unit:v.model.unit,sourceName:String(v.model.name||v.model.filename||'CAD'),stlBase64:cgBytesToBase64(v.bytes)}));
+    const checks=selected.map(v=>cmbClosedCuboid(v.bytes));boxRegionSelection=JSON.stringify(sources);
+    el('cmbBoxRegionSources').textContent=sources.map((v,i)=>(i+1)+' · '+v.sourceName+' / '+v.part+' · '+checks[i].volume_m3.toPrecision(6)+' m³').join(' | ');
+    el('cmbBoxRegionStatus').textContent=cgUi('All listed parts match the exact cuboid contract. Name them explicitly.','Las partes listadas cumplen el contrato de cuboide exacto. Nómbralas explícitamente.')
+   }catch(e){el('cmbBoxRegionStatus').textContent=e.message}
+  };
+  for(const id of ['cmbBoxRegionNames','cmbBoxRegionBackground','cmbBoxRegionSpacing','cmbBoxRegionRatio'])el(id).oninput=boxRegionInvalidate;
+  el('cmbBoxRegionPreview').onclick=()=>{
+   boxRegionInvalidate();try{
+    const q=boxRegionInputs(),v=cmbCuboidRegions(q.originalInput,q.selected.map((s,i)=>({name:q.names[i],bytes:s.bytes})),q.background,q.spacing,q.ratio);
+    boxRegionPreview={key:q.key,value:v};el('cmbBoxRegionExport').disabled=false;el('cmbBoxRegionApply').disabled=!v.nativeEligible;
+    el('cmbBoxRegionStatus').textContent=cgUi('Planned cells: ','Celdas previstas: ')+v.plan.cellCount+'\n'+Object.entries(v.volumes).map(([name,vol])=>name+': '+v.plan.zoneCells[name]+' cells · '+vol.toPrecision(6)+' m³').join('\n')+'\n'+v.interfaces.map(i=>i.region+' ↔ '+i.background+': '+i.plannedFaces+' faces · '+i.area_m2.toPrecision(6)+' m²').join('\n')+'\n'+(v.nativeEligible?cgUi('Ready to apply plan; not generated or certified.','Plan listo para aplicar; no generado ni certificado.'):cgUi('Native budget exceeded; export plan only.','Presupuesto nativo superado; solo exportar plan.'))
+   }catch(e){el('cmbBoxRegionStatus').textContent=e.message}
+  };
+  function boxRegionCurrent(){
+   const q=boxRegionInputs();if(!boxRegionPreview||q.key!==boxRegionPreview.key)throw Error('Inputs or CAD bytes changed; preview again');return{q,v:boxRegionPreview.value}
+  }
+  el('cmbBoxRegionExport').onclick=()=>{try{
+   const {q,v}=boxRegionCurrent(),meta={...v,originalInput:q.originalInput,sources:q.sources.map(({stlBase64,...x},i)=>({...x,region:q.names[i],file:'surface_'+(i+1)+'.stl'})),version:el('cmbVersion').value,distribution:el('cmbDistribution').value};
+   const entries=[{name:'region-plan.json',data:JSON.stringify(meta,null,2)},{name:'system/blockMeshDict',data:cmbDictionary(v.plan)},{name:'README.txt',data:'Exact cuboid plan, not a native mesh. Run blockMesh, checkMesh and splitMeshRegions in a new isolated case. Review both interface patches and BCs; no solver or physical material properties inferred.\n'}];
+   q.selected.forEach((x,i)=>entries.push({name:'source/'+meta.sources[i].file,data:x.bytes}));
+   if(v.nativeEligible)entries.push({name:'native-request.json',data:JSON.stringify({...cmbNativePayload(v.plan,el('cmbVersion').value,true),distribution:el('cmbDistribution').value},null,2)});
+   cgDownloadZip('FoamLens-cuboid-region-plan.zip',cgStoreZip(entries))
+  }catch(e){el('cmbBoxRegionStatus').textContent=e.message}};
+  el('cmbBoxRegionApply').onclick=()=>{try{
+   const {v}=boxRegionCurrent();if(!v.nativeEligible)throw Error('Native budget exceeded');
+   if(!window.confirm(cgUi('Replace axes and zones with this separate blockMesh plan, disable snappy and enable region splitting? Export any previous mesh first. No run starts.','¿Sustituir ejes y zonas por este plan separado blockMesh, desactivar snappy y activar separación de regiones? Exporta antes cualquier malla anterior. No comienza una ejecución.')))return;
+   ['X','Y','Z'].forEach((a,i)=>el('cmb'+a).value=v.axes[i]);el('cmbZones').value=v.zones;el('cmbSnappy').checked=false;el('cmbSplit').checked=true;el('cmbSnappyControls').hidden=true;boxRegionInvalidate();build();
+   el('cmbBoxRegionStatus').textContent=cgUi('Applied. Review plan and run native checks explicitly.','Aplicado. Revisa el plan y ejecuta comprobaciones nativas explícitamente.')
+  }catch(e){el('cmbBoxRegionStatus').textContent=e.message}};
   el('cmbBounds').onclick=()=>{try{
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];let n=0;
     for(const m of cgModels)if(m.visible)for(const [part,shown] of m.partsVisible)if(shown){
@@ -727,7 +851,7 @@ function cmbMount(){
   el('cmbExport').onclick=()=>{if(!plan)return;try{const current=cmbPlan(input());cgDownloadZip('FoamLens-cartesian-blockMesh-plan.zip',cgStoreZip([{name:'staging/system/blockMeshDict',data:cmbDictionary(current)},{name:'plan.json',data:JSON.stringify(current,null,2)+'\n'},{name:'README.txt',data:'Review installed version and patches. Run blockMesh and checkMesh only in a NEW case. Zones are not split regions or verified interfaces. No curved edges, CAD fit, BC, polyMesh or solver generated.\n'}]))}catch(e){invalidate();el('cmbStatus').textContent=String(e.message)}}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cmbMount,{once:true});else cmbMount();
-window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload,recovery:cmbConformalRecovery,stlBounds:cmbRecoveryStlBounds};
+window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload,recovery:cmbConformalRecovery,stlBounds:cmbRecoveryStlBounds,closedCuboid:cmbClosedCuboid,cuboidRegions:cmbCuboidRegions};
 
 
 /* FOAMLENS_MESH_STUDIO_CORE_START */

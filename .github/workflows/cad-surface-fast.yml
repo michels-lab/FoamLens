@@ -172,7 +172,10 @@ jobs:
             node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture"
             dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
           else
-            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+            mkdir -p "$GITHUB_WORKSPACE/cad-native-evidence"
+            fixture="$GITHUB_WORKSPACE/cad-native-evidence/cuboid-region-fixtures.json"
+            node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture" core
+            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
           fi
       - uses: actions/upload-artifact@v4
         if: always()

@@ -349,3 +349,31 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  for(const token of ['cmbRecoveryRatio','maxAdjacentRatio,version','q.maxAdjacentRatio','balance.before','balance.after'])assert(src.includes(token));
  console.log('Optional spacing balance: monotonic refinement, protected planes, chained propagation and fail-closed budgets PASS');
 }
+
+{
+ const api=new Function(src.slice(a,b)+';return {cuboid:cmbClosedCuboid,regions:cmbCuboidRegions,native:cmbNativePayload}')();
+ function cube(lo,hi){
+  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],f=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),d=new DataView(bytes.buffer);d.setUint32(80,12,true);let k=0;
+  for(const q of f)for(const tri of [[q[0],q[1],q[2]],[q[0],q[2],q[3]]]){tri.forEach((id,j)=>v[id].forEach((x,a)=>d.setFloat32(96+k*50+12*j+4*a,x,true)));k++}return bytes
+ }
+ const input={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:''};
+ const one=cube(.25,.75),solid={name:'insert',bytes:one},shape=api.cuboid(one);
+ assert.deepEqual(shape.min,[.25,.25,.25]);assert.deepEqual(shape.max,[.75,.75,.75]);assert.equal(shape.volume_m3,.125);
+ const v=api.regions(input,[solid],'background',.125);
+ assert.deepEqual(v.plan.zoneCells,{background:448,insert:64});assert.deepEqual(v.volumes,{background:.875,insert:.125});
+ assert.equal(v.plan.unassignedCells,0);assert.equal(v.interfaces[0].plannedFaces,96);assert.equal(v.interfaces[0].area_m2,1.5);
+ assert.equal(v.interfaceVerified,false);assert.equal(v.qualityCertified,false);assert(api.native(v.plan,'14',true).splitRegions);
+ const multi=api.regions(input,[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],'background',.125);
+ assert.deepEqual(multi.plan.zoneCells,{background:1184,insertA:8,insertB:8});assert.equal(multi.interfaces.length,2);
+ assert(multi.interfaces.every(i=>i.area_m2===.375&&i.plannedFaces===24));
+ const tight=api.regions(input,[solid],'background',.01,2);assert(!tight.nativeEligible);
+ for(const invalid of [[{...solid,name:'background'}],[solid,{...solid,name:'other'}],[solid,{name:'touch',bytes:cube(.75,.875)}],[{name:'outside',bytes:cube(0,.5)}],[{name:'bad name',bytes:one}],[]])assert.throws(()=>api.regions(input,invalid,'background',.125));
+ assert.throws(()=>api.regions({...input,zones:'0 0 0 old'},[solid],'background',.125));
+ assert.throws(()=>api.regions(input,[solid],'background',0));assert.throws(()=>api.regions(input,[solid],'background',.125,1));
+ const badCorner=one.slice();new DataView(badCorner.buffer).setFloat32(96,.5,true);assert.throws(()=>api.cuboid(badCorner));
+ const duplicate=one.slice();duplicate.set(one.subarray(84,134),134);assert.throws(()=>api.cuboid(duplicate));
+ const reversed=one.slice();const q=reversed.slice(96,108);reversed.copyWithin(96,108,120);reversed.set(q,108);assert.throws(()=>api.cuboid(reversed));
+ assert.throws(()=>api.cuboid(one.slice(0,634)));
+ for(const token of ['cmbBoxRegionList','cmbBoxRegionPreview','cmbBoxRegionExport','cmbBoxRegionApply','q.key!==boxRegionPreview.key','native-request.json','cmbSplit\').checked=true'])assert(src.includes(token));
+ console.log('Exact closed cuboid material partition, interface areas, budgets and native split request PASS');
+}

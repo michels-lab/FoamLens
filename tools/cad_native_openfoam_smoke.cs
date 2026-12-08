@@ -143,6 +143,46 @@ foreach(var region in new[]{"metal","mold"}){
     if(angles.Length==0||angles.Any(v=>Math.Abs(v)>1e-5))throw new InvalidOperationException("Native orthogonality analytical gate");
 }
 return new{metal=256,mold=256};});
+// Actual split-region verification of the production exact cuboid planner.
+if(suite=="core"&&args.Length>3){
+ using var fixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
+ if(fixtures.RootElement.GetArrayLength()!=2)throw new InvalidOperationException("Expected two cuboid partition fixtures");
+ var seen=new HashSet<string>(StringComparer.Ordinal);
+ foreach(var item in fixtures.RootElement.EnumerateArray()){
+  string name=item.GetProperty("name").GetString()??"";
+  if(name is not ("cuboid-region-single" or "cuboid-region-multi")||!seen.Add(name))throw new InvalidOperationException("Invalid cuboid fixture name");
+  await Scenario(name,async()=>{
+   var expected=item.GetProperty("expected").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetInt32());
+   var cfg=item.GetProperty("payload");var total=expected.Values.Sum();
+   if(NativeCartesianMesh.Build(cfg).Cells!=total)throw new InvalidOperationException("Cuboid plan cell accounting mismatch");
+   var dir=await Run(name,"blockMesh",true,cfg);
+   foreach(var (region,n) in expected){
+    if(Cells(dir,region)!=n)throw new InvalidOperationException("Unexpected native region cells "+region);
+    CheckLog(dir,"checkMesh."+region+".log");
+    var quality=Path.Combine(dir,"nativeQuality."+region);
+    var exit=Path.Combine(dir,"nativeQuality."+region+".exit");
+    if(!File.Exists(exit)||File.ReadAllText(exit).Trim()!="0")throw new InvalidOperationException("Missing native quality "+region);
+    var vols=File.ReadLines(Path.Combine(quality,"cellVolume.csv")).Skip(1).Select(l=>double.Parse(l.Split(',')[1],CultureInfo.InvariantCulture)).ToArray();
+    if(vols.Length!=n||vols.Any(v=>!double.IsFinite(v)||v<=0)||Math.Abs(vols.Sum()-item.GetProperty("volumes").GetProperty(region).GetDouble())>1e-10)throw new InvalidOperationException("Native CAD volume mismatch "+region);
+   }
+   // Read both native interface patch counts; require the exact planned count
+   // on both sides, rather than just finding a patch name.
+   int PatchFaces(string region,string patch){
+    var body=File.ReadAllText(Path.Combine(dir,"constant",region,"polyMesh","boundary"));
+    var matches=Regex.Matches(body,@"(?m)^\s*"+Regex.Escape(patch)+@"\s*\{([^}]+)\}");
+    if(matches.Count!=1)throw new InvalidOperationException("Missing or duplicate native interface "+patch);
+    var m=Regex.Match(matches[0].Groups[1].Value,@"\bnFaces\s+(\d+)\s*;");
+    if(!m.Success)throw new InvalidOperationException("Missing native interface face count");
+    return int.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture);
+   }
+   foreach(var face in item.GetProperty("faces").EnumerateObject()){
+    int count=face.Value.GetInt32();
+    if(PatchFaces("background","background_to_"+face.Name)!=count||PatchFaces(face.Name,face.Name+"_to_background")!=count)throw new InvalidOperationException("Native CAD interface face count mismatch "+face.Name);
+   }
+   return new{regions=expected,volumes=item.GetProperty("volumes"),interfaceFaces=item.GetProperty("faces"),quality="mesh-ok-reported",physicalAcceptance=false};
+  });
+ }
+}
 // Each region is 2×2×2 HEX8 cells with internal neighbours in all
 // three axes. A one-cell region is underdetermined by checkMesh, even
 // when its volume and geometric shape are perfect.

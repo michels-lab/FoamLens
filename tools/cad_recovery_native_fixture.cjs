@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const src=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'),'utf8');
 const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
 assert(a>=0&&b>a);
-const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,bounds:cmbRecoveryStlBounds,native:cmbNativePayload}')();
+const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
@@ -18,10 +18,17 @@ function cube(lo,hi){
 const version=process.argv[2],out=process.argv[3];assert(['13','14'].includes(version));assert(out);
 const input={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:''};
 const adv={boxes:[],surfaceSettings:[],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},snapEnabled:false,transitionLayers:2,explicitFeatures:false};
-const fixtures=[{name:'recovery-planner-single',stls:[cube(.25,.75)],inside:[.11,.11,.11],background:1728,retained:1216},{name:'recovery-planner-multi',stls:[cube(.125,.375),cube(.625,.875)],inside:[.03125,.03125,.03125],background:2744,retained:2616},{name:'recovery-planner-offset',stls:[cube(.1875,.6875)],inside:[.11,.11,.11],background:2197,retained:1685},{name:'recovery-planner-balanced',stls:[cube(.0625,.9375)],inside:[.02,.02,.02],background:12696,retained:5476,ratio:1.5}].map(f=>{
+const recoveryFixtures=[{name:'recovery-planner-single',stls:[cube(.25,.75)],inside:[.11,.11,.11],background:1728,retained:1216},{name:'recovery-planner-multi',stls:[cube(.125,.375),cube(.625,.875)],inside:[.03125,.03125,.03125],background:2744,retained:2616},{name:'recovery-planner-offset',stls:[cube(.1875,.6875)],inside:[.11,.11,.11],background:2197,retained:1685},{name:'recovery-planner-balanced',stls:[cube(.0625,.9375)],inside:[.02,.02,.02],background:12696,retained:5476,ratio:1.5}].map(f=>{
  const v=api.recover(input,f.stls.map(api.bounds),{inside:f.inside,minLevel:1,maxLevel:1,maxCells:20000},adv,f.ratio??null);
  assert(v.nativeEligible);assert.equal(v.plan.cellCount,f.background);if(f.ratio){assert(v.plan.cellCount>v.unbalancedCells);assert(v.axisEvidence.every(a=>a.balance.after<=f.ratio*(1+1e-12)));}
  return {name:f.name,background:f.background,retained:f.retained,sourceCount:f.stls.length,payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:f.stls.map(b=>({stlBase64:b.toString('base64')}))}}}
 });
+const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
+ const plan=api.regions(input,f.solids,'background',.125);
+ assert(plan.nativeEligible);assert.deepEqual(plan.plan.zoneCells,f.expected);assert.deepEqual(plan.volumes,f.volumes);
+ for(const i of plan.interfaces)assert.equal(i.plannedFaces,f.faces[i.region]);
+ return {name:f.name,expected:f.expected,volumes:f.volumes,faces:f.faces,payload:api.native(plan.plan,version,true)}
+});
+const suite=process.argv[4]||'snappy';assert(['core','snappy'].includes(suite));const fixtures=suite==='core'?regionFixtures:recoveryFixtures;
 fs.writeFileSync(out,JSON.stringify(fixtures,null,2)+'\n');
-console.log('Generated exact production recovery planner native fixtures: '+fixtures.length);
+console.log('Generated exact production '+suite+' planner native fixtures: '+fixtures.length);
