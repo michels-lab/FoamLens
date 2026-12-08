@@ -1,3 +1,7 @@
+## 2026-12-08 — master P1 auditor CI blocker
+
+Master #129 governance run 48189311410 FAILED before cross-app tests: four unrelated Granada Engine claim-history references have missing handoffs (ledger-concurrency, supervisor-decision, orca-integration, orca-version-contract). Do not alter other project records from FoamLens; direct regex checks are not Python CI. Scoped claim released with handoff, patch retained, Store pause unchanged. [Actual failed job](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48189311410/job/147912642397). 8/15 unchanged. No unrelated registry mutation.
+
 ## 2026-12-08 — GRANADA extensa: four functional integrations, scientific painted video scales
 
 **53% → 53% (8/15, 53.3% exact; V2 N/D).** Stable [v1.8.27](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27) unchanged; no new public binaries. Six open PRs → three (four merged, one new). No owner acceptance or private data mutation.
