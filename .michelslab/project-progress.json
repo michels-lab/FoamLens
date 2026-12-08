@@ -12,7 +12,7 @@
   "phase": "Urgent v1.8.25 thesis photography candidate; #386 photo-only subset; native QA pending",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/384",
   "source_head_sha": "6d22350a56fcfd2a0d334ca497187f9e2b90ff8a",
-  "latest_verified_stable": "v1.8.24",
+  "latest_verified_stable": "v1.8.25",
   "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
@@ -151,8 +151,8 @@
       ]
     }
   ],
-  "next_step": "Exact Windows Setup/Portable and HD photo verification, protected publisher and public checksum audit; keep strict refined snappy rejected.",
-  "limitations": "Historical 8/15, V2 N/D. v1.8.24 official verified; physical acceptance pending; preflight candidate not published, strict snappy remains diagnostic-only.",
+  "next_step": "Validate exact native HD photo annotation candidate, then reconcile #386 CAD/WSL conflicts and strict mesh quality; owner physical acceptance remains pending.",
+  "limitations": "Historical 8/15, V2 N/D. v1.8.25 officially published with successful Windows release workflow 46093586120. Scientific PR #395 integrated; new annotated photo candidate requires CI; strict snappy diagnostic-only.",
   "last_granada": {
     "as_of": "2026-11-25",
     "progress_before": 53,
@@ -191,7 +191,7 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "Published stable v1.8.24; independently verified; owner physical acceptance pending",
+      "status": "v1.8.25 published; owner physical acceptance and strict snappy still pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",

@@ -157,3 +157,32 @@ assert(multipanel.includes('await meCapturePhoto(mePhotoView'));assert(multipane
 
 assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
 assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compare.includes('min-width:82px!important'),'Per-view photo must not collapse under compact toolbar layout');
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {options:mePhotoOptions,range:mePhotoPaintRange,layout:mePhotoLayout,draw:mePhotoDrawLabels}')();
+ const mesh={},values=[1,2],receipt={mesh,values,range:{valid:true,min:-50,max:300},palette:'turbo'};
+ assert.deepStrictEqual(api.range(receipt,mesh,values),{min:-50,max:300,palette:'turbo'});
+ assert.throws(()=>api.range(receipt,mesh,[1,2]));assert.throws(()=>api.range({...receipt,range:{valid:true,min:2,max:1}},mesh,values));
+ assert.throws(()=>api.layout({width:50,height:100},0,{time:true}));
+ for(const edge of [1920,3840,7680,2345]){
+  for(let mask=0;mask<8;mask++){
+   const flags=api.options({scale:!!(mask&1),time:!!(mask&2),axes:!!(mask&4)});
+   assert.deepStrictEqual(flags,{scale:!!(mask&1),time:!!(mask&2),axes:!!(mask&4)});
+   const layout=api.layout({width:edge,height:Math.round(edge*.75)},flags.scale?2:0,flags);
+   assert(layout.scale>0);const labels=[],rects=[],stops=[];
+   const ctx={font:'13px Arial',save(){},restore(){},scale(){},fillRect(...a){rects.push(a)},strokeRect(){},measureText:s=>({width:String(s).length*7}),fillText(s){labels.push(String(s))},createLinearGradient(){return{addColorStop:(...a)=>stops.push(a)}}};
+   const legend={region:'metal',field:'T',component:'value',unit:'K',time:20,min:-50,max:300,stops:[[0,[0,0,0]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]};
+   api.draw({getContext:()=>ctx},layout,flags,{time:20},flags.scale?[legend,{...legend,region:'mold',time:18,min:4,max:4}]:[]);
+   assert.equal(labels.includes('t = 20 s'),flags.time);
+   assert.equal(labels.includes('t = 18 s'),flags.scale&&flags.time);
+   assert.equal(labels.includes('-50'),flags.scale);assert.equal(labels.includes('300'),flags.scale);
+   assert.equal(labels.includes('= 4'),flags.scale);assert.equal(stops.length,flags.scale?2:0);
+  }
+ }
+ for(const token of ['mePhotoScale','mePhotoTime','mePhotoAxes','mePhotoDrawAxes','fvPhysicalAxesMarkup','fvPhysicalBoundsForScene','fcPhysicalBoundsFor','fcDifferenceMvp','await mePhotoDrawAxes','annotations:{...flags'])assert(multipanel.includes(token),'Missing annotated HD path '+token);
+ assert(field.includes('r.photoPaint={mesh:m,values,range:'));
+ assert(compare.includes('r.photoPaint={mesh,values,range:')&&compare.includes('r.photoPaint={mesh,values:data.fieldValues,range:'));
+ const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
+ for(const token of ['photoOverlayCombinations','photoOverlaySecondary','photoOverlayRestored','mask<8','changed>20'])assert(native.includes(token));
+}

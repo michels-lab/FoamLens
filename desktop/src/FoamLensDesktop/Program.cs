@@ -2732,6 +2732,26 @@ internal sealed class FoamLensForm : Form
                         for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]===255)opaque++;if(Math.min(pixels[i],pixels[i+1],pixels[i+2])<240)colored++}
                         const photoContentValid=colored>100&&opaque===photoCheck.width*photoCheck.height;
                         const photoRestored=primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
+                        // Decode every independent option combination into actual PNG pixels.
+                        const photoOverlayPixels=async(mask,view='A',background='transparent')=>{
+                          const options={scale:!!(mask&1),time:!!(mask&2),axes:!!(mask&4)};
+                          const result=await multiApi.capturePhoto(view,640,background,options),bitmap=await createImageBitmap(result.blob);
+                          const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+                          const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+                          const data=ctx.getImageData(0,0,canvas.width,canvas.height).data,a=result.annotations;
+                          return{data,valid:Math.max(canvas.width,canvas.height)===640&&a.scale===options.scale&&a.time===options.time&&a.axes===options.axes&&
+                            (options.scale?a.scales.length>0&&a.scales.every(x=>Number.isFinite(x.min)&&Number.isFinite(x.max)&&x.min<=x.max):a.scales.length===0)&&
+                            (options.time?a.physicalTime===result.descriptor.time:a.physicalTime===null)};
+                        };
+                        const overlayBaseline=await photoOverlayPixels(0);let photoOverlayCombinations=overlayBaseline.valid;
+                        for(let mask=1;mask<8;mask++){
+                          const shot=await photoOverlayPixels(mask);let changed=0;
+                          if(shot.data.length!==overlayBaseline.data.length)photoOverlayCombinations=false;
+                          else for(let k=0;k<shot.data.length;k+=4)if(shot.data[k]!==overlayBaseline.data[k]||shot.data[k+1]!==overlayBaseline.data[k+1]||shot.data[k+2]!==overlayBaseline.data[k+2]||shot.data[k+3]!==overlayBaseline.data[k+3])changed++;
+                          photoOverlayCombinations=photoOverlayCombinations&&shot.valid&&changed>20;
+                        }
+                        const photoOverlaySecondary=(await photoOverlayPixels(7,'B','black')).valid;
+                        const photoOverlayRestored=primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
                         const multiResult=await multiApi.compose(multiSources.filter(x=>x.key==='primary'||x.key==='view2').slice(0,2));
                         const multiPanelSourceCount=multiResult?.sources?.length||0;
                         const multiPanelWidth=Number(multiResult?.canvas?.width||0);
@@ -2836,7 +2856,7 @@ internal sealed class FoamLensForm : Form
                           hiRes3DWidth,
                           hiRes3DHeight,
                           highResRerendered,
-                          photoPngHeader,photoSizeValid,photoContentValid,photoRestored,
+                          photoPngHeader,photoSizeValid,photoContentValid,photoRestored,photoOverlayCombinations,photoOverlaySecondary,photoOverlayRestored,
                           primaryRestored,
                           multiPanelWidth,
                           multiPanelHeight,
@@ -2895,6 +2915,9 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("photoSizeValid", out var photoSizeValid) || !photoSizeValid.GetBoolean() ||
                         !root.TryGetProperty("photoContentValid", out var photoContentValid) || !photoContentValid.GetBoolean() ||
                         !root.TryGetProperty("photoRestored", out var photoRestored) || !photoRestored.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlayCombinations", out var photoOverlayCombinations) || !photoOverlayCombinations.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlaySecondary", out var photoOverlaySecondary) || !photoOverlaySecondary.GetBoolean() ||
+                        !root.TryGetProperty("photoOverlayRestored", out var photoOverlayRestored) || !photoOverlayRestored.GetBoolean() ||
                         !root.TryGetProperty("primaryRestored", out var primaryRestored) || !primaryRestored.GetBoolean() ||
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||

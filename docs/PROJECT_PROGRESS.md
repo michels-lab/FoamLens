@@ -1,3 +1,7 @@
+## 2026-12-08 — Verified public release and active Granada
+
+Latest official v1.8.25: https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25 ; publisher 46093586120 passed. #395 merged as 25741baea915276310f4d15d906dc5f0ea42df99; source changes not yet published. New HD photo annotation candidate, three independent options, exact native CI pending. Historical 8/15 (53.3%) unchanged; expanded V2 still N/D. Strict refined snappy and owner physical acceptance remain pending.
+
 ## 2026-11-27 — v1.8.25 urgent thesis photography release candidate
 
 Owner explicitly reprioritized HD 3D photos over further analysis. Candidate rebuilt from main 6d22350a56fcfd2a0d334ca497187f9e2b90ff8a, incorporating only six photo-related paths from #386 exact d6492b7f890a5eded0fc16d0d8eda4bf0c86ac3a; no Case Builder, WSL routing or strict mesh experiments imported. Previous version candidate 76e09898a3ec23c5dda013b28dc77a50c95faa1b retained as parent. Permanent camera shelf and direct per-view HD PNG (1920/3840/7680/custom; GPU checked; no upscaling); scene only, annotated multipanel remains separate. Integrated energy, experimental, temporal and spatial fixes retained. Exact Windows/release gates pending; strict CAD diagnostic remains rejected, no quality thresholds changed. Owner physical acceptance remains separate. No public v1.8.25 claim.
