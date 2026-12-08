@@ -24,12 +24,11 @@
     "workflow": 70
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "44e065a789c77ad45b473bbaba203b8be451d6013eee138f8127411d032dfe31",
-  "evidence_fingerprint": "3d8062bf9516cd79cb5a827977ec59dcc2bd4a53a60e875f75e57a625d86d8e5",
+  "finding_total": 2,
+  "inventory_fingerprint": "3b3d26717724dbc8ed44e8ae7d9080d912d29cd2906d59126bd801e30ede8edf",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -617,7 +616,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "c850a385f4b823cf1591d7c6c7102d8e4ef44d8a"
+      "blob": "9644ba5ea0cb21d640fa4526ac2886428b74cb28"
     },
     {
       "path": ".michelslab/project.yml",
@@ -659,7 +658,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "260c8248bef47af5c64c72df92cfca92510a115d"
+      "blob": "74d381d51f69c7d0c32a4f8a7180c7c29673b9b6"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -673,7 +672,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "5931c5d78dd132b35008e6ae53b06bbdc0f50547"
+      "blob": "d5503711a06d534cee6a1797caa12a11c646932d"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -2325,7 +2324,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "1b1bd49a4740c6c5fc798f549f2b6118348d9971"
+      "blob": "522ab817f2ce75be2c372371dab32a80baf5b30a"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3081,7 +3080,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "2c1ba465edcd7e9c0f5bf34fbd783005b8de6e14"
+      "blob": "efd6e1034618f89c6a9d822bd3b102833950cea9"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4079,15 +4078,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "9fd6b64e7a7ab32e",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs, docs/chatgpt-sources/v2.0/manifest.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
