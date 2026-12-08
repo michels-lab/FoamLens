@@ -1,45 +1,18 @@
 {
-  "granada_wsl_native_checkpoint": {
-    "candidate": "7678251a28f88fffd1cbcf6c856d894b367d6c2c",
-    "windows_build_errors": 0,
-    "cad_cartesian_self_test_exit": 0,
-    "foundation": {
-      "13": {
-        "passed": 13,
-        "total": 17,
-        "concave_single_multi_advanced": [
-          144,
-          132,
-          489
-        ],
-        "small_determinant_conformal_bands": 96
-      },
-      "14": {
-        "passed": 13,
-        "total": 17,
-        "concave_single_multi_advanced": [
-          144,
-          132,
-          490
-        ],
-        "small_determinant_conformal_bands": 96
-      }
-    }
-  },
   "schema": "michels-lab-project-progress-v1",
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-11-27",
+  "as_of": "2026-12-08",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Field UX owner priority: permanent 3D camera/navigation shelf and direct per-viewport HD PNG; thermal import campaign interrupted",
+  "phase": "Reconciled #386 CAD/WSL/Case Builder/front/thermocouples candidate with integrated scientific HD photos",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/386",
-  "source_head_sha": "dc4e8a0975e5fd899a468a781e2ec5c91b7622a4",
-  "latest_verified_stable": "v1.8.24",
+  "source_head_sha": "120aba3425fc8c729f96fc7d54e3081487bdc2dd",
+  "latest_verified_stable": "v1.8.25",
   "release_hold": true,
   "owner_physical_acceptance": false,
   "milestones": [
@@ -178,38 +151,24 @@
       ]
     }
   ],
-  "next_step": "Verify actual Windows viewport visibility and PNG raster, including split/fullscreen and narrow layouts; resume experimental import and strict CAD integration.",
-  "limitations": "8/15 verified; V2 N/D. New buttons and HD render tested with JS adapter; native UI/PNG not verified. Scene-only PNG excludes DOM legends and axes; custom pixel dimensions limited by GPU capabilities. Experimental import attempt not committed, previous 4 MiB remains. Strict CAD unresolved; no release.",
+  "next_step": "Exact combined CI; repair strict native quality failures; preserve separate #397 release convergence",
+  "limitations": "Historical 8/15, V2 N/D. Draft reconciliation, no product acceptance or release claim. Owner physical acceptance and strict refined snappy remain pending.",
   "last_granada": {
-    "as_of": "2026-11-27",
+    "as_of": "2026-11-25",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "dc4e8a0975e5fd899a468a781e2ec5c91b7622a4",
-    "scope": "User interruption prioritized persistent 3D camera/navigation tools, global and per-view HD photo, true GPU rerender and viewport restoration",
+    "source_code_sha": "b88df9f67f260053848c960856df862b1525f267",
+    "scope": "Official stable v1.8.24 verified; start G-C 4.1 WSL preflight",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/commit/4f496977e01f6bdd16da2af7a0b19570b4dca865",
-      "https://github.com/michels-lab/FoamLens/commit/dc4e8a0975e5fd899a468a781e2ec5c91b7622a4",
-      "https://github.com/michels-lab/FoamLens/actions/runs/46060055497",
-      "https://github.com/michels-lab/FoamLens/actions/runs/46060055763",
-      "https://github.com/michels-lab/FoamLens/actions/runs/46060055738",
-      "https://github.com/michels-lab/FoamLens/pull/386",
-      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.24"
+      "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
+      "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
+      "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
+      "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
+      "https://github.com/michels-lab/FoamLens/actions/runs/45738655721"
     ],
-    "pending": "Verify actual Windows viewport visibility and PNG raster, including split/fullscreen and narrow layouts; resume experimental import and strict CAD integration.",
-    "backlog_before": {
-      "issues": 18,
-      "pull_requests": 8,
-      "drafts": 7,
-      "stacked": 5
-    },
-    "backlog_after": {
-      "issues": 18,
-      "pull_requests": 8,
-      "drafts": 7,
-      "stacked": 5
-    }
+    "pending": "Validate exact native/Windows CI for #383; add explicit distribution selection and staging evidence; resolve strict snappy 4.3; owner acceptance."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -218,13 +177,12 @@
     "deliverables": 36,
     "progress_percent": null,
     "verified_deliverables": null,
-    "status": "baseline inventory pending; protected controls verified but strict snappy, native WSL and physical acceptance pending; historical 8/15 unchanged",
-    "active_operation": "G-E / G-F",
+    "status": "baseline inventory pending; historical 8/15 unchanged",
+    "active_operation": "G-C",
     "active_deliverables": [
-      "7.1",
-      "7.2",
-      "8.2",
-      "8.3"
+      "4.1",
+      "4.2",
+      "4.3"
     ],
     "deferred": [
       "2.1–2.3 until G-F",
@@ -233,7 +191,7 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "Published stable v1.8.24; independently verified; owner physical acceptance pending",
+      "status": "v1.8.25 published; owner physical acceptance and strict snappy still pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
@@ -246,6 +204,33 @@
         "owner real C3D04/C3D05",
         "4.3 strict refined snappy remains diagnostic-only"
       ]
+    }
+  },
+  "granada_wsl_native_checkpoint": {
+    "candidate": "7678251a28f88fffd1cbcf6c856d894b367d6c2c",
+    "windows_build_errors": 0,
+    "cad_cartesian_self_test_exit": 0,
+    "foundation": {
+      "13": {
+        "passed": 13,
+        "total": 17,
+        "concave_single_multi_advanced": [
+          144,
+          132,
+          489
+        ],
+        "small_determinant_conformal_bands": 96
+      },
+      "14": {
+        "passed": 13,
+        "total": 17,
+        "concave_single_multi_advanced": [
+          144,
+          132,
+          490
+        ],
+        "small_determinant_conformal_bands": 96
+      }
     }
   }
 }

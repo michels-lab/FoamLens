@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 545,
-  "classified_files_total": 541,
-  "docs_content_inspected": 126,
+  "tracked_files_total": 550,
+  "classified_files_total": 546,
+  "docs_content_inspected": 131,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 119,
+    "document": 124,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
@@ -24,12 +24,11 @@
     "workflow": 67
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "b841b1d0239e16979ec64b70a5c904564b4ba4afe03ab066b203f2a381c86111",
-  "evidence_fingerprint": "6f10205cd234034c2cbfc6ca19f9d6f5c08af3ed80be6d7ad5e41eeaa8995134",
+  "finding_total": 2,
+  "inventory_fingerprint": "b964f900dbc8e6f2f73520b6f845858f908d349079563526ea7e52bd0ca549be",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -596,7 +595,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "d012179f9f7c5271801955f29cda7a9d96ecadb4"
+      "blob": "65c635fb31eb1e3078d98be3bb2d255877d9a33e"
     },
     {
       "path": ".michelslab/project.yml",
@@ -617,7 +616,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "cf979cad71d5372bc1fe94329a4721cbd5cd9133"
+      "blob": "f0d0c715d180731870cc36a31602193f7b25d9d9"
     },
     {
       "path": "LICENSE",
@@ -638,7 +637,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "60647206672fb741bb02f3b82bf46133066a5a60"
+      "blob": "a0132e9e764fc3114805184bc2139f942e4435d8"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -652,7 +651,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "8df6ed1d0f7face0f4a9648afdf144853c6c3076"
+      "blob": "6a1fd6fbb0baaeb3aa2f5796c4f40808b25defb2"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -666,7 +665,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "bc68534334a8cd54634feb8b7ef2ab43ca8882fc"
+      "blob": "68a74d5f6001899b826e44aa118c8f26cf8d4197"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -708,7 +707,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "ce253f7ff41e90c1a1019112ff7b4c89d8fc29ae"
+      "blob": "d07972b767820bf614db25bcd0e242b329513123"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -771,7 +770,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ed33828c86c327819ee266baf1873f54df6c4ce9"
+      "blob": "d20fa2d63e6646f4fc0098350e22d2cf49d12712"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -834,7 +833,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "c36cc68d76e2c0a6ca489337bcdee3639d891b82"
+      "blob": "e143f3877c6f8aa1cf4256d50c57a14a24e750f0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -876,7 +875,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "804f3daa250c9175fae821405263f202431932b0"
+      "blob": "8db116c9f8eaef0bb328c47a18ebb3bd8372f71d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js",
@@ -890,28 +889,28 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d5444cf869b01082d3bd3a04ccc4f3240f4f26a4"
+      "blob": "6d2bbd1d37bfdb567447a2de1fd06571680b7ecd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-spatial-differences.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cdc4bd4d81e45d433f2e03481dbd972eff13e032"
+      "blob": "12d8272072de90603ce72ef8b9f31300b4db226c"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-temporal-alignment.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2571578c3431290c06cf7e034ef0eb05b78e3b5d"
+      "blob": "5f1e2bd30600de98c236c9a9ffd9ae5946281849"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-thermal-analysis.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "84735be24defb87daefdd83f27a479660ce517b2"
+      "blob": "3f9eb6a2ea1ca747fee861918b375bb27b6b61d8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-vector-fields.js",
@@ -946,21 +945,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8c6955bd51ae13d3992ab763d29b85cb7ff042a5"
+      "blob": "a91738e38c4c8b2e526a3ed3c102283dd75189ee"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-experimental-validation.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c931ec5e1316819a28d344a1c713524c59feaafe"
+      "blob": "2d30b29c760474fbf6e0d6146cba5d06d1bd3ee8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-field-view.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b7073fb56287da7fa1acbb54a39830b58a6e54e1"
+      "blob": "bfec0004a842801cc9cc319deb7c17ff02ead53d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1009,7 +1008,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e8274c43a448aae2d60b2b85e590664078d47a49"
+      "blob": "fa166787bdac3f547562062e2eaa7a130af8eb3a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-zy-plot-surfaces.js",
@@ -1030,14 +1029,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e670dea9de0788695891795f145154a7a4cfdeb5"
+      "blob": "8a8526be84e975fb60c431dfbbaaf67e9bc5b43e"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "38e7cc65f9e309d048e299f5b705d79a8a9e3812"
+      "blob": "f951dc4dbd89ad654b49f4ccc1fb38a449096c60"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1177,7 +1176,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "50016f3f54495e4019f77fbf7885dd9da2bec7cd"
+      "blob": "a9e8b847ea49a3c96816e7d4ce3050b710640d15"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js",
@@ -1506,7 +1505,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "50c40606a23aabca5d6bfe6ef6ad404540de7d2d"
+      "blob": "332b882585c2fdcfac5f222a4791a45af1676438"
     },
     {
       "path": "desktop/tests/equivalent-observables.test.cjs",
@@ -1520,7 +1519,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "49a4e3470524456ceb3f6f32c9e09007e20cc23d"
+      "blob": "a4acb44c74456942104658e71f885eb7bbb3dd4b"
     },
     {
       "path": "desktop/tests/field-3d-navigation-cache.test.cjs",
@@ -1793,7 +1792,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "216790cdd2178dd35c433a1faa7cea94b6cb6f3f"
+      "blob": "1ac01817889221699fb7d25635457711bbd47f42"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -1807,7 +1806,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a5f8778db0c9fffc26b75c74004369c6cf1a7dc5"
+      "blob": "45fe56f517a5f9a7e26bf9211e504bc401e984ae"
     },
     {
       "path": "desktop/tests/multiregion-energy-loader.spec.cjs",
@@ -1877,7 +1876,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a93f6533adb172e80af66fa14220a5c833ad4c89"
+      "blob": "fa52a0f35f6df03c9f695e8e8b3e4d626383b3ff"
     },
     {
       "path": "desktop/tests/physics-evidence-explorer.spec.cjs",
@@ -1940,7 +1939,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76f49cecee1cdf3b0ffbb6dd389675183b1ffabd"
+      "blob": "a00d0c95cfe4765a2efe31d9f67d8c738ace229b"
     },
     {
       "path": "desktop/tests/scientific-case-health-loader.spec.cjs",
@@ -2017,7 +2016,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a9053be0b4bd79a3f6c578f4dbbd8094539091e8"
+      "blob": "3aaa875306b370042c9a65a91853e0d667268c6c"
     },
     {
       "path": "desktop/tests/solidification-front-3d.spec.cjs",
@@ -2059,7 +2058,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3137384dcf2c96a1d4479184a23a7fef778f306f"
+      "blob": "ca655856f18b7759546231abb3846e3c443db752"
     },
     {
       "path": "desktop/tests/store-msix.test.cjs",
@@ -2087,7 +2086,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5a5cde50514ab3de813fb6dafab6ed509778d057"
+      "blob": "aaba0e64f86834f9d63e329b3d5e2c1805333843"
     },
     {
       "path": "desktop/tests/test-suite-manifest.test.cjs",
@@ -2101,7 +2100,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a376fff0a7d362f5cf673f3582b9f2cfd78415be"
+      "blob": "ebd6f2647edf3d8a3abd9895d22d59502a42e8db"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-loader.spec.cjs",
@@ -2290,7 +2289,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "48e04417d98757abb98db36f6b3d0632dc0e5777"
+      "blob": "62c1ed6afcece086ff86a92b3733b374a8168930"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2489,6 +2488,13 @@
       "blob": "11f88d46f248fec39c8f66e339e8efd249957921"
     },
     {
+      "path": "docs/GRANADA_ENERGY_EXACT_TIME_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ceb6ee84fdc5457c5511ad98f0b8b612cb1a2d2c"
+    },
+    {
       "path": "docs/GRANADA_ENTITY_SELECTION_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2503,11 +2509,25 @@
       "blob": "62ebe48bbc511fc43b7f2789375a2eb595701064"
     },
     {
+      "path": "docs/GRANADA_EXPERIMENT_DURATION_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "7b09e3ef1a9469584dbc70ef5b21bf7c50f2f075"
+    },
+    {
       "path": "docs/GRANADA_FULL_EXECUTION_2026-11-17.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "b729297473e1e014ad7a8a8b6b3998ac468de07a"
+    },
+    {
+      "path": "docs/GRANADA_FULL_TEMPORAL_ALIGNMENT_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0802af93089f813eda2cc80ddb3635cd0272e920"
     },
     {
       "path": "docs/GRANADA_G12_FIELD_RIBBON_LAPTOP_2026-10-22.md",
@@ -2776,6 +2796,13 @@
       "blob": "17062e78e2fb50dd4109a6c5ea54150320ad2263"
     },
     {
+      "path": "docs/GRANADA_PERMANENT_3D_HD_PHOTO_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "6cda92bd30c148ff3c842d2410abe76805e80ccf"
+    },
+    {
       "path": "docs/GRANADA_PIPELINE_CLIP_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2809,6 +2836,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "9aae97ff694bf4a58b89aec1564bbd48391e9649"
+    },
+    {
+      "path": "docs/GRANADA_SPATIAL_FULL_DOMAIN_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5a239310b9bff7e2691120105b5df0531c6c8511"
     },
     {
       "path": "docs/GRANADA_SPATIAL_SOURCE_INTEGRITY_2026-11-27.md",
@@ -2920,7 +2954,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "9d5e5bcec3fbbe7fe4bdd828a4a5d054529c3746"
+      "blob": "5d47e48f84d7bccd6a3cdeb27fc38f95deab2269"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3820,15 +3854,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "200c9f06f8f02192",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-spatial-differences.js, desktop/src/FoamLensDesktop/frontend/v14-isosurface.js, desktop/src/FoamLensDesktop/frontend/v14-probe-picking.js, desktop/src/FoamLensDesktop/frontend/v14-zy-plot-surfaces.js, desktop/tests/field-probe.test.cjs, desktop/tests/isosurface.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",

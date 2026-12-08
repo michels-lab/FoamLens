@@ -38,7 +38,111 @@ function mePhotoRaster({src,gl,render,restore,create},size,background){
  }
  if(problem)throw problem;return result
 }
+function mePhotoOptions(options={}){
+ return {scale:options?.scale===true,time:options?.time===true,axes:options?.axes===true}
+}
+function mePhotoPaintRange(receipt,mesh,values){
+ if(!receipt||receipt.mesh!==mesh||receipt.values!==values||!receipt.range?.valid||
+    !Number.isFinite(receipt.range.min)||!Number.isFinite(receipt.range.max)||receipt.range.max<receipt.range.min||
+    !['viridis','turbo','coolwarm'].includes(receipt.palette))throw Error('Rendered field color range unavailable; refresh the selected frame before exporting a scale');
+ return {min:receipt.range.min,max:receipt.range.max,palette:receipt.palette}
+}
+function mePhotoLayout(size,count,flags){
+ const {width,height}=size,short=Math.min(width,height);
+ if((flags.scale||flags.time||flags.axes)&&short<160)throw Error('Select a larger image for readable annotations');
+ const scale=short/600,w=width/scale,h=height/scale,pad=12;
+ const cols=Math.max(1,Math.min(count||1,Math.floor((w-pad)/(240+pad))));
+ const rows=Math.ceil(count/cols),cardW=(w-pad*(cols+1))/cols,cardH=77;
+ if(rows&&(rows*cardH+(rows+1)*pad>h*.48||cardW<175))throw Error('Too many visible field scales for this aspect ratio; hide unused regions or enlarge the view');
+ return {scale,w,h,pad,cols,rows,cardW,cardH}
+}
+function mePhotoLegendText(ctx,text,x,y,maxWidth){
+ const value=String(text);const width=ctx.measureText(value).width;
+ if(width<=maxWidth){ctx.fillText(value,x,y);return}
+ // Preserve complete labels rather than silently truncating scientific identity.
+ const current=ctx.font,match=current.match(/(\d+(?:\.\d+)?)px/),font=match?Number(match[1]):14;
+ const smaller=font*maxWidth/Math.max(1,width);
+ if(smaller<9)throw Error('Field label is too long for this photo; enlarge the view or hide unused regions');
+ ctx.font=current.replace(match[0],smaller+'px');ctx.fillText(value,x,y);ctx.font=current
+}
+function mePhotoDrawLabels(canvas,layout,flags,descriptor,legends){
+ if(!flags.scale&&!flags.time)return;
+ const ctx=canvas.getContext('2d'),{scale,w,h,pad,cols,cardW,cardH}=layout;
+ ctx.save();try{
+ ctx.scale(scale,scale);ctx.textBaseline='top';ctx.textAlign='left';
+ const card=(x,y,width,height)=>{ctx.fillStyle='rgba(12,24,38,0.92)';ctx.fillRect(x,y,width,height);ctx.strokeStyle='#9cb4c9';ctx.lineWidth=.65;ctx.strokeRect(x,y,width,height);ctx.fillStyle='#ffffff'};
+ if(flags.time){
+   if(!Number.isFinite(descriptor.time))throw Error('Physical time unavailable');
+   const label='t = '+String(descriptor.time)+' s';ctx.font='600 17px Arial';
+   const tw=ctx.measureText(label).width+24;if(tw>w-2*pad)throw Error('Physical time label does not fit');
+   card(pad,pad,tw,34);ctx.fillText(label,pad+12,pad+8)
+ }
+ if(flags.scale){
+   for(let i=0;i<legends.length;i++){
+    const d=legends[i],x=pad+(i%cols)*(cardW+pad),y=h-pad-layout.rows*cardH-(layout.rows-1)*pad+Math.floor(i/cols)*(cardH+pad);
+    card(x,y,cardW,cardH);ctx.font='600 13px Arial';
+    const title=[d.region,d.field,d.component&&d.component!=='value'?d.component:'',d.unit?'['+d.unit+']':''].filter(Boolean).join(' · ');
+    mePhotoLegendText(ctx,title,x+9,y+7,cardW-18);
+    ctx.font='12px Arial';
+    const line=flags.time&&d.time!==descriptor.time?'t = '+String(d.time)+' s':'';
+    if(line)mePhotoLegendText(ctx,line,x+9,y+22,cardW-18);
+    const left=x+9,right=x+cardW-9,barY=y+39;
+    if(d.min===d.max){
+      ctx.fillStyle='rgb('+d.uniformRgb.map(v=>Math.round(v*255)).join(',')+')';ctx.fillRect(left,barY,Math.min(44,right-left),12);
+      ctx.fillStyle='#fff';mePhotoLegendText(ctx,'= '+String(d.min),left+50,barY,right-left-50)
+    }else{
+      const grad=ctx.createLinearGradient(left,barY,right,barY);
+      for(const [at,rgb] of d.stops)grad.addColorStop(at,'rgb('+rgb.map(v=>Math.round(v*255)).join(',')+')');
+      ctx.fillStyle=grad;ctx.fillRect(left,barY,right-left,12);
+      ctx.fillStyle='#fff';const lo=String(d.min),hi=String(d.max);
+      mePhotoLegendText(ctx,lo,left,y+57,(right-left)/2-3);
+      ctx.textAlign='right';mePhotoLegendText(ctx,hi,right,y+57,(right-left)/2-3);ctx.textAlign='left'
+    }
+   }
+ }
+ }finally{ctx.restore()}
+}
 /* FOAMLENS_HD_PHOTO_CORE_END */
+function mePhotoLegend(region,field,component,parsed,time,paint,unitOverride=null){
+ if(!Number.isFinite(time)||!Number.isFinite(paint.min)||!Number.isFinite(paint.max)||paint.max<paint.min)throw Error('Measured scale unavailable');
+ return {region:String(region||''),field:String(field||''),component:String(component||''),
+  unit:unitOverride??(parsed?.dimensions&&typeof pmUnitFromDimensions==='function'?pmUnitFromDimensions(parsed.dimensions):''),
+  time,min:paint.min,max:paint.max,palette:paint.palette,stops:fvPaletteStops(paint.palette),
+  uniformRgb:fvColorMap(paint.min,paint.min,paint.max,paint.palette)}
+}
+function mePhotoLegends(key,state,descriptor){
+ if(key==='difference')return [mePhotoLegend('',descriptor.fieldName,descriptor.component,state.fieldParsed,descriptor.time,
+  {min:state.differenceRange.min,max:state.differenceRange.max,palette:state.differenceMode==='absolute'?'turbo':'coolwarm'},
+  state.differenceMode==='percent'?'%':null)];
+ const primary=key==='primary',scene=primary?fvRegionScene:fcPhysicalFor(state),out=[];
+ const visible=primary?fvRegionPrimaryVisible():scene.choices.get(state.region||'')?.visible!==false;
+ if(visible)out.push(mePhotoLegend(state.region,descriptor.fieldName,descriptor.component,state.fieldParsed,descriptor.time,
+  mePhotoPaintRange(state.renderer?.photoPaint,state.mesh,state.fieldValues)));
+ for(const [region,layer] of scene.layers){
+  const choice=scene.choices.get(region);
+  if(region===state.region||!choice?.visible||!layer?.mesh||layer.geometryOnly||!layer.colored)continue;
+  const range=layer.paintRange;if(!range?.valid||!Number.isFinite(range.min)||!Number.isFinite(range.max)||!Number.isFinite(layer.sourceTime))throw Error('Visible measured region has no valid color scale');
+  out.push(mePhotoLegend(region,layer.field,choice.component,layer.parsed,layer.sourceTime,{min:range.min,max:range.max,palette:fvRegionPalette(choice)}))
+ }
+ if(!out.length)throw Error('No visible measured field scale; disable color scale or show a measured region');
+ return out
+}
+function mePhotoAxesMarkup(key,state,size,layout){
+ const primary=key==='primary',difference=key==='difference';
+ const bounds=primary?fvPhysicalBoundsForScene():difference?fvRegionUnionBounds([fvState.mesh]):fcPhysicalBoundsFor(state);
+ if(!bounds)throw Error('Physical mesh axes unavailable');
+ const matrix=primary?fvMvp(size):difference?fcDifferenceMvp(size):key==='view2'?fcMvp(size):fcExtraMvp(state,size);
+ const markup=fvPhysicalAxesMarkup(bounds,matrix,layout.w,layout.h,layout.w);
+ if(!markup)throw Error('Physical axes unavailable for this camera');
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size.width+'" height="'+size.height+'" viewBox="0 0 '+layout.w+' '+layout.h+'" font-family="Arial,sans-serif">'+markup+'</svg>'
+}
+async function mePhotoDrawAxes(canvas,markup){
+ const url=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml;charset=utf-8'}));
+ try{
+  const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Physical axes rasterization failed'));image.src=url});
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+ }finally{URL.revokeObjectURL(url)}
+}
 function mePhotoSource(view){
  const key=mePhotoKey(view),primary=key==='primary',diff=key==='difference';
  if(!key||typeof fvState==='undefined'||typeof fcState==='undefined')throw Error(meUi('3D view unavailable','Vista 3D no disponible'));
@@ -61,7 +165,7 @@ function mePhotoSource(view){
   if(primary){(fvRender.__fcBase||fvRender)({width,height});return src}
   return window.FoamLensFieldCompare.renderAtSize(key,width,height)
  };
- return {descriptor,src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
+ return {key,state,descriptor,src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
 }
 let mePhotoView=null,mePhotoBusy=false;
 function mePhotoStatus(message,error=false){const el=document.getElementById('mePhotoStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
@@ -79,14 +183,24 @@ function meOpenPhoto(view){
  mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
+async function meCapturePhoto(view,longEdge,background,options={}){
+ const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),flags=mePhotoOptions(options);
+ // Capture physical annotation sources and projected geometry synchronously with the exact frame.
+ const legends=flags.scale?mePhotoLegends(source.key,source.state,source.descriptor):[],layout=mePhotoLayout(size,legends.length,flags);
+ const axes=flags.axes?mePhotoAxesMarkup(source.key,source.state,size,layout):null;
+ const image=mePhotoRaster(source,size,background);
+ if(axes)await mePhotoDrawAxes(image,axes);
+ mePhotoDrawLabels(image,layout,flags,source.descriptor,legends);
+ const blob=await new Promise((resolve,reject)=>image.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+ return{descriptor:source.descriptor,size,blob,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?source.descriptor.time:null}}
+}
 async function meSavePhoto(){
  if(mePhotoBusy)return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
-  const source=mePhotoSource(mePhotoView),size=mePhotoDimensions(Number(document.getElementById('mePhotoEdge').value),source.aspect,source.limits),background=document.getElementById('mePhotoBackground').value;
-  const image=mePhotoRaster(source,size,background),blob=await new Promise((resolve,reject)=>image.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
-  const d=source.descriptor,safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
+  const {descriptor:d,size,blob}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),document.getElementById('mePhotoBackground').value,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked});
+  const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
   mePhotoStatus(meUi('PNG prepared for download: ','PNG preparado para descargar: ')+size.width+' × '+size.height+' px')
@@ -97,7 +211,7 @@ function meInstallPhoto(){
  if(document.getElementById('mePhotoDialog'))return;
  const dialog=document.createElement('dialog');dialog.id='mePhotoDialog';
  dialog.style.cssText='width:min(460px,92vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px';
- dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size; keeps viewport proportions. Scene only, without interface, axes overlays or legends.','Render a los píxeles solicitados; conserva proporciones. Solo escena, sin interfaz, ejes superpuestos ni leyendas.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
+ dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size; keeps viewport proportions. Select the scientific annotations to burn into the PNG.','Render a los píxeles solicitados; conserva proporciones. Elige las anotaciones científicas que aparecerán en el PNG.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div><fieldset style="margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoScale" checked>'+meUi('Color scale','Escala de color')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoTime" checked>'+meUi('Simulation time','Tiempo de simulación')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoAxes">'+meUi('Physical XYZ axes','Ejes físicos XYZ')+'</label></fieldset><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;
@@ -226,6 +340,6 @@ function meInstall(){
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);
   const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div></div>';document.body.appendChild(overlay);
   document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meRefresh').onclick=meRefreshSources;
-  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels}
+  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels}
 }
 meInstall();

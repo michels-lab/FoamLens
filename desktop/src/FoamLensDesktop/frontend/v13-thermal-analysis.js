@@ -9,11 +9,20 @@ function thPhysicalNumber(raw){
 }
 function thPairs(x,y){
   const out=[];for(let i=0;i<Math.min(x?.length||0,y?.length||0);i++){const xx=thPhysicalNumber(x[i]),yy=thPhysicalNumber(y[i]);if(Number.isFinite(xx)&&Number.isFinite(yy))out.push([xx,yy])}
-  out.sort((a,b)=>a[0]-b[0]);const d=[];for(const p of out){if(d.length&&Math.abs(d.at(-1)[0]-p[0])<=1e-12*Math.max(1,Math.abs(p[0])))d[d.length-1]=p;else d.push(p)}return d
+  out.sort((a,b)=>a[0]-b[0]);const d=[];for(const p of out){if(d.length&&d.at(-1)[0]===p[0])d[d.length-1]=p;else d.push(p)}return d
 }
 function thDerivative(x,y){
-  const p=thPairs(x,y),xx=p.map(q=>q[0]),out=new Array(p.length).fill(NaN);if(p.length<2)return{x:xx,y:out};
-  for(let i=0;i<p.length;i++){let a,b;if(i===0){a=p[0];b=p[1]}else if(i===p.length-1){a=p[i-1];b=p[i]}else{a=p[i-1];b=p[i+1]}const dx=b[0]-a[0];out[i]=dx!==0?(b[1]-a[1])/dx:NaN}
+  const p=thPairs(x,y),xx=p.map(q=>q[0]),out=new Array(p.length).fill(NaN),factor=1;
+  if(p.length<2||!Number.isFinite(factor))return{x:xx,y:out};
+  // Interior: derivative of the local quadratic on the actual unequal grid.
+  // Endpoints retain the documented one-sided secant (two samples).
+  for(let i=0;i<p.length;i++){
+    const l=i>0?p[i][0]-p[i-1][0]:0,r=i+1<p.length?p[i+1][0]-p[i][0]:0;
+    const dl=l>0?(p[i][1]-p[i-1][1])/l:NaN,dr=r>0?(p[i+1][1]-p[i][1])/r:NaN;
+    const scale=Math.max(l,r),ll=l/scale,rr=r/scale;
+    const v=i===0?dr:i===p.length-1?dl:dl*(rr/(ll+rr))+dr*(ll/(ll+rr));
+    out[i]=Number.isFinite(v*factor)?v*factor:NaN
+  }
   return{x:xx,y:out}
 }
 function thIntegral(x,y){
@@ -21,9 +30,18 @@ function thIntegral(x,y){
 }
 function thWeightedStats(x,y){
   const p=thPairs(x,y);if(!p.length)return{count:0,min:NaN,max:NaN,mean:NaN,rms:NaN,span:NaN};
-  const vals=p.map(q=>q[1]),span=p.length>1?p.at(-1)[0]-p[0][0]:0;let a=0,a2=0;
-  if(span>0)for(let i=1;i<p.length;i++){const dx=p[i][0]-p[i-1][0];a+=.5*(p[i-1][1]+p[i][1])*dx;a2+=.5*(p[i-1][1]**2+p[i][1]**2)*dx}
-  return{count:vals.length,min:Math.min(...vals),max:Math.max(...vals),mean:span>0?a/span:vals.reduce((s,v)=>s+v,0)/vals.length,rms:span>0?Math.sqrt(Math.max(0,a2/span)):Math.sqrt(vals.reduce((s,v)=>s+v*v,0)/vals.length),span}
+  let min=Infinity,max=-Infinity,scale=0;for(const [,v] of p){min=Math.min(min,v);max=Math.max(max,v);scale=Math.max(scale,Math.abs(v))}
+  const span=p.at(-1)[0]-p[0][0];
+  if(p.length===1||scale===0)return{count:p.length,min,max,mean:p[0][1],rms:Math.abs(p[0][1]),span};
+  if(!Number.isFinite(span)||span<=0)return{count:p.length,min,max,mean:NaN,rms:NaN,span};
+  let mean=0,square=0,mc=0,sc=0;
+  for(let i=1;i<p.length;i++){
+    const w=(p[i][0]-p[i-1][0])/span,a=p[i-1][1]/scale,b=p[i][1]/scale;
+    // Exact mean and mean square of the piecewise-linear measured signal.
+    const m=w*(a+b)/2-mc,mt=mean+m;mc=(mt-mean)-m;mean=mt;
+    const s=w*(a*a+a*b+b*b)/3-sc,st=square+s;sc=(st-square)-s;square=st
+  }
+  return{count:p.length,min,max,mean:scale*Math.max(-1,Math.min(1,mean)),rms:scale*Math.sqrt(Math.max(0,Math.min(1,square))),span}
 }
 function thIntervals(x,values,epsilon=0){
   const out=[];let start=null,last=null;
@@ -32,8 +50,9 @@ function thIntervals(x,values,epsilon=0){
 }
 function thAnalyzeTemperature(t,T,epsilon=1e-12){
   const p=thPairs(t,T),tt=p.map(q=>q[0]),temp=p.map(q=>q[1]),d=thDerivative(tt,temp).y,cooling=d.map(v=>Number.isFinite(v)?Math.max(-v,0):NaN),heating=d.map(v=>Number.isFinite(v)?Math.max(v,0):NaN);
+  let coolingIntegral=0,heatingIntegral=0;for(let i=1;i<temp.length;i++){const delta=temp[i]-temp[i-1];coolingIntegral+=Math.max(-delta,0);heatingIntegral+=Math.max(delta,0)}
   const s=thWeightedStats(tt,temp);
-  return{t:tt,temperature:temp,dTdt:d,coolingRate:cooling,heatingRate:heating,statistics:s,coolingIntegral:thIntegral(tt,cooling),heatingIntegral:thIntegral(tt,heating),coolingIntervals:thIntervals(tt,cooling,epsilon),heatingIntervals:thIntervals(tt,heating,epsilon)}
+  return{t:tt,temperature:temp,dTdt:d,coolingRate:cooling,heatingRate:heating,statistics:s,coolingIntegral,heatingIntegral,amountMethod:'piecewise-linear measured increments',coolingIntervals:thIntervals(tt,cooling,epsilon),heatingIntervals:thIntervals(tt,heating,epsilon)}
 }
 function thRoleStatement(role){
   const m={

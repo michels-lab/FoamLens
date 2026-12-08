@@ -1078,7 +1078,7 @@ function fcAddViewportToolbar(viewport,view){
     for(const item of items)group.appendChild(item);
     bar.appendChild(group)
   };
-  const photo=document.createElement('button');photo.type='button';photo.className='btn soft fcPhotoHd';photo.dataset.fcPhoto=String(view);photo.textContent=fcUi('HD Photo','Foto HD');photo.title=fcUi('Export this 3D view as high-resolution PNG','Exportar esta vista 3D como PNG de alta resolución');photo.setAttribute('aria-label',photo.title+' · '+letter);
+  const photo=document.createElement('button');photo.type='button';photo.className='btn fcPhotoHd';photo.dataset.fcPhoto=String(view);photo.textContent=fcUi('HD Photo','Foto HD');photo.title=fcUi('Export this 3D view as high-resolution PNG','Exportar esta vista 3D como PNG de alta resolución');photo.setAttribute('aria-label',photo.title+' · '+letter);
   photo.addEventListener('click',()=>window.FoamLensMultiPanelExport?.openPhoto?.(String(view)));bar.appendChild(photo);
   row('fcToolbarSource',['.fcMoveHandle','.fcPhotoHd','.fcQuickCase','.fcViewDiffLabel']);
   row('fcToolbarSourceDetail',['.fcViewSourceDetails','.fcViewCopyFrom']);
@@ -1750,6 +1750,7 @@ function fcUpdateDerived(range){
   if(interior&&visual.iso&&typeof fvBuildIsoSurfaceGeometry==='function'){
     const iso=Number(document.getElementById('fvIsoValue')?.value),geom=storage==='point'&&typeof fvBuildPointIsoSurfaceGeometry==='function'?fvBuildPointIsoSurfaceGeometry(mesh,values,iso):fvBuildIsoSurfaceGeometry(mesh,values,iso);fvUploadBuffer(r,'isoPos',geom.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'isoColor',fvIsoColors(geom.positions.length/3,iso,range,palette),r.gl.DYNAMIC_DRAW);r.isoCount=geom.positions.length/3
   }else r.isoCount=0;
+  r.photoPaint={mesh,values,range:{valid:true,min:range.min,max:range.max},palette};
   fcRender()
 }
 
@@ -1982,6 +1983,7 @@ function fcExtraUpload(state,data){
   }
   const interior=data.storage!=='surface';if(interior&&visual.slice){const axis=document.getElementById('fvSliceAxis')?.value||'x',position=Number(document.getElementById('fvSlicePosition')?.value)||0,geom=data.storage==='point'?fvBuildPointSliceGeometry(mesh,data.fieldValues,axis,position):fvBuildSliceGeometry(mesh,data.fieldValues,axis,position);fvUploadBuffer(r,'slicePos',geom.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'sliceColor',fvSliceColors(geom.values,range,palette),r.gl.DYNAMIC_DRAW);r.sliceCount=geom.positions.length/3}else r.sliceCount=0;
   if(interior&&visual.iso&&typeof fvBuildIsoSurfaceGeometry==='function'){const iso=Number(document.getElementById('fvIsoValue')?.value),geom=data.storage==='point'&&typeof fvBuildPointIsoSurfaceGeometry==='function'?fvBuildPointIsoSurfaceGeometry(mesh,data.fieldValues,iso):fvBuildIsoSurfaceGeometry(mesh,data.fieldValues,iso);fvUploadBuffer(r,'isoPos',geom.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'isoColor',fvIsoColors(geom.positions.length/3,iso,range,palette),r.gl.DYNAMIC_DRAW);r.isoCount=geom.positions.length/3}else r.isoCount=0;
+  r.photoPaint={mesh,values:data.fieldValues,range:{valid:true,min:range.min,max:range.max},palette};
   state.mesh=mesh;state.range=data.range;state.fieldValues=data.fieldValues;state.fieldParsed=data.parsed;fcUpdateViewportLegend('fcExtra'+state.id+'Legend',state.fieldName,state.component,data.parsed,range,palette);fcExtraRender(state);fcUpdateStatsGrid()
 }
 function fcExtraUpdateLabel(state){
@@ -2355,6 +2357,7 @@ function fcInstallUi(){
     #fcViewGrid .fcToolbarRow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;width:100%;min-width:0}
     #fcViewGrid .fcToolbarRow:has(>.fcViewTimePicker[hidden]){display:none}
     #fcViewGrid .fcToolbarSource .fcMoveHandle{flex:0 0 auto}
+    #fcViewGrid .fcToolbarSource button.fcPhotoHd{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto!important;min-width:82px!important;min-height:34px!important;width:auto!important;height:auto!important;box-sizing:border-box;padding:5px 9px!important;visibility:visible!important;white-space:nowrap!important;overflow-wrap:normal!important;border:1px solid var(--accent);background:var(--accentSoft);color:var(--text);font-size:11px;font-weight:750}
     #fcViewGrid .fcToolbarSource .fcQuickCase{flex:1 1 140px;max-width:none;min-width:0}
     #fcViewGrid .fcToolbarSourceDetail .fcViewSourceDetails{flex:1 1 180px;min-width:0}
     #fcViewGrid .fcToolbarSourceDetail .fcViewCopyFrom{flex:1 1 120px;min-width:0;max-width:none}

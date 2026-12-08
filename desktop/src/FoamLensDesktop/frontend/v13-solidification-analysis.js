@@ -9,15 +9,21 @@ function saPhysicalNumber(raw){
 }
 function saPairs(t,y){
   const out=[];for(let i=0;i<Math.min(t?.length||0,y?.length||0);i++){const tt=saPhysicalNumber(t[i]),vv=saPhysicalNumber(y[i]);if(Number.isFinite(tt)&&Number.isFinite(vv))out.push([tt,vv])}
-  out.sort((a,b)=>a[0]-b[0]);const d=[];for(const p of out){if(d.length&&Math.abs(d.at(-1)[0]-p[0])<=1e-12*Math.max(1,Math.abs(p[0])))d[d.length-1]=p;else d.push(p)}return d
+  out.sort((a,b)=>a[0]-b[0]);const d=[];for(const p of out){if(d.length&&d.at(-1)[0]===p[0])d[d.length-1]=p;else d.push(p)}return d
 }
 function saDerivative(t,y){
-  const p=saPairs(t,y),tt=p.map(q=>q[0]),out=new Array(p.length).fill(NaN);if(p.length<2)return{t:tt,y:out};
+  const p=saPairs(t,y),xx=p.map(q=>q[0]),out=new Array(p.length).fill(NaN),factor=1;
+  if(p.length<2||!Number.isFinite(factor))return{t:xx,y:out};
+  // Interior: derivative of the local quadratic on the actual unequal grid.
+  // Endpoints retain the documented one-sided secant (two samples).
   for(let i=0;i<p.length;i++){
-    let a,b;if(i===0){a=p[0];b=p[1]}else if(i===p.length-1){a=p[i-1];b=p[i]}else{a=p[i-1];b=p[i+1]}
-    const dt=b[0]-a[0];out[i]=dt!==0?(b[1]-a[1])/dt:NaN
+    const l=i>0?p[i][0]-p[i-1][0]:0,r=i+1<p.length?p[i+1][0]-p[i][0]:0;
+    const dl=l>0?(p[i][1]-p[i-1][1])/l:NaN,dr=r>0?(p[i+1][1]-p[i][1])/r:NaN;
+    const scale=Math.max(l,r),ll=l/scale,rr=r/scale;
+    const v=i===0?dr:i===p.length-1?dl:dl*(rr/(ll+rr))+dr*(ll/(ll+rr));
+    out[i]=Number.isFinite(v*factor)?v*factor:NaN
   }
-  return{t:tt,y:out}
+  return{t:xx,y:out}
 }
 function saTrapezoid(t,y){
   const p=saPairs(t,y);let acc=0;for(let i=1;i<p.length;i++){const dt=p[i][0]-p[i-1][0];if(dt>0)acc+=.5*(p[i-1][1]+p[i][1])*dt}return acc
@@ -36,14 +42,15 @@ function saAnalyzePhaseSignal(t,y,role='liquidFraction',epsilon=1e-12){
   const solidification=d.map(v=>Number.isFinite(v)?Math.max(isLiquid?-v:v,0):NaN);
   const remelting=d.map(v=>Number.isFinite(v)?Math.max(isLiquid?v:-v,0):NaN);
   const solidMask=solidification.map(v=>Number.isFinite(v)&&v>epsilon),remeltMask=remelting.map(v=>Number.isFinite(v)&&v>epsilon);
-  const valid=alpha.filter(Number.isFinite),first=valid[0],last=valid.at(-1);
+  const first=alpha[0],last=alpha.at(-1);let min=Infinity,max=-Infinity,outOfRangeCount=0,solidificationAmount=0,remeltingAmount=0;
+  for(let i=0;i<alpha.length;i++){const v=alpha[i];min=Math.min(min,v);max=Math.max(max,v);if(v<0||v>1)outOfRangeCount++;if(i){const delta=(v-alpha[i-1])*(isLiquid?-1:1);solidificationAmount+=Math.max(delta,0);remeltingAmount+=Math.max(-delta,0)}}
   return{
     t:tt,alpha,derivative:d,solidificationRate:solidification,remeltingRate:remelting,
-    solidificationAmount:saTrapezoid(tt,solidification),remeltingAmount:saTrapezoid(tt,remelting),
+    solidificationAmount,remeltingAmount,amountMethod:'piecewise-linear measured increments',
     solidificationIntervals:saContiguousIntervals(tt,solidMask),remeltingIntervals:saContiguousIntervals(tt,remeltMask),
     initial:first,final:last,delta:Number.isFinite(first)&&Number.isFinite(last)?last-first:NaN,
-    min:valid.length?Math.min(...valid):NaN,max:valid.length?Math.max(...valid):NaN,
-    outOfRangeCount:valid.filter(v=>v<0||v>1).length,
+    min:alpha.length?min:NaN,max:alpha.length?max:NaN,
+    outOfRangeCount,
     role
   }
 }
