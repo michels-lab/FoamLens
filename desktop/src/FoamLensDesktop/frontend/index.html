@@ -4574,10 +4574,10 @@ async function pmLoadDerivedRateSet(caseId,role,time,region=''){
   }
   return out
 }
-async function pmLoadRecord(record){
+async function pmLoadRecord(record,{fresh=false}={}){
   if(!record?.file)return{supported:false,reason:'missing-file'};
   const key=[record.sourcePath,record.file.size||record.size||0,record.file.lastModified||0].join('|');
-  const cached=pmFieldCacheGet(key);if(cached)return cached;
+  const cached=fresh?null:pmFieldCacheGet(key);if(cached)return cached;
   let parsed;
   try{
     const sourceSize=Number(record.file.size||record.size||0),nativeReadable=!!(FOAMLENS_NATIVE&&record.file?._nativeToken);
@@ -4592,7 +4592,7 @@ async function pmLoadRecord(record){
     else parsed=pmParseOpenFOAMFieldText(await record.file.text(),record.sourcePath);
   }catch(err){if(/cancel/i.test(String(err?.message||err)))throw err;parsed={supported:false,reason:String(err),sourcePath:record.sourcePath}}
   parsed={...parsed,record,partition:record.partition||'',region:record.region||'',time:record.time,sourcePath:record.sourcePath};
-  return pmFieldCachePut(key,parsed)
+  return fresh?parsed:pmFieldCachePut(key,parsed)
 }
 async function pmLoadFieldSet(caseId,fieldName,time,region=''){
   const role=pmVirtualFieldRole(fieldName);

@@ -31,3 +31,5 @@ assert(!source.includes('fetch(')&&!source.includes('XMLHttpRequest'),'No remote
 assert(!source.includes("series.push(")&&!source.includes("pmFieldMappings.set("),
  'Source-bound Analysis must never change case data or owner field-mapping');
 console.log('Granada #156 native extension, non-overlap and reused Phase/Momentum source engine PASS.');
+
+assert(source.includes('pmLoadRecord(r,{fresh:true})')&&html.includes('async function pmLoadRecord(record,{fresh=false}={})')&&html.includes('const cached=fresh?null:pmFieldCacheGet(key)')&&html.includes('return fresh?parsed:pmFieldCachePut(key,parsed)'), 'Exact analysis and replay must bypass metadata-only cached field values');
