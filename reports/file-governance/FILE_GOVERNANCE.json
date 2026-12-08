@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 553,
-  "classified_files_total": 549,
-  "docs_content_inspected": 132,
+  "tracked_files_total": 554,
+  "classified_files_total": 550,
+  "docs_content_inspected": 133,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 125,
+    "document": 126,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "fe848f908a264771f755261b5a9f95247a9ff561b47829c3d94cd40f1aa756ba",
+  "inventory_fingerprint": "8ec2b5552da7280690940461fea8038951de2d3c422bf63f3e1213dc9afcddf3",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -469,7 +469,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "8df91f7dc8b920a10322d6c9444d15a51d0a04da"
+      "blob": "db6dee423a61dcc214d913ab2f7ab3e522869544"
     },
     {
       "path": ".github/workflows/granada-original-command-search.yml",
@@ -602,7 +602,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "ec70bd0a548c26e641acf792e6262f0d2c5a1417"
+      "blob": "1175741a54b4302481d1925ac68c9af1795275d9"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2296,7 +2296,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "6df85f0f40db541c162fd6fab9160fe0f28b5239"
+      "blob": "4541ceeec53266386573217ee2f46e6bcbcc56bc"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2796,6 +2796,13 @@
       "blob": "8bce469fb07fca2957e4079f12b6d879cf6134b2"
     },
     {
+      "path": "docs/GRANADA_OFFICIAL_RESIDUE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "aaf436d05d6439025e4006d94e52f376731e40d5"
+    },
+    {
       "path": "docs/GRANADA_OFFICIAL_UPGRADE_2026-12-08.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2968,7 +2975,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "7eb0b241cf1a44a3bb3ffb8b146fae6db9dfe33d"
+      "blob": "8dc52dbcabf33c3f10e34c7db693f034bd3264e0"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3472,7 +3479,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "dba0ef0275271b9dd334c3fbbb33bab3ae907a07"
+      "blob": "290c2ad78fe32df7797ce1fc7aa9e43bfe91ebc1"
     },
     {
       "path": "tools/granada_g29_upgrade_guards.test.cjs",
@@ -3612,7 +3619,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "98c2d54dfea00c072147636803ab032e4ee59755"
+      "blob": "259f7a359b7f51c1bcb1deb2418f1c1255a8ffdb"
     },
     {
       "path": "tools/granada_visual_review.cjs",
