@@ -2051,6 +2051,7 @@ function fvUpdateSurfaceColors(values,range,storage=fvState.fieldStorage){
   }else{
     fvUploadBuffer(r,'surfaceColor',fvSurfaceColors(m,values,range.min,range.max,palette),r.gl.DYNAMIC_DRAW)
   }
+  r.photoPaint={mesh:m,values,range:{valid:true,min:range.min,max:range.max},palette};
   fvRender()
 }
 function fvSetStatus(text,error=false){const el=document.getElementById('fvStatus');if(!el)return;if(error&&typeof flSetIssue==='function'){flSetIssue(el,text,{view:'Field View',field:document.getElementById('fvField')?.value||'',region:document.getElementById('fvRegion')?.value||'',time:Number(document.getElementById('fvTime')?.textContent)});return}if(typeof flClearIssue==='function')flClearIssue(el);el.textContent=String(text||'');el.classList.toggle('error',!!error)}
