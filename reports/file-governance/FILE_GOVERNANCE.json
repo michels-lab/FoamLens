@@ -24,12 +24,11 @@
     "workflow": 68
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "cdf93f12251becab8fd6ede9fa63730573e2404f2b4fc8380e8bdd5b6300cdc0",
-  "evidence_fingerprint": "2a0c0ba270caf0d92c42084eb35964f67ae447541d6e21848784cb04df8043f2",
+  "finding_total": 2,
+  "inventory_fingerprint": "fe848f908a264771f755261b5a9f95247a9ff561b47829c3d94cd40f1aa756ba",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -603,7 +602,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "65c635fb31eb1e3078d98be3bb2d255877d9a33e"
+      "blob": "ec70bd0a548c26e641acf792e6262f0d2c5a1417"
     },
     {
       "path": ".michelslab/project.yml",
@@ -624,7 +623,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "f0d0c715d180731870cc36a31602193f7b25d9d9"
+      "blob": "15b0755aef5cc3bd2c03b665ce176f286e67bba9"
     },
     {
       "path": "LICENSE",
@@ -645,7 +644,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "a0132e9e764fc3114805184bc2139f942e4435d8"
+      "blob": "b6d0952d16ef78dca556a452af9ecf96c2c6b70b"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -659,7 +658,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "6a1fd6fbb0baaeb3aa2f5796c4f40808b25defb2"
+      "blob": "41e5b404cd041398a3de41c679ad6be24fb3568b"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -673,7 +672,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "68a74d5f6001899b826e44aa118c8f26cf8d4197"
+      "blob": "284fe8580125d85ff8bd080959b4956fd8b7645f"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -715,7 +714,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "d07972b767820bf614db25bcd0e242b329513123"
+      "blob": "5e575a4f1d1e25b9fe10582657cc3cd584069553"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -841,7 +840,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "e143f3877c6f8aa1cf4256d50c57a14a24e750f0"
+      "blob": "b4394e48a5a9ed0ee366d8e94ca439dadfe1fff0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -2297,7 +2296,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "62c1ed6afcece086ff86a92b3733b374a8168930"
+      "blob": "6df85f0f40db541c162fd6fab9160fe0f28b5239"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2969,7 +2968,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5d47e48f84d7bccd6a3cdeb27fc38f95deab2269"
+      "blob": "7eb0b241cf1a44a3bb3ffb8b146fae6db9dfe33d"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3876,15 +3875,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "df943eb1ea21b4a9",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs, tools/granada_official_windows_upgrade.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
