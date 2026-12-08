@@ -164,7 +164,14 @@ jobs:
           dotnet new console --framework net8.0 --output "$work" --no-restore
           cp desktop/src/FoamLensDesktop/NativeCartesianMesh.cs desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs "$work/"
           cp tools/cad_native_openfoam_smoke.cs "$work/Program.cs"
-          dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+          if [[ "$FOAM_SUITE" == snappy ]]; then
+            mkdir -p "$GITHUB_WORKSPACE/cad-native-evidence"
+            fixture="$GITHUB_WORKSPACE/cad-native-evidence/recovery-fixtures.json"
+            node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture"
+            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
+          else
+            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

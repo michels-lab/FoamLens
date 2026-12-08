@@ -297,3 +297,34 @@ assert.throws(()=>ex.export(null,null));
 assert.throws(()=>ex.import({...e,settings:{...settings,uniformBackground:false}},'A'));
 console.log('Experiment archive: single and atomic pair import/export, uniform background, recomputation PASS');
 }
+
+{
+ const core=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,bounds:cmbRecoveryStlBounds}')();
+ const bgInput={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const box=(lo,hi)=>({min:[lo,lo,lo],max:[hi,hi,hi]});
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const adv={boxes:[],surfaceSettings:[],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},snapEnabled:false,transitionLayers:2,explicitFeatures:false};
+ const single=core.recover(bgInput,[box(.25,.75)],cfg,adv);
+ assert.equal(single.originalCells,512);assert.equal(single.plan.cellCount,1728);
+ assert.equal(single.nativeEligible,true);assert.equal(single.geometryVerified,false);assert.equal(single.qualityCertified,false);
+ assert.deepEqual(single.plan.axes.map(a=>a.counts),[[2,4,4,2],[2,8,2],[2,8,2]]);
+ assert.equal(single.settings.maxLevel,0);assert.equal(single.settings.minLevel,0);assert.deepEqual(single.settings.boxes,[]);
+ const multi=core.recover(bgInput,[box(.125,.375),box(.625,.875)],{...cfg,inside:[.03125,.03125,.03125]},adv);
+ assert.equal(multi.plan.cellCount,2744);assert.equal(multi.nativeEligible,true);assert.equal(multi.clearances.length,6);
+ const advanced={...adv,snapEnabled:true,explicitFeatures:true,boxes:[{...box(.125,.25),level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:2}]};
+ const projected=core.recover(bgInput,[box(.25,.75)],cfg,advanced);
+ assert(projected.axisEvidence.every(a=>a.intervals.some(r=>r.level===2&&r.actual<=r.target*(1+1e-12))));
+ assert.equal(projected.settings.surfaceSettings[0].layers,2);assert.equal(projected.settings.surfaceSettings[0].maxLevel,0);
+ assert.equal(projected.settings.snapEnabled,true);assert.equal(projected.settings.explicitFeatures,true);
+ assert.equal(advanced.boxes.length,1);assert.equal(advanced.surfaceSettings[0].maxLevel,2);
+ assert.equal(core.recover(bgInput,[box(.25,.75)],{...cfg,maxCells:1000},adv).nativeEligible,false);
+ const on=core.recover(bgInput,[box(.25,.75)],{...cfg,inside:[.125,.125,.125]},adv);
+ assert.deepEqual(on.onGrid,['X','Y','Z']);assert.equal(on.nativeEligible,false);
+ for(const [i,bounds,c,a] of [[{...bgInput,zones:'0 0 0 metal'},[box(.25,.75)],cfg,adv],[bgInput,[box(0,.75)],cfg,adv],[bgInput,[box(.25,.25)],cfg,adv],[bgInput,[box(.25,.75)],{...cfg,maxLevel:5},adv],[bgInput,[box(.25,.75)],cfg,{...adv,surfaceSettings:[{id:2,minLevel:1,maxLevel:1,layers:0}]}],[bgInput,[box(.25,.75)],cfg,{...adv,surfaceSettings:[{id:1,minLevel:1,maxLevel:1,layers:1}]}]])assert.throws(()=>core.recover(i,bounds,c,a));
+ const stl=new Uint8Array(134),view=new DataView(stl.buffer);view.setUint32(80,1,true);
+ [[.25,.25,.25],[.75,.25,.75],[.25,.75,.5]].forEach((p,j)=>p.forEach((x,d)=>view.setFloat32(96+j*12+d*4,x,true)));
+ assert.deepEqual(core.bounds(stl),box(.25,.75));assert.throws(()=>core.bounds(stl.slice(0,133)));
+ view.setFloat32(96,NaN,true);assert.throws(()=>core.bounds(stl));
+ for(const token of ['cmbRecoveryPreview','cmbRecoveryExport','cmbRecoveryApply','q.key!==recoveryPreview.key','currentExperiment!==experimentA&&currentExperiment!==experimentB','native-request.json'])assert(src.includes(token));
+ console.log('Conformal recovery planner, staged STL bounds, projected resolution, budgets and explicit UI gates PASS');
+}

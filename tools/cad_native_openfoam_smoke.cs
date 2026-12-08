@@ -326,6 +326,29 @@ if(suite!="core")await Scenario("snappy-conformal-protected-multi",async()=>{
  CheckLog(dir,"checkMesh.log");
  return new{cells,backgroundCells=2744,surfaces=2,localRefinement=0,snap=false,quality="mesh-ok-reported",qualityCertified=false};
 });
+// Native proof of the actual JavaScript recovery planner, not a hand-built
+// approximation. The original strict local/refined gates below are unchanged.
+if(suite!="core"&&args.Length>3){
+ using var recoveryFixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
+ if(recoveryFixtures.RootElement.GetArrayLength()!=2)throw new InvalidOperationException("Expected two generated recovery fixtures");
+ foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray()){
+  string name=fixture.GetProperty("name").GetString()??"";
+  if(name is not ("recovery-planner-single" or "recovery-planner-multi"))throw new InvalidOperationException("Invalid recovery fixture name");
+  await Scenario(name,async()=>{
+   var cfg=fixture.GetProperty("payload");
+   int background=fixture.GetProperty("background").GetInt32(),retained=fixture.GetProperty("retained").GetInt32(),sourceCount=fixture.GetProperty("sourceCount").GetInt32();
+   if(NativeCartesianMesh.Build(cfg).Cells!=background)throw new InvalidOperationException("Production recovery background mismatch");
+   var (dict,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);
+   if(surfaces.Count!=sourceCount||!dict.Contains("snap false;")||!dict.Contains("level (0 0)")||!dict.Contains("minFaceWeight 0.05;"))throw new InvalidOperationException("Recovery request changed strict settings");
+   var dir=await Run(name,"snappyHexMesh",false,cfg);
+   int cells=Cells(dir);if(cells!=retained)throw new InvalidOperationException("Recovery retained-cell mismatch: "+cells);
+   var boundary=File.ReadAllText(Path.Combine(dir,"constant","polyMesh","boundary"));
+   for(int i=1;i<=sourceCount;i++)if(!boundary.Contains("flSurface_"+i.ToString("D3",CultureInfo.InvariantCulture)))throw new InvalidOperationException("Recovery CAD identity missing");
+   CheckLog(dir,"checkMesh.log");
+   return new{cells,background,sourceCount,quality="mesh-ok-reported",qualityCertified=false};
+  });
+ }
+}
 if(suite!="core")await Scenario("snappy-multi",async()=>{
 var multi=await Run("snappy-multi","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.125f))},new{stlBase64=Convert.ToBase64String(SmallCube(.5f))}}}}));
 var multiCells=Cells(multi);if(multiCells<=0||multiCells==512)throw new InvalidOperationException("Multi-surface snappy did not produce a different mesh");
