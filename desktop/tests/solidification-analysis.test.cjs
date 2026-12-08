@@ -102,3 +102,14 @@ test('fixture names never enter the product module',()=>{
 
 console.log('Solidification Analysis regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
+
+test('nonuniform quadratic derivative and measured phase variation conserve net change',()=>{
+ assert(near(api.saDerivative([0,1,3],[0,1,9]).y[1],2));
+ for(const role of ['liquidFraction','solidFraction']){
+ const a=api.saAnalyzePhaseSignal([0,1,3,4],[.9,.3,.7,.2],role);
+ assert(near(a.solidificationAmount,role==='liquidFraction'?1.1:.4));assert(near(a.remeltingAmount,role==='liquidFraction'?.4:1.1));
+ assert(near(a.solidificationAmount-a.remeltingAmount,role==='liquidFraction'?.7:-.7));
+ }
+ assert.strictEqual(api.saPairs([0,1e-13,1],[1,.9,.8]).length,3);
+ const t=Array.from({length:150001},(_,i)=>i),y=t.map(()=>.5);const b=api.saAnalyzePhaseSignal(t,y);assert.strictEqual(b.min,.5);assert.strictEqual(b.max,.5);assert.strictEqual(b.solidificationAmount,0);
+});
