@@ -90,14 +90,140 @@ function tcInterpolate(p,t){
   let l=0,r=p.length-1;
   while(l<=r){
     const m=(l+r)>>1;
-    if(Math.abs(p[m][0]-t)<=1e-12*Math.max(1,Math.abs(t),Math.abs(p[m][0])))
+    if(p[m][0]===t)
       return{value:p[m][1],method:'source-time'};
     if(p[m][0]<t)l=m+1;else r=m-1
   }
   if(l<=0||l>=p.length)return null;
   const a=p[l-1],b=p[l],w=(t-a[0])/(b[0]-a[0]);
-  return{value:a[1]+w*(b[1]-a[1]),method:'linear-time'}
+  return{value:a[1]*(1-w)+b[1]*w,method:'linear-time'}
 }
+
+// Incremental import reuses the shared CSV delimiter/number grammar.
+function tcExperimentParser({detect,split,number}){
+ let pending='',lineNo=0,sample=[],table=null,done=false;
+ const validQuote=(raw,delimiter)=>{
+   if(delimiter==='whitespace')return true;
+   let quote='',start=true,after=false;
+   for(let i=0;i<raw.length;i++){
+     const c=raw[i];
+     if(quote){if(c===quote){if(raw[i+1]===quote)i++;else{quote='';after=true}}continue}
+     if(c===delimiter){start=true;after=false;continue}
+     if(/\s/.test(c))continue;
+     if(after)return false;
+     if((c==='"'||c==="'")&&start){quote=c;start=false;continue}
+     if(c==='"'||c==="'")return false;
+     start=false
+   }
+   return !quote
+ };
+ const consume=(raw,line)=>{
+   if(!validQuote(raw,table.delimiter))throw Error('Invalid quoting on experimental row '+line);
+   const tokens=split(raw,table.delimiter);
+   if(tokens.length!==table.headers.length)throw Error('Experimental row '+line+' has inconsistent column count');
+   const values=tokens.map(v=>number(v,table.delimiter));
+   if(values.filter(Number.isFinite).length<2)throw Error('Experimental row '+line+' has fewer than two numeric samples');
+   table.rows.push(values)
+ };
+ const initialize=()=>{
+   if(!sample.length)throw Error('Empty experimental measurement table');
+   const delimiter=detect(sample.map(v=>v.raw)),first=split(sample[0].raw,delimiter),nums=first.map(v=>number(v,delimiter));
+   if(first.length<2||!validQuote(sample[0].raw,delimiter))throw Error('Invalid experimental header or first row');
+   const hasHeader=nums.filter(Number.isFinite).length<Math.max(2,Math.ceil(first.length*.6));
+   if(hasHeader&&nums.some(Number.isFinite))throw Error('Ambiguous first experimental row: use explicit text column headers or numeric data');
+   const headers=(hasHeader?first:first.map((_,i)=>'Column '+(i+1))).map((x,i)=>String(x||('Column '+(i+1))).trim());
+   table={delimiter,headers,rows:[],hasHeader};
+   for(let i=hasHeader?1:0;i<sample.length;i++)consume(sample[i].raw,sample[i].line);
+   sample=[]
+ };
+ const line=raw=>{
+   lineNo++;if(lineNo===1)raw=raw.replace(/^\uFEFF/,'');
+   raw=raw.replace(/\r$/,'');if(!raw.trim()||/^\s*#/.test(raw))return;
+   if(!table){sample.push({raw,line:lineNo});if(sample.length>=12)initialize()}
+   else consume(raw,lineNo)
+ };
+ return {
+   feed(chunk){if(done||typeof chunk!=='string')throw Error('Invalid experimental parser state');
+     const lines=(pending+chunk).split('\n');pending=lines.pop();for(const raw of lines)line(raw)
+   },
+   finish(){if(done)throw Error('Experimental parser already finished');done=true;
+     if(pending.length)line(pending);pending='';if(!table)initialize();
+     if(table.rows.length<2)throw Error('At least two experimental samples required');
+     return {table,rawRows:table.rows.length}
+   }
+ }
+}
+async function tcReadExperimentFile(file,deps,{cancelled=()=>false,progress=()=>{},chunkBytes=1024*1024}={}){
+ if(!file||!Number.isSafeInteger(file.size)||file.size<=0||!Number.isSafeInteger(chunkBytes)||chunkBytes<1)throw Error('Invalid experimental file');
+ const parser=tcExperimentParser(deps),decoder=new TextDecoder('utf-8',{fatal:true});
+ for(let from=0;from<file.size;){
+   if(cancelled())throw Error('Experimental import cancelled');
+   const end=Math.min(file.size,from+chunkBytes),bytes=await file.slice(from,end).arrayBuffer();
+   if(cancelled())throw Error('Experimental import cancelled');
+   if(bytes.byteLength!==end-from)throw Error('Experimental file changed while reading');
+   parser.feed(decoder.decode(bytes,{stream:true}));from=end;progress(from,file.size)
+ }
+ if(cancelled())throw Error('Experimental import cancelled');
+ parser.feed(decoder.decode());return {...parser.finish(),fileName:String(file.name||'')}
+}
+function tcUnionTimes(a,b,start,end){
+ let i=0,j=0;while(i<a.length&&a[i][0]<=start)i++;while(j<b.length&&b[j][0]<=start)j++;
+ const out=[start];
+ while(i<a.length||j<b.length){
+   const x=i<a.length?a[i][0]:Infinity,y=j<b.length?b[j][0]:Infinity,v=Math.min(x,y);
+   if(v>=end)break;
+   if(v>out.at(-1))out.push(v);
+   if(x===v)i++;if(y===v)j++
+ }
+ out.push(end);return out
+}
+// Exact integral of piecewise linear curves on the union of source knots.
+function tcTemporalEvidence(a,b,start,end){
+  if(!(Number.isFinite(start)&&Number.isFinite(end)&&end>start))throw Error('Invalid common time interval');
+  const times=tcUnionTimes(a,b,start,end);
+  const rows=times.map(timeS=>{const x=tcInterpolate(a,timeS,true),y=tcInterpolate(b,timeS,true);if(!x||!y)throw Error('Missing temporal overlap');return {timeS,simulationK:x.value,experimentK:y.value,simMinusExpK:x.value-y.value,simulationTimeSource:x.method,experimentTimeSource:y.method}});
+  let bias=0,abs=0,square=0,maxAbs=0;const rates=[];
+  for(let i=0;i<rows.length;i++){
+    const z=rows[i],d=z.simMinusExpK;maxAbs=Math.max(maxAbs,Math.abs(d));if(!i)continue;
+    const p=rows[i-1],h=z.timeS-p.timeS,e=p.simMinusExpK,u=Math.abs(e),v=Math.abs(d);
+    bias+=h*(e+d)/2;abs+=h*((e>=0&&d>=0||e<=0&&d<=0)?(u+v)/2:(u*u+v*v)/(2*(u+v)));square+=h*(e*e+e*d+d*d)/3;
+    const simulationCoolingKPerS=(p.simulationK-z.simulationK)/h,experimentCoolingKPerS=(p.experimentK-z.experimentK)/h;
+    rates.push({fromTimeS:p.timeS,toTimeS:z.timeS,durationS:h,simulationCoolingKPerS,experimentCoolingKPerS,simMinusExpCoolingKPerS:simulationCoolingKPerS-experimentCoolingKPerS});
+  }
+  const durationS=end-start,metrics={durationS,knots:rows.length,maeK:abs/durationS,biasK:bias/durationS,rmseK:Math.sqrt(square/durationS),maxAbsK:maxAbs,
+    meanSimulationCoolingKPerS:(rows[0].simulationK-rows.at(-1).simulationK)/durationS,meanExperimentCoolingKPerS:(rows[0].experimentK-rows.at(-1).experimentK)/durationS,
+    coolingRateMAEKPerS:rates.reduce((n,z)=>n+z.durationS*Math.abs(z.simMinusExpCoolingKPerS),0)/durationS};
+  if(!Object.values(metrics).every(Number.isFinite)||rates.some(z=>!Object.values(z).every(Number.isFinite)))throw Error('Nonfinite temporal evidence');
+  return {metrics,rows,rates,method:'piecewise linear integration on both original time grids and explicit boundaries; negative interval slope is cooling rate; no extrapolation, smoothing or event identification'};
+}
+function tcThresholds(raw){
+ if(raw==null||raw==='')return [];
+ if(typeof raw!=='string')throw Error('Enter explicit Kelvin thresholds');
+ if(!raw.trim())return [];
+ const v=raw.split(/[,;]/).map(tcNumber);
+ if(v.some(x=>!Number.isFinite(x)||x<0)||new Set(v).size!==v.length)throw Error('Unique finite nonnegative Kelvin thresholds required');
+ return v.sort((a,b)=>a-b)
+}
+function tcThresholdEvidence(a,b,levels,start,end){
+ const events=[];
+ for(const thresholdK of levels)for(const [source,p] of [['simulation',a],['experiment',b]]){
+  for(let i=0;i<p.length;i++){
+   const [t,v]=p[i];
+   if(v===thresholdK){
+    const first=i;while(i+1<p.length&&p[i+1][1]===thresholdK)i++;
+    const lo=p[first][0],hi=p[i][0];
+    if(hi>=start&&lo<=end)events.push({source,thresholdK,status:first===i?'exact-source-level':'exact-source-plateau',direction:null,bracketStartS:lo,bracketEndS:hi,estimatedTimeS:first===i?t:null,windowStartS:Math.max(lo,start),windowEndS:Math.min(hi,end)});
+    continue
+   }
+   if(!i)continue;const [t0,v0]=p[i-1];
+   if(!((v0>thresholdK&&v<thresholdK)||(v0<thresholdK&&v>thresholdK)))continue;
+   const crossing=t0+(t-t0)*(thresholdK-v0)/(v-v0);
+   if(crossing>=start&&crossing<=end)events.push({source,thresholdK,status:'strict-crossing-linear-estimate',direction:v<v0?'downward':'upward',bracketStartS:t0,bracketEndS:t,estimatedTimeS:crossing,windowStartS:crossing,windowEndS:crossing})
+  }
+ }
+ return {thresholdsK:levels,events,method:'strict source brackets with linear estimate; exact sample levels and plateaus separately reported, direction unknown; selected common window only',metallurgicalEventsVerified:false}
+}
+function tcWindowCsv(rows,keys){return [keys.join(','),...rows.map(z=>keys.map(k=>z[k]??'').join(','))].join('\n')+'\n'}
 function tcCompare(sim,experimental,settings={}){
   const invalid=reason=>({valid:false,reason,rows:[],metrics:null,noExtrapolation:true});
   if(!sim||!experimental||tcCaseId(sim.caseId)===null)
@@ -139,12 +265,17 @@ function tcCompare(sim,experimental,settings={}){
   const shift=tcNumber(settings.timeShiftS);
   if(!Number.isFinite(shift))return invalid('Explicit finite experiment time shift required');
   const expShifted=b.map(([t,y])=>[t+shift,y]);
-  const commonStart=Math.max(a[0][0],expShifted[0][0]),commonEnd=Math.min(a.at(-1)[0],expShifted.at(-1)[0]);
-  if(!(commonEnd>commonStart))return invalid('No shared real physical-time interval; extrapolation forbidden');
+  if(expShifted.some(([t],i)=>!Number.isFinite(t)||i>0&&t<=expShifted[i-1][0]))return invalid('Shifted experiment times invalid or ambiguous');
+  const overlapStart=Math.max(a[0][0],expShifted[0][0]),overlapEnd=Math.min(a.at(-1)[0],expShifted.at(-1)[0]);
+  const requestedStart=settings.startTimeS==null||settings.startTimeS===''?null:tcNumber(settings.startTimeS),requestedEnd=settings.endTimeS==null||settings.endTimeS===''?null:tcNumber(settings.endTimeS);
+  if(requestedStart!==null&&!Number.isFinite(requestedStart)||requestedEnd!==null&&!Number.isFinite(requestedEnd)||requestedStart!==null&&requestedEnd!==null&&requestedEnd<=requestedStart)return invalid('Invalid explicit physical time window');
+  const commonStart=requestedStart??overlapStart,commonEnd=requestedEnd??overlapEnd;
+  if(!(commonEnd>commonStart)||commonStart<overlapStart||commonEnd>overlapEnd)
+    return invalid('Requested physical-time interval must be entirely inside original shared coverage; extrapolation forbidden');
   const rows=[];
   for(const [t,e] of expShifted){
     if(t<commonStart||t>commonEnd)continue;
-    const smp=tcInterpolate(a,t);if(!smp)continue;
+    const smp=tcInterpolate(a,t,true);if(!smp)return invalid('Missing simulation interpolation within common physical time');
     const model=smp.value+sourceK.offset,observed=e+expK.offset,delta=model-observed;
     if(![model,observed,delta].every(Number.isFinite))return invalid('Non-finite Kelvin conversion');
     // A temperature below absolute zero is not a physical thermocouple or
@@ -158,7 +289,12 @@ function tcCompare(sim,experimental,settings={}){
   const metrics={n:rows.length,mae:rows.reduce((n,r)=>n+Math.abs(r.simMinusExpK),0)/rows.length,
     bias:rows.reduce((n,r)=>n+r.simMinusExpK,0)/rows.length,
     rmse:Math.sqrt(rows.reduce((n,r)=>n+r.simMinusExpK**2,0)/rows.length),
-    maxAbs:Math.max(...rows.map(r=>Math.abs(r.simMinusExpK)))};
+    maxAbs:rows.reduce((m,r)=>Math.max(m,Math.abs(r.simMinusExpK)),0)};
+  let temporal,thresholdEvidence;try{
+ const simK=a.map(([t,v])=>[t,v+sourceK.offset]),expKelvin=expShifted.map(([t,v])=>[t,v+expK.offset]);
+ temporal=tcTemporalEvidence(simK,expKelvin,commonStart,commonEnd);
+ thresholdEvidence=tcThresholdEvidence(simK,expKelvin,tcThresholds(settings.thresholdsK),commonStart,commonEnd)
+ }catch(e){return invalid(e.message)}
   return{valid:true,schema:'foamlens/thermocouple-mapping/1',caseId:Number(sim.caseId),region,
     targetXYZm:measuredPoint,simProbeXYZm:simPoint,probeOffsetM:discrepancy,maxOffsetM:maxOffset,
     meshEvidence:{...location},probeCellEvidence:{...settings.probeLocation},sourceEvidence:{path:sim.sourcePath,fieldHistoryKey:sim.fieldHistoryKey,
@@ -166,14 +302,14 @@ function tcCompare(sim,experimental,settings={}){
       sourceUnit:sim.field?.unit,dimensions:dimensions||null},
     experimentalEvidence:{fileName:experimental.fileName||'',unit:experimental.unit,
       timeColumn:experimental.timeColumn||'',temperatureColumn:experimental.temperatureColumn||'',
-      sourceSamples:b.length},settings:{timeShiftS:shift,maxOffsetM:maxOffset},
-    commonTime:{start:commonStart,end:commonEnd},metrics,rows,noExtrapolation:true,
+      sourceSamples:b.length},settings:{timeShiftS:shift,maxOffsetM:maxOffset,startTimeS:requestedStart,endTimeS:requestedEnd},
+    commonTime:{start:commonStart,end:commonEnd},originalOverlap:{start:overlapStart,end:overlapEnd},metrics,rows,temporal,thresholdEvidence,noExtrapolation:true,
     noSpatialInterpolation:true,noAutomaticRecalescenceLabel:true,noCaseMutation:true,
     limitations:[
       'Cell containment confirms only the supplied XYZ in the CURRENT loaded OpenFOAM region mesh, not full physical thermocouple sensor calibration.',
       'Simulation uses an existing field-sampled probe history, not arbitrary new temperatures computed by this comparator.',
       'Source probe versus actual sensor displacement and its user-set tolerance remain explicit; this tool does not claim perfect co-location.',
-      'Interpolation is only along observed simulation physical-time data and excludes any experimental samples outside overlap.',
+      'Sample metrics use original experimental times inside overlap; temporal metrics integrate piecewise linear curves across both original time grids. Rates are interval slopes, not instantaneous measured derivatives.',
       'Thermal events are observations, not automatically labeled metallurgical recalescence.'
     ]}
 }
@@ -195,9 +331,9 @@ function tcSensitivity(baseSim,all,experimental,config){
     const next=tcCompare(s,experimental,{...config,probeLocation:alternateLocation,maxOffsetM:radius});
     if(!next.valid)continue;
     results.push({probeSource:s.sourcePath,probeXYZm:pos,distanceFromSensorM:d,
-      rmseK:next.metrics.rmse,deltaRMSEK:next.metrics.rmse-root.metrics.rmse,
+      rmseK:next.metrics.rmse,deltaRMSEK:next.commonTime.start===root.commonTime.start&&next.commonTime.end===root.commonTime.end&&next.rows.length===root.rows.length&&next.rows.every((r,i)=>r.timeS===root.rows[i].timeS)?next.metrics.rmse-root.metrics.rmse:null,temporalRMSEK:next.temporal.metrics.rmseK,commonTime:next.commonTime,
       n:next.metrics.n,method:'independently sampled existing OpenFOAM probe history, no spatial interpolation'})
-    if(results.length>=100)break
+    // Retain every eligible alternative; display limits do not truncate evidence.
   }
   results.sort((a,b)=>a.distanceFromSensorM-b.distanceFromSensorM);
   return{valid:true,status:results.length?'measured-alternatives':'unavailable',
@@ -212,9 +348,9 @@ function tcEsc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'
 let tcFile=null,tcRows=null,tcSources=[],tcLast=null,tcRuntime=null,tcSequence=0;
 function tcEl(id){return document.getElementById(id)}
 function tcInvalidate(message=''){
-  tcLast=null;tcRuntime=null;for(const id of ['tcExportJson','tcExportCsv']){const el=tcEl(id);if(el)el.disabled=true}
+  tcLast=null;tcRuntime=null;for(const id of ['tcExportJson','tcExportCsv','tcExportTemporal','tcExportRates','tcExportThresholds']){const el=tcEl(id);if(el)el.disabled=true}
   const out=tcEl('tcReport');if(out)out.textContent='';
-  const canvas=tcEl('tcPlot'),ctx=canvas?.getContext?.('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(const id of ['tcPlot','tcRatePlot']){const canvas=tcEl(id),ctx=canvas?.getContext?.('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height)}
   const s=tcEl('tcStatus');if(s&&message)s.textContent=message
 }
 function tcSourceCatalog(){
@@ -238,13 +374,9 @@ function tcRefreshSources(){
     tcUi(' real temperature probe histories available. Generate a source history in Data → 3D field history if none exist.',
          ' historiales de temperatura de sondas reales. Genera uno en Datos → Historia de campo 3D si no hay.')
 }
-function tcExperimentFromTable(raw,filename){
-  if(typeof evParseTable!=='function')throw Error('Existing CSV parser not loaded');
-  const dataLines=String(raw).replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim()&&!/^\s*#/.test(x));
-  const table=evParseTable(raw),count=dataLines.length-(table.hasHeader?1:0);
-  if(table.headers.length<2||table.rows.length!==count||count<2)
-    throw Error('CSV has missing/non-numeric samples; none may be silently discarded');
-  return{table,fileName:filename,rawRows:count}
+function tcParserDependencies(){
+ if(typeof evDetectDelimiter!=='function'||typeof evSplitDelimitedLine!=='function'||typeof evParseNumber!=='function')throw Error('Existing CSV parser not loaded');
+ return {detect:evDetectDelimiter,split:evSplitDelimitedLine,number:evParseNumber}
 }
 function tcReadExperiment(){
   if(!tcRows)return null;
@@ -255,18 +387,29 @@ function tcReadExperiment(){
   return{t:ts,y:ys,unit:tcEl('tcExperimentalUnit').value,fileName:tcRows.fileName,
     timeColumn:tcRows.table.headers[a],temperatureColumn:tcRows.table.headers[b]}
 }
+let tcImporting=false;
+function tcSetImporting(value){
+ tcImporting=value;tcEl('tcImport').disabled=value;tcEl('tcCancelImport').disabled=!value;tcEl('tcCalculate').disabled=value
+}
+function tcCancelImport(message){
+ tcSequence++;tcRows=null;tcSetImporting(false);tcEl('tcTimeColumn').replaceChildren();tcEl('tcTempColumn').replaceChildren();
+ tcInvalidate(message)
+}
 async function tcImport(){
-  const file=tcEl('tcFile')?.files?.[0];if(!file)return;
-  const seq=++tcSequence;tcInvalidate();
-  if(file.size>4*1024*1024){tcEl('tcStatus').textContent='Experimental file exceeds 4 MiB limit';return}
-  try{
-    const raw=await file.text();if(seq!==tcSequence)return;
-    const d=tcExperimentFromTable(raw,file.name);tcRows=d;
-    const auto=evAutoColumns(d.table),opts=d.table.headers.map((h,i)=>'<option value="'+i+'">'+tcEsc(h)+'</option>').join('');
-    tcEl('tcTimeColumn').innerHTML=opts;tcEl('tcTempColumn').innerHTML=opts;
-    tcEl('tcTimeColumn').value=String(auto.time);tcEl('tcTempColumn').value=String(auto.temperature);
-    tcEl('tcStatus').textContent=d.fileName+' · '+d.rawRows+' samples · check time/temperature columns and units';
-  }catch(e){tcRows=null;tcEl('tcStatus').textContent=String(e?.message||e)}
+ const file=tcEl('tcFile')?.files?.[0];if(!file)return;
+ const seq=++tcSequence;tcRows=null;tcInvalidate();tcEl('tcTimeColumn').replaceChildren();tcEl('tcTempColumn').replaceChildren();tcSetImporting(true);
+ try{
+   const d=await tcReadExperimentFile(file,tcParserDependencies(),{
+     cancelled:()=>seq!==tcSequence,
+     progress:(n,total)=>{if(seq===tcSequence)tcEl('tcStatus').textContent=tcUi('Reading experimental file: ','Leyendo archivo experimental: ')+n.toLocaleString()+' / '+total.toLocaleString()+' bytes'}
+   });
+   if(seq!==tcSequence)return;
+   const auto=evAutoColumns(d.table),opts=d.table.headers.map((h,i)=>'<option value="'+i+'">'+tcEsc(h)+'</option>').join('');
+   tcEl('tcTimeColumn').innerHTML=opts;tcEl('tcTempColumn').innerHTML=opts;
+   tcEl('tcTimeColumn').value=String(auto.time);tcEl('tcTempColumn').value=String(auto.temperature);tcRows=d;
+   tcEl('tcStatus').textContent=d.fileName+' · '+d.rawRows.toLocaleString()+' '+tcUi('samples · check columns and units','muestras · verifica columnas y unidades')
+ }catch(e){if(seq===tcSequence){tcRows=null;tcEl('tcStatus').textContent=String(e?.message||e)}}
+ finally{if(seq===tcSequence)tcSetImporting(false)}
 }
 function tcActiveMesh(source){
   const mesh=typeof fvState!=='undefined'?fvState?.mesh:null;
@@ -283,6 +426,7 @@ function tcLocateLive(mesh,point){
   return tcLocate(mesh,point,typeof fvCellContainsPoint==='function'?fvCellContainsPoint:null,nearby)
 }
 function tcRun(){
+  if(tcImporting)return;
   tcInvalidate();const value=tcEl('tcSim')?.value,source=value!==''?tcSources[Number(value)]:null,exp=tcReadExperiment();
   if(!source||!exp){tcEl('tcStatus').textContent='Select a source 3D probe history and valid experimental time/temperature columns';return}
   const xyz=[tcEl('tcX').value,tcEl('tcY').value,tcEl('tcZ').value],
@@ -290,12 +434,12 @@ function tcRun(){
     mesh=tcActiveMesh(source),loc=tcLocateLive(mesh,point),probeLoc=tcLocateLive(mesh,tcProbePoint(source)),
     options={caseId:source.caseId,region:tcRegion(source),targetXYZ:xyz,coordinateUnit:unit,location:loc,
       probeLocation:probeLoc,maxOffsetM:tcEl('tcTolerance').value,timeShiftS:tcEl('tcTimeShift').value,
-      sensitivityRadiusM:tcEl('tcSensitivityRadius').value,locateAlternative:p=>tcLocateLive(mesh,p)};
+      startTimeS:tcEl('tcWindowStart').value,endTimeS:tcEl('tcWindowEnd').value,thresholdsK:tcEl('tcThresholds').value,sensitivityRadiusM:tcEl('tcSensitivityRadius').value,locateAlternative:p=>tcLocateLive(mesh,p)};
   const result=tcCompare(source,exp,options);
   if(!result.valid){tcEl('tcStatus').textContent=result.reason+' · Mapping: '+loc.status+' ('+loc.reason+'). Load the exact 3D case/region in Field to verify the cell.';return}
   const sensitivity=tcSensitivity(source,tcSources,exp,options);
   tcLast={...result,sensitivity};tcRuntime={mesh,source};
-  const fmt=x=>Number(x).toLocaleString(undefined,{maximumSignificantDigits:7});
+  const fmt=x=>x==null?'—':Number(x).toLocaleString(undefined,{maximumSignificantDigits:7});
   tcEl('tcStatus').textContent='Cell '+loc.cellId+' verified in source region · '+result.metrics.n+' paired measurements · no extrapolation';
   const m=result.metrics;
   tcEl('tcReport').innerHTML='<div class="extTableWrap"><table class="extTable"><thead><tr><th>Case/region</th><th>Cell ID</th><th>Probe offset [m]</th><th>N</th><th>RMSE [K]</th><th>MAE [K]</th><th>Bias sim−exp [K]</th><th>Max |Δ| [K]</th></tr></thead><tbody><tr>'+
@@ -304,15 +448,20 @@ function tcRun(){
     '<p class="smallnote">Position sensitivity: '+tcEsc(sensitivity.status)+' · '+tcEsc(sensitivity.reason||'')+
     ' · '+sensitivity.results.length+' independent alternative probe histories. No spatial values inferred.</p>'+
     '<p class="smallnote">'+tcEsc(result.limitations.join(' '))+'</p>';
-  const sensitivities=sensitivity.results.map(row=>'<tr>'+[
+  const w=result.temporal.metrics;
+  tcEl('tcReport').innerHTML+='<h4>'+tcUi('Time-weighted thermal comparison','Comparación térmica ponderada por tiempo')+'</h4><div class="extTableWrap"><table class="extTable"><thead><tr>'+['Duration [s]','MAE [K]','RMSE [K]','Bias [K]','Cooling sim [K/s]','Cooling exp [K/s]','Cooling MAE [K/s]'].map(v=>'<th>'+tcEsc(v)+'</th>').join('')+'</tr></thead><tbody><tr>'+[w.durationS,w.maeK,w.rmseK,w.biasK,w.meanSimulationCoolingKPerS,w.meanExperimentCoolingKPerS,w.coolingRateMAEKPerS].map(v=>'<td>'+tcEsc(fmt(v))+'</td>').join('')+'</tr></tbody></table></div><p class="smallnote">'+tcEsc(result.temporal.method)+'</p>';
+  const sensitivities=sensitivity.results.slice(0,100).map(row=>'<tr>'+[
     row.probeXYZm.map(x=>x.toPrecision(5)).join(', '),fmt(row.distanceFromSensorM),
-    fmt(row.rmseK),fmt(row.deltaRMSEK),row.n
+    fmt(row.rmseK),fmt(row.deltaRMSEK),fmt(row.temporalRMSEK),fmt(row.commonTime.start)+'–'+fmt(row.commonTime.end),row.n
   ].map(v=>'<td>'+tcEsc(v)+'</td>').join('')+'</tr>').join('');
   if(sensitivities)tcEl('tcReport').innerHTML+='<div class="extTableWrap"><table class="extTable"><thead><tr>'+
-    ['Alternative measured probe XYZ [m]','Sensor distance [m]','RMSE [K]','ΔRMSE [K]','N']
+    ['Alternative measured probe XYZ [m]','Sensor distance [m]','RMSE [K]','ΔRMSE [K]','Time-weighted RMSE [K]','Window [s]','N']
        .map(x=>'<th>'+tcEsc(x)+'</th>').join('')+'</tr></thead><tbody>'+sensitivities+'</tbody></table></div>';
-  tcDraw(result);
-  tcEl('tcExportJson').disabled=false;tcEl('tcExportCsv').disabled=false
+  if(sensitivity.results.length>100)tcEl('tcReport').innerHTML+='<p class="smallnote">First 100 alternatives displayed; all retained in evidence JSON.</p>';
+  const events=result.thresholdEvidence.events;
+ if(result.thresholdEvidence.thresholdsK.length)tcEl('tcReport').innerHTML+='<details open><summary>'+tcUi('User-selected temperature levels','Temperaturas elegidas')+'</summary><p class="smallnote">'+tcEsc(result.thresholdEvidence.method)+'</p><div class="extTableWrap"><table class="extTable"><thead><tr>'+['Source','Threshold [K]','Status','Direction','Original bracket [s]','Estimate [s]'].map(v=>'<th>'+tcEsc(v)+'</th>').join('')+'</tr></thead><tbody>'+events.slice(0,200).map(e=>'<tr>'+[e.source,e.thresholdK,e.status,e.direction??'—',fmt(e.bracketStartS)+'–'+fmt(e.bracketEndS),fmt(e.estimatedTimeS)].map(v=>'<td>'+tcEsc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="smallnote">'+events.length+' '+tcUi('observations; CSV retains all, first 200 displayed.','observaciones; CSV completo, primeras 200 visibles.')+'</p></details>';
+ tcDraw({...result,rows:result.temporal.rows});tcDrawRates(result);
+  tcEl('tcExportJson').disabled=false;tcEl('tcExportCsv').disabled=false;tcEl('tcExportTemporal').disabled=false;tcEl('tcExportRates').disabled=false;tcEl('tcExportThresholds').disabled=!result.thresholdEvidence.thresholdsK.length
 }
 function tcDraw(result){
   const canvas=tcEl('tcPlot');if(!canvas)return;
@@ -322,8 +471,7 @@ function tcDraw(result){
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);
   if(!result?.rows?.length)return;
   const rows=result.rows,t0=rows[0].timeS,t1=rows.at(-1).timeS;
-  let min=Math.min(...rows.map(r=>Math.min(r.simulationK,r.experimentK))),
-      max=Math.max(...rows.map(r=>Math.max(r.simulationK,r.experimentK)));
+  let min=Infinity,max=-Infinity;for(const r of rows){min=Math.min(min,r.simulationK,r.experimentK);max=Math.max(max,r.simulationK,r.experimentK)}
   if(max===min){min-=.5;max+=.5}
   const left=50,right=15,top=24,bottom=30;
   const x=t=>left+(t-t0)/(t1-t0)*(width-left-right);
@@ -340,6 +488,19 @@ function tcDraw(result){
   ctx.fillText(t1.toPrecision(5)+' s',Math.max(left,width-right-80),height-8);
   ctx.fillText('K',17,top+5)
 }
+function tcDrawRates(result){
+ const cv=tcEl('tcRatePlot'),rates=result?.temporal?.rates;if(!cv||!rates?.length)return;
+ const ctx=cv.getContext('2d');if(!ctx)return;
+ const w=Math.max(280,cv.clientWidth||700),h=220,dpr=Math.min(2,window.devicePixelRatio||1),l=57,r=15,t=24,b=30;
+ cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ let lo=0,hi=0;for(const z of rates){lo=Math.min(lo,z.simulationCoolingKPerS,z.experimentCoolingKPerS);hi=Math.max(hi,z.simulationCoolingKPerS,z.experimentCoolingKPerS)}if(lo===hi){lo-=.5;hi+=.5}
+ const first=rates[0].fromTimeS,last=rates.at(-1).toTimeS,x=v=>l+(v-first)/(last-first)*(w-l-r),y=v=>t+(hi-v)/(hi-lo)*(h-t-b);
+ ctx.strokeStyle='#778899';ctx.beginPath();ctx.moveTo(l,t);ctx.lineTo(l,h-b);ctx.lineTo(w-r,h-b);ctx.moveTo(l,y(0));ctx.lineTo(w-r,y(0));ctx.stroke();
+ for(const [key,color] of [['simulationCoolingKPerS','#41b5e5'],['experimentCoolingKPerS','#e8aa56']]){
+  ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.beginPath();for(const z of rates){ctx.moveTo(x(z.fromTimeS),y(z[key]));ctx.lineTo(x(z.toTimeS),y(z[key]))}ctx.stroke()
+ }
+ ctx.fillStyle='#a8b2c4';ctx.font='11px sans-serif';ctx.fillText('Cooling [K/s] · positive = cooling',l,15);ctx.fillText(hi.toPrecision(4),2,t+4);ctx.fillText(lo.toPrecision(4),2,h-b);ctx.fillText(first.toPrecision(4)+' s',l,h-8);ctx.fillText(last.toPrecision(4)+' s',Math.max(l,w-80),h-8)
+}
 function tcDownload(name,content,mime){
   if(typeof downloadText==='function'){downloadText(name,content,mime);return}
   const u=URL.createObjectURL(new Blob([content],{type:mime})),a=document.createElement('a');
@@ -355,6 +516,9 @@ function tcExport(kind){
   }
   if(kind==='json')return tcDownload('FoamLens_thermocouple_XYZ.json',
     JSON.stringify({...tcLast,exportedAt:new Date().toISOString()},null,2),'application/json');
+  if(kind==='temporal')return tcDownload('FoamLens_thermocouple_time_union.csv',tcWindowCsv(tcLast.temporal.rows,['timeS','simulationK','experimentK','simMinusExpK','simulationTimeSource','experimentTimeSource']),'text/csv');
+  if(kind==='thresholds')return tcDownload('FoamLens_thermocouple_temperature_levels.csv',tcWindowCsv(tcLast.thresholdEvidence.events,['source','thresholdK','status','direction','bracketStartS','bracketEndS','estimatedTimeS','windowStartS','windowEndS']),'text/csv');
+  if(kind==='rates')return tcDownload('FoamLens_thermocouple_cooling_rates.csv',tcWindowCsv(tcLast.temporal.rates,['fromTimeS','toTimeS','durationS','simulationCoolingKPerS','experimentCoolingKPerS','simMinusExpCoolingKPerS']),'text/csv');
   const h='time_s,simulation_K,experiment_K,sim_minus_exp_K,simulation_temporal_method';
   tcDownload('FoamLens_thermocouple_XYZ.csv',[h,...tcLast.rows.map(r=>
     [r.timeS,r.simulationK,r.experimentK,r.simMinusExpK,r.simulationTimeSource].join(','))].join('\n')+'\n','text/csv')
@@ -372,29 +536,32 @@ function tcInstall(){
     '<div class="field"><label>Maximum probe-to-sensor distance [m]</label><input id="tcTolerance" type="number" min="0" step="any" value="0"></div>'+
     '<div class="field"><label>Test alternate measured probes within [m]</label><input id="tcSensitivityRadius" type="number" min="0" step="any" value="0"></div></div>'+
     '<div class="extActions"><input id="tcFile" type="file" accept=".csv,.txt,.tsv,.dat">'+
-    '<button id="tcImport" type="button" class="btn soft">Import experimental CSV/TXT</button>'+
+    '<button id="tcImport" type="button" class="btn soft">'+tcUi('Import experimental CSV/TXT','Importar CSV/TXT experimental')+'</button><button id="tcCancelImport" type="button" class="btn soft" disabled>'+tcUi('Cancel import','Cancelar importación')+'</button>'+
     '<button id="tcRefresh" type="button" class="btn soft">Refresh 3D Probe histories</button></div>'+
     '<div class="extGrid3"><div class="field"><label>Time column [s]</label><select id="tcTimeColumn"></select></div>'+
     '<div class="field"><label>Temperature column</label><select id="tcTempColumn"></select></div>'+
     '<div class="field"><label>Experiment temperature unit</label><select id="tcExperimentalUnit"><option value="K">K</option><option value="C">°C</option></select></div></div>'+
     '<div class="field"><label>Experimental time shift [s] (explicit, no automatic time fitting)</label><input id="tcTimeShift" type="number" step="any" value="0"></div>'+
+    '<div class="extGrid2"><label>'+tcUi('From physical time [s] (optional)','Desde tiempo físico [s] (opcional)')+' <input id="tcWindowStart" inputmode="decimal"></label><label>'+tcUi('To physical time [s] (optional)','Hasta tiempo físico [s] (opcional)')+' <input id="tcWindowEnd" inputmode="decimal"></label></div>'+
+    '<label>'+tcUi('Optional temperature levels [K], comma-separated','Temperaturas opcionales [K], separadas por comas')+' <input id="tcThresholds" placeholder="1400, 1500"></label>'+
     '<div class="extActions"><button id="tcCalculate" type="button" class="btn primary">Verify cell and compare measured curves</button>'+
     '<button id="tcExportJson" type="button" class="btn soft" disabled>Export evidence JSON</button>'+
-    '<button id="tcExportCsv" type="button" class="btn soft" disabled>Export paired CSV</button></div>'+
-    '<p class="smallnote" id="tcStatus" aria-live="polite"></p><canvas id="tcPlot" style="width:100%;height:220px" aria-label="Simulated and experimental Kelvin curves over common physical time"></canvas><div id="tcReport"></div>'+
+    '<button id="tcExportCsv" type="button" class="btn soft" disabled>Export paired CSV</button><button id="tcExportTemporal" type="button" class="btn soft" disabled>'+tcUi('Time union CSV','CSV unión temporal')+'</button><button id="tcExportRates" type="button" class="btn soft" disabled>'+tcUi('Cooling rates CSV','CSV velocidades de enfriamiento')+'</button><button id="tcExportThresholds" type="button" class="btn soft" disabled>'+tcUi('Temperature levels CSV','CSV temperaturas elegidas')+'</button></div>'+
+    '<p class="smallnote" id="tcStatus" aria-live="polite"></p><canvas id="tcPlot" style="width:100%;height:220px" aria-label="Simulated and experimental Kelvin curves over common physical time"></canvas><canvas id="tcRatePlot" style="width:100%;height:220px" aria-label="Interval cooling rates, positive is cooling"></canvas><div id="tcReport"></div>'+
     '<p class="smallnote">Mapping uses verified polyhedral containment from the current loaded 3D Field case/region. Absent topology or a missing source history blocks comparison. No automatic recalescence diagnosis.</p>';
   host.appendChild(box);
-  tcEl('tcImport').onclick=()=>void tcImport();
+  tcEl('tcImport').onclick=()=>void tcImport();tcEl('tcCancelImport').onclick=()=>tcCancelImport(tcUi('Experimental import cancelled','Importación experimental cancelada'));
   tcEl('tcRefresh').onclick=tcRefreshSources;tcEl('tcCalculate').onclick=tcRun;
-  tcEl('tcExportJson').onclick=()=>tcExport('json');tcEl('tcExportCsv').onclick=()=>tcExport('csv');
+  tcEl('tcExportJson').onclick=()=>tcExport('json');tcEl('tcExportCsv').onclick=()=>tcExport('csv');tcEl('tcExportTemporal').onclick=()=>tcExport('temporal');tcEl('tcExportRates').onclick=()=>tcExport('rates');tcEl('tcExportThresholds').onclick=()=>tcExport('thresholds');
   for(const id of ['tcSim','tcX','tcY','tcZ','tcXYZUnit','tcTolerance','tcSensitivityRadius',
-    'tcTimeColumn','tcTempColumn','tcExperimentalUnit','tcTimeShift']){
+    'tcTimeColumn','tcTempColumn','tcExperimentalUnit','tcTimeShift','tcWindowStart','tcWindowEnd','tcThresholds']){
     const el=tcEl(id);el.addEventListener(el.tagName==='INPUT'?'input':'change',()=>tcInvalidate('Inputs changed; verify again before exporting.'))
   }
-  tcEl('tcFile').addEventListener('change',()=>{tcSequence++;tcRows=null;tcInvalidate('New experiment file chosen; import it before comparing.')});
-  box.addEventListener('toggle',()=>{if(box.open)tcRefreshSources()});
+  tcEl('tcFile').addEventListener('change',()=>tcCancelImport(tcUi('New experiment file chosen; import it before comparing.','Nuevo archivo experimental seleccionado; impórtalo antes de comparar.')));
+  box.addEventListener('toggle',()=>{if(box.open){if(tcLast){tcDraw({...tcLast,rows:tcLast.temporal.rows});tcDrawRates(tcLast)}else tcRefreshSources()}});
+  window.addEventListener('resize',()=>{if(box.open&&tcLast){tcDraw({...tcLast,rows:tcLast.temporal.rows});tcDrawRates(tcLast)}});
   try{if(typeof flApplyBilingualText==='function')flApplyBilingualText(box)}catch{}
   tcRefreshSources()
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tcInstall,{once:true});else tcInstall();
-window.FoamLensThermocoupleXYZ={coordinates:tcXYZ,locate:tcLocate,compare:tcCompare,sensitivity:tcSensitivity};
+window.FoamLensThermocoupleXYZ={coordinates:tcXYZ,locate:tcLocate,compare:tcCompare,sensitivity:tcSensitivity,readExperimentFile:tcReadExperimentFile};
