@@ -33,7 +33,7 @@ function mePhotoRaster({src,gl,render,restore,create},size,background){
   ctx.drawImage(src,0,0);result=out
  }catch(e){problem=e}
  finally{
-  try{restore(oldW,oldH);if(src.width!==oldW||src.height!==oldH||gl.isContextLost?.())throw Error('Viewport restoration failed')}
+  try{restore(oldW,oldH);if(src.width!==oldW||src.height!==oldH||gl.drawingBufferWidth!==oldW||gl.drawingBufferHeight!==oldH||gl.isContextLost?.())throw Error('Viewport restoration failed')}
   catch(e){problem=problem?new Error(problem.message+'; '+e.message):e}
  }
  if(problem)throw problem;return result
@@ -237,7 +237,24 @@ function meResolveLayout(sources,mode='auto',custom=null){
  return {cols:layout.cols,rows:layout.rows}
 }
 function meSameDescriptor(expected,actual){
- return !!actual&&['key','canvasId','caseName','fieldName','component','time','dimensions'].every(k=>Object.is(expected[k],actual[k]))
+ return !!actual&&['key','canvasId','caseName','fieldName','component','time','dimensions'].every(k=>Object.is(expected[k],actual[k]))&&
+ JSON.stringify(expected.identity??null)===JSON.stringify(actual.identity??null)
+}
+function meFieldIdentity(state){
+ if(!state)return null;
+ return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null}
+}
+function meFieldIdentityForKey(key){
+ if(key==='primary')return meFieldIdentity(fvState);
+ if(key==='difference')return {primary:meFieldIdentity(fvState),comparison:meFieldIdentity(fcState),mode:fcState.differenceMode??null};
+ return meFieldIdentity(key==='view2'?fcState:fcExtraViews.find(x=>'view'+x.id===key))
+}
+function mePlotIdentity(seriesList){
+ return seriesList.map(s=>({id:s.id??null,caseId:s.caseId??null,sourcePath:String(s.sourcePath||s.fileName||''),field:String(s.field?.canonical||s.name||''),unit:String(s.field?.unit||s.unit||''),datasetType:s.datasetType||'timeseries',profileTime:Number.isFinite(s.profileTime)?s.profileTime:null,xCount:s.t?.length??0,yCount:s.y?.length??0}))
+}
+function meSameSource(expected,actual){
+ if(expected.type==='plot')return !!actual&&actual.type==='plot'&&actual.title===expected.title&&actual.fieldName===expected.fieldName&&JSON.stringify(actual.identity)===JSON.stringify(expected.identity);
+ return meSameDescriptor(expected,actual)
 }
 function mePlotAvailable(){
  const c=document.getElementById('canvas'),wrap=c?.closest('.chartwrap');
@@ -252,23 +269,25 @@ function meSources(){
  const out=[];
  try{
   const p=window.FoamLensFieldView?.getVideoDescriptor?.();
-  if(p&&meVisibleSource(p))out.push({...p,type:'3d',title:(p.caseName||meUi('Primary','Principal'))+' · '+(p.fieldName||'—'),defaultSelected:true})
+  if(p&&meVisibleSource(p))out.push({...p,identity:meFieldIdentityForKey(p.key),type:'3d',title:(p.caseName||meUi('Primary','Principal'))+' · '+(p.fieldName||'—'),defaultSelected:true})
  }catch{}
  try{
   for(const d of window.FoamLensFieldCompare?.getVideoDescriptors?.()||[]){
    if(!meVisibleSource(d))continue;
-   out.push({...d,type:d.key==='difference'?'difference':'3d',title:d.key==='difference'?meUi('3D Difference','Diferencia 3D'):(d.caseName||d.key)+' · '+(d.fieldName||'—'),defaultSelected:true})
+   out.push({...d,identity:meFieldIdentityForKey(d.key),type:d.key==='difference'?'difference':'3d',title:d.key==='difference'?meUi('3D Difference','Diferencia 3D'):(d.caseName||d.key)+' · '+(d.fieldName||'—'),defaultSelected:true})
   }
  }catch{}
  if(mePlotAvailable()){
   const mode=typeof currentDataView!=='undefined'?currentDataView:'plot',title=document.getElementById('plotTitle')?.textContent?.trim()||meUi('Companion plot','Gráfica compañera');
-  out.push({key:'plot',canvasId:'canvas',type:'plot',title,caseName:'',fieldName:mode,time:Number.NaN,range:null,defaultSelected:true})
+  out.push({key:'plot',canvasId:'canvas',type:'plot',title,caseName:'',fieldName:mode,time:Number.NaN,range:null,identity:mePlotIdentity(visibleCurrentSeries()),defaultSelected:true})
  }
  return out
 }
 function meSelectedSources(){
  const all=meSources(),list=document.getElementById('meSourceList'),checks=[...document.querySelectorAll('#meSourceList input[data-me-source]:checked')].map(x=>x.value);
- return meSelection(all,checks,list?.dataset.initialized==='true')
+ const initialized=list?.dataset.initialized==='true',selected=meSelection(all,checks,initialized);
+ if(initialized){for(const actual of selected){const prior=meState.lastSources.find(s=>s.key===actual.key);if(!prior||!meSameSource(prior,actual))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'))}}
+ return selected
 }
 function meLayout(count,sources){
  return meResolveLayout(sources||Array.from({length:count},(_,i)=>({key:i})),document.getElementById('meLayout')?.value||'auto')
@@ -283,16 +302,17 @@ function meDrawRange(ctx,x,y,w,range,palette='viridis',suffix=''){
 }
 function meRenderPlotCanvas(w,h){
  if(!mePlotAvailable()||typeof renderExportComposition!=='function')throw Error(meUi('No current scientific plot can be rendered','No hay gráfica científica actual para renderizar'));
- const c=document.createElement('canvas');c.width=Math.max(200,Math.round(w));c.height=Math.max(150,Math.round(h));
+ const c=document.createElement('canvas');c.width=Math.round(w);c.height=Math.round(h);if(c.width<2||c.height<2)throw Error('Invalid plot pixel size');
  const ctx=c.getContext('2d');if(!ctx)throw Error('Plot allocation failed');
- renderExportComposition(ctx,c.width,c.height,false);return c
+ const priorExporting=exporting,priorInteractive=interactiveRender;
+ try{renderExportComposition(ctx,c.width,c.height,false);return c}finally{exporting=priorExporting;interactiveRender=priorInteractive}
 }
 async function meRender3DCanvas(source,w,h,options={}){
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const native=mePhotoSource(view),{src,gl}=native;
- if(!meSameDescriptor(source,native.descriptor))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
- const width=Math.max(320,Math.round(Number(w))),height=Math.max(240,Math.round(Number(h)));
- if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width>native.limits.width||height>native.limits.height)throw Error('Requested panel exceeds GPU capability');
+ if(!meSameDescriptor(source,{...native.descriptor,identity:meFieldIdentityForKey(source.key)}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
+ const width=Math.round(Number(w)),height=Math.round(Number(h));
+ if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||width>native.limits.width||height>native.limits.height)throw Error('Requested panel exceeds GPU capability');
  const flags=mePhotoOptions(options),legends=flags.scale?mePhotoLegends(native.key,native.state,native.descriptor):[];
  const layout=mePhotoLayout({width,height},legends.length,flags),axes=flags.axes?mePhotoAxesMarkup(native.key,native.state,{width,height},layout):null;
  const oldW=src.width,oldH=src.height;
@@ -301,25 +321,25 @@ async function meRender3DCanvas(source,w,h,options={}){
  meState.lastHiRes={key:source.key,width,height,sourceBefore:[oldW,oldH],sourceDuring:[width,height],rerendered:true};
  if(axes)await mePhotoDrawAxes(out,axes);
  mePhotoDrawLabels(out,layout,flags,native.descriptor,legends);
- out.meReceipt={key:source.key,caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
+ out.meReceipt={key:source.key,identity:meFieldIdentityForKey(source.key),caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
  return out
 }
 async function meRenderSourceCanvas(source,w,h,options={}){
  if(source?.type==='plot'){
   const actual=meSources().find(s=>s.key==='plot');
-  if(!actual||actual.title!==source.title||actual.fieldName!==source.fieldName)throw Error('Plot source changed; refresh panels');
-  return meRenderPlotCanvas(w,h)
+  if(!meSameSource(source,actual))throw Error('Plot source changed; refresh panels');
+  const canvas=meRenderPlotCanvas(w,h);canvas.meReceipt={key:source.key,type:'plot',title:source.title,series:actual.identity,width:canvas.width,height:canvas.height};return canvas
  }
  return meRender3DCanvas(source,w,h,options)
 }
 async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
   const pad=Math.max(18,Math.round(w*.025)),header=Math.max(58,Math.round(h*.095)),footer=Math.max(68,Math.round(h*.12));
   ctx.fillStyle='#ffffff';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#d8dde4';ctx.lineWidth=2;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
-  ctx.fillStyle='#13202d';ctx.font='700 '+Math.max(20,Math.round(h*.032))+'px Arial';ctx.textBaseline='middle';ctx.fillText(String.fromCharCode(65+index)+'. '+String(source.title||source.key||meUi('Panel','Panel')),x+pad,y+header*.48);
+  ctx.fillStyle='#13202d';ctx.font='700 '+Math.max(20,Math.round(h*.032))+'px Arial';ctx.textBaseline='middle';mePhotoLegendText(ctx,String.fromCharCode(65+index)+'. '+String(source.title||source.key||meUi('Panel','Panel')),x+pad,y+header*.48,w-2*pad);
   const bodyY=y+header,bodyH=h-header-footer,src=await meRenderSourceCanvas(source,w-2*pad,bodyH,flags);
   if(!src)throw Error('Selected panel could not be rendered');
   if(src){
-    const sw=Math.max(1,src.width||src.clientWidth||1),sh=Math.max(1,src.height||src.clientHeight||1),scale=Math.min((w-2*pad)/sw,bodyH/sh),dw=sw*scale,dh=sh*scale,dx=x+(w-dw)/2,dy=bodyY+(bodyH-dh)/2;
+    const sw=Math.max(1,src.width||src.clientWidth||1),sh=Math.max(1,src.height||src.clientHeight||1),scale=Math.min(1,(w-2*pad)/sw,bodyH/sh),dw=sw*scale,dh=sh*scale,dx=x+(w-dw)/2,dy=bodyY+(bodyH-dh)/2;
     ctx.drawImage(src,dx,dy,dw,dh)
   }
   ctx.fillStyle='#405164';ctx.font='500 '+Math.max(15,Math.round(h*.022))+'px Arial';ctx.textBaseline='top';
@@ -371,7 +391,7 @@ function meRefreshSources(){
   list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(Number.isFinite(Number(s.time))?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true'
 }
 function meOpen(){meInstall();const panel=document.getElementById('meDialog');panel?.classList.add('open');meState.open=true;const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized;meRefreshSources();meStatus('')}
-function meClose(){document.getElementById('meDialog')?.classList.remove('open');meState.open=false}
+function meClose(){document.getElementById('meDialog')?.classList.remove('open');meState.open=false;meState.lastSources=[];const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized}
 function meInstall(){
   if(document.getElementById('meDialog'))return;
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);

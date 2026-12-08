@@ -50,7 +50,7 @@ test('3D multipanel export rerenders WebGL sources at requested pixel dimensions
   for(const token of [
     'meRender3DCanvas','mePhotoSource(view)','mePhotoRaster(native,{width,height}',
     'sourceBefore:[oldW,oldH]','sourceDuring:[width,height]',
-    'rerendered:true','meSameDescriptor(source,native.descriptor)','await meDrawPanel'
+    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:meFieldIdentityForKey(source.key)})','await meDrawPanel'
   ])assert(multipanel.includes(token),'Missing high-resolution 3D export token: '+token);
   for(const token of [
     'function fvRender(exportSize=null)','forced=exportSize','renderAtSize(width,height)',
@@ -142,6 +142,8 @@ const out=photo.raster(fixture,{width:1920,height:1440},'white');
 assert.equal(out.width,1920);assert.equal(out.height,1440);assert.equal(copies,1);assert.equal(restores,1);assert.equal(src.width,640);
 assert.throws(()=>photo.raster({...fixture,render:()=>src},{width:1920,height:1440},'transparent'));assert.equal(restores,2);
 assert.throws(()=>photo.raster({...fixture,create:()=>({getContext:()=>null})},{width:1920,height:1440},'black'));assert.equal(restores,3);
+assert.throws(()=>photo.raster({...fixture,restore:(w,h)=>{src.width=w;src.height=h}}, {width:1920,height:1440},'white'));
+draw(640,480);
 assert(compare.includes("photo.dataset.fcPhoto=String(view)"));assert(compare.includes("openPhoto?.(String(view))"));assert(ribbon.includes("openPhoto?.('A')"));
 console.log('HD photo exact-size rendering, GPU bounds, restoration and per-view entry PASS');
 }
@@ -186,7 +188,7 @@ assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compa
 
 {
  const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
- const api=new Function(multipanel.slice(begin,end)+';return {select:meSelection,layout:meResolveLayout,same:meSameDescriptor}')();
+ const api=new Function(multipanel.slice(begin,end)+';return {select:meSelection,layout:meResolveLayout,same:meSameDescriptor,field:meFieldIdentity,plot:mePlotIdentity,sameSource:meSameSource}')();
  const sources=['primary','view2','view3','view4','difference','plot'].map(key=>({key,type:key==='plot'?'plot':'3d'}));
  for(let n=1;n<=6;n++){const selected=sources.slice(0,n),l=api.layout(selected);assert(l.cols*l.rows>=n);assert.deepStrictEqual(api.select(sources,selected.map(s=>s.key),true),selected)}
  assert.deepStrictEqual(api.select(sources,[],true),[]);
@@ -198,5 +200,15 @@ assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compa
  const d={key:'view2',canvasId:'fcCanvas',caseName:'B13',fieldName:'T',component:'value',time:20,dimensions:'[0 0 0 1 0 0 0]'};
  assert(api.same(d,{...d}));for(const key of Object.keys(d))assert(!api.same(d,{...d,[key]:'changed'}));
  assert(!api.same(d,null));
+ const a=api.field({caseId:1,region:'metal',fieldStorage:'volume',time:20,frameSeq:5});
+ assert.equal(a.caseId,1);assert.equal(a.association,'volume');assert(!api.same({...d,identity:a},{...d,identity:{...a,caseId:2}}));
+ for(const k of ['region','association','time','frameSeq'])assert(!api.same({...d,identity:a},{...d,identity:{...a,[k]:'changed'}}));
+ const ps={id:1,caseId:2,sourcePath:'metal/probes/T',field:{canonical:'T',unit:'K'},datasetType:'profile',profileTime:20,t:[0,1],y:[300,301]};
+ const plot={type:'plot',title:'same',fieldName:'profile',identity:api.plot([ps])};
+ assert(api.sameSource(plot,{...plot,identity:api.plot([ps])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,profileTime:21}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,caseId:3}])}));
+ assert(!api.sameSource(plot,{...plot,identity:api.plot([{...ps,y:[1]}])}));
+ assert.equal(plot.identity[0].sourcePath,'metal/probes/T');
  console.log('Exact multipanel selection, layout capacity and source identity PASS');
 }
