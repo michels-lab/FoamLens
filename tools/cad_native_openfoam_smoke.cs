@@ -83,6 +83,29 @@ int Cells(string dir,string? region=null)
     if(ids.Length!=int.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture)||ids.Length==0)throw new InvalidOperationException("Owner count mismatch");
     return ids.Max()+1;
 }
+// Summarize exact receipts without inferring missing values as zero. Keep
+// full logs in the artifact; a diagnostic PASS is not a Mesh OK certificate.
+object QualityReceipt(string log,int? code,string file){
+    var status=NativeCartesianMesh.QualityStatus(code,log);
+    var end=Regex.Matches(log,@"(?m)^[ \t]*End[ \t\r]*$");
+    var failures=Regex.Matches(log,@"(?m)^[ \t]*Failed[ \t]+(\d+)[ \t]+mesh checks?\.[ \t\r]*$");
+    long? failedChecks=null;
+    if(status=="mesh-ok-reported")failedChecks=0;
+    else if(code==0&&status=="checks-failed"&&end.Count==1&&failures.Count==1&&failures[0].Index<end[0].Index&&!log.Contains("[truncated]",StringComparison.Ordinal)&&string.IsNullOrWhiteSpace(log[(end[0].Index+end[0].Length)..])&&long.TryParse(failures[0].Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out long n)&&n>0)failedChecks=n;
+    var markers=log.Split('\n').Select(x=>x.Trim()).Where(x=>x.StartsWith("***",StringComparison.Ordinal)||Regex.IsMatch(x,@"^Failed \d+ mesh checks?\.$")||Regex.IsMatch(x,@"(?i)\bFOAM\s+FATAL\b")).Take(32).Select(x=>x[..Math.Min(x.Length,512)]).ToArray();
+    return new{file,exitCode=code,status,failedChecks,cells=NativeCartesianMesh.FinalMeshCellCount(code,log),metrics=NativeCartesianMesh.FinalMeshQuality(code,log),markers};
+}
+object[] ScenarioQuality(string name){
+    var dir=Path.Combine(output,name);
+    if(!Directory.Exists(dir))return Array.Empty<object>();
+    return Directory.EnumerateFiles(dir,"checkMesh*.log").OrderBy(x=>x,StringComparer.Ordinal).Select(file=>{
+        var sidecar=Path.ChangeExtension(file,".exit");
+        int? code=File.Exists(sidecar)&&int.TryParse(File.ReadAllText(sidecar).Trim(),out var parsed)?parsed:null;
+        var info=new FileInfo(file);
+        if(info.Length>16*1024*1024)return QualityReceipt("[truncated]",code,Path.GetFileName(file));
+        return QualityReceipt(File.ReadAllText(file),code,Path.GetFileName(file));
+    }).ToArray();
+}
 void CheckLog(string dir,string file)
 {
     string log=File.ReadAllText(Path.Combine(dir,file));
@@ -90,11 +113,14 @@ void CheckLog(string dir,string file)
     int? code=File.Exists(exitPath)&&int.TryParse(File.ReadAllText(exitPath).Trim(),out var parsed)?parsed:null;
     if(NativeCartesianMesh.QualityStatus(code,log)!="mesh-ok-reported"||log.Contains("Failed ",StringComparison.Ordinal)){
         Console.Error.WriteLine("=== quality evidence "+dir+"/"+file+" ===\n"+log);
-        throw new InvalidOperationException("Mesh quality check did not report Mesh OK: "+file);
+        throw new InvalidOperationException("Mesh quality check did not report Mesh OK: "+JsonSerializer.Serialize(QualityReceipt(log,code,file)));
     }
 }
 var outcomes=new Dictionary<string,object>();
-async Task Scenario(string name,Func<Task<object>> action){try{outcomes[name]=new{passed=true,evidence=await action()};Console.WriteLine("PASS "+name);}catch(Exception e){outcomes[name]=new{passed=false,error=e.Message};Console.Error.WriteLine("FAIL "+name+": "+e);}}
+async Task Scenario(string name,Func<Task<object>> action){
+    try{var evidence=await action();var quality=ScenarioQuality(name);outcomes[name]=new{passed=true,evidence,quality};Console.WriteLine("PASS "+name+" "+JsonSerializer.Serialize(quality));}
+    catch(Exception e){var quality=ScenarioQuality(name);outcomes[name]=new{passed=false,error=e.Message,quality};Console.Error.WriteLine("FAIL "+name+": "+e+"\nQUALITY "+JsonSerializer.Serialize(quality));}
+}
 if(suite!="snappy")await Scenario("cartesian",async()=>{
 var cart=await Run("cartesian","blockMesh",true,JsonSerializer.SerializeToElement(new{axes,patches,zones}));
 foreach(var region in new[]{"metal","mold"}){
@@ -330,10 +356,11 @@ if(suite!="core")await Scenario("snappy-conformal-protected-multi",async()=>{
 // approximation. The original strict local/refined gates below are unchanged.
 if(suite!="core"&&args.Length>3){
  using var recoveryFixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
- if(recoveryFixtures.RootElement.GetArrayLength()!=2)throw new InvalidOperationException("Expected two generated recovery fixtures");
+ if(recoveryFixtures.RootElement.GetArrayLength()!=4)throw new InvalidOperationException("Expected four generated recovery fixtures");
+ var seenRecovery=new HashSet<string>(StringComparer.Ordinal);
  foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray()){
   string name=fixture.GetProperty("name").GetString()??"";
-  if(name is not ("recovery-planner-single" or "recovery-planner-multi"))throw new InvalidOperationException("Invalid recovery fixture name");
+  if(name is not ("recovery-planner-single" or "recovery-planner-multi" or "recovery-planner-offset" or "recovery-planner-balanced")||!seenRecovery.Add(name))throw new InvalidOperationException("Invalid recovery fixture name");
   await Scenario(name,async()=>{
    var cfg=fixture.GetProperty("payload");
    int background=fixture.GetProperty("background").GetInt32(),retained=fixture.GetProperty("retained").GetInt32(),sourceCount=fixture.GetProperty("sourceCount").GetInt32();

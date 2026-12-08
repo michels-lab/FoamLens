@@ -18,9 +18,9 @@ function cube(lo,hi){
 const version=process.argv[2],out=process.argv[3];assert(['13','14'].includes(version));assert(out);
 const input={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:''};
 const adv={boxes:[],surfaceSettings:[],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},snapEnabled:false,transitionLayers:2,explicitFeatures:false};
-const fixtures=[{name:'recovery-planner-single',stls:[cube(.25,.75)],inside:[.11,.11,.11],background:1728,retained:1216},{name:'recovery-planner-multi',stls:[cube(.125,.375),cube(.625,.875)],inside:[.03125,.03125,.03125],background:2744,retained:2616}].map(f=>{
- const v=api.recover(input,f.stls.map(api.bounds),{inside:f.inside,minLevel:1,maxLevel:1,maxCells:20000},adv);
- assert(v.nativeEligible);assert.equal(v.plan.cellCount,f.background);
+const fixtures=[{name:'recovery-planner-single',stls:[cube(.25,.75)],inside:[.11,.11,.11],background:1728,retained:1216},{name:'recovery-planner-multi',stls:[cube(.125,.375),cube(.625,.875)],inside:[.03125,.03125,.03125],background:2744,retained:2616},{name:'recovery-planner-offset',stls:[cube(.1875,.6875)],inside:[.11,.11,.11],background:2197,retained:1685},{name:'recovery-planner-balanced',stls:[cube(.0625,.9375)],inside:[.02,.02,.02],background:12696,retained:5476,ratio:1.5}].map(f=>{
+ const v=api.recover(input,f.stls.map(api.bounds),{inside:f.inside,minLevel:1,maxLevel:1,maxCells:20000},adv,f.ratio??null);
+ assert(v.nativeEligible);assert.equal(v.plan.cellCount,f.background);if(f.ratio){assert(v.plan.cellCount>v.unbalancedCells);assert(v.axisEvidence.every(a=>a.balance.after<=f.ratio*(1+1e-12)));}
  return {name:f.name,background:f.background,retained:f.retained,sourceCount:f.stls.length,payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:f.stls.map(b=>({stlBase64:b.toString('base64')}))}}}
 });
 fs.writeFileSync(out,JSON.stringify(fixtures,null,2)+'\n');

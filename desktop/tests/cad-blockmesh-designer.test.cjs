@@ -328,3 +328,24 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  for(const token of ['cmbRecoveryPreview','cmbRecoveryExport','cmbRecoveryApply','q.key!==recoveryPreview.key','currentExperiment!==experimentA&&currentExperiment!==experimentB','native-request.json'])assert(src.includes(token));
  console.log('Conformal recovery planner, staged STL bounds, projected resolution, budgets and explicit UI gates PASS');
 }
+
+{
+ const core=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,balance:cmbRecoveryBalance}')();
+ const input={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:''};
+ const bounds=[{min:[.0625,.0625,.0625],max:[.9375,.9375,.9375]}],cfg={inside:[.02,.02,.02],minLevel:1,maxLevel:1,maxCells:20000};
+ const adv={boxes:[],surfaceSettings:[],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},snapEnabled:false,transitionLayers:2,explicitFeatures:false};
+ const original=core.recover(input,bounds,cfg,adv),balanced=core.recover(input,bounds,cfg,adv,1.5);
+ assert.equal(original.plan.cellCount,5832);assert.equal(balanced.unbalancedCells,5832);
+ assert.equal(balanced.plan.cellCount,12696);assert.equal(balanced.nativeEligible,true);
+ assert.deepEqual(balanced.plan.axes.map(a=>a.counts),[[2,10,10,2],[2,19,2],[2,19,2]]);
+ for(const a of balanced.axisEvidence){assert(a.balance.before>1.5);assert(a.balance.after<=1.5*(1+1e-12));assert(a.balance.added>0);assert(a.intervals.every(r=>r.actual<=r.target*(1+1e-12)))}
+ assert.deepEqual(balanced.plan.axes.map(a=>a.points),original.plan.axes.map(a=>a.points));
+ assert.equal(balanced.settings.maxLevel,0);assert.equal(balanced.qualityCertified,false);
+ assert.equal(core.recover(input,bounds,{...cfg,maxCells:6000},adv,1.5).nativeEligible,false);
+ for(const invalid of [0,1,1.24,4.01,NaN,Infinity,'2'])assert.throws(()=>core.recover(input,bounds,cfg,adv,invalid));
+ assert.throws(()=>core.balance([{lo:0,hi:1e-8,count:1},{lo:1e-8,hi:1,count:1}],1.5));
+ const descending=[{lo:0,hi:.5,count:1},{lo:.5,hi:.625,count:1},{lo:.625,hi:.640625,count:1}];
+ assert(core.balance(descending,2).after<=2*(1+1e-12));assert(descending[0].count>1);
+ for(const token of ['cmbRecoveryRatio','maxAdjacentRatio,version','q.maxAdjacentRatio','balance.before','balance.after'])assert(src.includes(token));
+ console.log('Optional spacing balance: monotonic refinement, protected planes, chained propagation and fail-closed budgets PASS');
+}
