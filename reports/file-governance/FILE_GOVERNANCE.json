@@ -24,12 +24,11 @@
     "workflow": 70
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "295c2e5f4541c69bad60dd44d05e71f20950ecc5a58980130296e485c8e98c8b",
-  "evidence_fingerprint": "64f61e63989b7631351deb8f87580be50834a6f5fd2e6018ad4f3715f0c4331a",
+  "finding_total": 2,
+  "inventory_fingerprint": "6115b2dfb67c264effbd97b1aad4c730e024c76cf8f85b783ddc565f3aa6962b",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -617,7 +616,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "2e5a53d0b6ad87c4ac0e8911f432f8f7e8bce80e"
+      "blob": "937391f5362f26c13cef3cd6ce8db2eab302fc2d"
     },
     {
       "path": ".michelslab/project.yml",
@@ -659,7 +658,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "1bcbcf047fcfe31b9a7559e2c4d28bb687b2cc1d"
+      "blob": "8491bb1190ae2b6c444e4684f180a530c322d8ad"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -2325,7 +2324,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "7fec3fa0e10bf7644b1445a977e395655e00819d"
+      "blob": "148125255d20055b1dfd8d552a3886c6223c8268"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3109,7 +3108,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "7445db88c4d9d64f64b97308359ee29614865a82"
+      "blob": "bed011fa280a922d3ccb409443eb9b28c226a707"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4170,15 +4169,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "caf08e7a19c70011",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/field-view.test.cjs, desktop/tests/multipanel-performance.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
