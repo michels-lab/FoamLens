@@ -99,10 +99,14 @@ function eoInterpolate(pairs,t){
   const w=(t-left.t)/dt;
   return{value:left.y*(1-w)+right.y*w,status:'interpolated',support:[left.t,right.t]}
 }
-function eoSampleGrid(a,b,maxPoints=null){
+function eoSampleGrid(a,b,maxPoints=null,window={}){
   if(!a?.length||!b?.length)return{valid:false,reason:'Missing original source times',range:null,times:[]};
-  const lo=Math.max(a[0].t,b[0].t),hi=Math.min(a.at(-1).t,b.at(-1).t);
-  if(!(hi>lo))return{valid:false,reason:'No physical-time overlap',range:null,times:[]};
+  const sharedLo=Math.max(a[0].t,b[0].t),sharedHi=Math.min(a.at(-1).t,b.at(-1).t);
+  if(!(sharedHi>sharedLo))return{valid:false,reason:'No physical-time overlap',range:null,times:[]};
+  const lo=window.from==null||window.from===''?sharedLo:eoNumber(window.from),
+    hi=window.to==null||window.to===''?sharedHi:eoNumber(window.to);
+  if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo>=hi||lo<sharedLo||hi>sharedHi)
+    return{valid:false,reason:'Requested physical interval must be increasing and entirely within original shared coverage ['+sharedLo+', '+sharedHi+'] s; no extrapolation.',range:[sharedLo,sharedHi],times:[]};
   // A blank/null explicit budget means all source knots. A positive user budget
   // is an operational safeguard only: refuse instead of silently decimating.
   const limit=maxPoints===null||maxPoints===''?null:eoNumber(maxPoints);
@@ -110,7 +114,7 @@ function eoSampleGrid(a,b,maxPoints=null){
     return{valid:false,reason:'Optional maximum source time knots must be an integer of at least 2.',range:[lo,hi],times:[],notDecimated:true};
   // Merge two already-sorted, unique source clocks in O(n+m), not a second
   // concatenated copy plus sort. Distinct representable physical times remain distinct.
-  let i=0,j=0,count=0,previous;const times=[];
+  let i=0,j=0,count=1,previous=lo;const times=[lo];
   while(i<a.length&&a[i].t<lo)i++;while(j<b.length&&b[j].t<lo)j++;
   while(i<a.length||j<b.length){
     const x=i<a.length?a[i].t:Infinity,y=j<b.length?b[j].t:Infinity,t=Math.min(x,y);
@@ -119,6 +123,7 @@ function eoSampleGrid(a,b,maxPoints=null){
     if(t===previous)continue;previous=t;count++;
     if(limit===null||count<=limit)times.push(t)
   }
+  if(previous!==hi){count++;if(limit===null||count<=limit)times.push(hi)}
   if(limit!==null&&count>limit)return{valid:false,reason:'Source time grid has '+count+
     ' genuine knots, exceeding '+limit+' allowed. Raise or clear the optional budget; no measured frames were silently discarded.',
     range:[lo,hi],times:[],sourcePoints:count,maxPoints:limit,notDecimated:true};
@@ -134,9 +139,9 @@ function eoSampleMetrics(rows){
 }
 function eoCsv(report){
   const quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
-  const header=['time_s','source_2D','source_3D','delta_3D_minus_2D','2D_sample_kind','3D_sample_kind','2D_support_times_s','3D_support_times_s','unit','2D_case_id','3D_case_id','2D_source_path','3D_source_path','observable','spatial_basis','spatial_mapping_note'];
+  const header=['time_s','source_2D','source_3D','delta_3D_minus_2D','2D_sample_kind','3D_sample_kind','2D_support_times_s','3D_support_times_s','unit','2D_case_id','3D_case_id','2D_source_path','3D_source_path','observable','spatial_basis','spatial_mapping_note','comparison_start_s','comparison_end_s','full_shared_start_s','full_shared_end_s'];
   const rows=[header];
-  for(const v of report.rows)rows.push([v.t,v.value2d,v.value3d,v.delta,v.source2d,v.source3d,JSON.stringify(v.support2d),JSON.stringify(v.support3d),report.unit,report.source2d.caseId,report.source3d.caseId,report.source2d.sourcePath,report.source3d.sourcePath,report.observable,report.spatialBasis,report.spatialMappingNote]);
+  for(const v of report.rows)rows.push([v.t,v.value2d,v.value3d,v.delta,v.source2d,v.source3d,JSON.stringify(v.support2d),JSON.stringify(v.support3d),report.unit,report.source2d.caseId,report.source3d.caseId,report.source2d.sourcePath,report.source3d.sourcePath,report.observable,report.spatialBasis,report.spatialMappingNote,report.range.start,report.range.end,report.fullSharedRange.start,report.fullSharedRange.end]);
   return rows.map(row=>row.map(quote).join(',')).join('\n')+'\n'
 }
 // Time-weighted errors over the piecewise-linear aligned difference curve.
@@ -192,7 +197,7 @@ function eoCompare(a,b,config={}){
   if((uA.canonical==='K'&&a.y.some(y=>uA.transform(eoNumber(y))<0))||
      (uB.canonical==='K'&&b.y.some(y=>uB.transform(eoNumber(y))<0)))
     return reject('Temperature below physical absolute zero (0 K) in original source, including outside overlap.');
-  const pA=eoPairs(a),pB=eoPairs(b),grid=eoSampleGrid(pA,pB,config.maxPoints??null);
+  const pA=eoPairs(a),pB=eoPairs(b),grid=eoSampleGrid(pA,pB,config.maxPoints??null,{from:config.from,to:config.to});
   if(!grid.valid||grid.times.length<2)return reject(grid.reason||'No shared physical-time interval with two distinct times; no extrapolation permitted.');
   const rows=[];
   for(const t of grid.times){
@@ -211,12 +216,13 @@ function eoCompare(a,b,config={}){
     valid:true,schema:'foamlens/equivalent-observable-comparison/1',
     source2d:dA,source3d:dB,designation:'2D/3D labels are user-declared, not verified from mesh topology',
     observable:quantity,spatialBasis:basis,spatialMappingNote:mapping,confirmedByUser:true,
-    unit:uA.canonical,range:{start:rows[0].t,end:rows.at(-1).t},rows,
+    unit:uA.canonical,range:{start:rows[0].t,end:rows.at(-1).t},
+    fullSharedRange:{start:Math.max(pA[0].t,pB[0].t),end:Math.min(pA.at(-1).t,pB.at(-1).t)},rows,
     metrics:{...sampleMetrics,
       nativePairs:rows.filter(r=>r.source2d==='measured'&&r.source3d==='measured').length,
       interpolationPairs:rows.filter(r=>r.source2d!=='measured'||r.source3d!=='measured').length},
     durationMetrics,
-    methods:{temporalAlignment:'union of source physical times, linear interpolation only INSIDE shared coverage',
+    methods:{temporalAlignment:'union of source physical times plus requested physical interval endpoints, linear interpolation only INSIDE shared coverage',
       spatialAlignment:'owner-specified observable/location equivalence; no cell-to-cell interpolation',
       noExtrapolation:true,noFieldSubtraction:true,noCaseMutation:true},
     limitations:[
@@ -285,7 +291,7 @@ function eoRun(){
   }
   const config={observable:eoSelect('eoObservable').value,basis:eoSelect('eoBasis').value,
     mapping:eoSelect('eoMapping').value,confirmed:eoSelect('eoConfirm').checked,
-    maxPoints:eoSelect('eoPoints').value};
+    maxPoints:eoSelect('eoPoints').value,from:eoSelect('eoCompareFrom').value,to:eoSelect('eoCompareTo').value};
   const result=eoCompare({...a,datasetType:'timeseries'},{...b,datasetType:'timeseries'},config);
   const area=eoSelect('eoReport'),status=eoSelect('eoStatus');
   if(!result.valid){eoInvalidate();area.textContent='';status.textContent=result.reason;return}
@@ -336,7 +342,7 @@ function eoMountInspector(result){
     '<button class="btn soft" type="button" id="eoJumpPeak">'+tr('Go to maximum |Δ|','Ir al máximo |Δ|')+'</button></div>'+
     '<div id="eoWindowStatus" class="smallnote" aria-live="polite"></div><div id="eoSampleReadout" style="display:grid;gap:6px;overflow-wrap:anywhere" aria-live="polite"></div>'+
     '<div id="eoDurationReadout" style="display:grid;gap:6px;overflow-wrap:anywhere"></div>'+
-    '<p class="smallnote" style="margin:0">'+tr('Window metrics integrate the aligned piecewise-linear difference in time. JSON and CSV still export the complete aligned comparison, not just the displayed window.','Las métricas del intervalo integran la diferencia alineada lineal por tramos en el tiempo. JSON y CSV siguen exportando toda la comparación alineada, no solo el intervalo visible.')+'</p></div>';
+    '<p class="smallnote" style="margin:0">'+tr('Window metrics integrate the aligned piecewise-linear difference in time. JSON and CSV export the complete requested comparison interval, not just the displayed inspection window.','Las métricas del intervalo integran la diferencia alineada lineal por tramos en el tiempo. JSON y CSV exportan todo el intervalo de comparación solicitado, no solo la ventana de inspección visible.')+'</p></div>';
   const jump=i=>{if(eoLast!==result)return;eoCursor=Math.max(eoFrom,Math.min(eoTo,i));eoSelect('eoSampleCursor').value=String(eoCursor);eoDraw(result)};
   const apply=(lo,hi)=>{
     if(eoLast!==result)return;
@@ -422,7 +428,7 @@ function eoExport(type){
   const a=eoCatalog[Number(i)]?.s,b=eoCatalog[Number(j)]?.s;
   const config={observable:eoSelect('eoObservable').value,basis:eoSelect('eoBasis').value,
     mapping:eoSelect('eoMapping').value,confirmed:eoSelect('eoConfirm').checked,
-    maxPoints:eoSelect('eoPoints').value};
+    maxPoints:eoSelect('eoPoints').value,from:eoSelect('eoCompareFrom').value,to:eoSelect('eoCompareTo').value};
   if(!a||!b||a!==eoBound.a||b!==eoBound.b||i!==eoBound.index2d||j!==eoBound.index3d||
      JSON.stringify(config)!==eoBound.input||
      eoSourceFingerprint({...a,datasetType:'timeseries'})!==eoBound.source2d||
@@ -446,6 +452,8 @@ function eoInstall(){
   '<div class="extGrid2"><div class="field"><label>Equivalent observable / physical quantity</label><input id="eoObservable" placeholder="e.g. T at thermocouple TC-1" maxlength="120"></div>'+
   '<div class="field"><label>Spatial basis</label><select id="eoBasis"><option value="">Select explicit basis</option><option value="physical-point">Matched physical sensor/location</option><option value="regional-mean">Equivalent region-averaged observable</option><option value="normalized-integral">Comparable normalized integral</option><option value="explicit-other">Other explicitly justified observable</option></select></div></div>'+
   '<div class="field"><label>Physical location, region, normalisation and/or mapping justification</label><textarea id="eoMapping" rows="2" maxlength="900" placeholder="For example: both probe points correspond to X=0.12, Y=0.05, Z=midplane in meters; describe any coordinate projection"></textarea></div>'+
+  '<div class="extGrid2"><div class="field"><label>Compare from [s] (blank = overlap start)</label><input id="eoCompareFrom" type="number" step="any"></div>'+
+  '<div class="field"><label>Compare to [s] (blank = overlap end)</label><input id="eoCompareTo" type="number" step="any"></div></div>'+
   '<div class="extGrid2"><div class="field"><label>Optional time-knot budget (blank = all; never decimates)</label><input id="eoPoints" type="number" min="2" step="1" placeholder="All source knots"></div>'+
   '<label class="extCheck"><input type="checkbox" id="eoConfirm"> I verified that both observations represent a physically equivalent quantity and spatial basis.</label></div>'+
   '<div class="extActions"><button id="eoRefresh" type="button" class="btn soft">Refresh measured sources</button>'+
@@ -458,9 +466,9 @@ function eoInstall(){
   el.addEventListener('toggle',()=>{if(el.open){if(eoLast)eoDraw(eoLast);else eoRefresh()}});
   eoSelect('eoRefresh').onclick=eoRefresh;eoSelect('eoCalculate').onclick=eoRun;
   eoSelect('eoExportJson').onclick=()=>eoExport('json');eoSelect('eoExportCsv').onclick=()=>eoExport('csv');
-  for(const id of ['eoSource2d','eoSource3d','eoBasis','eoConfirm','eoPoints','eoObservable','eoMapping']){
+  for(const id of ['eoSource2d','eoSource3d','eoBasis','eoConfirm','eoPoints','eoObservable','eoMapping','eoCompareFrom','eoCompareTo']){
     const input=eoSelect(id);
-    if(input)input.addEventListener(['eoObservable','eoMapping','eoPoints'].includes(id)?'input':'change',eoInvalidate)
+    if(input)input.addEventListener(['eoObservable','eoMapping','eoPoints','eoCompareFrom','eoCompareTo'].includes(id)?'input':'change',eoInvalidate)
   }
   window.addEventListener('resize',()=>{if(eoLast&&el.open)eoDraw(eoLast)});
   try{if(typeof flApplyBilingualText==='function')flApplyBilingualText(el)}catch{}

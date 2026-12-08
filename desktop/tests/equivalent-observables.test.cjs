@@ -179,3 +179,27 @@ console.log('FoamLens Granada equivalent-observable comparison PASS: physical un
  assert(csv.includes('1.5e-13'));assert.equal(csv.split('\n').length,fine.rows.length+2);
  console.log('Exact clock knots, 120001-grid no-decimation, finite large errors and provenance CSV PASS');
 }
+
+
+// Explicit physical comparison intervals do not snap to neighboring written times.
+{
+ const a=series(201,[0,1,2],[300,310,320]),b=series(202,[0,1,2],[300,312,324]);
+ const exact=compare(a,b,{...meta,from:'0.25',to:'1.75'});
+ assert(exact.valid,exact.reason);
+ assert.deepStrictEqual(exact.rows.map(r=>r.t),[.25,1,1.75]);
+ assert.deepStrictEqual(exact.range,{start:.25,end:1.75});
+ assert.deepStrictEqual(exact.fullSharedRange,{start:0,end:2});
+ assert.equal(exact.rows[0].source2d,'interpolated');
+ assert.deepStrictEqual(exact.rows[0].support2d,[0,1]);
+ assert.deepStrictEqual(exact.rows[2].support3d,[1,2]);
+ near(exact.durationMetrics.duration_s,1.5);
+ near(exact.durationMetrics.bias3dMinus2d,2);
+ const sub=compare(a,b,{...meta,from:'0.25',to:'0.75'});
+ assert(sub.valid,sub.reason);assert.equal(sub.rows.length,2);
+ for(const config of [{from:-1,to:1},{from:0,to:3},{from:1,to:1},{from:'bad',to:1}]){
+  assert(!compare(a,b,{...meta,...config}).valid);
+ }
+ assert(!compare(a,b,{...meta,from:.25,to:1.75,maxPoints:2}).valid);
+ assert(source.includes('id="eoCompareFrom"')&&source.includes('id="eoCompareTo"'));
+ console.log('Exact physical window including interpolated boundaries, support and duration metrics PASS');
+}
