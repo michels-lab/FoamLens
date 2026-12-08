@@ -137,7 +137,7 @@ assert.equal(api.number(null)!==api.number(null),true,'Null is not physical zero
 assert.equal(api.units('°C').offset,273.15);
 assert.deepEqual(api.pairs([0,1,2],[0,0,0]),[[0,0],[1,0],[2,0]]);
 for(const token of ["id='tcTools'","id=\"tcFile\"","id=\"tcCalculate\"","id=\"tcExportJson\"",
- "id=\"tcExportCsv\"","id=\"tcPlot\"","function tcDraw(result)","Alternative measured probe XYZ [m]","evParseTable(raw)","fvCellContainsPoint","fvNearbyCells",
+ "id=\"tcExportCsv\"","id=\"tcPlot\"","function tcDraw(result)","Alternative measured probe XYZ [m]","tcReadExperimentFile(file,tcParserDependencies()","fvCellContainsPoint","fvNearbyCells",
  "noAutomaticRecalescenceLabel:true","window.FoamLensThermocoupleXYZ",
  "sourcePath:'derived:'+k"]) {
  if(token==="sourcePath:'derived:'+k")continue;
@@ -177,4 +177,31 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  assert.equal(api.compare(sim,exp,{...config,thresholdsK:'-10'}).valid,false);
  assert(source.includes("tcEl('tcExportThresholds').onclick=()=>tcExport('thresholds')"));
  console.log('User temperature levels and cooling plot contract PASS')
+}
+
+{
+ const experimentalSource=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-experimental-validation.js'),'utf8');
+ const start=experimentalSource.indexOf('/* FOAMLENS_EXPERIMENTAL_VALIDATION_CORE_START */'),end=experimentalSource.indexOf('/* FOAMLENS_EXPERIMENTAL_VALIDATION_CORE_END */');
+ const deps=new Function(experimentalSource.slice(start,end)+';return {detect:evDetectDelimiter,split:evSplitDelimitedLine,number:evParseNumber}')();
+ const streaming=new Function(source.slice(p,q)+';return {parser:tcExperimentParser,read:tcReadExperimentFile,union:tcUnionTimes}')();
+ const create=()=>streaming.parser(deps);
+ const parser=create();for(const part of ['\uFEFF# thermocouple\r','\n"Tiempo";"Temperatura"\r\n0;12','00,5\n0,1;','1199,25\n0,2;1198'])parser.feed(part);
+ const parsed=parser.finish();assert.deepStrictEqual(parsed.table.headers,['Tiempo','Temperatura']);assert.deepStrictEqual(parsed.table.rows,[[0,1200.5],[.1,1199.25],[.2,1198]]);
+ for(const bad of ['t,T\n0,1\n1','t,T\n0,1\n1,2,3','t,T\n0,1\n1,no','t,T\n0,1\n1,"2','0,broken\n1,2\n2,3'])assert.throws(()=>{const v=create();v.feed(bad);v.finish()});
+ assert.deepStrictEqual(streaming.union([[0,1],[1e-13,2],[1,3],[4,4]],[[0,1],[2e-13,2],[1,4],[2,5]],0,3),[0,1e-13,2e-13,1,2,3]);
+ const large=create();large.feed('time,temperature\n');let bytes=17,n=0;
+ for(let block=0;block<48;block++){let text='';for(let i=0;i<5000;i++)text+=(n++)+',1234.567890123456789\n';bytes+=text.length;large.feed(text)}
+ const complete=large.finish();assert(bytes>4*1024*1024);assert.strictEqual(complete.rawRows,n);assert.equal(complete.table.rows.at(-1)[0],n-1);
+ assert(source.includes('tcCancelImport'));assert(!source.includes('file.size>4*1024*1024'));
+ if(typeof Blob!=='undefined'&&typeof TextDecoder!=='undefined'){
+  (async()=>{
+   const file=new Blob(['\uFEFFtiempo,temperatura_°C\r\n0,20.5\n1,21.5']);let last=0,calls=0;
+   const got=await streaming.read(file,deps,{chunkBytes:3,progress:(n,total)=>{assert(n>last&&n<=total);last=n;calls++}});
+   assert.equal(last,file.size);assert(calls>1);assert.deepStrictEqual(got.table.rows,[[0,20.5],[1,21.5]]);
+   let cancel=false,failed=false;try{await streaming.read(file,deps,{chunkBytes:3,cancelled:()=>cancel,progress:()=>{cancel=true}})}catch(e){failed=/cancelled/.test(e.message)}assert(failed);
+   failed=false;try{await streaming.read(new Blob([new Uint8Array([0xff])]),deps)}catch(e){failed=true}assert(failed);
+   console.log('Real incremental Blob/UTF-8/byte progress/cancellation PASS')
+  })().catch(e=>{console.error(e);process.exitCode=1});
+ }
+ console.log('Experimental >4 MiB incremental parser, exact row count, strict rows, close physical times PASS');
 }

@@ -1,3 +1,7 @@
+## 2026-12-08 — Granada experimental import and exact physical time
+
+On reconciled #386 ad92911b564c72a218a645900a2952ef33ba78f9: remove prior 4 MiB experimental CSV/TXT cap; incremental strict UTF-8 Blob reads, bounded chunk size (not a sample/file limit), byte progress and explicit cancellation. No previous data may survive cancellation, failed import or new selection; stale completions cannot publish. Retain all source rows; reject malformed quoting, ragged/missing numeric rows and ambiguous first row. Exact two-pointer temporal union retains close distinct physical knots without sorting all source timestamps; sample interpolation uses exact source match. 180 direct assertions (including 240000 rows >4 MiB); native Blob/UTF-8 and Windows/actual Foundation pending CI. Memory still scales with retained numeric rows and report; no arbitrary input-size cap or automatic sample thinning. No CFD/experimental acceptance claim, no release.
+
 ## 2026-12-08 — Granada #386 source reconciliation
 
 Reconciled exact main a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7 and prior draft 120aba3425fc8c729f96fc7d54e3081487bdc2dd without force push. Preserved 37 draft-only paths byte-for-byte, all main-only product changes and the newer HD annotation implementation; applied four nonoverlapping native WSL handler hunks. Historical draft evidence follows; it does not supersede the latest main status. Exact combined CI and strict native mesh quality pending; no new release claim.
