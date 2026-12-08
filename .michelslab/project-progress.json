@@ -9,11 +9,11 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.26 integrated; protected exact-main Windows publication pending; P0 official migration and residue native verified",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/397",
-  "source_head_sha": "da7141383a485910f64f52cfa3c610b2d35cf867",
-  "latest_verified_stable": "v1.8.25",
-  "release_hold": true,
+  "phase": "Stable v1.8.26 published and audited; independent exact-time scientific Phase/Momentum and 2D/3D PRs in validation",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/400",
+  "source_head_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
+  "latest_verified_stable": "v1.8.26",
+  "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
     {
@@ -139,7 +139,9 @@
         "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.21",
         "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.23",
         "https://github.com/michels-lab/FoamLens/actions/runs/45453842079",
-        "https://github.com/michels-lab/FoamLens/actions/runs/45455714749"
+        "https://github.com/michels-lab/FoamLens/actions/runs/45455714749",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
       ]
     },
     {
@@ -151,35 +153,30 @@
       ]
     }
   ],
-  "next_step": "Verify protected v1.8.26 publisher and public assets; owner acceptance #252; retain #386 strict snappy and #210 unique visual guard pending.",
-  "limitations": "Historical 8/15, V2 N/D. #397 merged, candidate native Windows/QuickCup and Foundation 13/14 core PASS, strict snappy diagnostic failures remain. Exact-main public publisher pending; v1.8.25 remains latest verified. #398 official upgrade PASS and merged; #399 all four exact-head workflows PASS and merged; #252 owner acceptance pending. Real owner cases/DPI and numerical validation remain pending.",
+  "next_step": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending.",
+  "limitations": "Historical 8/15 (53.3%), V2 N/D; v1.8.26 official exact tag da714138, protected publisher and actual public downloads PASS. #400 and #401 are separate product-code candidates, not published; full source suites pass 128 and 194 V8 adapter assertions, not native/Node runtime certification. Frame storage and full comparison arrays remain in RAM; actual owner case/DPI acceptance pending. Strict snappy diagnostics remain failed.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "da7141383a485910f64f52cfa3c610b2d35cf867",
-    "scope": "Converge HD photo release and actual official Windows migration; implement independent P0 distributed-residue regression; archive two obsolete pinned QA drafts without deleting branches.",
+    "source_code_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
+    "scope": "Verify official v1.8.26; implement exact adaptive phase/momentum and 2D/3D measured-observable analysis, explicit physical windows and full provenance export.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/pull/397",
-      "https://github.com/michels-lab/FoamLens/commit/da7141383a485910f64f52cfa3c610b2d35cf867",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48153006353",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48153006396",
+      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
       "https://github.com/michels-lab/FoamLens/actions/runs/48159792509",
-      "https://github.com/michels-lab/FoamLens/pull/398",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48156118797",
-      "https://github.com/michels-lab/FoamLens/pull/399",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48159353504",
-      "https://github.com/michels-lab/FoamLens/pull/186",
-      "https://github.com/michels-lab/FoamLens/pull/189",
-      "https://github.com/michels-lab/FoamLens/pull/386",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48154544180",
-      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.25",
-      "https://github.com/michels-lab/FoamLens/commit/0e6e299de1eaff214c35d78939de4afb6b9926ad",
-      "https://github.com/michels-lab/FoamLens/issues/252#issuecomment-7531125284"
+      "https://github.com/michels-lab/FoamLens/pull/400",
+      "https://github.com/michels-lab/FoamLens/commit/1892079a7265491fbbd7ae3c484d410b49e128f8",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165170435",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165177133",
+      "https://github.com/michels-lab/FoamLens/pull/401",
+      "https://github.com/michels-lab/FoamLens/commit/62f866fad2aaa87e005a5b592bf9d048f4a3e290",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48164929339",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48154544233"
     ],
-    "pending": "Verify protected v1.8.26 publisher and public assets; owner acceptance #252; retain #386 strict snappy and #210 unique visual guard pending."
+    "pending": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -202,14 +199,16 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "v1.8.26 integrated; protected public release pending; official v1.8.25; owner physical acceptance and strict snappy pending",
+      "status": "v1.8.26 officially published; native strict snappy quality and owner physical acceptance pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
         "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
         "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
         "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
-        "https://github.com/michels-lab/FoamLens/actions/runs/45738655721"
+        "https://github.com/michels-lab/FoamLens/actions/runs/45738655721",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
       ],
       "pending": [
         "owner real C3D04/C3D05",

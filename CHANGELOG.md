@@ -3,7 +3,7 @@
 - HD Photo: independent optional color scale, physical simulation time and projected XYZ axes. Default scale/time on, axes off. Real GPU rendering, eight combinations including clean scene, exact PNG, white/black/transparent backgrounds, 1920/3840/7680/custom long edge and viewport restoration.
 - Actual uploaded manual/shared/per-region color range, palette, field/component and units. Uniform fields and percent difference handled; geometry-only layers have no invented measured scale. Time and projected physical XYZ axes correspond to the selected view.
 - Adaptive temporal/spatial derivatives, exact piecewise-linear weighted thermal RMS, observed heating/cooling and phase variation conserving net signal change, missing numeric inputs not treated as measured zeros (#395).
-- #396 passed actual Windows installed/portable PNG decoding, eight option combinations, secondary view, restoration and G5 36/36 captures. Exact versioned validation/publication remains required; owner physical and experimental acceptance pending.
+- #396 passed actual Windows installed/portable PNG decoding, eight option combinations, secondary view, restoration and G5 36/36 captures. [Exact source publisher and post-publication integrity audit](https://github.com/michels-lab/FoamLens/actions/runs/48159792509) passed; [v1.8.26](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26) stable. Owner physical and experimental acceptance pending.
 - Strict refined snappyHexMesh remains diagnostic-only; no quality gate relaxed and no #386 experiments integrated.
 
 ## Desktop v1.8.25 — HD 3D photography and floating Field (2026-11-27)
