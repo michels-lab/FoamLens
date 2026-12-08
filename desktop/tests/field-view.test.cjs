@@ -859,6 +859,36 @@ test('video compositing never resets the capture canvas on same-size frames',()=
   draw(out,1280,720,[]);assert.equal(resets,4);
 });
 
+
+test('video legend comes from each viewport actual painted source, including delta and visible regions',()=>{
+  const a=animationSource.indexOf('function vaViewLegends('),b=animationSource.indexOf('function vaDrawComposite(',a);
+  const seen=[],d={key:'view2',time:0},state={};
+  const palette=[{region:'mold',field:'T',component:'value',unit:'K',time:0,min:300,max:500,palette:'turbo',stops:[[0,[0,0,1]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]}];
+  const api=new Function('mePhotoSource','meSameDescriptor','mePhotoLegends',animationSource.slice(a,b)+';return {vaViewLegends,vaDrawGradient,vaLegendEvidence};')(
+    view=>{seen.push(view);return{state,descriptor:d}},(expected,actual)=>expected===actual,(key,s,desc)=>{assert.equal(s,state);assert.equal(desc,d);return palette});
+  assert.strictEqual(api.vaViewLegends(d),palette);assert.deepStrictEqual(seen,['B']);
+  assert.throws(()=>api.vaViewLegends({key:'difference',time:0}),/source changed/);assert.equal(seen.at(-1),'Δ');
+  const stops=[],ctx={createLinearGradient(){return{addColorStop:(at,color)=>stops.push([at,color])}},fillRect(){}};
+  api.vaDrawGradient(ctx,0,0,100,10,palette[0]);assert.deepStrictEqual(stops,[[0,'rgb(0,0,255)'],[1,'rgb(255,0,0)']]);
+  api.vaDrawGradient(ctx,0,0,100,10,{...palette[0],min:300,max:300});assert.equal(ctx.fillStyle,'rgb(128,128,128)');
+  assert.deepStrictEqual(api.vaLegendEvidence(palette[0]),{region:'mold',field:'T',component:'value',unit:'K',sourceTime:0,min:300,max:500,palette:'turbo'});
+  assert(animationSource.includes('paintedLegends:painted[k].legends'));
+  assert(!animationSource.includes('function vaPaletteCssStops('));
+});
+test('video composer includes actual per-region scales and rejects unreadable layout without dropping data',()=>{
+  const a=animationSource.indexOf('function vaDrawGradient('),b=animationSource.indexOf('function vaMime(',a);
+  const labels=[],stops=[],canvas={width:640,height:480};
+  const ctx={fillRect(){},fillText(){},drawImage(){},createLinearGradient(){return{addColorStop:(at,color)=>stops.push(color)}}};
+  const out={width:0,height:0,getContext:()=>ctx},legend=(region,palette)=>({region,field:'T',unit:'K',time:0,min:300,max:400,palette,stops:[[0,palette==='turbo'?[0,0,1]:[0,1,0]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]});
+  const draw=new Function('document','vaViewLegends','mePhotoLegendText','vaFmt','vaUi',animationSource.slice(a,b)+';return vaDrawComposite;')(
+    {getElementById:()=>canvas},d=>d.legends,(ctx,text)=>labels.push(text),String,en=>en);
+  const d={key:'primary',canvasId:'fvCanvas',caseName:'case',fieldName:'T',time:0,legends:[legend('metal','turbo'),legend('mold','viridis')]};
+  const painted=draw(out,1920,1080,[d]);assert.deepStrictEqual(painted[0].legends.map(l=>l.palette),['turbo','viridis']);
+  assert(labels.includes('metal · T · [K]')&&labels.includes('mold · T · [K]'));
+  assert(stops.includes('rgb(0,0,255)')&&stops.includes('rgb(0,255,0)'));
+  assert.throws(()=>draw(out,1920,1080,[{...d,legends:Array.from({length:100},()=>legend('metal','turbo'))}]),/Too many visible scales/);
+});
+
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
   const start=animationSource.indexOf('function vaReleaseRecordingSession(');
   const end=animationSource.indexOf('async function vaExport()',start);
