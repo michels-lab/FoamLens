@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 559,
-  "classified_files_total": 555,
-  "docs_content_inspected": 135,
+  "tracked_files_total": 564,
+  "classified_files_total": 560,
+  "docs_content_inspected": 140,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 128,
+    "document": 133,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "f508b345f28b4010b1ee30d60186d5be8b8380c25db7dfd59dd24801bab0c4c9",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "d8479800ce5324a1f570ce29ba17bee6a04f64b0d03fb132fcc9251ebdd41d1d",
+  "evidence_fingerprint": "9170f35b774ecd6ca3f804d0337cb09c039e3150dbb56683dfb6964c68cdba69",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1218,14 +1219,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "82773328cb72593badf59ded947f706219dade72"
+      "blob": "5a2fcab3bda969737ee2774b49e63e4b4f2cd6c0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cad73d4194eb5d18e7b5f0bb6f47f9faee973242"
+      "blob": "f446bac26fe508f8f7ab7ffeff55e56abbd45e95"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js",
@@ -2058,7 +2059,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76276bd077a2ee39a68f3efeeb5badf1038767c2"
+      "blob": "7d8c0af5f3b5541fb28c2e7c30a40fdb0145e7d9"
     },
     {
       "path": "desktop/tests/solidification-front-role-window.spec.cjs",
@@ -2128,7 +2129,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bd6cb91fbbd840ba2cd6a228907b334fa7123c5c"
+      "blob": "e4a1a2bfcbcbbd805d2921bd9ecc9a8eed56956c"
     },
     {
       "path": "desktop/tests/timeseries-provenance.test.cjs",
@@ -2488,11 +2489,25 @@
       "blob": "e726a11107fa6c2c722a1ca5fe369da63b11318c"
     },
     {
+      "path": "docs/GRANADA_CELL_ARRIVAL_RESIDENCE_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ec26da073685670ca422c4dec0ae979e85201df8"
+    },
+    {
       "path": "docs/GRANADA_CELL_BUDGET_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "9058323996f718c54a3d862760a0889b34fb96d6"
+    },
+    {
+      "path": "docs/GRANADA_CELL_HISTORY_SPATIAL_SLAB_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "9cae88468a5ab58ddc71a85d2bb6d8c8fd85b8d7"
     },
     {
       "path": "docs/GRANADA_DERIVED_FIELDS_2026-11-27.md",
@@ -2873,6 +2888,13 @@
       "blob": "7ddc5cc77bd9404c50217ae822f79767756490f6"
     },
     {
+      "path": "docs/GRANADA_SCIENCE_EXTRACTION_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "1f08a297e5d08ebeaeac5a46925186230f5bf099"
+    },
+    {
       "path": "docs/GRANADA_SCIENTIFIC_REPORT_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2899,6 +2921,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "c49257f8cf8259390b0db0cd1c3b2791db412c47"
+    },
+    {
+      "path": "docs/GRANADA_THERMAL_CURVE_TEMPORAL_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "fbcbb1e9e19058d502593366043751735b78450d"
+    },
+    {
+      "path": "docs/GRANADA_THERMAL_LEVELS_COOLING_PLOT_2026-11-27.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5cf698d434ebac2591d026feee50bcccacc8f242"
     },
     {
       "path": "docs/GRANADA_THERMAL_PHASE_PREVIEW_2026-11-27.md",
@@ -3917,6 +3953,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "6f39e2c55f0db2b9",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js, desktop/tests/solidification-front-proxy.spec.cjs, desktop/tests/thermocouple-xyz-mapping.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
