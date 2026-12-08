@@ -95,8 +95,9 @@ test('Desktop field chunks stay below native readSlice limit',()=>{
 });
 
 test('pmLoadRecord uses incremental parser only for large native files',()=>{
-  const start=index.indexOf('async function pmLoadRecord(record){');
+  const start=index.indexOf('async function pmLoadRecord(');
   const end=index.indexOf('async function pmLoadFieldSet',start);
+  assert(start>=0&&end>start,'Original field loader body missing');
   const body=index.slice(start,end);
   assert(body.includes('FOAMLENS_NATIVE&&record.file?._nativeToken'));
   assert(body.includes('await pmParseLargeOpenFOAMField(record.file,record.sourcePath)'));
@@ -116,5 +117,39 @@ test('incremental field parser is fixture agnostic',()=>{
   for(const banned of ['QuickCup','B3_reference','B6_adaptiveDt','C6_adaptiveDt','metal'])assert(!core.includes(banned),'Fixture leaked into field parser core: '+banned);
 });
 
-console.log('Incremental OpenFOAM field parser regression suite passed: '+passed.length+' checks.');
-for(const name of passed)console.log('  ✓ '+name);
+
+async function testFreshRead(){
+  const start=index.indexOf('async function pmLoadRecord('), end=index.indexOf('async function pmLoadFieldSet',start);
+  assert(start>=0&&end>start);
+  const a=index.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_START */'),b=index.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_END */',a);
+  assert(a>=0&&b>a);
+  const parse=new Function(index.slice(a,b)+'\nreturn pmParseOpenFOAMFieldText;')();
+  for(const native of [false,true]){
+    let value=300,reads=0,gets=0,puts=0,cancel=false;
+    const cache=new Map(),field=()=> 'FoamFile { format ascii; class volScalarField; object T; }\ndimensions [0 0 0 1 0 0 0];\ninternalField uniform '+value+';\n';
+    const file={size:field().length,lastModified:1234,text:async()=>{reads++;return field()}};
+    if(native)file._nativeToken='test-token';
+    const record={file,sourcePath:'case/0/T',time:0,region:'',partition:''};
+    const load=new Function('FOAMLENS_NATIVE','pmFieldCacheGet','pmFieldCachePut','pmParseOpenFOAMFieldText','pmParseNativeOpenFOAMField','pmParseLargeOpenFOAMField','PM_FIELD_NATIVE_THRESHOLD',index.slice(start,end)+'\nreturn pmLoadRecord;')(
+      native,k=>{gets++;return cache.get(k)},(k,v)=>{puts++;cache.set(k,v);return v},parse,
+      async(f,p)=>{if(cancel)throw Error('cancelled by user');return parse(await f.text(),p)},
+      async()=>{throw Error('unexpected large field path')},api.PM_FIELD_NATIVE_THRESHOLD);
+    const original=await load(record);
+    assert.strictEqual(original.supported,true);
+    assert.strictEqual(original.uniformValue,300);
+    value=310;
+    assert.strictEqual(field().length,file.size);
+    assert.strictEqual((await load(record)).uniformValue,300);
+    assert.strictEqual((await load(record,{fresh:true})).uniformValue,310);
+    assert.strictEqual((await load(record)).uniformValue,300);
+    value=320;
+    assert.strictEqual((await load(record,{fresh:true})).uniformValue,320);
+    assert.strictEqual(reads,3);
+    assert.strictEqual(gets,3);
+    assert.strictEqual(puts,1);
+    if(native){cancel=true;await assert.rejects(()=>load(record,{fresh:true}),/cancelled/);assert.strictEqual(reads,3);assert.strictEqual(puts,1)}
+  }
+  passed.push('fresh replay rereads unchanged-metadata source through browser/native dispatch; ordinary cache and cancellation preserved');
+}
+
+testFreshRead().then(()=>{console.log('Incremental OpenFOAM field parser regression suite passed: '+passed.length+' checks.');for(const name of passed)console.log('  ✓ '+name)}).catch(e=>{console.error(e);process.exitCode=1});

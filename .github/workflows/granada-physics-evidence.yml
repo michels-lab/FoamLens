@@ -5,12 +5,16 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js'
       - 'desktop/tests/physics-evidence-explorer.spec.cjs'
       - 'desktop/tests/physics-evidence-loader.spec.cjs'
+      - 'desktop/tests/incremental-field-parser.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - '.github/workflows/granada-physics-evidence.yml'
   pull_request:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js'
       - 'desktop/tests/physics-evidence-explorer.spec.cjs'
       - 'desktop/tests/physics-evidence-loader.spec.cjs'
+      - 'desktop/tests/incremental-field-parser.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - '.github/workflows/granada-physics-evidence.yml'
   workflow_dispatch:
 jobs:
@@ -37,3 +41,6 @@ jobs:
         run: node desktop/tests/physics-evidence-explorer.spec.cjs
       - name: Native loader and existing source workflow contracts
         run: node desktop/tests/physics-evidence-loader.spec.cjs
+
+      - name: Fresh source replay and incremental field parser
+        run: node desktop/tests/incremental-field-parser.test.cjs
