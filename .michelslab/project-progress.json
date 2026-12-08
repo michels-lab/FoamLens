@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Stable v1.8.26 published and audited; independent exact-time scientific Phase/Momentum and 2D/3D PRs in validation",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/400",
-  "source_head_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
+  "phase": "Stable v1.8.26; #210 QA and #401 exact 2D/3D integrated; independent front/TC and Case Builder extraction in CI",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/402",
+  "source_head_sha": "1ad34d35b68594b3edd8803ba38db43f58c3ac01",
   "latest_verified_stable": "v1.8.26",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -48,7 +48,8 @@
       "status": "verified",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/actions/runs/44610914730",
-        "https://github.com/michels-lab/FoamLens/pull/371"
+        "https://github.com/michels-lab/FoamLens/pull/371",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48167065224"
       ]
     },
     {
@@ -117,7 +118,8 @@
       "status": "pending",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/151",
-        "https://github.com/michels-lab/FoamLens/issues/152"
+        "https://github.com/michels-lab/FoamLens/issues/152",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48166533061"
       ]
     },
     {
@@ -127,7 +129,10 @@
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/153",
         "https://github.com/michels-lab/FoamLens/issues/154",
-        "https://github.com/michels-lab/FoamLens/issues/156"
+        "https://github.com/michels-lab/FoamLens/issues/156",
+        "https://github.com/michels-lab/FoamLens/pull/401",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+        "https://github.com/michels-lab/FoamLens/pull/402"
       ]
     },
     {
@@ -153,30 +158,37 @@
       ]
     }
   ],
-  "next_step": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending.",
-  "limitations": "Historical 8/15 (53.3%), V2 N/D; v1.8.26 official exact tag da714138, protected publisher and actual public downloads PASS. #400 and #401 are separate product-code candidates, not published; full source suites pass 128 and 194 V8 adapter assertions, not native/Node runtime certification. Frame storage and full comparison arrays remain in RAM; actual owner case/DPI acceptance pending. Strict snappy diagnostics remain failed.",
+  "next_step": "Complete exact #400 Windows and remaining CI, #402 native packaged runtime, #403 independent Foundation 13/14 and Windows gates; after extraction merges reconcile #386, keeping strict failures; owner physical/scientific acceptance and next exact release pending.",
+  "limitations": "8/15 physical/source milestones unchanged; V2 baseline N/D. #210 verified actual public v1.8.26, #401 code integrated after exact Windows CI; #400/#402/#403 candidates not public. Full frame and aligned arrays remain in RAM; owner physical/case acceptance and strict snappy unresolved.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "1892079a7265491fbbd7ae3c484d410b49e128f8",
-    "scope": "Verify official v1.8.26; implement exact adaptive phase/momentum and 2D/3D measured-observable analysis, explicit physical windows and full provenance export.",
+    "source_code_sha": "2cfaff503467af6526582af05f36dd79f3007974",
+    "scope": "Convergence of historical native QA and exact measured 2D/3D; repair Phase/Momentum Windows regression; separate independent front/TC and Case Builder from strict CAD failures.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48159792509",
-      "https://github.com/michels-lab/FoamLens/pull/400",
-      "https://github.com/michels-lab/FoamLens/commit/1892079a7265491fbbd7ae3c484d410b49e128f8",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48165170435",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48165177133",
+      "https://github.com/michels-lab/FoamLens/pull/210",
+      "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48167065224",
       "https://github.com/michels-lab/FoamLens/pull/401",
-      "https://github.com/michels-lab/FoamLens/commit/62f866fad2aaa87e005a5b592bf9d048f4a3e290",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48164929339",
+      "https://github.com/michels-lab/FoamLens/commit/2cfaff503467af6526582af05f36dd79f3007974",
       "https://github.com/michels-lab/FoamLens/actions/runs/48164929331",
+      "https://github.com/michels-lab/FoamLens/pull/400",
+      "https://github.com/michels-lab/FoamLens/commit/06ec54b0c97f718d5a29ed26c02ac1c5a476b744",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48165177133",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168070060",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168070041",
+      "https://github.com/michels-lab/FoamLens/pull/402",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166532982",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166533061",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48166533270",
+      "https://github.com/michels-lab/FoamLens/pull/403",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48168537696",
       "https://github.com/michels-lab/FoamLens/actions/runs/48154544233"
     ],
-    "pending": "Validate exact #400 and #401 Node and Windows native CI before integration; retain #386 strict native snappy failures and #210 unique QA; owner physical/scientific acceptance pending."
+    "pending": "Complete exact #400 Windows and remaining CI, #402 native packaged runtime, #403 independent Foundation 13/14 and Windows gates; after extraction merges reconcile #386, keeping strict failures; owner physical/scientific acceptance and next exact release pending."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
