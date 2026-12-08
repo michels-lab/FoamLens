@@ -19,6 +19,18 @@ function mePhotoDimensions(longEdge,aspect,limits){
   throw Error('Requested image exceeds GPU viewport capability; select a smaller long edge');
  return {width,height}
 }
+// Fit the live viewport inside the figure body, not the other way around.
+// Keep the same projection aspect, with at most one pixel of raster rounding.
+function meFitViewport(boxWidth,boxHeight,aspect){
+ if(!Number.isFinite(boxWidth)||!Number.isFinite(boxHeight)||!Number.isFinite(aspect)||aspect<=0)throw Error('Invalid panel viewport aspect or size');
+ const maxW=Math.floor(boxWidth),maxH=Math.floor(boxHeight);
+ if(!Number.isSafeInteger(maxW)||!Number.isSafeInteger(maxH)||maxW<2||maxH<2)throw Error('Figure panel is too small');
+ const widthLimited=maxW/maxH<=aspect;
+ const width=widthLimited?maxW:Math.min(maxW,Math.floor(maxH*aspect));
+ const height=widthLimited?Math.min(maxH,Math.floor(maxW/aspect)):maxH;
+ if(width<2||height<2)throw Error('Viewport cannot fit this panel; select a larger figure or another layout');
+ return {width,height}
+}
 function mePhotoRaster({src,gl,render,restore,create},size,background){
  if(!src||!gl||gl.isContextLost?.())throw Error('WebGL source unavailable');
  if(!['white','black','transparent'].includes(background))throw Error('Invalid background');
@@ -215,7 +227,7 @@ function meArchivePanel(panel){
   if(!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min||!Number.isFinite(v.time))throw Error('Invalid captured scale receipt');
   return{region:String(v.region??''),field:String(v.field??''),component:String(v.component??''),unit:String(v.unit??''),time:v.time,min:v.min,max:v.max,palette:String(v.palette??'')}
  }):[];
- return {...base,type:panel.key==='difference'?'difference':'3d',caseName:String(panel.caseName??''),fieldName:String(panel.fieldName??''),component:String(panel.component??''),time:panel.time,dimensions:String(panel.dimensions??''),identity:meArchiveFieldIdentity(panel.identity),annotations:{...flags,scales:ranges}}
+ return {...base,type:panel.key==='difference'?'difference':'3d',caseName:String(panel.caseName??''),fieldName:String(panel.fieldName??''),component:String(panel.component??''),time:panel.time,dimensions:String(panel.dimensions??''),identity:meArchiveFieldIdentity(panel.identity),viewportAspect:Number.isFinite(panel.viewportAspect)&&panel.viewportAspect>0?panel.viewportAspect:null,annotations:{...flags,scales:ranges}}
 }
 function meFigureReceipt(kind,width,height,panels,details={}){
  if(!['photo','multipanel','individual-panel'].includes(kind)||!Number.isSafeInteger(width)||width<2||!Number.isSafeInteger(height)||height<2||!Array.isArray(panels)||!panels.length)throw Error('Invalid figure receipt');
@@ -267,7 +279,7 @@ async function meCapturePhoto(view,longEdge,background,options={}){
  mePhotoDrawLabels(image,layout,flags,descriptor,legends);
  const blob=await new Promise((resolve,reject)=>image.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
  const annotations={...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?descriptor.time:null};
- return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,identity,capturedAt,annotations}}
+ return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
 async function meSavePhoto(){
  if(mePhotoBusy)return;
@@ -389,7 +401,7 @@ async function meRender3DCanvas(source,w,h,options={}){
  const native=mePhotoSource(view),{src,gl}=native;
  const capturedIdentity=meFieldIdentityForKey(source.key);
  if(!meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
- const width=Math.round(Number(w)),height=Math.round(Number(h));
+ const {width,height}=options.preserveAspect===true?meFitViewport(Number(w),Number(h),native.aspect):{width:Math.round(Number(w)),height:Math.round(Number(h))};
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||width>native.limits.width||height>native.limits.height)throw Error('Requested panel exceeds GPU capability');
  const flags=mePhotoOptions(options),legends=flags.scale?mePhotoLegends(native.key,native.state,native.descriptor):[];
  const layout=mePhotoLayout({width,height},legends.length,flags),axes=flags.axes?mePhotoAxesMarkup(native.key,native.state,{width,height},layout):null;
@@ -399,7 +411,7 @@ async function meRender3DCanvas(source,w,h,options={}){
  meState.lastHiRes={key:source.key,width,height,sourceBefore:[oldW,oldH],sourceDuring:[width,height],rerendered:true};
  if(axes)await mePhotoDrawAxes(out,axes);
  mePhotoDrawLabels(out,layout,flags,native.descriptor,legends);
- out.meReceipt={key:source.key,capturedAt,identity:capturedIdentity,caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
+ out.meReceipt={key:source.key,capturedAt,identity:capturedIdentity,caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,viewportAspect:options.preserveAspect===true?native.aspect:null,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
  return out
 }
 async function meRenderSourceCanvas(source,w,h,options={}){
@@ -414,7 +426,7 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
   const pad=Math.max(18,Math.round(w*.025)),header=Math.max(58,Math.round(h*.095)),footer=Math.max(68,Math.round(h*.12));
   ctx.fillStyle='#ffffff';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#d8dde4';ctx.lineWidth=2;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
   ctx.fillStyle='#13202d';ctx.font='700 '+Math.max(20,Math.round(h*.032))+'px Arial';ctx.textBaseline='middle';mePhotoLegendText(ctx,String.fromCharCode(65+index)+'. '+String(source.title||source.key||meUi('Panel','Panel')),x+pad,y+header*.48,w-2*pad);
-  const bodyY=y+header,bodyH=h-header-footer,src=await meRenderSourceCanvas(source,w-2*pad,bodyH,flags);
+  const bodyY=y+header,bodyH=h-header-footer,src=await meRenderSourceCanvas(source,w-2*pad,bodyH,{...flags,preserveAspect:true});
   if(!src)throw Error('Selected panel could not be rendered');
   if(src){
     const sw=Math.max(1,src.width||src.clientWidth||1),sh=Math.max(1,src.height||src.clientHeight||1),scale=Math.min(1,(w-2*pad)/sw,bodyH/sh),dw=sw*scale,dh=sh*scale,dx=x+(w-dw)/2,dy=bodyY+(bodyH-dh)/2;

@@ -1,0 +1,3 @@
+# Scientific figure viewport aspect
+
+Multipanel composition formerly rerendered the 3D camera at the arbitrary aspect of its figure cell, changing projected framing. Preserve the actual live viewport aspect for composed and individually arranged panels with centered fit, no crop/upscale, exact GPU raster and independent scale/time/axes. Direct explicit-dimension render API unchanged. Archive records the original aspect where known. 21 direct V8 assertions and source/test syntax PASS (adapter, not actual Windows). Added negative aspect/size tests, landscape and portrait capture. Native Windows/QuickCup and visual acceptance pending. No solver or case mutation.

@@ -221,11 +221,14 @@ async function testMultipanelCaptureReceipt(){
  const src={width:800,height:600},gl={drawingBufferWidth:800,drawingBufferHeight:600};
  const native={key:'primary',state:{},descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},src,gl,limits:{width:4096,height:4096}};
  const meState={};
- const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState',multipanel.slice(a,b)+';return meRender3DCanvas')(
+ const fitStart=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),fitEnd=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const fit=new Function(multipanel.slice(fitStart,fitEnd)+';return meFitViewport')();
+ native.aspect=16/9;
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport',multipanel.slice(a,b)+';return meRender3DCanvas')(
   ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
   flags=>flags,()=>[],()=>({}),()=>'<svg/>',
   (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
-  async()=>{identity=changed},()=>{},meState);
+  async()=>{identity=changed},()=>{},meState,fit);
  const descriptor={...native.descriptor,identity:initial};
  const out=await render(descriptor,1800,1200,{axes:true});
  assert.equal(out.meReceipt.identity.time,20);
@@ -235,6 +238,11 @@ async function testMultipanelCaptureReceipt(){
  assert.equal(copies,1);identity=initial;
  await assert.rejects(()=>render(descriptor,9000,1200,{}),/GPU capability/);
  assert.equal(copies,1);
+ identity=initial;
+ const fitOut=await render(descriptor,1800,1200,{preserveAspect:true});
+ assert.equal(fitOut.width,1800);assert.equal(fitOut.height,1012);assert.equal(fitOut.meReceipt.viewportAspect,16/9);
+ native.aspect=.5;const portrait=await render(descriptor,1800,1200,{preserveAspect:true});
+ assert.equal(portrait.width,600);assert.equal(portrait.height,1200);assert.equal(portrait.meReceipt.viewportAspect,.5);
 }
 testMultipanelCaptureReceipt().then(()=>console.log('Multipanel receipt race and GPU capability rejection PASS')).catch(e=>{console.error(e);process.exitCode=1});
 
@@ -280,3 +288,15 @@ async function testScientificFigureArchive(){
  console.log('Scientific figure archive: exact PNG SHA-256, dimensions, independent source metadata and path omission PASS');
 }
 testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
+
+// Real viewport projection must not be changed by the figure cell's aspect.
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const fit=new Function(multipanel.slice(begin,end)+';return meFitViewport')();
+ assert.deepStrictEqual(fit(1800,1200,16/9),{width:1800,height:1012});
+ assert.deepStrictEqual(fit(1800,1200,.5),{width:600,height:1200});
+ assert.deepStrictEqual(fit(900.8,1600.4,1),{width:900,height:900});
+ assert.deepStrictEqual(fit(1920,1080,16/9),{width:1920,height:1080});
+ for(const [w,h,a] of [[1,100,1],[100,100,0],[100,100,Infinity],[100,100,1000],[NaN,100,1]])assert.throws(()=>fit(w,h,a));
+ assert(multipanel.includes('bodyH,{...flags,preserveAspect:true}'));
+}
