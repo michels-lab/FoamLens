@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 571,
-  "classified_files_total": 567,
-  "docs_content_inspected": 143,
+  "tracked_files_total": 582,
+  "classified_files_total": 578,
+  "docs_content_inspected": 153,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -11,9 +11,9 @@
     "asset": 6,
     "bitacora": 2,
     "build_script": 10,
-    "config": 8,
-    "document": 136,
-    "index": 6,
+    "config": 9,
+    "document": 145,
+    "index": 7,
     "installer_metadata": 1,
     "license": 1,
     "source": 161,
@@ -24,11 +24,12 @@
     "workflow": 70
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "ccd2e016f7ed34222af7126afdd85f6a5142b9d2fa71d1b986b96e74ac009879",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "44e065a789c77ad45b473bbaba203b8be451d6013eee138f8127411d032dfe31",
+  "evidence_fingerprint": "3d8062bf9516cd79cb5a827977ec59dcc2bd4a53a60e875f75e57a625d86d8e5",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -616,7 +617,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "3d68b4e3b9a0968606973ab9398198276fe7f135"
+      "blob": "c850a385f4b823cf1591d7c6c7102d8e4ef44d8a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1057,7 +1058,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "65c517f507cbd1270ecedfa2b89db85a552bcdb8"
+      "blob": "b9893e48f7fb6ad6791685204c50cebadc0307aa"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1827,7 +1828,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b64c5e9c31a8b871af57ae737dd70d80953526c9"
+      "blob": "ef7aa670609078b7352457687d7a911cf59f42fb"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2324,7 +2325,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d4a08ab8eab78cd8c2065911bed0872c44d4a0e2"
+      "blob": "1b1bd49a4740c6c5fc798f549f2b6118348d9971"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2936,6 +2937,13 @@
       "blob": "1f08a297e5d08ebeaeac5a46925186230f5bf099"
     },
     {
+      "path": "docs/GRANADA_SCIENTIFIC_FIGURE_PROVENANCE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "c8496719eb36b29ddec76d59e7f330169e27b91a"
+    },
+    {
       "path": "docs/GRANADA_SCIENTIFIC_REPORT_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3073,7 +3081,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "8bf519417a82237c681d53619dd5ab33a7e58877"
+      "blob": "2c1ba465edcd7e9c0f5bf34fbd783005b8de6e14"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3130,6 +3138,76 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "80ced0b5818dc6f193996dca7674368ef1dde1eb"
+    },
+    {
+      "path": "docs/chatgpt-sources/README.md",
+      "role": "index",
+      "purpose": "navigation/onboarding",
+      "certainty": "rule",
+      "blob": "935f23f0de330f8b5a950a941fb90d69d2c74c28"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/00_MASTER_CONTEXT.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "151e08733c033e8aced018656767512ac59504e3"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/01_ARCHITECTURE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "e41a3612f0a853a362882fcac4549a2c3627c04e"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/02_OWNER_REQUIREMENTS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "dcad6c1f17e5d2e4b5fa99aff0d40b9595c7e90a"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/03_GRANADA_PROTOCOL.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "9a2b9531c4da28808b646cd27f811e58fd603a98"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/04_AGENT_COORDINATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "8f1c412e792d34a1d9b4138903b5c553a9c80e03"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/05_QA_AND_RELEASES.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "473675ed425fb2bd428579f5da25b9f7fc9006ff"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/06_HISTORICAL_LESSONS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "e55e5aebb5efdbd380f40b03b6278976385419c4"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/07_GITHUB_NAVIGATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "58b1852158d5cee50111471815e75d90aa96b169"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/manifest.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "27bb34d0ae1a4280c8a273f5b7f77a544f8538de"
     },
     {
       "path": "docs/granada/FOAMLENS_REPOSITORY_BOUNDARY_20261021.md",
@@ -4001,6 +4079,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "9fd6b64e7a7ab32e",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs, docs/chatgpt-sources/v2.0/manifest.json",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
