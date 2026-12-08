@@ -24,12 +24,11 @@
     "workflow": 67
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "40e13283f983e1ae605cb6c291337099e1dee756aa39a0c46dad8dac404bc721",
-  "evidence_fingerprint": "f25b4d9a716d5d8eda4c008b4a51ecee745116447abf9cde5b00bd258255d7a7",
+  "finding_total": 2,
+  "inventory_fingerprint": "2dc43b5d78685b1fe148e573c9d6d29b59641b6b2fc017341c4050861904381b",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -876,7 +875,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "804f3daa250c9175fae821405263f202431932b0"
+      "blob": "8db116c9f8eaef0bb328c47a18ebb3bd8372f71d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js",
@@ -890,7 +889,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d5444cf869b01082d3bd3a04ccc4f3240f4f26a4"
+      "blob": "6d2bbd1d37bfdb567447a2de1fd06571680b7ecd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-spatial-differences.js",
@@ -911,7 +910,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "84735be24defb87daefdd83f27a479660ce517b2"
+      "blob": "3f9eb6a2ea1ca747fee861918b375bb27b6b61d8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-vector-fields.js",
@@ -953,7 +952,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e8365f9ee733e3a671b600c6e4d08dc53009de8f"
+      "blob": "2d30b29c760474fbf6e0d6146cba5d06d1bd3ee8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-field-view.js",
@@ -1520,7 +1519,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "641312bb6909c3cbe73bc5899c3bc8b82ce024df"
+      "blob": "a4acb44c74456942104658e71f885eb7bbb3dd4b"
     },
     {
       "path": "desktop/tests/field-3d-navigation-cache.test.cjs",
@@ -1877,7 +1876,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a93f6533adb172e80af66fa14220a5c833ad4c89"
+      "blob": "fa52a0f35f6df03c9f695e8e8b3e4d626383b3ff"
     },
     {
       "path": "desktop/tests/physics-evidence-explorer.spec.cjs",
@@ -2017,7 +2016,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a9053be0b4bd79a3f6c578f4dbbd8094539091e8"
+      "blob": "3aaa875306b370042c9a65a91853e0d667268c6c"
     },
     {
       "path": "desktop/tests/solidification-front-3d.spec.cjs",
@@ -2101,7 +2100,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a376fff0a7d362f5cf673f3582b9f2cfd78415be"
+      "blob": "ebd6f2647edf3d8a3abd9895d22d59502a42e8db"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-loader.spec.cjs",
@@ -2290,7 +2289,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "11380754d97fc257384e012ce9f5cf47b5d3b06b"
+      "blob": "1260e8ce3f99a5fc032a55765e801da49ab29a65"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3855,15 +3854,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "ecb570f0d2e8c9f2",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
