@@ -3,17 +3,17 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-11-27",
+  "as_of": "2026-12-08",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Urgent v1.8.25 thesis photography candidate; #386 photo-only subset; native QA pending",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/384",
-  "source_head_sha": "6d22350a56fcfd2a0d334ca497187f9e2b90ff8a",
+  "phase": "v1.8.26 scientific HD photography candidate; #395/#396 integrated",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/396",
+  "source_head_sha": "a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7",
   "latest_verified_stable": "v1.8.25",
-  "release_hold": false,
+  "release_hold": true,
   "owner_physical_acceptance": false,
   "milestones": [
     {
@@ -151,24 +151,21 @@
       ]
     }
   ],
-  "next_step": "Validate exact native HD photo annotation candidate, then reconcile #386 CAD/WSL conflicts and strict mesh quality; owner physical acceptance remains pending.",
-  "limitations": "Historical 8/15, V2 N/D. v1.8.25 officially published with successful Windows release workflow 46093586120. Scientific PR #395 integrated; new annotated photo candidate requires CI; strict snappy diagnostic-only.",
+  "next_step": "Exact versioned CI, protected publication and public asset verification; reconcile #386 separately",
+  "limitations": "Historical 8/15; V2 N/D. Public v1.8.25, integrated #395/#396, v1.8.26 candidate. Strict snappy diagnostic-only; owner acceptance pending.",
   "last_granada": {
-    "as_of": "2026-11-25",
+    "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "b88df9f67f260053848c960856df862b1525f267",
-    "scope": "Official stable v1.8.24 verified; start G-C 4.1 WSL preflight",
+    "source_code_sha": "a343313b8ed75b904e3dcd3a9cbf39fc5f9eefc7",
+    "scope": "Integrate HD scientific photo annotations; prepare v1.8.26",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45586465969",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45586465447",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45737560786",
-      "https://github.com/michels-lab/FoamLens/actions/runs/45738655721"
+      "https://github.com/michels-lab/FoamLens/pull/396",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48138672411"
     ],
-    "pending": "Validate exact native/Windows CI for #383; add explicit distribution selection and staging evidence; resolve strict snappy 4.3; owner acceptance."
+    "pending": "Exact versioned CI, public publisher/assets, owner acceptance; #386 conflicts/strict mesh quality."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -191,7 +188,7 @@
     ],
     "open_prs_at_planning": 13,
     "block3_candidate": {
-      "status": "v1.8.25 published; owner physical acceptance and strict snappy still pending",
+      "status": "v1.8.25 published; v1.8.26 candidate; owner acceptance and strict snappy pending",
       "code_test_sha": "d81b16acd8bbbfeea7fabd43a5d49a3a020782e3",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/commit/fb1aea5478588267a4d4eb914abfe1c4ee747686",
