@@ -19,40 +19,80 @@ function chValidPairs(s){
   for(let i=1;i<rows.length;i++)if(!(rows[i][0]>rows[i-1][0]))return null;
   return rows
 }
-function chLogMetrics(logs,root,metric){
-  return(logs||[]).filter(s=>String(s.logMetric||'')===metric&&
-    (root===null||String(s.logRoot||'')===root)&&s.derived!==true&&
-    s.derivedKind!=='difference').map(s=>({source:s,rows:chValidPairs(s)}));
+// Validate and reduce in one pass; no flattened arrays or spread arguments
+// proportional to the number of samples. Zero is valid, missing is not.
+function chSeriesSummary(s,mode='signed'){
+ const numericSequence=v=>Array.isArray(v)||ArrayBuffer.isView(v)&&typeof v.length==='number';
+ if(!numericSequence(s?.t)||!numericSequence(s?.y)||s.t.length!==s.y.length||!s.t.length)return null;
+ let last=null,min=Infinity,max=-Infinity;
+ for(let i=0;i<s.t.length;i++){
+  const t=chNumber(s.t[i]),raw=chNumber(s.y[i]);
+  if(!Number.isFinite(t)||!Number.isFinite(raw)||last!==null&&t<=last||mode==='nonnegative'&&raw<0)return null;
+  const v=mode==='absolute'?Math.abs(raw):raw;min=Math.min(min,v);max=Math.max(max,v);last=t
+ }
+ return{count:s.t.length,min,max}
+}
+function chLogMetrics(logs,root,metric,mode='signed'){
+ return(logs||[]).filter(s=>String(s.logMetric||'')===metric&&
+  (root===null||String(s.logRoot||'')===root)&&s.derived!==true&&s.derivedKind!=='difference').map(s=>({source:s,summary:chSeriesSummary(s,mode)}));
+}
+// Distinguish authoritative unprefixed/rank-0 time from per-rank chatter.
+// Supported prefix syntax is explicit; ambiguous prefixes never become clocks.
+function chRuntimeLine(raw){
+ const line=String(raw).trim();
+ const prefixes=[/^\[\d+,(\d+)\]<(?:stdout|stderr)>:\s*/i,/^\[rank\s+(\d+)\]\s*:?\s*/i,/^rank\s+(\d+)\s*:\s*/i,/^\[(\d+)\]\s*:?\s*/];
+ for(const re of prefixes){const m=re.exec(line);if(m){const rank=Number(m[1]);if(Number.isSafeInteger(rank))return{rank,line:line.slice(m[0].length).trim()}}}
+ return{rank:null,line}
 }
 function chRuntime(text='',name=''){
-  if(typeof text!=='string')return{recognized:false,completion:'unknown',fatal:false,events:[],sourceFile:String(name)};
-  if(text.length>4*1024*1024)throw Error('Solver log exceeds 4 MiB local audit limit');
-  const lines=text.split(/\r?\n/),events=[],add=(kind,line,i)=>{
-    if(events.length<35)events.push({kind,line:i+1,text:line.trim().slice(0,230)})
-  };
-  let recognized=false,hasEnd=false,fatal=false,foamAbort=false,physicalTimes=[],lastEndLine=-1,lastProgressLine=-1;
-  for(let i=0;i<lines.length;i++){
-    const line=lines[i].trim();
-    if(/^(?:Time\s*=\s*[+\deE.-]+|Exec\s*:|Create\s+time|Courant\s+Number|Solving\s+for\s+)/i.test(line))recognized=true;
-    const time=/^Time\s*=\s*([+\deE.-]+)\s*$/.exec(line);
-    if(time){const t=chNumber(time[1]);if(Number.isFinite(t)){physicalTimes.push(t);lastProgressLine=i}}
-    if(/^(?:Courant\s+Number|Solving\s+for\s+|ExecutionTime\s*=|Time\s*step\s*=)/i.test(line))lastProgressLine=i;
-    if(/^End\s*$/i.test(line)){hasEnd=true;lastEndLine=i;add('explicit-end',line,i)}
-    // Normal Foundation sigFpe startup announces trapping, not an exception.
-    if(/\bFOAM\s+FATAL\s+(?:IO\s+)?ERROR\b|^\s*(?:Floating\s+point\s+exception|Segmentation\s+fault)\b/i.test(line)){
-      fatal=true;add('fatal',line,i)
-    }
-    if(/\bFOAM\s+aborting\b|\b(?:received|caught|terminated by)\s+(?:signal\s+)?SIG(?:SEGV|FPE)\b/i.test(line)||/^SIG(?:SEGV|FPE)\b/.test(line)){foamAbort=true;add('abort',line,i)}
+ const sourceFile=String(name||'').slice(0,150);
+ if(typeof text!=='string')return{recognized:false,completion:'unknown',fatal:false,events:[],sourceFile};
+ if(text.length>4*1024*1024)throw Error('Solver log exceeds 4 MiB local audit limit');
+ const lines=text.split(/\r?\n/),events=[],segments=[],ranks=new Set();
+ let recognized=false,hasEnd=false,hasRankEnd=false,fatal=false,nondecreasingTime=true,observedTimes=0,timeStart=null,segmentCount=0,eventsOmitted=0,segment=null;
+ function add(kind,line,i,rank){if(events.length===35){events.shift();eventsOmitted++}events.push({kind,line:i+1,rank,text:line.slice(0,230)})}
+ function begin(i,reason){
+  if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
+  segment={index:++segmentCount,startLine:i+1,reason,lastLine:i+1,timeStart:null,timeLast:null,observedTimes:0,progressLines:0,rankProgressLines:0,lastProgressLine:0,endLine:null,rankEnds:0,fatalEvents:0,nondecreasingTime:true};
+ }
+ for(let i=0;i<lines.length;i++){
+  const parsed=chRuntimeLine(lines[i]),{line,rank}=parsed,global=rank===null||rank===0;
+  const startup=/^(?:Exec\s*:|Create\s+time\b)/i.test(line);
+  const time=/^Time\s*=\s*([+\deE.-]+)\s*$/.exec(line);
+  const t=time?chNumber(time[1]):NaN;
+  const progress=Number.isFinite(t)||/^(?:Courant\s+Number|Solving\s+for\s+|ExecutionTime\s*=|Time\s*step\s*=)/i.test(line);
+  const ended=/^End\s*$/i.test(line);
+  const fatalLine=/\bFOAM\s+FATAL\s+(?:IO\s+)?ERROR\b|^(?:Floating\s+point\s+exception|Segmentation\s+fault)\b/i.test(line);
+  const abortLine=/\bFOAM\s+aborting\b|\b(?:received|caught|terminated by)\s+(?:signal\s+)?SIG(?:SEGV|FPE)\b/i.test(line)||/^SIG(?:SEGV|FPE)\b/.test(line);
+  if(!(startup||progress||ended||fatalLine||abortLine))continue;
+  if(rank!==null)ranks.add(rank);
+  if(startup||progress||fatalLine||abortLine)recognized=true;
+  if(!segment)begin(i,'first-evidence');
+  // New explicit invocation after actual progress/end/fatal starts a new
+  // segment. A global progress line after End likewise cannot belong to
+  // the previous completed segment. Nonzero-rank chatter does not create
+  // a new global clock, but late work invalidates the terminal marker.
+  else if(global&&startup&&(segment.progressLines||segment.rankProgressLines||segment.endLine!==null||segment.fatalEvents))begin(i,'explicit-restart');
+  else if(global&&progress&&segment.endLine!==null)begin(i,'progress-after-end');
+  segment.lastLine=i+1;
+  if(Number.isFinite(t)&&global){
+   if(segment.timeLast!==null&&t<segment.timeLast){segment.nondecreasingTime=false;nondecreasingTime=false;add('backward-time',line,i,rank)}
+   if(segment.timeStart===null)segment.timeStart=t;if(timeStart===null)timeStart=t;
+   segment.timeLast=t;segment.observedTimes++;observedTimes++
   }
-  const noBackwards=physicalTimes.every((t,i)=>i===0||t>=physicalTimes[i-1]);
-  const endAfterProgress=hasEnd&&lastEndLine>=lastProgressLine;
-  return{recognized,completion:!recognized?'unknown':(fatal||foamAbort)?'failed':endAfterProgress?'explicit-end-reported':'not-demonstrated',
-    fatal:fatal||foamAbort,hasEnd,endAfterProgress,events,nondecreasingTime:noBackwards,
-    observedTimes:physicalTimes.length,timeStart:physicalTimes.length?physicalTimes[0]:null,
-    timeLast:physicalTimes.length?physicalTimes.at(-1):null,
-    sourceFile:String(name||'').slice(0,150),
-    limitations:['User-selected run log is not cryptographically bound to the selected case.',
-      'An End marker in a text file is not independently proof that all configured boundary conditions or physical equations are valid.']}
+  if(progress){if(global)segment.progressLines++;else segment.rankProgressLines++;segment.lastProgressLine=i+1}
+  if(ended){
+   if(global){hasEnd=true;segment.endLine=i+1;add('explicit-end',line,i,rank)}
+   else{hasRankEnd=true;segment.rankEnds++;add('rank-end',line,i,rank)}
+  }
+  if(fatalLine||abortLine){fatal=true;segment.fatalEvents++;add(fatalLine?'fatal':'abort',line,i,rank)}
+ }
+ if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
+ function status(q){return q.fatalEvents?'failed':!q.progressLines||q.endLine===null||q.endLine<q.lastProgressLine?'not-demonstrated':'explicit-end-reported'}
+ const last=segments.at(-1),latestCompletion=last?status(last):'unknown',endAfterProgress=latestCompletion==='explicit-end-reported';
+ return{recognized,completion:!recognized?'unknown':fatal?'failed':latestCompletion,fatal,hasEnd,hasRankEnd,endAfterProgress,events,eventsOmitted,nondecreasingTime,observedTimes,timeStart,timeLast:last?.timeLast??null,sourceFile,
+  segmentCount,segmentsOmitted:Math.max(0,segmentCount-segments.length),segments:segments.map(q=>({...q,completion:status(q)})),latestCompletion,ranks:[...ranks].sort((a,b)=>a-b),
+  limitations:['User-selected run log is not cryptographically bound to the selected case.','Only unprefixed and explicit rank-0 clocks/end markers are authoritative; other rank failures remain evidence.','An End marker does not independently prove physical validity or completion at the configured endTime.']}
 }
 // Read user-selected, source-native postrun CSV without rerunning OpenFOAM.
 // A syntactically consistent reduction is NOT proof of original frame values,
@@ -209,29 +249,37 @@ function chAudit(input={}){
       paths(dictionary.filter(x=>/controlDict/.test(x.name||x.sourcePath||''))),
       'Compare actual original solver End marker and final time separately.');
   }
+  const configuredEnd=hasControl?strictNumber(config.endTime):null;
+  const runtimeEnd=runtime?strictNumber(runtime.timeLast):null;
+  const endMismatch=runtime?.completion==='explicit-end-reported'&&configuredEnd!==null&&runtimeEnd!==null&&!chSourceTimeEqual(configuredEnd,runtimeEnd);
   if(!runtime)record('completion','Solver run completion','not-analyzed',
     'No user-selected original solver log analyzed. Completion is unknown.');
   else if(!runtime.recognized)record('completion','Solver run completion','insufficient-information',
     'Selected text does not contain recognized OpenFOAM runtime lines.',runtime.sourceFile?[runtime.sourceFile]:[]);
-  else record('completion','Solver run completion',
-      runtime.completion==='failed'||runtime.nondecreasingTime===false?'error':
-      runtime.completion==='explicit-end-reported'?'verified':'warning',
-      runtime.completion==='explicit-end-reported'?'Original user-selected log reports End marker (run-log evidence only).':
-       runtime.completion==='failed'?'Original user-selected log contains a fatal/abort event.':
-       'OpenFOAM execution evidence found, but no terminal End marker (or further solver progress after End).'+
-       (runtime.nondecreasingTime===false?' Solver time decreased inside the same log.':''),
-       runtime.sourceFile?[runtime.sourceFile]:[],
-       'The log is manually selected and not independently proven to belong to this case.');
-  const maxCo=chLogMetrics(rawLogs,'Courant','courantMax'),validCo=maxCo.filter(x=>x.rows);
+  else {
+    const failed=runtime.completion==='failed'||runtime.nondecreasingTime===false;
+    const ended=runtime.completion==='explicit-end-reported';
+    const details=(runtime.completion==='failed'?'Original user-selected log contains a fatal/abort event, including rank-prefixed failures.':
+      runtime.nondecreasingTime===false?'Solver time decreased within a recognized execution segment.':
+      ended?'Original user-selected log reports an authoritative terminal End marker (run-log evidence only).':
+      'OpenFOAM execution evidence found, but the final segment lacks an authoritative terminal End after progress.')+
+      (runtime.segmentCount?' Segments: '+runtime.segmentCount+'; latest: '+runtime.latestCompletion+'.':'')+
+      (runtimeEnd!==null?' Latest authoritative physical time: '+runtimeEnd+' s.':' Latest authoritative physical time unavailable.')+
+      (configuredEnd!==null?' Configured endTime='+configuredEnd+' s.':'')+
+      (endMismatch?' Terminal time differs from configured endTime; intentional early stop or changed controlDict is possible, not proven.':'');
+    record('completion','Solver run completion',failed?'error':ended&&!endMismatch?'verified':'warning',details,runtime.sourceFile?[runtime.sourceFile]:[],
+      'The log is manually selected and not independently proven to belong to this case.');
+  }
+  const maxCo=chLogMetrics(rawLogs,'Courant','courantMax','nonnegative'),validCo=maxCo.filter(x=>x.summary);
   const configuredMaxCo=hasControl?strictNumber(config.maxCo):null;
   if(!maxCo.length)record('courant','Courant number','insufficient-information','No measured CourantMax log data for this case.');
   else if(!validCo.length)record('courant','Courant number','error','CourantMax series have missing/nonfinite/unordered samples.',paths(maxCo.map(x=>x.source)));
   else{
-    const observations=validCo.flatMap(s=>s.rows.map(p=>p[1])),maximum=Math.max(...observations),
+    const observations=validCo.reduce((n,s)=>n+s.summary.count,0),maximum=validCo.reduce((m,s)=>Math.max(m,s.summary.max),-Infinity),
       limit=configuredMaxCo!=null&&configuredMaxCo>0?configuredMaxCo:null,
       alert=limit!==null&&maximum>limit,invalid=maxCo.length-validCo.length;
     record('courant','Courant number',invalid?'error':alert?'warning':limit===null?'insufficient-information':'verified',
-      'Observed CourantMax peak '+maximum+' across '+observations.length+' samples; invalid source histories '+invalid+'.'+
+      'Observed CourantMax peak '+maximum+' across '+observations+' samples; invalid source histories '+invalid+'.'+
        (limit!==null?' Case controlDict maxCo='+limit+'.':' No sourced maxCo limit; no generic numerical pass threshold inferred.'),
       paths(validCo.map(x=>x.source)),'A Courant below a configured limit is not a universal stability guarantee.');
   }
@@ -239,22 +287,22 @@ function chAudit(input={}){
   if(!residualSeries.length)record('residuals','Linear solver residual evidence','insufficient-information',
     'No original initial/final residual log data available.');
   else{
-    const groups=[...new Set(residualSeries.map(s=>s.logRoot))],invalid=residualSeries.filter(s=>!chValidPairs(s)),
-      unsolved=groups.filter(g=>!residualSeries.some(s=>s.logRoot===g&&s.logMetric==='finalResidual'));
+    const groups=[...new Set(residualSeries.map(s=>s.logRoot))],invalid=residualSeries.filter(s=>!String(s.logRoot||'').trim()||!chSeriesSummary(s,'nonnegative')),
+      unsolved=groups.filter(g=>!residualSeries.some(s=>s.logRoot===g&&s.logMetric==='finalResidual')||!residualSeries.some(s=>s.logRoot===g&&s.logMetric==='initialResidual'));
     record('residuals','Linear solver residual evidence',invalid.length?'error':unsolved.length?'warning':'verified',
       groups.length+' residual root(s): '+groups.join(', ')+'. Missing/invalid series: '+invalid.length+
-      '. Roots lacking final residual evidence: '+unsolved.join(', ')+'. Low residuals are NOT convergence proof.',
+      '. Roots lacking initial or final residual evidence: '+unsolved.join(', ')+'. Low residuals are NOT convergence proof.',
       paths(residualSeries),'Use existing Diagnostic and Coupling Auditor for per-solve and PIMPLE details.');
   }
   const cont=rawLogs.filter(s=>String(s.logMetric||'').startsWith('continuity'));
   if(!cont.length)record('continuity','Continuity conservation evidence','insufficient-information',
     'No original continuity error history. Cannot claim mass-conservation accuracy.');
   else{
-    const bad=cont.filter(s=>!chValidPairs(s)),valid=cont.filter(s=>chValidPairs(s));
-    const sample=valid.flatMap(s=>chValidPairs(s).map(p=>Math.abs(p[1])));
-    record('continuity','Continuity conservation evidence',bad.length?'error':'verified',
+    const checked=cont.map(s=>chSeriesSummary(s,'absolute')),valid=checked.filter(Boolean),bad=checked.length-valid.length;
+    const maximum=valid.reduce((m,v)=>Math.max(m,v.max),-Infinity);
+    record('continuity','Continuity conservation evidence',bad?'error':'verified',
       valid.length+' continuity metric history(s) present; maximum reported absolute value '+
-      (sample.length?Math.max(...sample):'unavailable')+
+      (valid.length?maximum:'unavailable')+
       '. Data presence/finite checks only; no user/physics-specific acceptance threshold provided.',
       paths(cont),'Continuity error magnitudes require solver, compressibility, units and problem context.');
   }
@@ -283,12 +331,12 @@ function chAudit(input={}){
   if(!fields.length)record('dimensions','Field dimensions and BC metadata','insufficient-information',
     'No source field headers loaded for checking original dimensions or boundary metadata.');
   else record('dimensions','Field dimensions and BC metadata',
-    untyped.length?'warning':'verified',
+    untyped.length||missingBoundary.length?'warning':'verified',
     'Fields lacking class/dimension header: '+untyped.length+'/'+fields.length+
     '. Fields without parsed patch declarations: '+missingBoundary.length+'/'+fields.length+
     '. Presence of metadata does NOT validate physical correctness of BC or thermophysical properties.',
     paths(fields.flatMap(f=>f.records||[])),'Review thermophysicalProperties, turbulenceProperties and patch values in source files.');
-  if(regions.length<2)record('interfaces','Multi-region interface consistency','not-applicable',
+  if(regions.length<2)record('interfaces','Multi-region interface consistency',regions.length===1?'not-applicable':'insufficient-information',
       regions.length===1?'Only one material region was identified.':'No explicit multiple material regions discovered.');
   else record('interfaces','Multi-region interface consistency','insufficient-information',
     regions.length+' material-region labels discovered ('+regions.join(', ')+
@@ -330,6 +378,7 @@ function chAudit(input={}){
     checks,counts,coverage:{analyzed:checks.filter(s=>['verified','warning','error'].includes(s.status)).length,
       total:checks.length},overall:'not-certified',
     postrunTimeline,
+    runtimeEvidence:runtime?{sourceFile:runtime.sourceFile,completion:runtime.completion,latestCompletion:runtime.latestCompletion??null,segmentCount:runtime.segmentCount??null,segmentsOmitted:runtime.segmentsOmitted??null,segments:runtime.segments??[],ranks:runtime.ranks??[],observedTimes:runtime.observedTimes??null,latestTime_s:runtimeEnd,configuredEndTime_s:configuredEnd,endMismatch:!!endMismatch,fatal:runtime.fatal===true,nondecreasingTime:runtime.nondecreasingTime??null,events:runtime.events??[],eventsOmitted:runtime.eventsOmitted??0,originalCaseBindingVerified:false}:null,
     sourceInventory:{timeDirectories:distinctTimes.length,fieldGroups:fields.length,logSeries:rawLogs.length,
       dictionaryEntries:dictionary.length,regions:regions.slice(0,100)},
     limitations:[

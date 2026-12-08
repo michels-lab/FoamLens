@@ -136,3 +136,33 @@ for(const error of ['Floating point exception (core dumped)','Segmentation fault
  assert.equal(result.fatal,true,error);assert.equal(result.completion,'failed',error);
 }
 console.log('Real Foundation sigFpe startup is not fatal; actual exception/abort markers retained PASS');
+
+{
+ const runtime=api.runtime('Time = 1\nEnd\nExec : foamRun\nCreate time\n','appended.log');
+ assert.equal(runtime.completion,'not-demonstrated');assert.equal(runtime.segmentCount,2);assert.equal(runtime.timeLast,null);
+ assert.equal(by(api.audit({case:mkCase(),runtime}),'completion').status,'warning');
+ const restart=api.runtime('Time = 8\nEnd\nExec : foamRun\nCreate time\nTime = 2\nTime = 10\nEnd\n');
+ assert.equal(restart.segmentCount,2);assert.equal(restart.nondecreasingTime,true);assert.equal(restart.timeLast,10);assert.equal(restart.completion,'explicit-end-reported');
+ const rankLog=api.runtime('[0,0]<stdout>:Time = 1\n[0,1]<stdout>:Time = 9\n[rank 0] Time = 2\n[rank 1] End\n[0] Time = 10\n[0] End\n');
+ assert.equal(rankLog.observedTimes,3);assert.equal(rankLog.timeLast,10);assert.deepEqual(rankLog.ranks,[0,1]);assert.equal(rankLog.hasRankEnd,true);assert.equal(rankLog.completion,'explicit-end-reported');
+ assert.equal(api.runtime('[rank 1] Time = 10\n[rank 1] End\n').completion,'not-demonstrated');
+ assert.equal(api.runtime('[0] Time = 10\n[0] End\n[1] Solving for U\n').completion,'not-demonstrated');
+ assert.equal(api.runtime('[0] Time = 10\n[0] End\n[1] FOAM FATAL ERROR\n').completion,'failed');
+ assert.equal(api.runtime('[0,0]<stderr>:sigFpe : Enabling floating point exception trapping (FOAM_SIGFPE).\n[0] Time = 10\n[0] End\n').fatal,false);
+ assert.equal(api.runtime('Exec : checkMesh\nEnd\n').completion,'not-demonstrated');
+ assert.equal(api.runtime('Time = 2\nTime = 1\nEnd\nExec : foamRun\nTime = 10\nEnd').nondecreasingTime,false);
+ const early=api.audit({case:mkCase(),runtime:api.runtime('Time = 2\nEnd\n')});
+ assert.equal(by(early,'completion').status,'warning');assert.equal(early.runtimeEvidence.endMismatch,true);assert.equal(early.runtimeEvidence.latestTime_s,2);assert.equal(early.runtimeEvidence.originalCaseBindingVerified,false);
+ const late=api.audit({case:mkCase(),runtime:api.runtime('Time = 12\nEnd\n')});assert.equal(by(late,'completion').status,'warning');
+ const history=api.runtime(Array.from({length:45},(_,i)=>'Exec : foamRun\nTime = '+i+'\nEnd\n').join(''));
+ assert.equal(history.segmentCount,45);assert.equal(history.segments.length,32);assert.equal(history.segmentsOmitted,13);assert.equal(history.eventsOmitted,10);
+ const largeN=250001,clock=Float64Array.from({length:largeN},(_,i)=>i*.001),values=Float64Array.from({length:largeN},(_,i)=>i===largeN-1?3:.25);
+ const big=api.audit({case:mkCase(),logs:[l('Courant','courantMax',values,{t:clock}),l('continuity','continuityGlobal',values,{t:clock})]});
+ assert.equal(by(big,'courant').status,'warning');assert(by(big,'courant').details.includes('250001 samples'));assert.equal(by(big,'continuity').status,'verified');assert(by(big,'continuity').details.includes('value 3'));
+ const badCo=api.audit({case:mkCase(),logs:[l('Courant','courantMax',[0,-1,2])]});assert.equal(by(badCo,'courant').status,'error');
+ const badResidual=api.audit({case:mkCase(),logs:[l('U','initialResidual',[0,-1,2]),l('U','finalResidual',[0,1,2])]});assert.equal(by(badResidual,'residuals').status,'error');
+ const finalOnly=api.audit({case:mkCase(),logs:[l('U','finalResidual',[0,1,2])]});assert.equal(by(finalOnly,'residuals').status,'warning');
+ const missingBC=mkCase();missingBC.discoveryModel.fields[0].boundaries=[];assert.equal(by(api.audit({case:missingBC}),'dimensions').status,'warning');
+ const noRegions=mkCase();noRegions.discoveryModel.regions=[];noRegions.discovery.regions=[];assert.equal(by(api.audit({case:noRegions}),'interfaces').status,'insufficient-information');
+ console.log('Rank-aware restart/termination, sourced endTime mismatch and bounded scientific log reductions PASS');
+}
