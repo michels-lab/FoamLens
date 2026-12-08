@@ -9,10 +9,10 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.26 verified stable; v1.8.27 exact publisher queued; #386 four conformal recovery controls PASS on actual Foundation 13/14; #405 inherited strict failures; #407 optional figure provenance archive in QA",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/404",
-  "source_head_sha": "9e0846f3952d004a956813c9145003fcdae4a69c",
-  "latest_verified_stable": "v1.8.26",
+  "phase": "Official v1.8.27 verified published; #406 exact Sources archive and #407 figure provenance integrated; #386 exact cuboid material regions in native QA; #408 rank-aware health in QA; #405 strict baseline block retained",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/407",
+  "source_head_sha": "c1d5d415e5d62aa30e4488a1bdb39862d5531411",
+  "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
@@ -146,7 +146,10 @@
         "https://github.com/michels-lab/FoamLens/actions/runs/45453842079",
         "https://github.com/michels-lab/FoamLens/actions/runs/45455714749",
         "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26",
-        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509"
+        "https://github.com/michels-lab/FoamLens/actions/runs/48159792509",
+        "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48175729561",
+        "https://github.com/michels-lab/FoamLens/actions/runs/48175729561/job/147882475269"
       ]
     },
     {
@@ -158,16 +161,16 @@
       ]
     }
   ],
-  "next_step": "Complete protected v1.8.27 publisher and official download audit; validate #407 actual Node/WebView2 and integrate if all exact gates pass; reconcile #386/#405 without suppressing strict native octree failures; owner physical/experimental gates pending.",
-  "limitations": "8/15 verified milestones unchanged, V2 N/D. Four production recovery fixtures passed actual Foundation 13/14, not general CAD or CFD acceptance. Original #386 strict failures 144/132/489 concave and 96 low-determinant cells remain. #405 Windows/global PASS but inherited strict CAD FAIL and cancelled security job. #407 520 V8 adapter assertions, actual Node/Windows pending; metadata and PNG digest not field hashes. No new release or owner acceptance.",
+  "next_step": "Complete #386 actual Foundation 13/14 exact cuboid split volumes and paired interface face counts; reconcile #405 strict quality blocker, no bypass; validate #408 Node/Windows/postrun and integrate if exact checks pass. Complete independent post-publish v1.8.27 audit 48180865750 and physical owner acceptance; next release only through protected gate.",
+  "limitations": "8/15 verified unchanged, V2 N/D. v1.8.27 public Setup/Portable verified, unsigned; #407 merged afterward, not included. #386 restricted exact cuboid planner 446 direct adapter assertions; native new fixtures pending, original strict snappy failures remain; #408 173 direct adapter assertions, native gates pending. #405 inherited strict failures and cancelled G25; owner real-case/physical acceptance pending. No private CFD or case mutation.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "0905112d8755fd163faf808a72cb73fffaa8a08f",
-    "scope": "Extend existing CAD recovery with optional monotonic adjacent spacing balance, explicit cell budgets and two actual production-generated native fixtures; preserve detailed quality failure receipts; compare #405 failures to versioned main baseline; maintain exact publisher and sync master.; independent optional exact PNG provenance ZIP for single/multipanel/separate exports (#407), confirm new actual Foundation results and structured failure receipts",
+    "source_code_sha": "c15c36080c987039f653209124a1c6110b1f86a0",
+    "scope": "Complete protected v1.8.27 publication and immutable public digest validation; integrate exact Sources v2 and scientific figure provenance; implement exact closed cuboid material partition + native split proof; repair rank-aware Case Health restarts and long history reductions",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -219,9 +222,23 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48177087666/job/147869886650",
       "https://github.com/michels-lab/FoamLens/actions/runs/48177087666/job/147869886624",
       "https://github.com/michels-lab/FoamLens/actions/runs/48175081202",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48175081227"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175081227",
+      "https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48175729561/job/147882475269",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48180865750",
+      "https://github.com/michels-lab/FoamLens/pull/406",
+      "https://github.com/michels-lab/FoamLens/commit/91fa37757b6cef6065b935a7a3f4ff0dab109d37",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48176843988",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48176843990",
+      "https://github.com/michels-lab/FoamLens/commit/144ea77858908977a4aee4222f3ec18e42da3668",
+      "https://github.com/michels-lab/FoamLens/commit/52d798d694ee353b93fc26e6d3bad69c9b20256b",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48180111015",
+      "https://github.com/michels-lab/FoamLens/pull/408",
+      "https://github.com/michels-lab/FoamLens/commit/87c777d8e14900daacf52dde70fd47fb15caddf4",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48180934095",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48180934186"
     ],
-    "pending": "Complete protected v1.8.27 publisher and official download audit; validate #407 actual Node/WebView2 and integrate if all exact gates pass; reconcile #386/#405 without suppressing strict native octree failures; owner physical/experimental gates pending."
+    "pending": "Complete #386 actual Foundation 13/14 exact cuboid split volumes and paired interface face counts; reconcile #405 strict quality blocker, no bypass; validate #408 Node/Windows/postrun and integrate if exact checks pass. Complete independent post-publish v1.8.27 audit 48180865750 and physical owner acceptance; next release only through protected gate."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
