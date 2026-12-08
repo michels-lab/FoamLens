@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 554,
-  "classified_files_total": 550,
-  "docs_content_inspected": 133,
+  "tracked_files_total": 559,
+  "classified_files_total": 555,
+  "docs_content_inspected": 135,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,22 +12,22 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 8,
-    "document": 126,
+    "document": 128,
     "index": 6,
     "installer_metadata": 1,
     "license": 1,
-    "source": 158,
-    "test": 150,
+    "source": 159,
+    "test": 151,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 68
+    "workflow": 69
   },
   "finding_counts": {
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "8ec2b5552da7280690940461fea8038951de2d3c422bf63f3e1213dc9afcddf3",
+  "inventory_fingerprint": "f508b345f28b4010b1ee30d60186d5be8b8380c25db7dfd59dd24801bab0c4c9",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -458,6 +458,13 @@
       "blob": "b0f638995e20787c980486d33799be09d6685290"
     },
     {
+      "path": ".github/workflows/granada-g8-verified-native-footprint.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "c0a7df4e13483abce567ae8ca7fbcd622cecd46d"
+    },
+    {
       "path": ".github/workflows/granada-multiregion-energy.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
@@ -602,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "1175741a54b4302481d1925ac68c9af1795275d9"
+      "blob": "294dd87134ec19e07350c849ca2b1a49b6e469f4"
     },
     {
       "path": ".michelslab/project.yml",
@@ -623,7 +630,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "15b0755aef5cc3bd2c03b665ce176f286e67bba9"
+      "blob": "e9a481a7086c62cc97ea6a105a5bc716bea61fe3"
     },
     {
       "path": "LICENSE",
@@ -644,7 +651,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "b6d0952d16ef78dca556a452af9ecf96c2c6b70b"
+      "blob": "8b6b02eb8da808d63b2eca776dffd6bcb840e886"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -658,7 +665,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "41e5b404cd041398a3de41c679ad6be24fb3568b"
+      "blob": "fa86b5348daa20df95670f930af63021ea85a7ab"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -1134,7 +1141,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2f9ba89bf6ad97f5db9682fae8f6123280171222"
+      "blob": "b294790117e6bdc8ce94863cf2ea4b96c419dabd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js",
@@ -1519,7 +1526,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6832a818b45a98f419fe52bed6a7bb9ae94c83b3"
+      "blob": "be673a04c2e1b44442a1a2a998fc0de7743545be"
     },
     {
       "path": "desktop/tests/experimental-validation.test.cjs",
@@ -2296,7 +2303,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "4541ceeec53266386573217ee2f46e6bcbcc56bc"
+      "blob": "3c16957ee1ed5c7dd1f87bff7f93c3d66a978a54"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2507,6 +2514,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "3620444fa8124e8ee0d25f2640589265a54e7e9e"
+    },
+    {
+      "path": "docs/GRANADA_EXACT_EQUIVALENT_OBSERVABLES_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "a76162c9f9db4c49c9100f88c3f935fec2c929a5"
     },
     {
       "path": "docs/GRANADA_EXPERIMENTAL_PHASE_ROLE_2026-11-03.md",
@@ -2754,6 +2768,13 @@
       "blob": "54473f55f315dbf7825455e7bf97e8a196772b24"
     },
     {
+      "path": "docs/GRANADA_G8_REAL_B13_NATIVE_CAPTURE_2026-10-21.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0202ef8e3c14a45ffac99ab4ad72c8cf0f23b8e1"
+    },
+    {
       "path": "docs/GRANADA_G8_TIMESERIES_COMPACT_2026-10-21.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2975,7 +2996,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "8dc52dbcabf33c3f10e34c7db693f034bd3264e0"
+      "blob": "ac855ef4b4fa965779e77dcd9ccb2e8e5ef5a87d"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3615,6 +3636,13 @@
       "blob": "7973dd5389b60cac31da52988f37c330acda7368"
     },
     {
+      "path": "tools/granada_g8_native_plot_visibility_gate.py",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "d722283bdc0b7b3789a1e78f55f1d52af36458ff"
+    },
+    {
       "path": "tools/granada_official_windows_upgrade.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -3767,6 +3795,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "512811c07b1815165e2affebc67ddce928442ba1"
+    },
+    {
+      "path": "tools/test_granada_g8_native_plot_visibility_gate.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "26676ec9eb9c6e2f541985034828d058efbeecb0"
     },
     {
       "path": "tools/test_granada_visual_review.cjs",
