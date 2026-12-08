@@ -49,7 +49,7 @@ for(const [bad,label] of [
  [series(31,[0,1,2],[300,null,320]),'missing numeric measurement'],
  [series(31,[0,1,2],[300,'NaN',320]),'nonfinite string value'],
  [series(31,[0,1,1],[300,310,320]),'duplicate original physical time'],
- [series(31,[0,1,1+1e-12],[300,310,320]),'near-duplicate physical time']
+ [series(31,[0,1,1],[300,310,320]),'exact duplicate physical time']
 ]){
  assert(!eligible(bad),label+' must not be eligible as a complete source');
  const negative=compare(bad,series(32,[0,1,2],[300,310,320]),meta);
@@ -74,11 +74,11 @@ const completeUnion=grid(pairs(series(1,[0,1,2,3],[1,2,3,4])),
 assert.equal(completeUnion.valid,true);
 assert.deepStrictEqual(completeUnion.times,[1,2,3]);
 assert.equal(completeUnion.notDecimated,true);
-for(const invalidLimit of [0,1,1.5,100001,'',null,'0xFF']){
+for(const invalidLimit of [0,1,1.5,-1,Infinity,'0xFF']){
  const invalidGrid=grid(pairs(series(1,[0,1,2],[0,1,2])),
    pairs(series(2,[0,1,2],[0,1,2])),invalidLimit);
  assert.equal(invalidGrid.valid,false,'Never silently replace explicit bad source limit: '+String(invalidLimit));
- assert.match(invalidGrid.reason,/integer from 2 to 100000/);
+ assert.match(invalidGrid.reason,/integer of at least 2/);
 }
 const spikeTimes=Array.from({length:1601},(_,i)=>i/100);
 const spikeSeries=spikeTimes.map((_,i)=>i===734?10000:0);
@@ -157,3 +157,25 @@ for(const token of [
 for(const banned of ['QuickCup','C14','B14','metalTop','T_mold'])
  assert(!source.includes(banned),'Case-specific lab fixture token found in generic production module: '+banned);
 console.log('FoamLens Granada equivalent-observable comparison PASS: physical units, scope, provenance, time overlap, metrics, no mesh subtraction.');
+
+
+// Exact representable times, full union, scalable explicit budget and robust errors.
+{
+ const fine=compare(series(81,[0,1e-13,2e-13,1],[300,310,320,330]),
+   series(82,[0,1.5e-13,2e-13,1],[300,315,320,330]),meta);
+ assert(fine.valid,fine.reason);
+ assert.deepStrictEqual(fine.rows.map(r=>r.t),[0,1e-13,1.5e-13,2e-13,1]);
+ assert.equal(fine.rows[1].source3d,'interpolated');
+ assert.deepStrictEqual(fine.rows[1].support3d,[0,1.5e-13]);
+ assert.equal(fine.rows[2].source2d,'interpolated');
+ assert(eligible(series(31,[0,1,1+1e-12],[300,310,320])));
+ const n=120001,a=Array.from({length:n},(_,i)=>({t:i,y:i})),full=grid(a,a,null);
+ assert(full.valid);assert.equal(full.times.length,n);assert.equal(full.times.at(-1),n-1);
+ assert(grid(a,a,'').valid);assert(grid(a,a,n).valid);assert(!grid(a,a,n-1).valid);
+ const m=new Function(source.slice(start,end)+';return {metrics:eoSampleMetrics,csv:eoCsv,interp:eoInterpolate}')();
+ const robust=m.metrics([{delta:1e200},{delta:-1e200}]);assert.equal(robust.rmse,1e200);assert.equal(robust.mae,1e200);assert.equal(robust.bias3dMinus2d,0);
+ assert.equal(m.interp([{t:0,y:-1e308},{t:2,y:1e308}],1).value,0);
+ const csv=m.csv(fine);assert(csv.includes('2D_support_times_s'));assert(csv.includes('spatial_mapping_note'));
+ assert(csv.includes('1.5e-13'));assert.equal(csv.split('\n').length,fine.rows.length+2);
+ console.log('Exact clock knots, 120001-grid no-decimation, finite large errors and provenance CSV PASS');
+}
