@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 582,
-  "classified_files_total": 578,
-  "docs_content_inspected": 153,
+  "tracked_files_total": 591,
+  "classified_files_total": 587,
+  "docs_content_inspected": 161,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -11,8 +11,8 @@
     "asset": 6,
     "bitacora": 2,
     "build_script": 10,
-    "config": 9,
-    "document": 145,
+    "config": 10,
+    "document": 153,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "3b3d26717724dbc8ed44e8ae7d9080d912d29cd2906d59126bd801e30ede8edf",
+  "inventory_fingerprint": "6bcb95e5b520ea5049af8ef24c3b9b05d5eb6a2bcf97863a6eedcca09292ce2e",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -63,7 +63,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "9061373e7b5ac28ea477c5a22c77bc33d8cffe9a"
+      "blob": "2868b8d56f748c2db9696540fbce39a74c30e0f8"
     },
     {
       "path": ".github/workflows/audit-published-foamlens.yml",
@@ -616,7 +616,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9644ba5ea0cb21d640fa4526ac2886428b74cb28"
+      "blob": "138682fb445f1abdb8241bbffda74e09f316c997"
     },
     {
       "path": ".michelslab/project.yml",
@@ -630,7 +630,7 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "dae6f15f2d6f7d7476c209fa12900d8e39f4ff28"
+      "blob": "aecc8a7a868e4cc72dfc9e16b448539c37fb4f3a"
     },
     {
       "path": "CHANGELOG.md",
@@ -658,7 +658,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "74d381d51f69c7d0c32a4f8a7180c7c29673b9b6"
+      "blob": "c03bf352126c8886709093007fc3d69b68918a21"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -2324,7 +2324,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "522ab817f2ce75be2c372371dab32a80baf5b30a"
+      "blob": "d7abd8a89733bd37aba2afb0ed0828d8ed3b9efd"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3080,7 +3080,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "efd6e1034618f89c6a9d822bd3b102833950cea9"
+      "blob": "19f00a3a0b3cf1336bf297b76960079774924135"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3143,7 +3143,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "935f23f0de330f8b5a950a941fb90d69d2c74c28"
+      "blob": "7ebbfc78c605eb53e3a704ad176299d08cd4bf07"
     },
     {
       "path": "docs/chatgpt-sources/v2.0/00_MASTER_CONTEXT.md",
@@ -3207,6 +3207,69 @@
       "purpose": "machine-readable configuration",
       "certainty": "rule",
       "blob": "27bb34d0ae1a4280c8a273f5b7f77a544f8538de"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/00_MASTER_CONTEXT.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "80a6a60edd1707f5c8213f791afdd18de2f89207"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/01_ARCHITECTURE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "3a8d812db05ef696aa6a7681669288f8e632a88f"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/02_OWNER_REQUIREMENTS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4cb5786bbe0e213a0c27d91b8350f43b892a2df0"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/03_GRANADA_PROTOCOL.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "1f08fb415915746548e9ef67a8d451ad490ccddf"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/04_AGENT_COORDINATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "a649aa80dec1e67609e7d414fa9f18f0fa107fda"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/05_QA_AND_RELEASES.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bffad6aef1ea615180c5cbec98ba2c9a8ec07853"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/06_HISTORICAL_LESSONS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "7655f1d66e81a793b2ee213b327d513433ac4957"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/07_GITHUB_NAVIGATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bddfb67bf58bcf5f094b1b389d91c5dc0abcbb9c"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.1/manifest.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "2c61092da8669151fe1f1aea1af6c0d3c5091e70"
     },
     {
       "path": "docs/granada/FOAMLENS_REPOSITORY_BOUNDARY_20261021.md",
