@@ -11,7 +11,8 @@ param(
  [Parameter(Mandatory)][string]$WorkDir,
  [Parameter(Mandatory)][string]$Report,
  [string]$OldVersion='1.8.9',
- [string]$NewVersion='1.8.10'
+ [string]$NewVersion='1.8.10',
+ [switch]$VerifyTrustedResidue
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -77,6 +78,10 @@ $installDir=Join-Path $base 'FoamLens instalación ñ'
 $sentinel=Join-Path $base 'unrelated-work-must-survive.txt'
 $browserWritten=$false
 $installed=$false
+$residuePath=Join-Path $newFront 'v99-granada-official-residue.js'
+$residueOwned=$false
+$residueVerified=$false
+$residueHash=$null
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 try {
  [IO.File]::WriteAllText($sentinel, 'synthetic unrelated file; G29 '+$OldSha.Substring(0,10))
@@ -101,8 +106,27 @@ try {
  NativeSmoke $installedExe 'real upgraded Installed startup' $NewVersion
  Require ((Test-Path -LiteralPath (Join-Path $oldFront 'index.html')) -and (Test-Path -LiteralPath (Join-Path $newFront 'index.html'))) 'G29 originals did not retain both version-specific frontends'
  Probe 'verify' $newFront
+ if($VerifyTrustedResidue){
+   # The existing independent G24 probe has just verified BOTH synthetic stores.
+   # An unbundled marker would overwrite only its disposable LocalStorage sentinel.
+   Require (-not(Test-Path -LiteralPath $residuePath)) 'G29 refuses to overwrite an existing residue'
+   $marker="window.localStorage.setItem('__foamlens_granada_g24_storage_probe_v1','$token-UNTRUSTED');"
+   [IO.File]::WriteAllText($residuePath,$marker,[Text.Encoding]::UTF8)
+   $residueOwned=$true
+   $residueHash=(Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash
+   NativeSmoke $installedExe 'original Installed with benign unbundled marker' $NewVersion
+   Require ((Test-Path -LiteralPath $residuePath) -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash) 'G29 installed residue witness missing or altered'
+   Probe 'verify' $newFront
+ }
  NativeSmoke $new 'original Portable after installed version upgrade' $NewVersion
  Probe 'verify' $newFront
+ if($VerifyTrustedResidue){
+   Require ((Test-Path -LiteralPath $residuePath) -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash) 'G29 portable residue witness missing or altered'
+   Remove-Item -LiteralPath $residuePath -Force
+   $residueOwned=$false
+   Require (-not(Test-Path -LiteralPath $residuePath)) 'G29 synthetic residue cleanup failed'
+   $residueVerified=$true
+ }
  # Browser readback must depend on secure origin and actual original profile, not physical frontend path.
  Probe 'verify' $oldFront
  & dotnet $probe 'absent' $browserProfile $newFront $token 'isolation.foamlens.local'
@@ -136,6 +160,7 @@ try {
     newPortableAfterUninstallVerified=$true
     preservedUnrelatedFileSha256=$true
     syntheticBrowserKeysCleaned=$true
+    officialInstalledAndPortableRejectedUnbundledResidue=$residueVerified
     userSettingsSchemaMigrationProven=$false
     physicalDpiAndRealUserDataProven=$false
     officialAuthenticodeSigned=$false
@@ -144,6 +169,10 @@ try {
  } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportFile -Encoding utf8
  Write-Host "G29 PASS: original installed $OldVersion -> $NewVersion; real WebView2 LS+IDB preserved, isolated and cleaned"
 } finally {
+ if($residueOwned -and (Test-Path -LiteralPath $residuePath)){
+   if($residueHash -and (Get-FileHash -LiteralPath $residuePath -Algorithm SHA256).Hash -eq $residueHash){Remove-Item -LiteralPath $residuePath -Force}
+   else {Write-Warning 'G29 synthetic residue changed; do not delete unknown file; runner is disposable'}
+ }
  if($browserWritten -and (Test-Path -LiteralPath (Join-Path $newFront 'index.html'))) {
    try { Probe 'clear' $newFront } catch { Write-Warning 'G29 synthetic cleanup failed; disposable runner will be destroyed' }
  } elseif($browserWritten -and (Test-Path -LiteralPath (Join-Path $oldFront 'index.html'))) {

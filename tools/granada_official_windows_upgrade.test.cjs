@@ -17,3 +17,22 @@ function verify(s,w){
 test('official binary upgrade evidence',()=>verify(script,workflow));
 test('negative: missing published SHA validation',()=>assert.throws(()=>verify(script,workflow.replace('$actual -cne $a.sha -or $declared -cne $a.sha',()=>'$actual -eq $a.sha'))));
 test('negative: missing cross-version upgrade',()=>assert.throws(()=>verify(script.replace('Install $newSetup',()=> 'Write-Host $newSetup'),workflow)));
+
+function residue(s,w){
+ assert.match(s,/\[switch\]\$VerifyTrustedResidue/);
+ assert.match(s,/Require \(-not\(Test-Path -LiteralPath \$residuePath\)\) 'G29 refuses to overwrite/);
+ assert.match(s,/__foamlens_granada_g24_storage_probe_v1.*UNTRUSTED/);
+ assert.match(s,/NativeSmoke \$installedExe 'original Installed with benign unbundled marker'[\s\S]*?Probe 'verify' \$newFront[\s\S]*?NativeSmoke \$new 'original Portable after installed version upgrade'[\s\S]*?Probe 'verify' \$newFront/);
+ assert.match(s,/installed residue witness missing or altered/);
+ assert.match(s,/portable residue witness missing or altered/);
+ assert.match(s,/Remove-Item -LiteralPath \$residuePath -Force[\s\S]*?synthetic residue cleanup failed[\s\S]*?\$residueVerified=\$true/);
+ assert.match(s,/officialInstalledAndPortableRejectedUnbundledResidue=\$residueVerified/);
+ assert.match(w,/-VerifyTrustedResidue/);
+ assert.match(w,/Marker exists in original release source/);
+ assert.match(w,/\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true/);
+}
+test('actual official installed and portable reject unbundled residue',()=>residue(script,workflow));
+test('negative: no native installed residue launch',()=>assert.throws(()=>residue(script.replace("NativeSmoke $installedExe 'original Installed with benign unbundled marker'", "Write-Host 'skipped'"),workflow)));
+test('negative: no portable witness preservation',()=>assert.throws(()=>residue(script.replace('portable residue witness missing or altered','skipped'),workflow)));
+test('negative: no report enforcement',()=>assert.throws(()=>residue(script,workflow.replace('$r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true','false'))));
+test('negative: no source absence check',()=>assert.throws(()=>residue(script,workflow.replace('Marker exists in original release source','skipped'))));
