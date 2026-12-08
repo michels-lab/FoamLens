@@ -153,6 +153,10 @@ if(suite=="core"&&args.Length>3){
   if(name is not ("cuboid-region-single" or "cuboid-region-multi")||!seen.Add(name))throw new InvalidOperationException("Invalid cuboid fixture name");
   await Scenario(name,async()=>{
    var expected=item.GetProperty("expected").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetInt32());
+   // Snapshot evidence as owned numeric dictionaries; the fixture JsonDocument
+   // is disposed before the final summary is serialized.
+   var expectedVolumes=item.GetProperty("volumes").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetDouble());
+   var expectedFaces=item.GetProperty("faces").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetInt32());
    var cfg=item.GetProperty("payload");var total=expected.Values.Sum();
    if(NativeCartesianMesh.Build(cfg).Cells!=total)throw new InvalidOperationException("Cuboid plan cell accounting mismatch");
    var dir=await Run(name,"blockMesh",true,cfg);
@@ -163,7 +167,7 @@ if(suite=="core"&&args.Length>3){
     var exit=Path.Combine(dir,"nativeQuality."+region+".exit");
     if(!File.Exists(exit)||File.ReadAllText(exit).Trim()!="0")throw new InvalidOperationException("Missing native quality "+region);
     var vols=File.ReadLines(Path.Combine(quality,"cellVolume.csv")).Skip(1).Select(l=>double.Parse(l.Split(',')[1],CultureInfo.InvariantCulture)).ToArray();
-    if(vols.Length!=n||vols.Any(v=>!double.IsFinite(v)||v<=0)||Math.Abs(vols.Sum()-item.GetProperty("volumes").GetProperty(region).GetDouble())>1e-10)throw new InvalidOperationException("Native CAD volume mismatch "+region);
+    if(vols.Length!=n||vols.Any(v=>!double.IsFinite(v)||v<=0)||Math.Abs(vols.Sum()-expectedVolumes[region])>1e-10)throw new InvalidOperationException("Native CAD volume mismatch "+region);
    }
    // Read both native interface patch counts; require the exact planned count
    // on both sides, rather than just finding a patch name.
@@ -175,13 +179,18 @@ if(suite=="core"&&args.Length>3){
     if(!m.Success)throw new InvalidOperationException("Missing native interface face count");
     return int.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture);
    }
-   foreach(var face in item.GetProperty("faces").EnumerateObject()){
-    int count=face.Value.GetInt32();
-    if(PatchFaces("background","background_to_"+face.Name)!=count||PatchFaces(face.Name,face.Name+"_to_background")!=count)throw new InvalidOperationException("Native CAD interface face count mismatch "+face.Name);
+   foreach(var (region,count) in expectedFaces){
+    if(PatchFaces("background","background_to_"+region)!=count||PatchFaces(region,region+"_to_background")!=count)throw new InvalidOperationException("Native CAD interface face count mismatch "+region);
    }
-   return new{regions=expected,volumes=item.GetProperty("volumes"),interfaceFaces=item.GetProperty("faces"),quality="mesh-ok-reported",physicalAcceptance=false};
+   return new{regions=expected,volumes=expectedVolumes,interfaceFaces=expectedFaces,quality="mesh-ok-reported",physicalAcceptance=false};
   });
  }
+}
+// Serialize after the fixture scope has ended; this catches a borrowed JsonElement
+// even when every native quality check succeeded. The final summary still runs.
+if(suite=="core"&&args.Length>3){
+ foreach(var name in new[]{"cuboid-region-single","cuboid-region-multi"})
+  _=JsonSerializer.Serialize(outcomes[name]);
 }
 // Each region is 2×2×2 HEX8 cells with internal neighbours in all
 // three axes. A one-cell region is underdetermined by checkMesh, even
