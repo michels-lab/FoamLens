@@ -237,3 +237,46 @@ async function testMultipanelCaptureReceipt(){
  assert.equal(copies,1);
 }
 testMultipanelCaptureReceipt().then(()=>console.log('Multipanel receipt race and GPU capability rejection PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+async function testScientificFigureArchive(){
+ const a=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */'),b=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_END */');
+ assert(a>=0&&b>a);
+ const api=new Function(multipanel.slice(a,b)+';return {receipt:meFigureReceipt,entries:meScientificArchiveEntries,png:mePngDimensions,path:meReceiptRelativePath}')();
+ const {webcrypto,createHash}=require('node:crypto');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64');
+ const now='2026-12-08T00:00:00Z',panel={key:'primary',capturedAt:now,width:2,height:2,caseName:'Case A',fieldName:'T',time:20,component:'value',dimensions:'[0 0 0 1 0 0 0]',identity:{caseId:'C:\\private\\case',region:'metal',association:'volume',time:20,frameSeq:3},annotations:{scale:true,time:false,axes:true,scales:[{region:'metal',field:'T',component:'value',unit:'K',time:20,min:300,max:400,palette:'viridis'}]}};
+ const plot={key:'plot',type:'plot',capturedAt:now,width:2,height:2,title:'Profiles',series:[{id:1,caseId:2,sourcePath:'C:\\private\\data',field:'T',unit:'K',datasetType:'profile',profileTime:20,xCount:2,yCount:2},{id:2,sourcePath:'postProcessing/probes/T',xCount:2,yCount:2}]};
+ const receipt=api.receipt('multipanel',2,2,[panel,plot],{title:'Experiment',layout:{cols:2,rows:1},build:'FoamLens v51 / Desktop v1.8.27'});
+ assert.equal(receipt.panels[0].identity.caseId,null);assert.equal(receipt.panels[0].time,20);assert.equal(receipt.panels[0].annotations.time,false);assert.equal(receipt.panels[0].annotations.scales[0].unit,'K');
+ assert.equal(receipt.panels[1].series[0].sourcePath,null);assert.equal(receipt.panels[1].series[1].sourcePath,'postProcessing/probes/T');
+ for(const path of ['/home/u/a','../secret','x/../a','https://host/a','\\\\server\\folder','a//b','a/./b'])assert.equal(api.path(path),null);
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,capturedAt:null}]));
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,time:null}]));
+ assert.throws(()=>api.receipt('photo',2,2,[{...panel,annotations:{scale:true,scales:[]}}]));
+ assert.throws(()=>api.receipt('multipanel',2,2,[panel,panel]));
+ const digest=b=>webcrypto.subtle.digest('SHA-256',b),blob=new Blob([png],{type:'image/png'});
+ assert.deepStrictEqual(api.png(new Uint8Array(png)),{width:2,height:2});
+ const entries=await api.entries(blob,receipt,digest),meta=JSON.parse(entries[1].data),hash=createHash('sha256').update(png).digest('hex');
+ assert.deepStrictEqual(entries.map(e=>e.name),['figure.png','provenance.json','figure.png.sha256']);assert.equal(meta.image.sha256,hash);assert.equal(meta.image.bytes,png.length);assert.equal(entries[2].data,hash+'  figure.png\n');
+ assert.deepStrictEqual(Array.from(entries[0].data),Array.from(png));
+ const cadSource=fs.readFileSync(path.join(root,'v24-cad-surface-inspector.js'),'utf8'),za=cadSource.indexOf('function cgCrc32('),zb=cadSource.indexOf('function ',cadSource.indexOf('return output',za));
+ assert(za>=0&&zb>za);
+ const zip=new Function('TextEncoder',cadSource.slice(za,zb)+';return cgStoreZip')(TextEncoder)(entries),dv=new DataView(zip.buffer,zip.byteOffset,zip.byteLength);
+ let pos=0,decoded={};
+ while(dv.getUint32(pos,true)===0x04034b50){
+  const len=dv.getUint32(pos+18,true),n=dv.getUint16(pos+26,true),extra=dv.getUint16(pos+28,true),name=new TextDecoder().decode(zip.subarray(pos+30,pos+30+n)),start=pos+30+n+extra;
+  decoded[name]=zip.subarray(start,start+len);pos=start+len
+ }
+ assert.deepStrictEqual(Object.keys(decoded),entries.map(v=>v.name));
+ assert.deepStrictEqual(Array.from(decoded['figure.png']),Array.from(png));
+ assert.equal(JSON.parse(new TextDecoder().decode(decoded['provenance.json'])).image.sha256,hash);
+ assert.equal(new TextDecoder().decode(decoded['figure.png.sha256']),hash+'  figure.png\n');
+ assert.equal(dv.getUint32(pos,true),0x02014b50);
+ await assert.rejects(()=>api.entries(blob,{...receipt,figure:{width:3,height:2}},digest),/dimensions/);
+ await assert.rejects(()=>api.entries(blob,receipt,undefined),/SHA-256/);
+ await assert.rejects(()=>api.entries(new Blob([png.subarray(0,png.length-4)],{type:'image/png'}),receipt,digest),/PNG/);
+ await assert.rejects(()=>api.entries(blob,receipt,async()=>new Uint8Array(16)),/SHA-256/);
+ for(const token of ['mePhotoArchive','meMultiArchive','meDownloadScientificArchive','cgStoreZip(entries)','crypto.subtle.digest'])assert(multipanel.includes(token));
+ console.log('Scientific figure archive: exact PNG SHA-256, dimensions, independent source metadata and path omission PASS');
+}
+testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
