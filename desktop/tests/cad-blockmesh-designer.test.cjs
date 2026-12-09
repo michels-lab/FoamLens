@@ -432,3 +432,22 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  assert.equal(q.snapshot({...receipt,plannedSnappyStage:'layers'},payload),null);
  console.log('Exact stage prefix controls, native receipt and isolated A/B comparison PASS');
 }
+
+
+{
+ const core=new Function(src.slice(a,b)+';return cmbConformalRecovery')();
+ const bg={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const cube={min:[.25,.25,.25],max:[.75,.75,.75]},cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const adv={boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},snapEnabled:true,transitionLayers:2,explicitFeatures:false};
+ const blocked=core(bg,[cube],cfg,adv);assert.deepEqual(blocked.onGrid,['X','Y','Z']);assert.equal(blocked.nativeEligible,false);assert.equal(blocked.plan.cellCount,17576);
+ const fixed=core(bg,[cube],cfg,adv,null,true);assert.equal(fixed.nativeEligible,true);assert.equal(fixed.plan.cellCount,19683);assert.deepEqual(fixed.settings.inside,cfg.inside);assert.deepEqual(fixed.onGrid,[]);assert.equal(fixed.retainedPointAdjustments.length,3);
+ assert(fixed.retainedPointAdjustments.every(x=>x.point===.11&&x.from===6&&x.to===7&&x.resolved));
+ for(let d=0;d<3;d++){assert.deepEqual(fixed.plan.axes[d].points,blocked.plan.axes[d].points);assert(fixed.axisEvidence[d].intervals.every((row,i)=>row.count>=blocked.axisEvidence[d].intervals[i].count&&row.actual<=row.target*(1+1e-12)))}
+ assert.equal(fixed.settings.surfaceSettings[0].layers,1);assert.deepEqual(fixed.settings.layerSettings,adv.layerSettings);assert.equal(fixed.qualityCertified,false);
+ const budget=core(bg,[cube],{...cfg,maxCells:19000},adv,null,true);assert(budget.blockers.includes('native-cell-budget'));assert.equal(budget.nativeEligible,false);
+ const plane=core(bg,[cube],{...cfg,inside:[.05,.11,.11]},adv,null,true);assert(plane.onGrid.includes('X'));assert.equal(plane.nativeEligible,false);assert.equal(plane.settings.inside[0],.05);
+ const balanced=core(bg,[cube],cfg,adv,2,true);assert(balanced.axisEvidence.every(x=>x.balance.after<=2*(1+1e-12)));assert.deepEqual(balanced.settings.inside,cfg.inside);
+ assert.throws(()=>core(bg,[cube],cfg,adv,null,'yes'));
+ assert(src.includes("el('cmbRecoveryRetainedPoint').checked"));
+}
+console.log('Refinement-only retained-point plane avoidance: same coordinates, required planes, resolution, layer settings and budget PASS');
