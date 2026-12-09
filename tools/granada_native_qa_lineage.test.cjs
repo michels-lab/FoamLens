@@ -51,3 +51,16 @@ test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()
   assert.throws(()=>verify(repo,first,last,'live'));assert.throws(()=>verify(repo,first,last,'fixture'));
  }finally{fs.rmSync(repo,{recursive:true,force:true})}
 });
+
+test('G37 postmerge legacy checkpoint is bound to the exact audited SHA, subject and three progress paths',()=>{
+ const legacy='4662c84b16124877fcaed7f811d36aab4a2517d4',subject='docs: record integrated G37 six native passes and exact merge';
+ const r=checkChain(a,legacy,base,progress,[rec(legacy,a,subject,progress)]);
+ assert.equal(r.testedSha,a);assert.equal(r.observedSha,legacy);assert.equal(r.releaseReady,false);
+ assert.throws(()=>checkChain(a,b,base,progress,[rec(b,a,subject,progress)]));
+ assert.throws(()=>checkChain(a,legacy,base,progress,[rec(legacy,a,'docs: another report',progress)]));
+ for(const [p,v] of [['README.md',blob(2)],['desktop/src/FoamLensDesktop/Program.cs',blob(2)],['docs/GIT_AUDIT_LOG.md','120000 blob '+sha(2)],['docs/GIT_AUDIT_LOG.md',null]]){
+  const t=mutate(base,p,v);
+  assert.throws(()=>checkChain(a,legacy,base,t,[rec(legacy,a,subject,t)]));
+ }
+ assert.throws(()=>checkChain(a,legacy,base,progress,[{...rec(legacy,a,subject,progress),parents:[a,c]}]));
+});

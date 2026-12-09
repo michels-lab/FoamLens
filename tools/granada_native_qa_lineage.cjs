@@ -21,7 +21,13 @@ function pathsChanged(a,b){
  return [...new Set([...a.keys(),...b.keys()])].filter(p=>a.get(p)!==b.get(p)).sort()
 }
 function regular(v){return typeof v==='string'&&/^100644 blob [a-f0-9]{40}$/.test(v)}
-function allowedLive(subject){
+// One audited legacy checkpoint (three regular progress files, no product changes).
+// Do not admit other docs: subjects, even if they repeat the historical wording.
+const LEGACY_G37_PROGRESS_SHA='4662c84b16124877fcaed7f811d36aab4a2517d4';
+const LEGACY_G37_PROGRESS_SUBJECT='docs: record integrated G37 six native passes and exact merge';
+function allowedLive(subject,sha){
+ if(sha===LEGACY_G37_PROGRESS_SHA&&subject===LEGACY_G37_PROGRESS_SUBJECT)
+  return new Set(['.michelslab/project-progress.json','docs/GIT_AUDIT_LOG.md','docs/PROJECT_PROGRESS.md']);
  if(subject===STEWARD_SUBJECT)return new Set(STEWARD);
  if(typeof subject==='string'&&/^docs\(granada\): [^\r\n]{1,220}$/.test(subject))return new Set(PROGRESS);
  throw Error('Unrecognized administrative commit subject')
@@ -37,7 +43,7 @@ function checkChain(tested,observed,base,end,records,mode='live'){
  for(const row of records){
   exactSha(row.sha);need(row.sha!==previous&&Array.isArray(row.parents)&&row.parents[0]===previous,'Not a first-parent descendant');
   if(mode==='live')need(row.parents.length===1,'Live audit drift must be linear');
-  const scope=mode==='live'?allowedLive(row.subject):FIXTURE;
+  const scope=mode==='live'?allowedLive(row.subject,row.sha):FIXTURE;
   const paths=pathsChanged(prior,row.tree);
   need(paths.length>0&&paths.every(p=>scope.has(p)),'Unexpected commit path or empty commit');
   for(const p of paths){
