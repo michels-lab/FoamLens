@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "71941fdd6e45eafa2f5532207f880698b115797e1cb5c6143c8fd92bc5609f74",
+  "inventory_fingerprint": "da6fa8247964664f938dcd920863167f3a8cb83efd5ba059077f1af1d1e06f53",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -63,7 +63,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "510cf0b52e986233ab2cc5116977480ff7407bed"
+      "blob": "d4513dadccec57b79fcb911ecd3908cd3aac10cb"
     },
     {
       "path": ".github/workflows/audit-published-foamlens.yml",
@@ -623,7 +623,7 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "8b54db55a9c7a61ed2811509a8dd72ed27661a02"
+      "blob": "4e15f10f5054884e382f782aafe5a25c74265099"
     },
     {
       "path": "CHANGELOG.md",
