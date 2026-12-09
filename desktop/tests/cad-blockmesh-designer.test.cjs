@@ -507,3 +507,31 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  const asymmetric=api.uniform(bg,[A,B],cfg,{...adv,surfaceSettings:[{id:2,minLevel:1,maxLevel:1,layers:2}]},[24,24,24]);assert.deepEqual(asymmetric.surfaceRows.map(s=>s.requestedLayers),[0,2]);assert(asymmetric.surfaceRows[1].totalLayerThicknessM>.00390625);
  console.log('Multi-cuboid uniform control: exact analytic geometry, per-patch identity, gap/layer clearance, no false certification PASS');
 }
+
+{
+ const api=new Function(src.slice(a,b)+';return {suggest:cmbSuggestUniformCounts,uniform:cmbUniformLayerRecovery}')();
+ function cube(lo,hi){const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),dv=new DataView(bytes.buffer);dv.setUint32(80,12,true);let i=0;for(const f of faces)for(const ids of [[f[0],f[1],f[2]],[f[0],f[2],f[3]]]){let off=96+i++*50;for(const id of ids)for(const x of v[id]){dv.setFloat32(off,x,true);off+=4}}return bytes}
+ const bg={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000},adv={boxes:[],surfaceSettings:[{id:1,minLevel:1,maxLevel:1,layers:1},{id:2,minLevel:1,maxLevel:1,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.00390625,minThickness:.0009765625,relativeSizes:false,featureAngle:100},snapEnabled:true,transitionLayers:2,explicitFeatures:false};
+ const stls=[cube(.25,.5),cube(.625,.875)];
+ const q=api.suggest(bg,stls,cfg,adv,[17,17,17]);
+ assert.deepEqual(q.counts,[24,24,24]);assert(q.nativeEligible);assert.equal(q.plan.cellCount,13824);assert.deepEqual(q.search.minimum,[17,17,17]);assert.equal(q.search.noAutomaticRun,true);
+ assert.deepEqual(api.suggest(bg,stls,cfg,adv,[16,16,16]).counts,[16,16,16]);
+ assert.deepEqual(api.suggest(bg,stls,cfg,adv,[16,17,16]).counts,[16,24,16]);
+ assert.throws(()=>api.suggest(bg,stls,{...cfg,maxCells:13000},adv,[17,17,17]));
+ assert.throws(()=>api.suggest(bg,stls,cfg,adv,[0,16,16]));
+ assert.throws(()=>api.suggest(bg,stls,{...cfg,inside:[.125,.11,.11]},adv,[16,16,16]));
+ assert.throws(()=>api.suggest(bg,stls,cfg,{...adv,layerSettings:{...adv.layerSettings,finalLayerThickness:.2}},[16,16,16]));
+ const single=cube(.25,.75),one={...adv,surfaceSettings:[adv.surfaceSettings[0]]};
+ assert.deepEqual(api.suggest(bg,single,cfg,one,[21,21,21]).counts,[24,24,24]);
+ assert.deepEqual(api.suggest(bg,single,{...cfg,inside:[.2,.11,.11]},one,[20,20,20]).counts,[24,20,20]);
+ // 1/32 gap: 32 counts is aligned but not enough clearance. Increase only
+ // one separating axis to 64, retaining user minima on the other two.
+ const gap=[cube(.25,.5),cube(.53125,.75)],wide={...cfg,maxCells:200000};
+ const v=api.suggest(bg,gap,wide,adv,[32,32,32]);
+ assert.deepEqual(v.counts.slice().sort((a,b)=>a-b),[32,32,64]);assert.equal(v.plan.cellCount,65536);assert(v.nativeEligible);
+ assert(v.gaps[0].separatingAxes.some(x=>x.cells>=2));assert(v.search.candidateCounts.every(n=>n<=29));
+ assert.throws(()=>api.suggest(bg,gap,{...cfg,maxCells:65000},adv,[32,32,32]));
+ assert(src.includes("id=\"cmbRecoverySuggest\""));assert(src.includes("recoveryPreview.value.search=result.search"));
+ console.log('Bounded minimum-cell uniform search, exact alignment, disjoint gap constraints, retained point and explicit no-run preview PASS');
+}
