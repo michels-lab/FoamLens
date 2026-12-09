@@ -535,3 +535,39 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert(src.includes("id=\"cmbRecoverySuggest\""));assert(src.includes("recoveryPreview.value.search=result.search"));
  console.log('Bounded minimum-cell uniform search, exact alignment, disjoint gap constraints, retained point and explicit no-run preview PASS');
 }
+
+{
+ const api=new Function(src.slice(a,b)+'\n'+src.slice(src.indexOf('function cmbUniformBackgroundPreview('),src.indexOf('function cmbMount()'))+';return {summary:cmbFinalLayerSummary,rows:cmbExperimentLayerRows,csv:cmbExperimentLayerCsv,export:cmbExperimentExportEntries,imp:cmbImportExperiment,snapshot:cmbExperimentSnapshot}')();
+ const one='flSurface_001',two='flSurface_002',native={faces:216,averageLayers:1,thicknessM:.004,thicknessPercent:100};
+ const bad={requestedSurfaceLayers:{[one]:1},finalSurfaceLayerEvidence:{[one]:{...native,name:two,target:7,extra:'junk'}}};
+ assert.deepEqual(api.summary(bad),[{name:one,target:1,...native}]);
+ for(const target of ['1',0,9,NaN])assert.equal(api.summary({...bad,requestedSurfaceLayers:{[one]:target}}),null);
+ const axis={points:[0,1],counts:[24],grading:[1]};
+ const settings={inside:[.11,.11,.11],minLevel:0,maxLevel:0,maxCells:20000,boxes:[],surfaceSettings:[{id:1,minLevel:0,maxLevel:0,layers:1},{id:2,minLevel:0,maxLevel:0,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.004,minThickness:.001,relativeSizes:false,featureAngle:100},snapEnabled:true,transitionLayers:2,explicitFeatures:false,uniformBackground:false,diagnosticStage:'configured'};
+ const A={schema:'foamlens/snappy-experiment/1',version:'14',distribution:'Ubuntu',domain:Array(3).fill([0,1]),patches:input.patches,axes:Array(3).fill(axis),settings,source:[{path:'constant/geometry/surface_001.stl',bytes:684,sha256:'a'.repeat(64)},{path:'constant/geometry/surface_002.stl',bytes:684,sha256:'b'.repeat(64)}],plannedCells:13824,finalCells:13392,quality:'mesh-ok-reported',generationExit:0,checkMeshExit:0,concaveCells:0,qualitySummary:{concaveCells:0},layers:[{name:one,target:1,...native},{name:two,target:1,...native,averageLayers:0,thicknessM:0,thicknessPercent:0}],layerPeakLowWeightFaces:12,qualityCertified:false,diagnosticOnly:true};
+ const B={...A,layers:[{name:one,target:1,...native,averageLayers:.5,thicknessM:.002,thicknessPercent:50},{name:two,target:1,...native}],layerPeakLowWeightFaces:0};
+ const rows=api.rows(A,B),find=(p,m,rr=rows)=>rr.find(r=>r.patch===p&&r.metric===m);
+ assert.equal(rows.length,11);
+ assert.deepEqual([find(one,'meanLayers').A,find(one,'meanLayers').B,find(one,'meanLayers').delta],[1,.5,-.5]);
+ assert.equal(find(one,'meanLayers').statusB,'partial-retention');assert.equal(find(two,'meanThickness').statusA,'zero-extrusion');
+ assert.equal(find(two,'meanThickness').delta,.004);assert.equal(find(two,'meanThickness').unit,'m');
+ assert.equal(find(null,'attemptPeakLowWeightFaces').delta,-12);assert.equal(find(null,'attemptPeakLowWeightFaces').statusB,'attempt-only');assert(rows.every(r=>!r.coverageCertified));
+ const diff={...B,source:[B.source[1],B.source[0]]};assert(api.rows(A,diff).every(r=>r.delta===null));
+ const changed={...B,settings:{...B.settings,layerSettings:{...B.settings.layerSettings,finalLayerThickness:.008}}};
+ assert.equal(find(one,'reportedThickness',api.rows(A,changed)).delta,null);assert.equal(find(one,'meanThickness',api.rows(A,changed)).delta,-.002);
+ const missing={...B,layers:null,layerPeakLowWeightFaces:null};assert.equal(find(one,'meanLayers',api.rows(A,missing)).B,null);
+ const prefix={...B,settings:{...B.settings,diagnosticStage:'snapped'},layers:null,layerPeakLowWeightFaces:null};
+ assert.equal(find(one,'meanLayers',api.rows(A,prefix)).statusB,'not-executed');
+ const failed={...B,generationExit:1};assert.equal(find(one,'meanLayers',api.rows(A,failed)).B,null);
+ assert.equal(find(null,'attemptPeakLowWeightFaces',api.rows(A,failed)).B,null);
+ const noRequest={...B,settings:{...B.settings,surfaceSettings:[]},layers:null,layerPeakLowWeightFaces:null};assert.equal(find(one,'requestedLayers',api.rows(A,noRequest)).statusB,'not-requested');
+ const entries=api.export(A,B),csv=entries.find(x=>x.name==='layers.csv').data,comp=JSON.parse(entries.find(x=>x.name==='comparison.json').data);
+ assert.equal(comp.layerRows.length,11);assert(csv.includes('"flSurface_001","meanLayers","layers",1,0.5,-0.5'));
+ assert(csv.includes('"flSurface_002","meanThickness","m",0,0.004,0.004'));
+ assert(api.csv(api.rows(A,missing)).includes('"flSurface_001","meanLayers","layers",1,,,'));
+ assert.equal(api.imp(A).layerPeakLowWeightFaces,12);
+ assert.equal(api.imp({...A,layerPeakLowWeightFaces:undefined}).layerPeakLowWeightFaces,null);
+ assert.throws(()=>api.imp({...A,layerPeakLowWeightFaces:-1}));assert.throws(()=>api.imp({...A,generationExit:1}));
+ assert.throws(()=>api.imp({...prefix,layerPeakLowWeightFaces:1}));assert.throws(()=>api.imp({...noRequest,layerPeakLowWeightFaces:1}));
+ console.log('Per-patch A/B layer receipt identity, native stage/failure guards, missing-vs-zero, physical units, attempted defects and CSV PASS');
+}

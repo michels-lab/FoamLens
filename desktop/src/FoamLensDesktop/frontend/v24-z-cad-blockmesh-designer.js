@@ -561,12 +561,13 @@ function cmbSnappyDefects(r){
 }
 function cmbFinalLayerSummary(r){
  const requested=r?.requestedSurfaceLayers||{},actual=r?.finalSurfaceLayerEvidence;
- if(!Object.keys(requested).length)return null;
+ if(typeof requested!=='object'||Array.isArray(requested)||!Object.keys(requested).length)return null;
  if(!actual||typeof actual!=='object'||Array.isArray(actual)||Object.keys(actual).length!==Object.keys(requested).length)return null;
  const rows=[];
  for(const [name,target] of Object.entries(requested)){
-  const a=actual[name];if(!a||!Number.isSafeInteger(a.faces)||a.faces<=0||!Number.isFinite(a.averageLayers)||a.averageLayers<0||a.averageLayers>target||!Number.isFinite(a.thicknessM)||a.thicknessM<0||!Number.isFinite(a.thicknessPercent)||a.thicknessPercent<0)return null;
-  rows.push({name,target,...a})
+  const a=actual[name];if(!Number.isSafeInteger(target)||target<1||target>8||!Object.hasOwn(actual,name)||!a||!Number.isSafeInteger(a.faces)||a.faces<=0||!Number.isFinite(a.averageLayers)||a.averageLayers<0||a.averageLayers>target||!Number.isFinite(a.thicknessM)||a.thicknessM<0||!Number.isFinite(a.thicknessPercent)||a.thicknessPercent<0)return null;
+  // Native row data may not overwrite the requested patch identity/target.
+  rows.push({name,target,faces:a.faces,averageLayers:a.averageLayers,thicknessM:a.thicknessM,thicknessPercent:a.thicknessPercent})
  }
  return rows
 }
@@ -648,7 +649,7 @@ function cmbExperimentSnapshot(r,payload){
  const count=v=>Number.isSafeInteger(v)&&v>0?v:null;
  const source=sourceVerified?files.map(v=>({path:v.path,bytes:v.bytes,sha256:v.sha256})).sort((a,b)=>a.path.localeCompare(b.path)):null;
  const domain=payload.axes.map(a=>[a.points[0],a.points.at(-1)]),qualitySummary=cmbQualitySummary(r);
- return JSON.parse(JSON.stringify({schema:'foamlens/snappy-experiment/1',version:r.version||null,distribution:r.distribution||null,domain,patches:payload.patches,axes:payload.axes,settings,source,plannedCells:count(r.plannedCells),finalCells:count(r.nativeFinalCells),quality:r.qualityStatus||'undetermined',generationExit:r.generationExit??null,checkMeshExit:r.checkMeshExit??null,concaveCells:qualitySummary?.concaveCells??count(r.nativeConcaveCells),qualitySummary,layers:cmbFinalLayerSummary(r),refinementLevelStatus:r.refinementLevelStatus||'unavailable',qualityCertified:false,diagnosticOnly:true}));
+ return JSON.parse(JSON.stringify({schema:'foamlens/snappy-experiment/1',version:r.version||null,distribution:r.distribution||null,domain,patches:payload.patches,axes:payload.axes,settings,source,plannedCells:count(r.plannedCells),finalCells:count(r.nativeFinalCells),quality:r.qualityStatus||'undetermined',generationExit:r.generationExit??null,checkMeshExit:r.checkMeshExit??null,concaveCells:qualitySummary?.concaveCells??count(r.nativeConcaveCells),qualitySummary,layers:r.generationExit===0&&r.layerStageEnabled!==false?cmbFinalLayerSummary(r):null,layerPeakLowWeightFaces:r.generationExit===0&&r.layerStageEnabled!==false&&Number.isSafeInteger(r.layerPeakLowWeightFaces)&&r.layerPeakLowWeightFaces>=0?r.layerPeakLowWeightFaces:null,refinementLevelStatus:r.refinementLevelStatus||'unavailable',qualityCertified:false,diagnosticOnly:true}));
 }
 function cmbCompareExperiments(a,b){
  if(!a||!b)return null;
@@ -706,7 +707,8 @@ function cmbImportExperiment(e){
   cmbLayerSettingsText(s.layerSettings),s.snapEnabled,s.transitionLayers,s.explicitFeatures);
  if(s.uniformBackground)cmbUniformBackgroundPreview(plan,cfg,advanced);
  const stage=Object.hasOwn(s,'diagnosticStage')?cmbStagePlan({...advanced,diagnosticStage:s.diagnosticStage}):null;
- if(stage&&!stage.layerStageEnabled&&e.layers!=null)throw Error('Layer evidence incompatible with diagnostic prefix');
+ if(stage&&!stage.layerStageEnabled&&(e.layers!=null||e.layerPeakLowWeightFaces!=null))throw Error('Layer evidence incompatible with diagnostic prefix');
+ if((e.layers!=null||e.layerPeakLowWeightFaces!=null)&&e.generationExit!==0)throw Error('Layer evidence requires successful native generation');
  const integer=(v,zero=false)=>{if(v===null||v===undefined)return null;if(!Number.isSafeInteger(v)||v<(zero?0:1))throw Error('Invalid saved count');return v};
  const planned=integer(e.plannedCells),final=integer(e.finalCells),concave=integer(e.concaveCells,true);
  if(planned!==(s.uniformBackground?cmbUniformBackgroundPreview(plan,cfg,advanced).cells:plan.cellCount))throw Error('Saved planned cell count differs from configuration');
@@ -718,6 +720,8 @@ function cmbImportExperiment(e){
  if(e.qualitySummary!=null&&(!summary||Object.keys(summary).length!==Object.keys(e.qualitySummary).length))throw Error('Invalid saved quality summary');
  if(summary?.concaveCells!=null&&summary.concaveCells!==concave)throw Error('Conflicting saved concavity');
  const targets=new Map(advanced.surfaceSettings.filter(v=>v.layers>0).map(v=>['flSurface_'+String(v.id).padStart(3,'0'),v.layers]));
+ const layerPeakLowWeightFaces=integer(e.layerPeakLowWeightFaces,true);
+ if(layerPeakLowWeightFaces!==null&&(!targets.size||!advanced.snapEnabled))throw Error('Attempted layer defects without a layer request');
  const layers=e.layers==null?null:(()=>{
   if(!Array.isArray(e.layers)||e.layers.length!==targets.size)throw Error('Invalid saved layers');
   const seen=new Set();return e.layers.map(v=>{
@@ -725,7 +729,7 @@ function cmbImportExperiment(e){
    seen.add(v.name);return {name:v.name,target:v.target,faces:v.faces,averageLayers:v.averageLayers,thicknessM:v.thicknessM,thicknessPercent:v.thicknessPercent}
   })
  })();
- return {schema:e.schema,version:e.version,distribution:e.distribution,domain:plan.axes.map(v=>[v.points[0],v.points.at(-1)]),patches:plan.boundary.map(v=>v.name),axes:plan.axes,settings:{...cfg,...advanced,uniformBackground:s.uniformBackground,...(stage?{diagnosticStage:stage.diagnosticStage}:{})},source,plannedCells:planned,finalCells:final,quality:e.quality,generationExit:exit(e.generationExit),checkMeshExit:exit(e.checkMeshExit),concaveCells:concave,qualitySummary:summary,layers,refinementLevelStatus:text(e.refinementLevelStatus)||'unavailable',qualityCertified:false,diagnosticOnly:true,importedRecord:true};
+ return {schema:e.schema,version:e.version,distribution:e.distribution,domain:plan.axes.map(v=>[v.points[0],v.points.at(-1)]),patches:plan.boundary.map(v=>v.name),axes:plan.axes,settings:{...cfg,...advanced,uniformBackground:s.uniformBackground,...(stage?{diagnosticStage:stage.diagnosticStage}:{})},source,plannedCells:planned,finalCells:final,quality:e.quality,generationExit:exit(e.generationExit),checkMeshExit:exit(e.checkMeshExit),concaveCells:concave,qualitySummary:summary,layers,layerPeakLowWeightFaces,refinementLevelStatus:text(e.refinementLevelStatus)||'unavailable',qualityCertified:false,diagnosticOnly:true,importedRecord:true};
 }
 function cmbImportExperimentFile(value,slot){
  if(slot==='both'){
@@ -736,16 +740,57 @@ function cmbImportExperimentFile(value,slot){
  if(slot!=='A'&&slot!=='B')throw Error('Invalid experiment slot');
  return {[slot]:cmbImportExperiment(value)}
 }
+// Native layer table comparison is separate from checkMesh and from
+// per-face coverage. A patch name alone cannot establish CAD identity.
+function cmbExperimentLayerRows(a,b){
+ const context=cmbCompareExperiments(a,b),records=[a,b];
+ const targets=e=>new Map((e?.settings?.surfaceSettings||[]).filter(v=>Number.isSafeInteger(v.id)&&v.id>=1&&v.id<=8&&Number.isSafeInteger(v.layers)&&v.layers>0&&v.layers<=8).map(v=>['flSurface_'+String(v.id).padStart(3,'0'),v.layers]));
+ const maps=records.map(targets),names=[...new Set(maps.flatMap(m=>[...m.keys()]))].sort();
+ function side(e,target,name){
+  if(!e)return {status:'unavailable',target:null,row:null};
+  if(target==null)return {status:'not-requested',target:null,row:null};
+  if(e.settings?.snapEnabled===false||['castellated','snapped'].includes(e.settings?.diagnosticStage))return {status:'not-executed',target,row:null};
+  const matching=(Array.isArray(e.layers)?e.layers:[]).filter(v=>v?.name===name);
+  const row=matching.length===1?matching[0]:null;
+  if(e.generationExit!==0||!row||row.target!==target||!Number.isSafeInteger(row.faces)||row.faces<=0||![row.averageLayers,row.thicknessM,row.thicknessPercent].every(Number.isFinite)||row.averageLayers<0||row.averageLayers>target||row.thicknessM<0||row.thicknessPercent<0)return {status:'unavailable',target,row:null};
+  const status=row.averageLayers<=0||row.thicknessM<=0?'zero-extrusion':row.averageLayers<target?'partial-retention':'mean-target-reported';
+  return {status,target,row}
+ }
+ const layerControls=e=>{const v=e?.settings?.layerSettings;return v?[v.relativeSizes??true,v.expansionRatio,v.finalLayerThickness,v.minThickness]:null};
+ const equalSizing=!!a&&!!b&&layerControls(a)!==null&&JSON.stringify(layerControls(a))===JSON.stringify(layerControls(b));
+ const fields=[['requestedLayers','layers','target'],['reportedFaces','faces','faces'],['meanLayers','layers','averageLayers'],['meanThickness','m','thicknessM'],['reportedThickness','%','thicknessPercent']];
+ const rows=[];
+ for(const name of names){
+  const A=side(a,maps[0].get(name),name),B=side(b,maps[1].get(name),name);
+  for(const [metric,unit,key] of fields){
+   const x=key==='target'?A.target:A.row?.[key],y=key==='target'?B.target:B.row?.[key];
+   const v=Number.isFinite(x)?x:null,w=Number.isFinite(y)?y:null;
+   const comparable=context?.sameContext===true&&(metric!=='reportedThickness'||equalSizing&&A.target===B.target);
+   rows.push({patch:name,metric,unit,A:v,B:w,delta:comparable&&v!==null&&w!==null?w-v:null,statusA:A.status,statusB:B.status,coverageCertified:false})
+  }
+ }
+ if(names.length){
+  const peak=e=>e&&e.generationExit===0&&e.settings?.snapEnabled!==false&&!['castellated','snapped'].includes(e.settings?.diagnosticStage)&&Number.isSafeInteger(e.layerPeakLowWeightFaces)&&e.layerPeakLowWeightFaces>=0?e.layerPeakLowWeightFaces:null;
+  const A=peak(a),B=peak(b);
+  rows.push({patch:null,metric:'attemptPeakLowWeightFaces',unit:'faces',A,B,delta:context?.sameContext===true&&A!==null&&B!==null?B-A:null,statusA:A===null?'unavailable':'attempt-only',statusB:B===null?'unavailable':'attempt-only',coverageCertified:false})
+ }
+ return rows
+}
+function cmbExperimentLayerCsv(rows){
+ const cell=v=>v==null?'':typeof v==='number'?String(v):'"'+String(v).replaceAll('"','""')+'"';
+ return ['patch,metric,unit,A,B,delta_B_minus_A,status_A,status_B,coverage_certified',...rows.map(v=>[v.patch,v.metric,v.unit,v.A,v.B,v.delta,v.statusA,v.statusB,false].map(cell).join(','))].join('\r\n')+'\r\n'
+}
 function cmbExperimentExportEntries(a,b){
  if(!a&&!b)throw Error('Save an experiment first');
- const json=v=>JSON.stringify(v,null,2)+'\n',entries=[];
+ const json=v=>JSON.stringify(v,null,2)+'\n',entries=[],layerRows=cmbExperimentLayerRows(a,b);
  if(a)entries.push({name:'experiment-A.json',data:json(a)});
  if(b)entries.push({name:'experiment-B.json',data:json(b)});
  if(a&&b){
   const rows=cmbExperimentRows(a,b),changes=cmbExperimentChanges(a,b);
-  entries.push({name:'comparison.json',data:json({schema:'foamlens/snappy-comparison/1',A:a,B:b,comparison:cmbCompareExperiments(a,b),rows,changes})},{name:'metrics.csv',data:cmbExperimentCsv(rows)},{name:'changed-parameters.json',data:json(changes)});
+  entries.push({name:'comparison.json',data:json({schema:'foamlens/snappy-comparison/1',A:a,B:b,comparison:cmbCompareExperiments(a,b),rows,layerRows,changes})},{name:'metrics.csv',data:cmbExperimentCsv(rows)},{name:'changed-parameters.json',data:json(changes)});
  }else entries.push({name:'metrics.csv',data:cmbExperimentCsv(cmbExperimentRows(a,b))});
- entries.push({name:'README.txt',data:'Diagnostic records only. Reimport experiment-A.json or experiment-B.json separately, or comparison.json as both. Blank CSV means unavailable/incomparable, never zero. Fraction = defect count / final cells. No solver certification. Full mesh and native logs must be exported separately.\n'});
+ if(layerRows.length)entries.push({name:'layers.csv',data:cmbExperimentLayerCsv(layerRows)});
+ entries.push({name:'README.txt',data:'Diagnostic records only. Reimport experiment-A.json or experiment-B.json separately, or comparison.json as both. Blank CSV means unavailable/incomparable, never zero. Fraction = defect count / final cells. Layer means and thickness percent are NOT per-face coverage. Attempt peak = maximum observed low interpolation-weight faces during layer addition, not final defects. No solver certification. Full mesh and native logs must be exported separately.\n'});
  return entries
 }
 function cmbExperimentChanges(a,b){
@@ -872,8 +917,11 @@ function cmbMount(){
    const fmt=v=>v==null?'—':String(v),summary=(key,v)=>key+': '+(v?'Foundation '+fmt(v.version)+' · '+fmt(v.distribution)+' · '+(Object.hasOwn(v.settings,'diagnosticStage')?cmbStagePlan(v.settings).plannedSnappyStage:cgUi('stage not recorded','etapa no registrada'))+' · '+v.quality+' · '+cgUi('background → final cells: ','celdas fondo → finales: ')+fmt(v.plannedCells)+' → '+fmt(v.finalCells)+' · '+cgUi('concave: ','cóncavas: ')+fmt(v.concaveCells)+' · '+(v.layers?v.layers.map(x=>x.name+' '+x.averageLayers+'/'+x.target).join(', '):cgUi('layer evidence unavailable','evidencia de capas no disponible')):cgUi('not saved','sin guardar'));
    const q=cmbCompareExperiments(experimentA,experimentB);
    const metrics=[['maxAspectRatio','Aspect ratio max','Relación de aspecto máx.'],['maxNonOrthogonalityDeg','Non-orthogonality max [deg]','No ortogonalidad máx. [°]'],['meanNonOrthogonalityDeg','Non-orthogonality mean [deg]','No ortogonalidad media [°]'],['maxSkewness','Skewness max','Skewness máx.'],['minDeterminant','Determinant min','Determinante mín.'],['minFaceWeight','Face weight min','Peso de cara mín.'],['minFaceVolumeRatio','Face volume ratio min','Relación de volumen mín.'],['concaveCells','Concave cells','Celdas cóncavas'],['underdeterminedCells','Underdetermined cells','Celdas indeterminadas']];
-   const mf=v=>v==null?'—':Number(v.toPrecision(7)).toString(),values=cmbExperimentRows(experimentA,experimentB),metricLines=experimentA||experimentB?values.map(v=>{const m=metrics.find(k=>k[0]===v.metric);return (m?cgUi(m[1],m[2]):v.metric)+' ['+v.unit+']: A '+mf(v.A)+' | B '+mf(v.B)+' | Δ '+mf(v.delta)}):[];const changes=cmbExperimentChanges(experimentA,experimentB);
-   el('cmbExpSummary').textContent=[summary('A',experimentA),summary('B',experimentB),q?(q.sameSource===null?cgUi('CAD identity unavailable.','Identidad CAD no disponible.'):q.sameSource?cgUi('Same staged CAD bytes.','Mismos bytes CAD de entrada.'):cgUi('Different staged CAD bytes.','Bytes CAD de entrada diferentes.'))+' '+(q.sameContext?cgUi('Comparable recorded context; B−A background/final/concave: ','Contexto registrado comparable; B−A fondo/final/cóncavas: ')+[q.plannedDelta,q.finalDelta,q.concaveDelta].map(fmt).join(' / '):cgUi('Context differs or is unavailable; deltas withheld.','Contexto diferente o no disponible; diferencias omitidas.')):'',cgUi('Diagnostic only; matching recorded context is not scientific equivalence.','Solo diagnóstico; contexto registrado coincidente no implica equivalencia científica.'),...(q?.stageComparison?[q.stageComparison.isolatedPrefixComparison?cgUi('Same recorded configuration; distinct stage prefixes with determinate native quality. Compare defect counts, not cell IDs.','Misma configuración registrada; distintos prefijos con calidad nativa determinada. Compara conteos de defectos, no IDs de celdas.'):cgUi('Stage comparison not isolated or native evidence incomplete.','Comparación de etapas no aislada o evidencia nativa incompleta.')]:[]),...metricLines,...(changes.length?[cgUi('Changed parameters: ','Parámetros diferentes: ')+changes.map(v=>v.parameter).join(', ')]:[]),...(experimentA?.importedRecord||experimentB?.importedRecord?[cgUi('Imported record: contents validated, original execution not independently authenticated.','Registro importado: contenido validado, ejecución original no autenticada independientemente.')]:[])].filter(Boolean).join('\n');
+   const mf=v=>v==null?'—':Number(v.toPrecision(7)).toString(),values=cmbExperimentRows(experimentA,experimentB),metricLines=experimentA||experimentB?values.map(v=>{const m=metrics.find(k=>k[0]===v.metric);return (m?cgUi(m[1],m[2]):v.metric)+' ['+v.unit+']: A '+mf(v.A)+' | B '+mf(v.B)+' | Δ '+mf(v.delta)}):[];const changes=cmbExperimentChanges(experimentA,experimentB),layerRows=cmbExperimentLayerRows(experimentA,experimentB);
+   const layerLabels={requestedLayers:cgUi('Requested layers','Capas solicitadas'),reportedFaces:cgUi('Reported patch faces','Caras reportadas'),meanLayers:cgUi('Mean retained layers','Capas medias retenidas'),meanThickness:cgUi('Mean thickness','Espesor medio'),reportedThickness:cgUi('Reported thickness percent (not coverage)','Porcentaje de espesor (no cobertura)'),attemptPeakLowWeightFaces:cgUi('Attempt peak low-weight faces (not final)','Pico de caras de bajo peso durante intento (no final)')};
+   const layerStatus=s=>({'not-requested':cgUi('not requested','no solicitadas'),'not-executed':cgUi('not executed','no ejecutadas'),'unavailable':cgUi('unavailable','no disponible'),'zero-extrusion':cgUi('zero extrusion','extrusión nula'),'partial-retention':cgUi('partial retention','retención parcial'),'mean-target-reported':cgUi('mean target reported','media objetivo reportada'),'attempt-only':cgUi('attempt only','solo intento')}[s]||s);
+   const layerLines=layerRows.map(v=>(v.patch?v.patch+' · ':'')+layerLabels[v.metric]+' ['+v.unit+']: A '+mf(v.A)+' ('+layerStatus(v.statusA)+') | B '+mf(v.B)+' ('+layerStatus(v.statusB)+') | Δ '+mf(v.delta));
+   el('cmbExpSummary').textContent=[summary('A',experimentA),summary('B',experimentB),q?(q.sameSource===null?cgUi('CAD identity unavailable.','Identidad CAD no disponible.'):q.sameSource?cgUi('Same staged CAD bytes.','Mismos bytes CAD de entrada.'):cgUi('Different staged CAD bytes.','Bytes CAD de entrada diferentes.'))+' '+(q.sameContext?cgUi('Comparable recorded context; B−A background/final/concave: ','Contexto registrado comparable; B−A fondo/final/cóncavas: ')+[q.plannedDelta,q.finalDelta,q.concaveDelta].map(fmt).join(' / '):cgUi('Context differs or is unavailable; deltas withheld.','Contexto diferente o no disponible; diferencias omitidas.')):'',cgUi('Diagnostic only; matching recorded context is not scientific equivalence.','Solo diagnóstico; contexto registrado coincidente no implica equivalencia científica.'),...(q?.stageComparison?[q.stageComparison.isolatedPrefixComparison?cgUi('Same recorded configuration; distinct stage prefixes with determinate native quality. Compare defect counts, not cell IDs.','Misma configuración registrada; distintos prefijos con calidad nativa determinada. Compara conteos de defectos, no IDs de celdas.'):cgUi('Stage comparison not isolated or native evidence incomplete.','Comparación de etapas no aislada o evidencia nativa incompleta.')]:[]),...metricLines,...(layerLines.length?[cgUi('Layer comparison (native patch means, not face coverage):','Comparación de capas (medias nativas por superficie, no cobertura de caras):'),...layerLines]:[]),...(changes.length?[cgUi('Changed parameters: ','Parámetros diferentes: ')+changes.map(v=>v.parameter).join(', ')]:[]),...(experimentA?.importedRecord||experimentB?.importedRecord?[cgUi('Imported record: contents validated, original execution not independently authenticated.','Registro importado: contenido validado, ejecución original no autenticada independientemente.')]:[])].filter(Boolean).join('\n');
   }
   el('cmbSaveExpA').onclick=()=>{if(currentExperiment&&!nativeTask){experimentRevision++;experimentA=currentExperiment;updateExperimentButtons()}};
   el('cmbSaveExpB').onclick=()=>{if(currentExperiment&&!nativeTask){experimentRevision++;experimentB=currentExperiment;updateExperimentButtons()}};
