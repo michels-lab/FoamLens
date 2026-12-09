@@ -255,3 +255,27 @@ test('G37 artifact receipt uses the selected record, never PowerShell automatic 
  assert.match(wf,/ScriptBlock|scriptblock/);
  assert.match(wf,/regression did not reproduce the old Matches collision/);
 });
+
+test('final native acceptance requires six distinct case-sensitive mode/cycle pairs with real booleans and exact numerical witness',()=>{
+ const guard=w=>{
+  const block=w.split('# BEGIN G37 exact cycle receipt block (executed by PowerShell regression)')[1]?.split('# END G37 exact cycle receipt block')[0]||'';
+  assert.match(block,/foreach\(\$mode in @\('portable','installed'\)\)/);
+  assert.match(block,/foreach\(\$cycle in 1\.\.3\)/);
+  assert.match(block,/\$_.mode -ceq \$mode -and \(\$_.cycle -is \[int\] -or \$_.cycle -is \[long\]\) -and \$_.cycle -eq \$cycle/);
+  assert.match(block,/\$cycleRecords.Count -ne 1/);
+  assert.match(block,/\$record\.\$flag -isnot \[bool\] -or -not \$record\.\$flag/);
+  for(const flag of ['originalProductNativeExit','measuredB13MetalAndMoldOriginalSource','originalTimeSeriesWideAndCompactScreenshots','realFieldPlayWide1140AndCompact640','bothOriginalWebView2FieldPng','sourceAndPngEvidencePassed','originalMetalMoldShaUnchangedPerStart','originalFieldWideAndCompactPngCrcDecoded'])assert.ok(block.includes("'"+flag+"'"));
+  assert.match(block,/\$expectedNumeric=\(\$mode -ceq 'portable' -and \$cycle -eq 1\)/);
+  assert.match(block,/\$record.originalB13TwoRegionTimeSeriesNumbersVerified -isnot \[bool\] -or \$record.originalB13TwoRegionTimeSeriesNumbersVerified -ne \$expectedNumeric/);
+ };
+ guard(wf);
+ for(const broken of [
+  wf.replace('$cycleRecords.Count -ne 1','$false'),
+  wf.replace('$_.mode -ceq $mode','$_.mode -eq $mode'),
+  wf.replace('($_.cycle -is [int] -or $_.cycle -is [long]) -and ',''),
+  wf.replace('$record.$flag -isnot [bool] -or ',''),
+  wf.replace("$expectedNumeric=($mode -ceq 'portable' -and $cycle -eq 1)","$expectedNumeric=$true"),
+  wf.replace("'realFieldPlayWide1140AndCompact640',","")
+ ])assert.throws(()=>guard(broken));
+ assert.match(wf,/malformed native cycle receipt accepted/);
+});
