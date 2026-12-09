@@ -129,7 +129,7 @@ For any tracked Michel's Lab task, return enough machine-readable continuation c
 
 Do not list planned tests/builds/device checks as completed validation. If required validation was not performed, the task must be released/handed back with that work pending rather than described as complete.
 
-<!-- MICHELSLAB_SHARED_CONTRACT_BEGIN id=child-agent-core version=2026-10-21.1 -->
+<!-- MICHELSLAB_SHARED_CONTRACT_BEGIN id=child-agent-core version=2026-12-09.1 -->
 # Michel's Lab shared child-agent contract
 
 This managed block is cross-project policy. Repository-specific instructions may add stricter local rules outside this block, but they must not weaken or contradict it.
@@ -145,6 +145,12 @@ Before and after each substantial work block tell the owner **overall estimated 
 - Do not silently invent a conflicting local Michel's Lab rule.
 - Never commit secrets, credentials, signing material, private tokens or passwords.
 - Historical green CI is not proof for the current commit.
+
+## Persistent user data and recovery (owner mandate 2026-12-09)
+
+- Apply `standards/DATA_PERSISTENCE_AND_RECOVERY_STANDARD.md` in the master authority. Separate permanent user state from disposable cache and temporary files; never use cache, Temp, installer directory or browser cache as the sole durable copy.
+- Maintain verified automatic local recovery generations, owner-directed export/import and recovery preview for non-recreatable user data; use platform-private durable paths, atomic writes, validated migrations and rollback. Never store raw credentials in backups. Recovery must not silently enable hazardous actions, overwrite newer data or reset a damaged store.
+- Prove cache removal, process interruption, corrupt/absent primary, backup restore and upgrade preservation against synthetic isolated profiles, with exact-head evidence. A backup file, path convention or green unrelated CI alone is not recovery proof. Missing data-protection evidence blocks the affected data-changing release; owner acceptance stays separate.
 
 ## Mandatory cross-product isolation
 
