@@ -776,10 +776,10 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
   assert.equal(list[2].time,0,'Real zero remains valid');
   nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
-  const a=animationSource.indexOf('function vaSelectedFrameIndex('),b=animationSource.indexOf('async function vaExport(',a);
-  const index=new Function(animationSource.slice(a,b)+';return vaSelectedFrameIndex')();
-  assert.equal(index('0',9),0,'Explicit first-frame end must not expand to entire timeline');
-  assert.equal(index('',9),9);assert.equal(index('bad',9),9);assert.equal(index('-1',9),9);
+  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
+  const selection=new Function(animationSource.slice(a,b)+';return vaFrameSelection')();
+  assert.equal(selection([0,1,2],'0','0','1').end,0,'Explicit first-frame end must not expand to entire timeline');
+  assert.throws(()=>selection([0,1,2],'0','bad','1'));assert.throws(()=>selection([0,1,2],'0','-1','1'));
   assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
   assert(animationSource.includes('sourceTime:supports[k].sourceTime'),'Unknown or derived view time cannot be serialized as a measured timestamp');
 });
@@ -3026,3 +3026,41 @@ test('Video time provenance distinguishes original, nearest, interpolated, indep
  const legend=new Function(animationSource.slice(e,f)+';return vaLegendEvidence')();
  const base={region:'metal',time:4,min:300,max:400};assert.equal(legend(base,i,{region:'metal'}).sourceTime,null);assert.equal(legend(base,i,{region:'metal'}).renderedTime,4);assert.equal(legend({...base,region:'mold'},i,{region:'metal'}).sourceTime,4);assert.equal(legend(base,difference).sourceTime,null);
 });
+
+test('Video selectors bind exact source and physical times, not mutable catalog indices',()=>{
+ const a=animationSource.indexOf('function vaOptionTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')();
+ const key='case A|metal|T',other='case B|metal|T',times=[0,1e-11,1,2],option=(value,time,k=key)=>({value:String(value),dataset:{videoSourceKey:k},selectedOptions:[{dataset:{physicalTime:String(time)}}]});
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1,0),2);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1e-11,0),1);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1e-10,0),-1);
+ assert.equal(api.vaRebindTimeIndex(times,key,other,1,3),3);
+ assert.equal(api.vaRebindTimeIndex([],key,key,1,0),-1);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,NaN,0),-1);
+ assert.equal(api.vaOptionTime(option(0,0)),0);
+ assert(Number.isNaN(api.vaOptionTime({selectedOptions:[{dataset:{physicalTime:''}}]})));
+ assert.doesNotThrow(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(2,1)));
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(1,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0,other),option(2,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option('',0),option(2,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(3,2+1e-11)),/timeline changed/);
+ assert(animationSource.includes('vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl)'));
+});
+async function testDecodedVideoReceipt(){
+ const a=animationSource.indexOf('async function vaVerifyDecodedVideo('),b=animationSource.indexOf('async function vaStopAndWait(',a);
+ const verify=new Function(animationSource.slice(a,b)+';return vaVerifyDecodedVideo')();
+ const make=(opts={})=>{
+  const events=[],video={videoWidth:1280,videoHeight:720,readyState:2,duration:.4,...opts,load(){events.push('load');if(this.src){if(this.fail)this.onerror?.();else if(!this.hang)this.onloadeddata?.()}},removeAttribute(name){events.push(name);delete this.src}};
+  const env={createVideo:()=>video,createUrl:()=>{events.push('url');return 'blob:test'},revokeUrl:url=>{assert.equal(url,'blob:test');events.push('revoke')}};
+  return {env,events,video}
+ };
+ const ok=make();assert.deepStrictEqual(await verify({},1280,720,ok.env),{decodedWidth:1280,decodedHeight:720,firstFrameDecoded:true,durationSeconds:.4});
+ assert.deepStrictEqual(ok.events,['url','load','src','load','revoke']);assert.equal(ok.video.onloadeddata,null);
+ const unknown=make({duration:Infinity});assert.equal((await verify({},1280,720,unknown.env)).durationSeconds,null);
+ for(const [opts,pattern] of [[{videoWidth:1279},/dimensions/],[{readyState:1},/frame availability/],[{fail:true,error:{code:3}},/could not be decoded/],[{hang:true},/timed out/]]){
+   const failed=make(opts);await assert.rejects(()=>verify({},1280,720,failed.env,1),pattern);assert(failed.events.includes('revoke'));assert.equal(failed.video.onerror,null)
+ }
+ assert(animationSource.includes('await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan)'));
+ assert(animationSource.includes('container:ext,...media,...decoded,captureMode:'));
+}
+testDecodedVideoReceipt().then(()=>console.log('Actual video decode receipt, mismatch/error/timeout and URL cleanup PASS')).catch(e=>{console.error(e);process.exitCode=1});
