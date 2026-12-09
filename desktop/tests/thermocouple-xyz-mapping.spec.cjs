@@ -219,3 +219,30 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  near(x(fine,1.5e-13).value,315);
  assert.equal(x(fine,-1e-14),null);
 }
+
+{
+
+ // Malformed containment evidence must never certify a physical mapping.
+ for(const bad of [{...mapped,pointM:[NaN,.3,.4]},{...mapped,pointM:[]},{...mapped,pointM:[.2,,.4]},{...mapped,pointM:[.2,.3,.4,0]},{...mapped,cellId:-1},{...mapped,cellId:undefined},{...mapped,verified:'true'},{...mapped,pointM:['0.2',.3,.4]}]){
+  assert(!api.compare(sim,exp,{...config,location:bad}).valid);
+  assert(!api.compare(sim,exp,{...config,probeLocation:bad}).valid);
+ }
+ for(const unit of ['constructor','toString','__proto__'])assert.equal(api.xyz([1,2,3],unit),null);
+ assert.equal(api.xyz([1,,3],'m'),null);
+ assert(!api.locate(mesh,[.2,,.4],()=>true,()=>[0]).verified);
+ assert(!api.locate({...mesh,cellCount:1.5},point,()=>true,()=>[0]).verified);
+ // Synthetic numeric stress only; these magnitudes are not physical experiment claims.
+ const extreme=api.compare(history('a',point,[0,1,2],[1e160,1e160,1e160]),{...exp,y:[0,0,0]},config);
+ assert(extreme.valid,extreme.reason);
+ for(const value of [extreme.metrics.rmse,extreme.metrics.mae,extreme.temporal.metrics.rmseK,extreme.temporal.metrics.maeK])assert(Math.abs(value/1e160-1)<1e-14);
+ const core=new Function(source.slice(p,q)+';return {temporal:tcTemporalEvidence,thresholds:tcThresholdEvidence,interpolate:tcInterpolate}')();
+ const crossed=core.temporal([[0,0],[2,2e160]],[[0,1e160],[2,1e160]],0,2);
+ assert(Math.abs(crossed.metrics.maeK/1e160-.5)<1e-14);
+ assert(Math.abs(crossed.metrics.rmseK/1e160-Math.sqrt(1/3))<1e-14);
+ assert.equal(crossed.metrics.biasK,0);
+ const rate=core.temporal([[0,1e160],[1e160,0]],[[0,0],[1e160,0]],0,1e160);
+ assert.equal(rate.metrics.coolingRateMAEKPerS,1);
+ assert.equal(core.thresholds([[0,0],[1e160,1e160]],[[0,0],[1e160,0]],[5e159],0,1e160).events[0].estimatedTimeS,5e159);
+ assert.equal(core.interpolate([[-1e308,0],[1e308,100]],0).value,50);
+
+}

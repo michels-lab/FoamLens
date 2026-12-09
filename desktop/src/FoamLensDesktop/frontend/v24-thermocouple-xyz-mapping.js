@@ -8,10 +8,11 @@ function tcNumber(v){
   if(typeof v!=='string'||!v.trim()||!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(v.trim()))return NaN;
   const n=Number(v);return Number.isFinite(n)?n:NaN
 }
-function tcLengthScale(u){return {m:1,mm:.001,cm:.01}[String(u||'').trim()]||null}
+function tcLengthScale(u){const v=String(u||'').trim();return v==='m'?1:v==='mm'?.001:v==='cm'?.01:null}
+function tcDenseXYZ(v){return Array.isArray(v)&&v.length===3&&[0,1,2].every(i=>Number.isFinite(v[i]))}
 function tcXYZ(input,unit){
-  const k=tcLengthScale(unit),v=Array.isArray(input)?input:[],n=v.map(tcNumber);
-  return k&&n.length===3&&n.every(Number.isFinite)?n.map(x=>x*k):null
+  const k=tcLengthScale(unit),v=Array.isArray(input)?input:[],n=[0,1,2].map(i=>tcNumber(v[i]));
+  return k&&v.length===3&&tcDenseXYZ(n)?n.map(x=>x*k):null
 }
 function tcTempUnit(u){
   const v=String(u||'').trim().toLowerCase();
@@ -47,7 +48,10 @@ function tcFamily(s){
   return parts[0]==='field3d-probe-history'&&parts.length>=7
     ? [parts[3],parts[4]].join('|') : ''
 }
-function tcProbePoint(s){return Array.isArray(s?.probePoint)&&s.probePoint.length===3&&s.probePoint.every(v=>Number.isFinite(tcNumber(v)))?s.probePoint.map(tcNumber):null}
+function tcProbePoint(s){return tcXYZ(s?.probePoint,'m')}
+function tcContainmentEvidence(loc,point){
+ return loc?.verified===true&&loc.status==='contained'&&Number.isSafeInteger(loc.cellId)&&loc.cellId>=0&&tcDenseXYZ(loc.pointM)&&tcDenseXYZ(point)&&Math.hypot(...loc.pointM.map((v,i)=>v-point[i]))<=1e-9
+}
 function tcSeriesPairs(t,y){
   if(!Array.isArray(t)||!Array.isArray(y)||t.length!==y.length||t.length<2)return null;
   const pts=[];
@@ -61,15 +65,15 @@ function tcSeriesPairs(t,y){
 }
 function tcLocate(mesh,xyz,contains,nearby){
   const error=(status,reason)=>({status,reason,cellId:null,centerDistanceM:null,pointM:xyz||null,verified:false});
-  if(!mesh||!xyz||xyz.length!==3||!xyz.every(Number.isFinite))return error('unavailable','No verified 3D mesh and physical XYZ');
+  if(!mesh||!tcDenseXYZ(xyz))return error('unavailable','No verified 3D mesh and physical XYZ');
   const lo=mesh.boundsMin,hi=mesh.boundsMax;
   if(!lo||!hi||lo.length<3||hi.length<3||![...lo,...hi].every(Number.isFinite))
     return error('unavailable','Mesh bounds not available');
   if(xyz.some((v,i)=>v<lo[i]||v>hi[i]))return error('outside-bounds','XYZ outside source mesh bounding box');
-  if(typeof contains!=='function'||!mesh.owners?.length||!mesh.faceOffsets?.length||!mesh.cellCount)
+  if(typeof contains!=='function'||!mesh.owners?.length||!mesh.faceOffsets?.length||!Number.isSafeInteger(mesh.cellCount)||mesh.cellCount<=0)
     return error('unverified','Bounding box is not a cell containment test; face topology not available');
   // Only a proven containing polyhedral cell can be used; nearest center alone is insufficient.
-  const n=Math.floor(Number(mesh.cellCount));
+  const n=mesh.cellCount;
   const candidates=typeof nearby==='function'?nearby(xyz):null;
   const list=Array.isArray(candidates)&&candidates.length?candidates:(n<=10000?Array.from({length:n},(_,i)=>i):[]);
   if(!list.length)return error('unverified','Cell search exhausted or incomplete; cannot prove membership');
@@ -89,14 +93,16 @@ function tcInterpolate(p,t){
   if(p.length<2||t<p[0][0]||t>p.at(-1)[0])return null;
   let l=0,r=p.length-1;
   while(l<=r){
-    const m=(l+r)>>1;
+    const m=l+Math.floor((r-l)/2);
     if(p[m][0]===t)
       return{value:p[m][1],method:'source-time'};
     if(p[m][0]<t)l=m+1;else r=m-1
   }
   if(l<=0||l>=p.length)return null;
-  const a=p[l-1],b=p[l],w=(t-a[0])/(b[0]-a[0]);
-  return{value:a[1]*(1-w)+b[1]*w,method:'linear-time'}
+  const a=p[l-1],b=p[l],span=b[0]-a[0];
+  const w=Number.isFinite(span)?(t-a[0])/span:(t/2-a[0]/2)/(b[0]/2-a[0]/2);
+  const value=a[1]*(1-w)+b[1]*w;
+  return Number.isFinite(value)&&w>=0&&w<=1?{value,method:'linear-time'}:null
 }
 
 // Incremental import reuses the shared CSV delimiter/number grammar.
@@ -178,22 +184,42 @@ function tcUnionTimes(a,b,start,end){
  out.push(end);return out
 }
 // Exact integral of piecewise linear curves on the union of source knots.
+// Normalize before integration/squaring; the final reported quantities retain
+// Kelvin and seconds. Compensated sums preserve small contributions.
+function tcAccumulator(){
+ let sum=0,correction=0;
+ return {add(x){const y=x-correction,t=sum+y;correction=(t-sum)-y;sum=t},value(){return sum}}
+}
+function tcBoundedScale(x,scale){return Math.max(-1,Math.min(1,x))*scale}
+function tcSampleMetrics(rows){
+ const scale=rows.reduce((m,r)=>Math.max(m,Math.abs(r.simMinusExpK)),0);
+ const bias=tcAccumulator(),abs=tcAccumulator(),sq=tcAccumulator();
+ for(const r of rows){const d=scale?r.simMinusExpK/scale:0;bias.add(d/rows.length);abs.add(Math.abs(d)/rows.length);sq.add(d*d/rows.length)}
+ return {n:rows.length,mae:tcBoundedScale(abs.value(),scale),bias:tcBoundedScale(bias.value(),scale),rmse:tcBoundedScale(Math.sqrt(Math.max(0,sq.value())),scale),maxAbs:scale}
+}
 function tcTemporalEvidence(a,b,start,end){
-  if(!(Number.isFinite(start)&&Number.isFinite(end)&&end>start))throw Error('Invalid common time interval');
+  const durationS=end-start;
+  if(!(Number.isFinite(start)&&Number.isFinite(end)&&Number.isFinite(durationS)&&durationS>0))throw Error('Invalid common time interval');
   const times=tcUnionTimes(a,b,start,end);
-  const rows=times.map(timeS=>{const x=tcInterpolate(a,timeS,true),y=tcInterpolate(b,timeS,true);if(!x||!y)throw Error('Missing temporal overlap');return {timeS,simulationK:x.value,experimentK:y.value,simMinusExpK:x.value-y.value,simulationTimeSource:x.method,experimentTimeSource:y.method}});
-  let bias=0,abs=0,square=0,maxAbs=0;const rates=[];
-  for(let i=0;i<rows.length;i++){
-    const z=rows[i],d=z.simMinusExpK;maxAbs=Math.max(maxAbs,Math.abs(d));if(!i)continue;
-    const p=rows[i-1],h=z.timeS-p.timeS,e=p.simMinusExpK,u=Math.abs(e),v=Math.abs(d);
-    bias+=h*(e+d)/2;abs+=h*((e>=0&&d>=0||e<=0&&d<=0)?(u+v)/2:(u*u+v*v)/(2*(u+v)));square+=h*(e*e+e*d+d*d)/3;
-    const simulationCoolingKPerS=(p.simulationK-z.simulationK)/h,experimentCoolingKPerS=(p.experimentK-z.experimentK)/h;
-    rates.push({fromTimeS:p.timeS,toTimeS:z.timeS,durationS:h,simulationCoolingKPerS,experimentCoolingKPerS,simMinusExpCoolingKPerS:simulationCoolingKPerS-experimentCoolingKPerS});
+  const rows=times.map(timeS=>{const x=tcInterpolate(a,timeS,true),y=tcInterpolate(b,timeS,true);if(!x||!y||!Number.isFinite(x.value-y.value))throw Error('Missing or nonfinite temporal overlap');return {timeS,simulationK:x.value,experimentK:y.value,simMinusExpK:x.value-y.value,simulationTimeSource:x.method,experimentTimeSource:y.method}});
+  const maxAbs=rows.reduce((m,r)=>Math.max(m,Math.abs(r.simMinusExpK)),0);
+  const bias=tcAccumulator(),abs=tcAccumulator(),square=tcAccumulator(),rates=[];
+  let rateScale=0;
+  for(let i=1;i<rows.length;i++){
+    const z=rows[i],p=rows[i-1],h=z.timeS-p.timeS,w=h/durationS;
+    const e=maxAbs?p.simMinusExpK/maxAbs:0,d=maxAbs?z.simMinusExpK/maxAbs:0,u=Math.abs(e),v=Math.abs(d);
+    bias.add(w*(e+d)/2);abs.add(w*((e>=0&&d>=0||e<=0&&d<=0)?(u+v)/2:(u*u+v*v)/(2*(u+v))));square.add(w*(e*e+e*d+d*d)/3);
+    const simulationCoolingKPerS=(p.simulationK-z.simulationK)/h,experimentCoolingKPerS=(p.experimentK-z.experimentK)/h,delta=simulationCoolingKPerS-experimentCoolingKPerS;
+    if(![h,w,simulationCoolingKPerS,experimentCoolingKPerS,delta].every(Number.isFinite)||h<=0)throw Error('Nonfinite temporal evidence');
+    rateScale=Math.max(rateScale,Math.abs(delta));
+    rates.push({fromTimeS:p.timeS,toTimeS:z.timeS,durationS:h,simulationCoolingKPerS,experimentCoolingKPerS,simMinusExpCoolingKPerS:delta});
   }
-  const durationS=end-start,metrics={durationS,knots:rows.length,maeK:abs/durationS,biasK:bias/durationS,rmseK:Math.sqrt(square/durationS),maxAbsK:maxAbs,
+  const rateAbs=tcAccumulator();
+  for(const z of rates)rateAbs.add(rateScale?(z.durationS/durationS)*(Math.abs(z.simMinusExpCoolingKPerS)/rateScale):0);
+  const metrics={durationS,knots:rows.length,maeK:tcBoundedScale(abs.value(),maxAbs),biasK:tcBoundedScale(bias.value(),maxAbs),rmseK:tcBoundedScale(Math.sqrt(Math.max(0,square.value())),maxAbs),maxAbsK:maxAbs,
     meanSimulationCoolingKPerS:(rows[0].simulationK-rows.at(-1).simulationK)/durationS,meanExperimentCoolingKPerS:(rows[0].experimentK-rows.at(-1).experimentK)/durationS,
-    coolingRateMAEKPerS:rates.reduce((n,z)=>n+z.durationS*Math.abs(z.simMinusExpCoolingKPerS),0)/durationS};
-  if(!Object.values(metrics).every(Number.isFinite)||rates.some(z=>!Object.values(z).every(Number.isFinite)))throw Error('Nonfinite temporal evidence');
+    coolingRateMAEKPerS:tcBoundedScale(rateAbs.value(),rateScale)};
+  if(!Object.values(metrics).every(Number.isFinite))throw Error('Nonfinite temporal evidence');
   return {metrics,rows,rates,method:'piecewise linear integration on both original time grids and explicit boundaries; negative interval slope is cooling rate; no extrapolation, smoothing or event identification'};
 }
 function tcThresholds(raw){
@@ -217,7 +243,7 @@ function tcThresholdEvidence(a,b,levels,start,end){
    }
    if(!i)continue;const [t0,v0]=p[i-1];
    if(!((v0>thresholdK&&v<thresholdK)||(v0<thresholdK&&v>thresholdK)))continue;
-   const crossing=t0+(t-t0)*(thresholdK-v0)/(v-v0);
+   const fraction=(thresholdK-v0)/(v-v0),crossing=t0*(1-fraction)+t*fraction;
    if(crossing>=start&&crossing<=end)events.push({source,thresholdK,status:'strict-crossing-linear-estimate',direction:v<v0?'downward':'upward',bracketStartS:t0,bracketEndS:t,estimatedTimeS:crossing,windowStartS:crossing,windowEndS:crossing})
   }
  }
@@ -235,16 +261,13 @@ function tcCompare(sim,experimental,settings={}){
   if(!String(settings.region||'').trim()||settings.region!==region||tcCaseId(settings.caseId)===null||tcCaseId(settings.caseId)!==tcCaseId(sim.caseId))
     return invalid('Target region/case does not match the measured source region/case');
   const location=settings.location;
-  if(!location?.verified||location.status!=='contained'||!Number.isInteger(location.cellId))
+  if(location?.verified!==true||location.status!=='contained'||!Number.isSafeInteger(location.cellId)||location.cellId<0)
     return invalid('Physical XYZ is not mapped to a confirmed OpenFOAM cell');
   const measuredPoint=tcXYZ(settings.targetXYZ,settings.coordinateUnit);
   if(!measuredPoint)return invalid('Thermocouple position/unit invalid');
-  if(!Array.isArray(location.pointM)||location.pointM.length!==3||
-     Math.hypot(...location.pointM.map((v,i)=>v-measuredPoint[i]))>1e-9)
+  if(!tcContainmentEvidence(location,measuredPoint))
     return invalid('Cell containment evidence belongs to a different physical sensor XYZ');
-  if(!settings.probeLocation?.verified||settings.probeLocation.status!=='contained'||
-     !Array.isArray(settings.probeLocation.pointM)||
-     Math.hypot(...settings.probeLocation.pointM.map((v,i)=>v-simPoint[i]))>1e-9)
+  if(!tcContainmentEvidence(settings.probeLocation,simPoint))
     return invalid('Original 3D probe point is not independently contained in the selected mesh');
   const discrepancy=Math.hypot(...simPoint.map((v,i)=>v-measuredPoint[i]));
   const maxOffset=tcNumber(settings.maxOffsetM);
@@ -286,10 +309,7 @@ function tcCompare(sim,experimental,settings={}){
       simulationTimeSource:smp.method})
   }
   if(rows.length<2)return invalid('Fewer than two experimental samples inside common physical time');
-  const metrics={n:rows.length,mae:rows.reduce((n,r)=>n+Math.abs(r.simMinusExpK),0)/rows.length,
-    bias:rows.reduce((n,r)=>n+r.simMinusExpK,0)/rows.length,
-    rmse:Math.sqrt(rows.reduce((n,r)=>n+r.simMinusExpK**2,0)/rows.length),
-    maxAbs:rows.reduce((m,r)=>Math.max(m,Math.abs(r.simMinusExpK)),0)};
+  const metrics=tcSampleMetrics(rows);
   let temporal,thresholdEvidence;try{
  const simK=a.map(([t,v])=>[t,v+sourceK.offset]),expKelvin=expShifted.map(([t,v])=>[t,v+expK.offset]);
  temporal=tcTemporalEvidence(simK,expKelvin,commonStart,commonEnd);
