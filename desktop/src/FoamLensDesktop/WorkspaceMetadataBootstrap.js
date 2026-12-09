@@ -57,7 +57,8 @@
     }catch{state.blocked=true;failed=true}
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
-  proto.setItem=function(key,value){if(this===storage&&states.has(String(key))&&win.FoamLensMetadataReloading)return;write.call(this,key,value);if(this===storage&&states.has(String(key)))queue(String(key),String(value))};
+  proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&win.FoamLensMetadataReloading)return;
+    try{write.call(this,key,value)}catch(e){if(owned){failed=true;notify()}throw e}if(owned)queue(String(key),String(value))};
   proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&win.FoamLensMetadataReloading)return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
   win.FoamLensDurableMetadata={
     status:()=>({failed,waiting:requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),

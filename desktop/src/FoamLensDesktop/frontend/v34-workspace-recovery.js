@@ -7,7 +7,7 @@
   function readSaved(){try{const p=JSON.parse(localStorage.getItem(key)||'null');return p?.format==='FoamLens Workspace'&&p.schemaVersion===2&&Array.isArray(p.cases)&&Array.isArray(p.seriesState)?p:null}catch{return null}}
   saved=readSaved();
   function rootsReady(payload,loaded){
-    return payload.cases.every(x=>loaded.some(c=>x.rootPath?String(c.rootPath||'')===String(x.rootPath):String(c.name||'')===String(x.name||'')))
+    return payload.cases.every(x=>loaded.filter(c=>x.rootPath?String(c.rootPath||'')===String(x.rootPath):String(c.name||'')===String(x.name||'')).length===1)
   }
   function snapshot(){
     if(applying||window.FoamLensMetadataReloading||saved||pendingWorkspaceRestore||!hasRealWorkspaceEvidence())return false;
@@ -19,6 +19,8 @@
   }
   function recover(){
     if(!saved||applying||!hasRealWorkspaceEvidence()||!rootsReady(saved,cases))return false;
+    const loadedKeys=new Set(series.map(seriesWorkspaceKey));
+    if(saved.seriesState.some(x=>!loadedKeys.has(x.key)))return false;
     // The existing workspace loader has a name fallback. Do not hand it a
     // different same-name case before exact identities are all present.
     applying=true;
@@ -27,7 +29,7 @@
   }
   function schedule(){
     if(window.FoamLensMetadataReloading)return;
-    clearTimeout(timer);timer=setTimeout(()=>{if(saved)recover();snapshot();renderStatus()},400)
+    clearTimeout(timer);timer=setTimeout(()=>{if(saved)recover();else window.FoamLensSessionState?.tryRestore?.();snapshot();renderStatus()},400)
   }
   const priorReview=refreshWorkspaceReview;
   refreshWorkspaceReview=function(...args){const result=priorReview.apply(this,args);if(!applying)schedule();return result};
@@ -49,7 +51,7 @@
     el('flRecoveryReplace').textContent=ui('Use current workspace instead','Usar el espacio actual');
     el('flRecoveryReplace').disabled=!saved||!hasRealWorkspaceEvidence()||state.failed;
     el('flRecoveryPrivacy').textContent=ui('Metadata only. No OpenFOAM fields, meshes or exported figures are copied. Backups may contain local case paths and user notes.','Solo metadatos. No se copian campos OpenFOAM, mallas ni figuras exportadas. Los respaldos pueden contener rutas locales y notas del usuario.');
-    status.textContent=state.failed?ui('Backup unavailable or changed elsewhere. Export remaining metadata before closing.','Respaldo no disponible o modificado en otra ventana. Exporta los metadatos restantes antes de cerrar.'):saved?ui('Saved workspace found. Open its matching original cases to restore settings; no source paths are opened automatically.','Se encontró un espacio guardado. Abre sus casos originales para restaurar ajustes; no se abren rutas automáticamente.'):state.waiting?ui('Saving local metadata…','Guardando metadatos locales…'):state.recovered?ui('Previous verified metadata recovered.','Metadatos anteriores verificados recuperados.'):ui('Local metadata backup ready.','Respaldo local de metadatos listo.');
+    status.textContent=state.failed?ui('Backup unavailable or changed elsewhere. Export remaining metadata before closing.','Respaldo no disponible o modificado en otra ventana. Exporta los metadatos restantes antes de cerrar.'):saved?ui('Saved workspace found. Open its matching original cases and series to restore settings; no source paths are opened automatically.','Se encontró un espacio guardado. Abre sus casos y series originales para restaurar ajustes; no se abren rutas automáticamente.'):state.waiting?ui('Saving local metadata…','Guardando metadatos locales…'):state.recovered?ui('Previous verified metadata recovered.','Metadatos anteriores verificados recuperados.'):ui('Local metadata backup ready.','Respaldo local de metadatos listo.');
   }
   el('flRecoveryExport').onclick=()=>{snapshot();downloadText('FoamLens-metadata-backup.json',JSON.stringify(durable.backup(),null,2),'application/json')};
   el('flRecoveryImport').onclick=()=>el('flRecoveryInput').click();

@@ -65,9 +65,10 @@ internal static class Program
             string.Equals(arg, "--developer-audit-smoke-test", StringComparison.OrdinalIgnoreCase));
         var smokeTest = args.Any(arg =>
             string.Equals(arg, "--smoke-test", StringComparison.OrdinalIgnoreCase));
-        using var form = new FoamLensForm(smokeTest || developerSmoke, developerSmoke);
+        var recoverySmoke = args.SingleOrDefault(arg => arg is "--workspace-recovery-seed" or "--workspace-recovery-verify" or "--workspace-recovery-previous");
+        using var form = new FoamLensForm(smokeTest || developerSmoke || recoverySmoke is not null, developerSmoke, recoverySmoke);
         Application.Run(form);
-        if (smokeTest || developerSmoke)
+        if (smokeTest || developerSmoke || recoverySmoke is not null)
             Environment.ExitCode = form.SmokeTestExitCode;
     }
 }
@@ -85,6 +86,14 @@ internal sealed class FoamLensForm : Form
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
     private NativeWorkspaceMetadata? _workspaceMetadata;
     private string? _workspaceMetadataSmokeRoot;
+    private readonly string? _workspaceRecoverySmoke;
+    private string? _workspaceRecoveryFixtureRoot;
+    private string? _metadataBootstrapId;
+    private string? _metadataBootstrapSource;
+    private bool _metadataNavigationAllowed = true;
+    private bool _metadataRefreshing;
+    private bool _metadataClosing;
+    private bool _metadataCloseApproved;
     private static readonly Uri LatestReleaseApi = new("https://api.github.com/repos/michels-lab/FoamLens/releases/latest");
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private int _updateCheckInProgress;
@@ -129,10 +138,17 @@ internal sealed class FoamLensForm : Form
 
     public int SmokeTestExitCode { get; private set; }
 
-    public FoamLensForm(bool smokeTest = false, bool developerAuditSmoke = false)
+    public FoamLensForm(bool smokeTest = false, bool developerAuditSmoke = false, string? workspaceRecoverySmoke = null)
     {
         _smokeTest = smokeTest;
         _developerAuditSmoke = developerAuditSmoke;
+        _workspaceRecoverySmoke = workspaceRecoverySmoke;
+        if (workspaceRecoverySmoke is not null)
+        {
+            if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("FOAMLENS_RECOVERY_SMOKE_ID"), "N", out var fixtureId))
+                throw new InvalidOperationException("Workspace recovery smoke requires a synthetic GUID fixture.");
+            _workspaceRecoveryFixtureRoot = Path.Combine(Path.GetTempPath(), "FoamLens-Recovery-Smoke-" + fixtureId.ToString("N"));
+        }
         SmokeTestExitCode = smokeTest ? 1 : 0;
         Text = DeveloperEdition ? "FoamLens Developer · Diagnostic Edition" : "FoamLens Desktop";
         var executableIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -143,6 +159,7 @@ internal sealed class FoamLensForm : Form
         BackColor = Color.FromArgb(8, 17, 28);
         Controls.Add(_web);
         Shown += async (_, _) => await InitializeAsync();
+        FormClosing += OnWorkspaceMetadataClosing;
     }
 
     private bool _viewFullscreen;
@@ -201,6 +218,7 @@ internal sealed class FoamLensForm : Form
             var userData = isolatedG56Smoke
                 ? Path.Combine(originalWebView2Data, "G56-PrivateNumericSmoke")
                 : originalWebView2Data;
+            if (_workspaceRecoveryFixtureRoot is not null) userData = Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2");
             Directory.CreateDirectory(userData);
 
             // These Chromium switches are intentional: FoamLens performs long scientific
@@ -227,14 +245,14 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
             // Durable metadata lives outside Desktop/WebView2, caches and versioned AppRoot.
             _workspaceMetadataSmokeRoot = _smokeTest ? Path.Combine(Path.GetTempPath(), "FoamLens-Workspace-Smoke-" + Guid.NewGuid().ToString("N")) : null;
-            var metadataRoot = _workspaceMetadataSmokeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductDataFolder, "WorkspaceMetadata", "v1");
+            var metadataRoot = _workspaceRecoveryFixtureRoot is not null ? Path.Combine(_workspaceRecoveryFixtureRoot, "WorkspaceMetadata")
+                : _workspaceMetadataSmokeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductDataFolder, "WorkspaceMetadata", "v1");
             _workspaceMetadata = new NativeWorkspaceMetadata(metadataRoot);
             using (var metadataScript = Assembly.GetExecutingAssembly().GetManifestResourceStream("FoamLens.WorkspaceMetadataBootstrap.js") ?? throw new InvalidOperationException("Embedded workspace metadata bootstrap missing"))
             using (var reader = new StreamReader(metadataScript))
             {
-                var bootstrap = await reader.ReadToEndAsync();
-                var seed = JsonSerializer.Serialize(_workspaceMetadata.ReadAll(), _json);
-                await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap + "(" + seed + ",window);");
+                _metadataBootstrapSource = await reader.ReadToEndAsync();
+                await RegisterWorkspaceMetadataBootstrapAsync();
             }
             FormClosed += (_, _) => { if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } } };
             _web.CoreWebView2.ContainsFullScreenElementChanged += (_, _) => SetViewFullscreen(_web.CoreWebView2.ContainsFullScreenElement);
@@ -259,6 +277,29 @@ internal sealed class FoamLensForm : Form
                     // javascript:, about:, HTTP-local host and invalid URLs.
                     e.Cancel = true;
                     OpenExternal(e.Uri);
+                    return;
+                }
+                // A document-created script contains a point-in-time native
+                // seed. Never reuse that seed on a later reload/navigation.
+                if (!_smokeTest && Uri.TryCreate(e.Uri, UriKind.Absolute, out var navigationUri) && navigationUri.AbsolutePath == "/index.html")
+                {
+                    if (_metadataNavigationAllowed) { _metadataNavigationAllowed = false; return; }
+                    e.Cancel = true;
+                    if (_metadataRefreshing) return;
+                    _metadataRefreshing = true;
+                    var target = e.Uri;
+                    BeginInvoke(new Action(async () =>
+                    {
+                        try
+                        {
+                            if (!await FlushWorkspaceMetadataAsync()) throw new InvalidOperationException("Workspace metadata has pending or blocked writes.");
+                            await RegisterWorkspaceMetadataBootstrapAsync();
+                            _metadataNavigationAllowed = true;
+                            _web.CoreWebView2.Navigate(target);
+                        }
+                        catch { MessageBox.Show(this, "Workspace metadata could not be verified. Export a backup before reopening.", "FoamLens", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                        finally { _metadataRefreshing = false; }
+                    }));
                 }
             };
             _web.CoreWebView2.ProcessFailed += (_, e) =>
@@ -276,7 +317,11 @@ internal sealed class FoamLensForm : Form
 #endif
             };
 
-            if (_smokeTest)
+            if (_workspaceRecoverySmoke is not null)
+            {
+                await RunWorkspaceRecoverySmokeAsync();
+            }
+            else if (_smokeTest)
             {
 #if FOAMLENS_DEVELOPER
                 if (_developerAuditSmoke) await RunDeveloperAuditSmokeAsync();
@@ -307,6 +352,120 @@ internal sealed class FoamLensForm : Form
         }
     }
 
+
+
+    private async Task RegisterWorkspaceMetadataBootstrapAsync()
+    {
+        if (_metadataBootstrapId is not null)
+            _web.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(_metadataBootstrapId);
+        var seed = JsonSerializer.Serialize((_workspaceMetadata ?? throw new InvalidOperationException()).ReadAll(), _json);
+        _metadataBootstrapId = await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+            _metadataBootstrapSource + "(" + seed + ",window);");
+    }
+
+    private async Task<bool> EvaluateWorkspaceBooleanAsync(string expression)
+    {
+        var raw = await _web.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
+            JsonSerializer.Serialize(new { expression, awaitPromise = true, returnByValue = true }));
+        using var doc = JsonDocument.Parse(raw);
+        return !doc.RootElement.TryGetProperty("exceptionDetails", out _) &&
+            doc.RootElement.TryGetProperty("result", out var result) &&
+            result.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    private async Task<bool> FlushWorkspaceMetadataAsync()
+    {
+        if (_web.CoreWebView2 is null || !ExternalNavigationPolicy.IsInternalNavigation(_web.CoreWebView2.Source)) return true;
+        var task = EvaluateWorkspaceBooleanAsync("""
+            (async()=>{if(!window.FoamLensDurableMetadata)return false;
+            window.FoamLensSessionState?.save?.();window.FoamLensWorkspaceRecovery?.save?.();
+            return (await window.FoamLensDurableMetadata.flush())===true})()
+            """);
+        return await task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private async void OnWorkspaceMetadataClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (_smokeTest || _metadataCloseApproved || _web.CoreWebView2 is null || e.CloseReason != CloseReason.UserClosing) return;
+        e.Cancel = true;
+        if (_metadataClosing) return;
+        _metadataClosing = true;
+        try
+        {
+            bool saved = false;
+            try { saved = await FlushWorkspaceMetadataAsync(); } catch { }
+            if (!saved && MessageBox.Show(this,
+                "Some workspace metadata is not verified. Close anyway? Choose No to export a local backup first.",
+                "FoamLens — workspace recovery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            _metadataCloseApproved = true;
+            Close();
+        }
+        finally { _metadataClosing = false; }
+    }
+
+    private async Task RunWorkspaceRecoverySmokeAsync()
+    {
+        // Actual installed/portable WebView2, only the GUID-owned synthetic profile.
+        // No OpenFOAM path is enumerated and no original profile is deleted.
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args) => completion.TrySetResult(args.IsSuccess);
+        _web.CoreWebView2.NavigationCompleted += Completed;
+        try
+        {
+            _web.CoreWebView2.Navigate("https://foamlens.local/index.html?desktop=1");
+            if (!await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)))
+                throw new InvalidOperationException("Synthetic workspace recovery navigation failed.");
+            var mode = _workspaceRecoverySmoke;
+            string script;
+            if (mode == "--workspace-recovery-seed")
+            {
+                script = """
+                    (async()=>{
+                      const api=window.FoamLensDurableMetadata;
+                      if(!api||!document.getElementById('flWorkspaceRecovery'))return false;
+                      const key='foamlens.workspace.recovery.v1';
+                      const make=projectName=>JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,projectName,
+                        ui:{},cases:[{name:'synthetic',rootPath:'synthetic-reference-only'}],seriesState:[],
+                        findings:{pinned:['synthetic-note'],dismissed:[]},phaseMomentum:{}});
+                      localStorage.setItem(key,make('first'));
+                      if(!await api.flush())return false;
+                      localStorage.setItem(key,make('second'));
+                      if(!await api.flush())return false;
+                      return JSON.parse(localStorage.getItem(key)).projectName==='second'
+                    })()
+                    """;
+            }
+            else
+            {
+                var expected = mode == "--workspace-recovery-previous" ? "first" : "second";
+                script = """
+                    (async()=>{
+                      const api=window.FoamLensDurableMetadata, key='foamlens.workspace.recovery.v1';
+                      if(!api||!window.FoamLensWorkspaceRecovery?.pending?.())return false;
+                      const p=JSON.parse(localStorage.getItem(key)||'null');
+                      if(!p||p.projectName!==EXPECTED||p.cases?.[0]?.rootPath!=='synthetic-reference-only'||p.findings?.pinned?.[0]!=='synthetic-note')return false;
+                      if(PREVIOUS&&api.status().recovered<1)return false;
+                      return await api.flush()
+                    })()
+                    """.Replace("EXPECTED", JsonSerializer.Serialize(expected), StringComparison.Ordinal)
+                       .Replace("PREVIOUS", mode == "--workspace-recovery-previous" ? "true" : "false", StringComparison.Ordinal);
+            }
+            if (!await EvaluateWorkspaceBooleanAsync(script).WaitAsync(TimeSpan.FromSeconds(20)))
+                throw new InvalidOperationException("Synthetic workspace metadata persistence/recovery did not pass.");
+            SmokeTestExitCode = 0;
+        }
+        catch
+        {
+            // Do not log user metadata or paths, even in a synthetic fixture.
+            SmokeTestExitCode = 1;
+        }
+        finally
+        {
+            _web.CoreWebView2.NavigationCompleted -= Completed;
+            BeginInvoke(Close);
+        }
+    }
 
     // Generated ONLY from the actual running packaged WebView2 surface.
     // Screenshots are evidence for independent review, never automatic approval.

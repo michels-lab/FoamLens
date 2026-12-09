@@ -69,3 +69,13 @@ async function importRegression(){
   console.log('Workspace backup import, exact case identity, pending state and conflicting generations PASS');
 }
 importRegression().catch(e=>{console.error(e);process.exitCode=1});
+
+assert(!rootsReady({cases:[{name:'same'}]},[{name:'same'},{name:'same'}]));
+assert(recovery.includes('saved.seriesState.some(x=>!loadedKeys.has(x.key))'));
+const host=fs.readFileSync(path.join(base,'Program.cs'),'utf8');
+assert(host.includes('RegisterWorkspaceMetadataBootstrapAsync'));
+assert(host.includes('OnWorkspaceMetadataClosing'));
+assert(host.includes('RunWorkspaceRecoverySmokeAsync'));
+assert(host.includes('FoamLens-Recovery-Smoke-'));
+assert(host.includes('RemoveScriptToExecuteOnDocumentCreated'));
+console.log('Native recovery wiring and exact series identity guards PASS (source only).');
