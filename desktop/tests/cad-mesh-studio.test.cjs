@@ -313,8 +313,8 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert.equal(verify({...base,meshGenerated:false,generationExit:1,files:{}}),true);
  assert.deepEqual(normalized.regionCells,{fl_3_101:1,fl_3_102:1});
  assert.equal(Object.values(normalized41.regionCells).reduce((a,b)=>a+b,0),normalized41.volumes);
- assert(src.includes('flVerifyMeshOutputReceipt(r,payload.splitRegions===true?p.zoneCells:null)'));
- assert(src.includes('flVerifyMeshOutputReceipt(report,splitRegions?canonical.regionCells:null)'));
+ assert(src.includes('flNativeTopologyReceipt(r,payload.splitRegions===true?p.zoneCells:null'));
+ assert(src.includes('flNativeTopologyReceipt(report,splitRegions?canonical.regionCells:null'));
  console.log('Independent split-output region identity, counts, completeness and diagnostic fallback PASS');
 }
 
@@ -342,6 +342,25 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert.equal((await api.verify({...base,exportError:'transfer',files:{}},null,opts)).status,'not-transferred');
  const snappy=await api.verify({...base,schema:'foamlens/native-snappy-mesh/1',plannedCells:100},null,opts);
  assert.equal(snappy.totalCells,1);assert.equal(snappy.qualityCertified,false);
- assert(src.includes('r.topologyReceipt=await flVerifyNativeMeshTopology'));assert(src.includes('report.topologyReceipt=await flVerifyNativeMeshTopology'));
+ assert(src.includes('r.topologyReceipt=await flNativeTopologyReceipt'));assert(src.includes('report.topologyReceipt=await flNativeTopologyReceipt'));
  console.log('Actual polyMesh parse, per-region count, non-substitution and cancellation PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+
+(async()=>{
+ const a=src.indexOf('function flVerifyMeshOutputReceipt('),b=src.indexOf('async function flVerifyMeshStaging(',a);
+ const api=new Function('msCore',src.slice(a,b)+';return {verify:flNativeTopologyReceipt,kind:flNativeExportKind,entries:flNativeTopologyDiagnosticEntries}')(ms);
+ const files=Object.fromEntries(Object.entries(cube).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const base={schema:'foamlens/native-cartesian-mesh/1',generationUtility:'blockMesh',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
+ const options={yieldFrame:async()=>{}};
+ const good={...base,topologyReceipt:await api.verify(base,null,options)};assert.equal(api.kind(good),'mesh');assert.deepEqual(api.entries(good),[]);
+ const bad={...base,plannedCells:2};bad.topologyReceipt=await api.verify(bad,null,options);
+ assert.equal(bad.topologyReceipt.status,'rejected');assert.equal(bad.topologyReceipt.totalCells,null);assert.equal(bad.topologyReceipt.qualityCertified,false);assert.equal(api.kind(bad),'diagnostic');assert.equal(api.entries(bad)[0].name,'DIAGNOSTIC_ONLY.txt');assert.equal(bad.files,files);
+ const split={...base,plannedCells:2,splitRequested:true,splitExit:0,files:{},regions:{metal:{expectedCells:1,files,checkMeshLog:'metal log'},mold:{expectedCells:1,files:{},checkMeshLog:'mold log'}}};split.topologyReceipt=await api.verify(split,{metal:1,mold:1},options);
+ assert.equal(split.topologyReceipt.status,'rejected');assert.deepEqual(api.entries(split).map(x=>x.name),['DIAGNOSTIC_ONLY.txt','diagnostics/metal/checkMesh.log','diagnostics/mold/checkMesh.log']);
+ const fallback={...base,splitRequested:true,splitExit:1,topologyReceipt:{status:'verified'}};assert.equal(api.kind(fallback),'diagnostic');
+ assert.equal(api.kind({...good,generationUtility:'snappyHexMesh'}),'diagnostic');
+ await assert.rejects(()=>api.verify(base,null,{...options,cancelled:()=>true}),/cancelled/);
+ assert(src.includes('if(flHasNativeMesh(nativeReport)){for(const'));assert(src.includes('if(flHasNativeMesh(native.report)){for(const'));
+ console.log('Rejected native output remains diagnostic-only, logs retained, cancellation propagates PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

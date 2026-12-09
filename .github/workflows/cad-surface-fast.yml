@@ -10,6 +10,7 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -33,6 +34,7 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -131,6 +133,9 @@ jobs:
           cp desktop/src/FoamLensDesktop/NativeCartesianMesh.cs desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs "$work/"
           cp tools/cad_native_openfoam_smoke.cs "$work/Program.cs"
           dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+      - name: Verify actual Foundation split meshes with production frontend topology parser
+        if: matrix.suite == 'core'
+        run: node tools/cad_native_topology_receipt.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
