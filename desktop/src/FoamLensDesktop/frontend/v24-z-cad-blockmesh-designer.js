@@ -70,11 +70,30 @@ function cmbNativePayload(p,version,split=false){
  return {version,axes:p.axes,patches:p.boundary.map(x=>x.name),zones:p.blocks.filter(b=>b.zone).map(b=>({ijk:b.ijk,name:b.zone})),...(split?{splitRegions:true}:{})};
 }
 /* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */
+// Host native execution 520/1040/2600s plus 30+15s preflight/translation
+// and explicit staging/hash/export overhead; never a shorter competing timer.
+function flMeshRequestDeadline(type,payload){
+ if(type==='listFoamWslDistributions'||type==='probeFoamMeshEnvironment')return 60000;
+ if(!['runCartesianMesh','runGmshMesh'].includes(type))throw Error('Unknown native mesh request');
+ return (payload.splitRegions?2600:payload.snappy?1040:520)*1000+165000
+}
 function flMeshNativeRequest(type,payload){
  const webview=window.chrome?.webview;if(!webview?.postMessage)throw Error('Native Windows WebView2 required');
- const requestId='fl_mesh_'+Date.now()+'_'+(++flMeshNativeSequence);let finished=false,cancelled=false,timer,listener;
- const cancel=()=>{if(cancelled)return;cancelled=true;if(!finished)webview.postMessage({type:'cancelOperation',requestId:requestId+'_cancel',targetRequestId:requestId})};
- const promise=new Promise((resolve,reject)=>{const finish=(err,data)=>{if(finished)return;finished=true;clearTimeout(timer);webview.removeEventListener('message',listener);err?reject(err):resolve(data)};listener=e=>{const r=e.data;if(r?.type==='nativeReply'&&r.requestId===requestId)finish(cancelled?Error('Native mesh operation cancelled'):r.ok?null:Error(r.error||'Native mesh failed'),r.data)};webview.addEventListener('message',listener);timer=setTimeout(()=>{try{cancel()}finally{finish(Error('Native mesh request timed out'))}},payload.splitRegions?1130000:payload.snappy?680000:235000);try{webview.postMessage({type,requestId,...payload})}catch(e){finish(e)}});
+ const requestId='fl_mesh_'+Date.now()+'_'+(++flMeshNativeSequence),deadline=flMeshRequestDeadline(type,payload);let finished=false,cancelled=false,timer,listener,finish;
+ const cancel=(reason='Native mesh operation cancelled')=>{
+  if(cancelled)return;cancelled=true;
+  if(!finished){
+   finish(Error(reason));
+   try{webview.postMessage({type:'cancelOperation',requestId:requestId+'_cancel',targetRequestId:requestId})}catch{}
+  }
+ };
+ const promise=new Promise((resolve,reject)=>{
+  finish=(err,data)=>{if(finished)return;finished=true;clearTimeout(timer);webview.removeEventListener('message',listener);err?reject(err):resolve(data)};
+  listener=e=>{const r=e.data;if(r?.type==='nativeReply'&&r.requestId===requestId)finish(cancelled?Error('Native mesh operation cancelled'):r.ok?null:Error(r.error||'Native mesh failed'),r.data)};
+  webview.addEventListener('message',listener);
+  timer=setTimeout(()=>cancel('Native mesh request timed out'),deadline);
+  try{webview.postMessage({type,requestId,...payload})}catch(e){finish(e)}
+ });
  return{promise,cancel,cancelled:()=>cancelled}
 }
 let flMeshNativeSequence=0;
@@ -150,6 +169,30 @@ function flWslReceiptMatches(report,version,distribution){
 // Bind the exported stage inputs to the independently held source bytes.
 // Packaged native-quality sources are host-attested; the frontend does not
 // claim an independent digest of those embedded source files.
+// Bind actual staged dictionary to independently held structured plan.
+// Only whitespace and finite double spelling may differ.
+function flCartesianPlanMatches(dictionary,expectedDictionary){
+ if(typeof dictionary!=='string'||typeof expectedDictionary!=='string'||dictionary.length>2*1024*1024||expectedDictionary.length>2*1024*1024)return false;
+ const tokenise=v=>v.match(/[(){};]|[^\s(){};]+/g)||[];
+ const expected=tokenise(expectedDictionary.replace(/^\/\/ Cartesian plan only; review and run in a new case\.\r?$/m,''));
+ const actual=tokenise(dictionary),number=/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+ return expected.length>0&&expected.length===actual.length&&expected.every((v,i)=>{
+  const a=actual[i];
+  if(number.test(v))return number.test(a)&&Number.isFinite(Number(v))&&Number.isFinite(Number(a))&&Number(v)===Number(a);
+  return v===a
+ })
+}
+function flVerifyRequestedMeshPlan(r,{dictionary=null,regionNames=null}={}){
+ if(!r||r.splitRequested!==(regionNames!==null))throw Error('Native split request mismatch');
+ if(dictionary!==null&&!flCartesianPlanMatches(r.dictionary,dictionary))throw Error('Native blockMesh dictionary differs from requested plan');
+ if(regionNames===null){if(r.expectedRegionInput!=null)throw Error('Unexpected staged region inventory');return true}
+ const valid=name=>typeof name==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name);
+ if(!Array.isArray(regionNames)||regionNames.length<2||regionNames.length>12||regionNames.some(n=>!valid(n))||new Set(regionNames).size!==regionNames.length)throw Error('Invalid requested region inventory');
+ if(typeof r.expectedRegionInput!=='string'||!r.expectedRegionInput.endsWith('\n'))throw Error('Missing exact staged region inventory');
+ const names=r.expectedRegionInput.slice(0,-1).split('\n');
+ if(names.some(n=>!valid(n))||names.length!==regionNames.length||new Set(names).size!==names.length||!names.every(n=>regionNames.includes(n)))throw Error('Staged regions differ from requested regions');
+ return true
+}
 async function flVerifyMeshStaging(r,{split=false,surfaces=null,msh=null,explicitFeatures=false}={},digest=globalThis.crypto?.subtle?.digest?.bind(globalThis.crypto.subtle),encode=s=>new TextEncoder().encode(s)){
  if(r?.stagingIsolated!==true||r.stagingVerified!==true||r.stagingChallengeVerified!==true||r.stagingVerification!=='wsl-sha256-before-host-sha256-after'||!Array.isArray(r.stagingInputs)||typeof digest!=='function')throw Error('Unverified native staging receipt');
  const entries=new Map();
@@ -288,6 +331,7 @@ function cmbMount(){
   el('cmbNativeCancel').onclick=()=>{if(nativeTask){nativeTask.cancel();el('cmbNativeStatus').textContent=cgUi('Cancellation requested; awaiting native response.','Cancelación solicitada; esperando respuesta nativa.')}};
   el('cmbNativeRun').onclick=async()=>{if(nativeTask||!plan||!available()||!flWslSelectionAvailable(el('cmbDistribution')))return;let token,surface=null;try{const p=cmbPlan(input()),version=el('cmbVersion').value,payload=cmbNativePayload(p,version,el('cmbSplit').checked);if(el('cmbSnappy').checked){const cfg=cmbSnappySettings(p,el('cmbInside').value,el('cmbRefine').value,el('cmbMaxCells').value),selected=el('cmbAllSurfaces').checked?cmbVisibleSurfaces():[cgNativeSelectedSurface()];if(!selected.length||selected.length>8||selected.reduce((n,v)=>n+v.bytes.length,0)>4*1024*1024)throw Error('Select 1–8 surfaces totaling at most 4 MiB');surface=selected.map((v,i)=>({file:'surface_'+String(i+1).padStart(3,'0')+'.stl',geometry:'flSurface_'+String(i+1).padStart(3,'0'),bytes:v.bytes,part:v.part,triangles:v.triangles,sourceUnit:v.model.unit,sourceName:String(v.model.name||v.model.filename||'CAD')}));const advanced=cmbAdvancedSnappy(p,surface.length,el('cmbBoxes').value,el('cmbSurfaceSettings').value,el('cmbLayers').value,el('cmbSnapEnabled').checked,Number(el('cmbTransition').value),el('cmbExplicitFeatures').checked);if(advanced.surfaceSettings.length&&(!confirmedSurfaces||confirmedSurfaces.length!==selected.length||selected.some((v,i)=>{const q=confirmedSurfaces[i];return q.model!==v.model||q.part!==v.part||q.unit!==v.model.unit||q.triangles!==v.triangles})))throw Error(cgUi('CAD selection changed or unconfirmed; show current surface IDs and review overrides first.','Selección CAD modificada o no confirmada; muestra los IDs actuales y revisa los ajustes primero.'));payload.snappy={...cfg,...advanced,surfaces:surface.map(v=>({stlBase64:cgBytesToBase64(v.bytes)}))}}resetNative();payload.snappyDiagnosticOnly=true;payload.distribution=flWslSelectionForRequest(el('cmbDistribution'));token=revision;nativeTask=flMeshNativeRequest('runCartesianMesh',payload);buttons();el('cmbNativeStatus').textContent=cgUi('Running in isolated WSL temporary case…','Ejecutando en caso temporal WSL aislado…');
    const r=await nativeTask.promise;if(token!==revision)return;if(r?.schema!==(payload.snappy?'foamlens/native-snappy-mesh/1':'foamlens/native-cartesian-mesh/1')||r.originalCaseModified!==false||r.plannedCells!==p.cellCount||r.stagingIsolated!==true||!flWslReceiptMatches(r,version,payload.distribution))throw Error('Unexpected native report');
+   flVerifyRequestedMeshPlan(r,{dictionary:cmbDictionary(p),regionNames:payload.splitRegions===true?Object.keys(p.zoneCells):null});
    await flVerifyMeshStaging(r,{split:payload.splitRegions===true,surfaces:surface,explicitFeatures:payload.snappy?.explicitFeatures===true});
    if(token!==revision)return;if(nativeTask.cancelled())throw Error('Native mesh operation cancelled');
    nativeReport=r;nativeSurface=surface;const count=Object.keys(r.files||{}).length;el('cmbNativeStatus').textContent='Foundation '+(r.version||'—')+' · '+r.generationUtility+' exit '+(r.generationExit??'—')+' · checkMesh exit '+(r.checkMeshExit??'—')+' ('+(r.qualityStatus||'undetermined')+') · '+count+' mesh files'+flRegionStatus(r)+' · '+(r.exportError||cgUi('Review logs; no quality certification.','Revisa logs; sin certificación de calidad.'));
@@ -1099,7 +1143,7 @@ function mgMount(){
  el('mgDistribution').onchange=el('mgNativeVersion').onchange=()=>{el('mgEnvironmentStatus').textContent='';clearNative()};el('mgSplit').onchange=clearNative;
  el('mgListWsl').onclick=async()=>{if(task)return;clearNative();const token=convertRev;try{task=flMeshNativeRequest('listFoamWslDistributions',{});nativeButtons();const r=await task.promise;if(token!==convertRev)return;el('mgEnvironmentStatus').textContent=flWslOptions(el('mgDistribution'),r,t)+' · '+t('installed WSL distributions','distribuciones WSL instaladas')}catch(e){if(token===convertRev)el('mgEnvironmentStatus').textContent=e.message}finally{task=null;nativeButtons()}};
  el('mgProbe').onclick=async()=>{if(task||!flWslSelectionAvailable(el('mgDistribution')))return;const token=convertRev,version=el('mgNativeVersion').value,distribution=flWslSelectionForRequest(el('mgDistribution'));try{task=flMeshNativeRequest('probeFoamMeshEnvironment',{version,distribution});nativeButtons();const r=await task.promise;if(token!==convertRev)return;if(r?.schema!=='foamlens/wsl-foundation-preflight/1'||r.originalCaseModified!==false||!flWslReceiptMatches(r,version,distribution))throw Error('Unexpected WSL preflight report');el('mgEnvironmentStatus').textContent=r.matched?'Foundation '+r.requestedVersion+' · '+r.distribution+' · '+Object.entries(r.tools||{}).map(([k,v])=>k+': '+(v?t('available','disponible'):t('missing','ausente'))).join(' | '):t('Requested Foundation not verified','Foundation solicitado no verificado')}catch(e){if(token===convertRev)el('mgEnvironmentStatus').textContent=e.message}finally{task=null;nativeButtons()}};el('mgCancel').onclick=()=>{if(task){task.cancel();el('mgNativeStatus').textContent=cgUi('Cancellation requested','Cancelación solicitada')}};
- el('mgConvert').onclick=async()=>{if(task||!model||!flWslSelectionAvailable(el('mgDistribution')))return;let token;try{const canonical=mgCore.canonical(model),version=el('mgNativeVersion').value,distribution=flWslSelectionForRequest(el('mgDistribution'));clearNative();token=convertRev;const splitRegions=el('mgSplit').checked,groupCount=canonical.mapping.filter(g=>g.dimension===3).length;if(splitRegions&&(groupCount<2||groupCount>12))throw Error('Split requires 2–12 volume groups');task=flMeshNativeRequest('runGmshMesh',{version,distribution,msh:canonical.msh,splitRegions});nativeButtons();el('mgNativeStatus').textContent='gmshToFoam → checkMesh · '+canonical.volumes+' HEX8';const report=await task.promise;if(token!==convertRev)return;if(report?.schema!=='foamlens/native-gmsh-mesh/1'||report.originalCaseModified!==false||report.plannedCells!==canonical.volumes||report.stagingIsolated!==true||!flWslReceiptMatches(report,version,distribution))throw Error('Unexpected conversion report');await flVerifyMeshStaging(report,{split:splitRegions,msh:canonical.msh});if(token!==convertRev)return;if(task.cancelled())throw Error('Native mesh operation cancelled');const {msh,...mapping}=canonical;native={report,mapping,source,msh};el('mgNativeStatus').textContent='Foundation '+(report.version||'—')+' · gmshToFoam exit '+(report.generationExit??'—')+' · checkMesh exit '+(report.checkMeshExit??'—')+' ('+(report.qualityStatus||'undetermined')+') · '+Object.keys(report.files||{}).length+' files'+flRegionStatus(report)+' · '+(report.exportError||'review logs');el('mgNativeLogs').textContent=[report.stderr,report.stdout,report.gmshLog,report.checkMeshLog,report.splitLog].filter(Boolean).join('\n\n')}catch(e){if(token===undefined||token===convertRev)el('mgNativeStatus').textContent=e.message}finally{task=null;nativeButtons()}};
+ el('mgConvert').onclick=async()=>{if(task||!model||!flWslSelectionAvailable(el('mgDistribution')))return;let token;try{const canonical=mgCore.canonical(model),version=el('mgNativeVersion').value,distribution=flWslSelectionForRequest(el('mgDistribution'));clearNative();token=convertRev;const splitRegions=el('mgSplit').checked,groupCount=canonical.mapping.filter(g=>g.dimension===3).length;if(splitRegions&&(groupCount<2||groupCount>12))throw Error('Split requires 2–12 volume groups');task=flMeshNativeRequest('runGmshMesh',{version,distribution,msh:canonical.msh,splitRegions});nativeButtons();el('mgNativeStatus').textContent='gmshToFoam → checkMesh · '+canonical.volumes+' HEX8';const report=await task.promise;if(token!==convertRev)return;if(report?.schema!=='foamlens/native-gmsh-mesh/1'||report.originalCaseModified!==false||report.plannedCells!==canonical.volumes||report.stagingIsolated!==true||!flWslReceiptMatches(report,version,distribution))throw Error('Unexpected conversion report');flVerifyRequestedMeshPlan(report,{regionNames:splitRegions?canonical.mapping.filter(g=>g.dimension===3).map(g=>g.nativeName):null});await flVerifyMeshStaging(report,{split:splitRegions,msh:canonical.msh});if(token!==convertRev)return;if(task.cancelled())throw Error('Native mesh operation cancelled');const {msh,...mapping}=canonical;native={report,mapping,source,msh};el('mgNativeStatus').textContent='Foundation '+(report.version||'—')+' · gmshToFoam exit '+(report.generationExit??'—')+' · checkMesh exit '+(report.checkMeshExit??'—')+' ('+(report.qualityStatus||'undetermined')+') · '+Object.keys(report.files||{}).length+' files'+flRegionStatus(report)+' · '+(report.exportError||'review logs');el('mgNativeLogs').textContent=[report.stderr,report.stdout,report.gmshLog,report.checkMeshLog,report.splitLog].filter(Boolean).join('\n\n')}catch(e){if(token===undefined||token===convertRev)el('mgNativeStatus').textContent=e.message}finally{task=null;nativeButtons()}};
  el('mgInspectNative').onclick=()=>{try{window.FoamLensLoadGeneratedMesh(native.report,'gmshToFoam · '+native.source)}catch(e){el('mgNativeStatus').textContent=e.message}};
  el('mgNativeExport').onclick=()=>{if(!native)return;try{const {files,gmshLog,checkMeshLog,dictionary,...meta}=flMeshReportMeta(native.report),entries=[{name:'report.json',data:JSON.stringify({...meta,source:native.source,mapping:native.mapping},null,2)},{name:'source.msh',data:native.msh}];if(typeof native.report.stagingControlDict==='string')entries.push({name:'system/controlDict',data:native.report.stagingControlDict});if(typeof native.report.expectedRegionInput==='string')entries.push({name:'expected-regions.txt',data:native.report.expectedRegionInput});if(gmshLog)entries.push({name:'gmshToFoam.log',data:gmshLog});if(checkMeshLog)entries.push({name:'checkMesh.log',data:checkMeshLog});for(const [name,data] of Object.entries(files||{})){if(!/^constant\/polyMesh\/(points|faces|owner|neighbour|boundary|cellZones|faceZones|pointZones)$/.test(name)||typeof data!=='string')throw Error('Invalid mesh output');entries.push({name,data})}entries.push(...flSetEntries(native.report.sets,'constant/polyMesh'),...flMeshRegionEntries(native.report));cgDownloadZip('FoamLens-gmsh-conversion.zip',cgStoreZip(entries))}catch(e){el('mgNativeStatus').textContent=e.message}};
  function drawContact(){

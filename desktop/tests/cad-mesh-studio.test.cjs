@@ -242,15 +242,42 @@ async function stagingAndCancellationRegression(src,assert,digest,encode){
  await assert.rejects(()=>run(gmsh,{msh:'msh\n',split:false}));
  const hostOnly=await make({...baseFiles,'native-quality-src/Make/files':'opaque host-attested source'});
  assert.equal(await run(hostOnly),true);
- const a=src.indexOf('function flMeshNativeRequest('),b=src.indexOf('function flSetEntries(',a);
+ const a=src.indexOf('function flMeshRequestDeadline('),b=src.indexOf('function flSetEntries(',a);
  const listeners=new Set(),sent=[],bridge={postMessage:m=>sent.push(m),addEventListener:(n,f)=>listeners.add(f),removeEventListener:(n,f)=>listeners.delete(f)};
- const api=new Function('window','setTimeout','clearTimeout',src.slice(a,b)+';return flMeshNativeRequest')({chrome:{webview:bridge}},()=>1,()=>{});
+ const timers=[];const api=new Function('window','setTimeout','clearTimeout',src.slice(a,b)+';return flMeshNativeRequest')({chrome:{webview:bridge}},(fn,ms)=>{timers.push({fn,ms});return timers.length},()=>{});
  const dispatch=(taskId,data)=>{for(const f of [...listeners])f({data:{type:'nativeReply',requestId:taskId,ok:true,data}})};
  const x=api('runCartesianMesh',{}),xId=sent.at(-1).requestId;assert.equal(x.cancelled(),false);
  const rejection=assert.rejects(()=>x.promise,/cancelled/);x.cancel();x.cancel();assert.equal(x.cancelled(),true);
- assert.equal(sent.filter(v=>v.type==='cancelOperation').length,1);dispatch(xId,{ok:true});await rejection;assert.equal(listeners.size,0);
+ assert.equal(sent.filter(v=>v.type==='cancelOperation').length,1);assert.equal(listeners.size,0);await rejection;dispatch(xId,{ok:true});assert.equal(listeners.size,0);
  const y=api('runCartesianMesh',{}),yId=sent.at(-1).requestId;dispatch(yId,{ok:true});assert.deepEqual(await y.promise,{ok:true});
  y.cancel();assert.equal(y.cancelled(),true);assert.equal(sent.filter(v=>v.type==='cancelOperation').length,1);
+ for(const [type,payload,ms] of [['runCartesianMesh',{snappy:{}},1205000],['runCartesianMesh',{splitRegions:true},2765000],['runGmshMesh',{},685000],['probeFoamMeshEnvironment',{},60000]]){const z=api(type,payload);assert.equal(timers.at(-1).ms,ms);const denied=assert.rejects(z.promise,/timed out/);timers.at(-1).fn();await denied;assert.equal(listeners.size,0)}
 }
 
 stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.subtle.digest.bind(require('node:crypto').webcrypto.subtle),s=>new TextEncoder().encode(s)).then(()=>console.log('Independent staged bytes and late-success cancellation PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
+ const c=src.indexOf('function flCartesianPlanMatches('),d=src.indexOf('async function flVerifyMeshStaging(',c);
+ const api=new Function(src.slice(a,b)+src.slice(c,d)+';return {plan:cmbPlan,dict:cmbDictionary,verify:flVerifyRequestedMeshPlan,match:flCartesianPlanMatches}')();
+ const p=api.plan({axes:['0\n0.1 2 1\n0.3 4 1','-0.05\n0 3 1','0\n0.01 5 2'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:'0 0 0 metal\n1 0 0 mold'});
+ const expected=api.dict(p),actual=expected.replace('// Cartesian plan only; review and run in a new case.','').replaceAll('0.1','0.10000000000000001').replaceAll('\n','\r\n');
+ const receipt={splitRequested:true,dictionary:actual,expectedRegionInput:'mold\nmetal\n'},opts={dictionary:expected,regionNames:['metal','mold']};
+ assert(api.verify(receipt,opts));
+ for(const bad of [
+  {...receipt,dictionary:actual.replace('0.10000000000000001','0.2')},
+  {...receipt,dictionary:actual.replace('metal','mold')},
+  {...receipt,dictionary:actual.replace('simpleGrading (1 1 2)','simpleGrading (1 1 3)')},
+  {...receipt,dictionary:actual+' #include "other"'},
+  {...receipt,expectedRegionInput:'metal\nmetal\n'},
+  {...receipt,expectedRegionInput:'metal\nother\n'},
+  {...receipt,expectedRegionInput:'metal\nmold'},
+  {...receipt,splitRequested:false}
+ ])assert.throws(()=>api.verify(bad,opts));
+ assert(api.verify({splitRequested:false,dictionary:actual,expectedRegionInput:null},{dictionary:expected}));
+ assert(api.verify({splitRequested:true,expectedRegionInput:'fl_3_1\nfl_3_2\n'},{regionNames:['fl_3_2','fl_3_1']}));
+ assert.throws(()=>api.verify({splitRequested:true,expectedRegionInput:'fl_3_1\nfl_3_3\n'},{regionNames:['fl_3_1','fl_3_2']}));
+ assert(src.includes('flVerifyRequestedMeshPlan(r,{dictionary:cmbDictionary(p)'));
+ assert(src.includes('flVerifyRequestedMeshPlan(report,{regionNames:splitRegions?canonical.mapping'));
+ console.log('Requested Cartesian geometry, grading, named zones and exact Gmsh region inventory independently bound PASS');
+}
