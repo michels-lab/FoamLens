@@ -317,3 +317,31 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert(src.includes('flVerifyMeshOutputReceipt(report,splitRegions?canonical.regionCells:null)'));
  console.log('Independent split-output region identity, counts, completeness and diagnostic fallback PASS');
 }
+
+
+(async()=>{
+ const a=src.indexOf('function flVerifyMeshOutputReceipt('),b=src.indexOf('async function flVerifyMeshStaging(',a);
+ const api=new Function('msCore',src.slice(a,b)+';return {verify:flVerifyNativeMeshTopology,receipt:flVerifyMeshOutputReceipt}')(ms);
+ const files=Object.fromEntries(Object.entries(cube).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const base={schema:'foamlens/native-cartesian-mesh/1',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
+ const opts={yieldFrame:async()=>{}};
+ const good=await api.verify(base,null,opts);
+ assert.equal(good.status,'verified');assert.equal(good.totalCells,1);assert.deepEqual(good.regions,[{region:null,cells:1,faces:6,points:8,internalFaces:0}]);assert.equal(good.qualityCertified,false);
+ // Same valid metadata but actual owner/neighbour topology contradicts it.
+ const wrong={...base,plannedCells:2};assert(api.receipt(wrong));await assert.rejects(()=>api.verify(wrong,null,opts),/cell count/);
+ const malformed={...base,files:{...files,'constant/polyMesh/faces':files['constant/polyMesh/faces'].replace('4(0 3 2 1)','4(0 3 2 9)')}};
+ assert(api.receipt(malformed));await assert.rejects(()=>api.verify(malformed,null,opts));
+ const split={...base,plannedCells:2,splitRequested:true,splitExit:0,files:{},regions:{metal:{expectedCells:1,files},mold:{expectedCells:1,files}}},expected={metal:1,mold:1};
+ const valid=await api.verify(split,expected,opts);assert.equal(valid.totalCells,2);assert.deepEqual(valid.regions.map(r=>r.region),['metal','mold']);
+ const bad={...split,plannedCells:3,regions:{...split.regions,mold:{expectedCells:2,files}}};
+ assert(api.receipt(bad,{metal:1,mold:2}));await assert.rejects(()=>api.verify(bad,{metal:1,mold:2},opts),/cell count/);
+ let yields=0,parsed=0;
+ await assert.rejects(()=>api.verify(split,expected,{yieldFrame:async()=>{yields++},cancelled:()=>yields===2,parse:(r,n)=>{parsed++;return ms.fromNativeReport(r,n)}}),/cancelled/);
+ assert.equal(parsed,1);
+ assert.equal((await api.verify({...base,meshGenerated:false,generationExit:1,files:{}},null,opts)).status,'not-generated');
+ assert.equal((await api.verify({...base,exportError:'transfer',files:{}},null,opts)).status,'not-transferred');
+ const snappy=await api.verify({...base,schema:'foamlens/native-snappy-mesh/1',plannedCells:100},null,opts);
+ assert.equal(snappy.totalCells,1);assert.equal(snappy.qualityCertified,false);
+ assert(src.includes('r.topologyReceipt=await flVerifyNativeMeshTopology'));assert(src.includes('report.topologyReceipt=await flVerifyNativeMeshTopology'));
+ console.log('Actual polyMesh parse, per-region count, non-substitution and cancellation PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
