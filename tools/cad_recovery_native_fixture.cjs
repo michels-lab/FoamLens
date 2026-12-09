@@ -39,6 +39,13 @@ for(const q of [
  if(q.advanced)assert.equal(v.retainedPointAdjustments.length,3);
  recoveryFixtures.push({name:q.original+'-same-input-recovery',original:q.original,background:q.background,retainedVolume:q.retainedVolume,areas:q.areas,sourceCount:q.stls.length,payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:q.stls.map(b=>({stlBase64:b.toString('base64')}))}}});
 }
+// One deliberately explicit changed parameter after the original 60-degree
+// recovery reported zero extrusion. Do not claim physical equivalence.
+{
+ const baseline=recoveryFixtures.find(x=>x.original==='snappy-advanced');
+ assert(baseline);const b=baseline.payload;
+ recoveryFixtures.push({...baseline,name:'snappy-advanced-same-input-recovery-angle100',changedLayerFeatureAngle:100,payload:{...b,snappy:{...b.snappy,layerSettings:{...b.snappy.layerSettings,relativeSizes:true,featureAngle:100}}}});
+}
 const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
  const plan=api.regions(input,f.solids,'background',.125);
  assert(plan.nativeEligible);assert.deepEqual(plan.plan.zoneCells,f.expected);assert.deepEqual(plan.volumes,f.volumes);

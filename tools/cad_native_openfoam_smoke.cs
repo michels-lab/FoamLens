@@ -472,7 +472,7 @@ if(suite!="core")await Scenario("snappy-conformal-protected-multi",async()=>{
 // approximation. The original strict local/refined gates below are unchanged.
 if(suite!="core"&&args.Length>3){
  using var recoveryFixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
- if(recoveryFixtures.RootElement.GetArrayLength()!=7)throw new InvalidOperationException("Expected four existing and three same-input recovery fixtures");
+ if(recoveryFixtures.RootElement.GetArrayLength()!=8)throw new InvalidOperationException("Expected four existing, three same-input and one explicit angle alternative");
  var seenRecovery=new HashSet<string>(StringComparer.Ordinal);
  foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray().Where(v=>!v.TryGetProperty("original",out _))){
   string name=fixture.GetProperty("name").GetString()??"";
@@ -564,25 +564,40 @@ if(suite!="core"){
 if(suite!="core"&&args.Length>3){
  using var fixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
  var alternatives=fixtures.RootElement.EnumerateArray().Where(v=>v.TryGetProperty("original",out _)).ToArray();
- if(alternatives.Length!=3)throw new InvalidOperationException("Expected three same-input alternatives");
+ if(alternatives.Length!=4)throw new InvalidOperationException("Expected three same-input and one explicit angle alternative");
  var originals=new HashSet<string>(StringComparer.Ordinal);
  foreach(var fixture in alternatives){
   var original=fixture.GetProperty("original").GetString()!;
   var name=fixture.GetProperty("name").GetString()!;
-  if(original is not ("snappy" or "snappy-multi" or "snappy-advanced")||name!=original+"-same-input-recovery"||!originals.Add(original))throw new InvalidOperationException("Invalid same-input recovery fixture");
+  bool changedAngle=fixture.TryGetProperty("changedLayerFeatureAngle",out var angle);
+  if(original is not ("snappy" or "snappy-multi" or "snappy-advanced")||
+     (changedAngle&&(original!="snappy-advanced"||angle.GetInt32()!=100))||
+     name!=original+"-same-input-recovery"+(changedAngle?"-angle100":"")||!originals.Add(name))
+      throw new InvalidOperationException("Invalid same-input recovery fixture");
   await Scenario(name,async()=>{
    var initial=originalSnappyRequests[original];var cfg=fixture.GetProperty("payload");
    var s=initial.GetProperty("snappy");var next=cfg.GetProperty("snappy");
    long cells0=NativeCartesianMesh.Build(initial).Cells,cells1=NativeCartesianMesh.Build(cfg).Cells;
    var (baseDict,baseStls)=NativeCartesianMesh.BuildSnappy(initial,cells0);
    var (nextDict,nextStls)=NativeCartesianMesh.BuildSnappy(cfg,cells1);
+   if(changedAngle){
+    var baseline=alternatives.Single(v=>v.GetProperty("name").GetString()==original+"-same-input-recovery").GetProperty("payload");
+    var (baseRecoveryDict,baseRecoveryStls)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
+    if(!baseRecoveryDict.Contains("featureAngle 60;")||
+       nextDict!=baseRecoveryDict.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal)||
+       NativeCartesianMesh.Build(cfg).Dictionary!=NativeCartesianMesh.Build(baseline).Dictionary||
+       baseRecoveryStls.Count!=nextStls.Count||baseRecoveryStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes)))
+        throw new InvalidOperationException("Angle experiment changed more than the layer feature angle");
+   }
+   var expectedLayerControls=Regex.Match(baseDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value;
+   if(changedAngle)expectedLayerControls=expectedLayerControls.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal);
    if(cells1!=fixture.GetProperty("background").GetInt64()||
       baseStls.Count!=nextStls.Count||baseStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
       !s.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()).SequenceEqual(next.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()))||
       s.GetProperty("maxCells").GetInt32()!=next.GetProperty("maxCells").GetInt32()||
       !nextDict.Contains("snap true;")||!nextDict.Contains("level (0 0)")||
       Regex.Match(baseDict,@"meshQualityControls\s*\{[^}]*\}").Value!=Regex.Match(nextDict,@"meshQualityControls\s*\{[^}]*\}").Value||
-      Regex.Match(baseDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value!=Regex.Match(nextDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value||
+      expectedLayerControls!=Regex.Match(nextDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value||
       !NativeCartesianMesh.RequestedSurfaceLayers(initial).OrderBy(x=>x.Key).SequenceEqual(NativeCartesianMesh.RequestedSurfaceLayers(cfg).OrderBy(x=>x.Key)))
       throw new InvalidOperationException("Same-input recovery altered original CAD, retained point, quality, budget or layer settings");
    var dir=await Run(name,"snappyHexMesh",false,cfg);
@@ -621,8 +636,13 @@ if(suite!="core"&&args.Length>3){
    }
    var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
    var layers=NativeCartesianMesh.FinalLayerEvidence(0,File.ReadAllText(Path.Combine(dir,"generation.log")),requested);
-   if(requested.Count>0&&(layers is null||layers.Any(x=>x.Value.AverageLayers<=0||x.Value.ThicknessM<=0)))throw new InvalidOperationException("Mesh OK is not layer success: no positive retained extrusion evidence");
-   return new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,volume,patchAreas,layers,qualityCertified=false,physicalOwnerAcceptance=false};
+   var layerStatus=requested.Count==0?"not-requested":layers is null?"unavailable":layers.Any(x=>x.Value.AverageLayers<=0||x.Value.ThicknessM<=0)?"zero-extrusion":"positive-extrusion";
+   var evidence=new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,layerFeatureAngle=changedAngle?100:60,volume,patchAreas,layers,layerStatus,qualityCertified=false,physicalOwnerAcceptance=false};
+   string json=JsonSerializer.Serialize(evidence);
+   File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),json);
+   Console.WriteLine("SAME_INPUT_RECOVERY "+name+" "+json);
+   if(requested.Count>0&&layerStatus!="positive-extrusion")throw new InvalidOperationException("Mesh OK is not layer success: no positive retained extrusion evidence");
+   return evidence;
   });
  }
 }
