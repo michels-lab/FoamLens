@@ -322,7 +322,7 @@ function chAudit(input={}){
     'Selected checkMesh-like text is not recognized.',mesh.sourceFile?[mesh.sourceFile]:[]);
   else record('mesh','checkMesh independent audit',
     info==='failed'?'error':info==='reported-ok'&&!mesh.messages?.warnings?.length?'verified':'warning',
-    'User-selected checkMesh report status: '+info+'. '+(mesh.regionAudits?.length||0)+' separate region report(s).'+
+    'User-selected checkMesh report status: '+info+'. '+(mesh.regionAudits?.length||0)+' separate region section(s); '+(mesh.timeAudits?.length||0)+' additional section(s) without explicit region. '+((mesh.regionAudits||[]).filter(v=>v.timeLabel!=null).length+(mesh.timeAudits||[]).filter(v=>v.timeLabel!=null).length+(mesh.timeLabel!=null?1:0))+' time-labeled section(s).'+
     (mesh.messages?.warnings?.length?' Warnings reported: '+mesh.messages.warnings.length+'.':''),
     mesh.sourceFile?[mesh.sourceFile]:[],
     'The checkMesh report is user-selected and not cryptographically bound to the case. Mesh OK is not CFD validation.');
