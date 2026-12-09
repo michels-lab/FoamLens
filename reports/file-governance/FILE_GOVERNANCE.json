@@ -24,12 +24,11 @@
     "workflow": 69
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "c7afff918a64f4dfb5789db4f3c25d942d43319cf33ecd73ac7e54c1ad87fca6",
-  "evidence_fingerprint": "c0a38499059d93f858599ce9f7056845adace58a64b38553aaa5689a6b63c238",
+  "finding_total": 2,
+  "inventory_fingerprint": "62506a49419f5637b1eddb314ebe32732b7768e4899ae993c10bcd4a13abd4f1",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "dab9f1d1090f13a82114dccc595dbc0c97baa05b"
+      "blob": "1ee19ed2ddfd076ee8d5021b9996e6ba5964559a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2346,7 +2345,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "9ca6cb21f94eb5493366fa540c2b215a2db8079c"
+      "blob": "952a505948dda5c405fc0743af0cfecb3cecbd65"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3186,7 +3185,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "56d170fced1351bc7438d3e774a467ae616e26f2"
+      "blob": "ac5d33e7c113f82fc48ddf2fcd73057c2a70256a"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4261,15 +4260,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "bb1c3d9dd7abe214",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, tools/granada_g37_real_b13_stress_guards.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
