@@ -104,3 +104,47 @@ const regionFailed=parse('Exec : checkMesh\nRegion: fluid\nMesh OK.\nRegion: sol
 assert.strictEqual(regionFailed.status,'failed');
 assert.strictEqual(regionFailed.regionAudits[1].messages.failures[0].line,5);
 console.log('Foundation native-format regression PASS: failures, exact metrics, unknowns, repeated regions and original line references.');
+
+
+const weightOnly=parse('Exec : checkMesh\n***Faces with small interpolation weight (< 0.05) found, number of faces: 24');
+assert.strictEqual(weightOnly.status,'failed');
+assert.strictEqual(weightOnly.metrics.lowWeightFaces.value,24);
+assert.strictEqual(weightOnly.metrics.concaveCells.value,null);
+assert.strictEqual(parse('Exec : checkMesh\nMesh OK.\nFailed 2 mesh checks.').status,'failed');
+assert(parse('Exec : checkMesh\nMesh OK.\nFailed 2 mesh checks.').notes.some(n=>n.includes('Conflicting')));
+
+async function testImportRace(){
+  const nodes={maFile:{files:[]},maStatus:{},maBody:{},maExport:{disabled:true}};
+  const fakeDocument={getElementById:id=>nodes[id],readyState:'loading',addEventListener(){}};
+  const ui=new Function('document','window',source+';return {read:maReadSelected,report:()=>maLastReport};')(fakeDocument,{});
+  let resolveOld,rejectOld;
+  const old={name:'old.log',size:10,text:()=>new Promise((r,j)=>{resolveOld=r;rejectOld=j})};
+  const newer={name:'new.log',size:10,text:async()=> 'Exec : checkMesh\nMesh OK.'};
+  nodes.maFile.files=[old];
+  const first=ui.read();
+  nodes.maFile.files=[newer];
+  await ui.read();
+  resolveOld('Exec : checkMesh\nFailed 1 mesh checks.');
+  await first;
+  assert.strictEqual(ui.report().sourceFile,'new.log');
+  assert.strictEqual(nodes.maExport.disabled,false);
+  nodes.maFile.files=[old];
+  const second=ui.read();
+  nodes.maFile.files=[newer];
+  await ui.read();
+  rejectOld(new Error('late read failure'));
+  await second;
+  assert.strictEqual(ui.report().sourceFile,'new.log');
+  assert(!String(nodes.maStatus.textContent).includes('late read failure'));
+  nodes.maFile.files=[{name:'too-big.log',size:13*1024*1024}];
+  await ui.read();
+  assert.strictEqual(ui.report(),null);
+  assert.strictEqual(nodes.maExport.disabled,true);
+  nodes.maFile.files=[{name:'bad.log',size:10,text:async()=>{throw Error('read failure')}}];
+  await ui.read();
+  assert.strictEqual(ui.report(),null);
+  assert.strictEqual(nodes.maExport.disabled,true);
+  assert(String(nodes.maStatus.textContent).includes('read failure'));
+  console.log('checkMesh import transaction PASS: stale success/error, oversized and unreadable replacements.');
+}
+testImportRace().catch(e=>{console.error(e);process.exitCode=1;});
