@@ -61,7 +61,13 @@ async function importRegression(){
   const x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
   await assert.rejects(()=>x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review'),unknown:'{}'}}),/Unsupported/);
   assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
-  await assert.rejects(()=>mismatch.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('data')}}),/blocked/);
+  const resolveConflict=mismatch.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('data')}});
+  assert.equal(mismatch.outgoing[0].expected,'native');assert.equal(mismatch.outgoing[0].repair,false);
+  mismatch.ack(mismatch.outgoing[0]);assert.equal(await resolveConflict,true);
+  const damaged=setup({[key]:{status:'corrupt',token:null,value:null}});
+  const repair=damaged.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
+  assert.equal(damaged.outgoing[0].repair,true);assert.equal(damaged.outgoing[0].expected,null);
+  damaged.ack(damaged.outgoing[0]);assert.equal(await repair,true);
   const pending=x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
   assert.equal(x.outgoing[0].value,valid('review'));x.ack(x.outgoing[0]);assert.equal(await pending,true);
   x.win.FoamLensMetadataReloading=true;x.win.localStorage.setItem(key,valid('field'));
@@ -79,3 +85,12 @@ assert(host.includes('RunWorkspaceRecoverySmokeAsync'));
 assert(host.includes('FoamLens-Recovery-Smoke-'));
 assert(host.includes('RemoveScriptToExecuteOnDocumentCreated'));
 console.log('Native recovery wiring and exact series identity guards PASS (source only).');
+
+const workspaceKey='foamlens.workspace.recovery.v1';
+const invalidWorkspace=setup({[workspaceKey]:{status:'missing',token:null,value:null}});
+invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}}));
+assert.equal(invalidWorkspace.outgoing.length,0);
+assert(invalidWorkspace.win.FoamLensDurableMetadata.status().failed);
+assert(recovery.includes('const priorApply=applyWorkspacePayload;'));
+assert(recovery.includes('window.FoamLensSessionState?.clear?.();schedule()'));
+console.log('Explicit backup repair, nested metadata validation and workspace override guards PASS');

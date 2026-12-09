@@ -36,6 +36,30 @@ internal sealed class NativeWorkspaceMetadata
         root.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Object;
     private static bool ArrayProperty(JsonElement root, string name) =>
         root.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Array;
+    private static bool TextProperty(JsonElement root, string name, bool required = false)
+    {
+        if (!root.TryGetProperty(name, out var value)) return !required;
+        return value.ValueKind == JsonValueKind.String || (!required && value.ValueKind == JsonValueKind.Null);
+    }
+    private static bool ObjectItems(JsonElement root, string name, Func<JsonElement, bool> valid) =>
+        ArrayProperty(root, name) && root.GetProperty(name).EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && valid(x));
+    private static bool TextItems(JsonElement root, string name) =>
+        ArrayProperty(root, name) && root.GetProperty(name).EnumerateArray().All(x => x.ValueKind == JsonValueKind.String);
+    private static bool WorkspaceShape(JsonElement root)
+    {
+        if (!ObjectProperty(root, "ui") || !ObjectProperty(root, "findings") || !ObjectProperty(root, "phaseMomentum") ||
+            !ObjectItems(root, "cases", x => TextProperty(x, "name", true) && TextProperty(x, "rootPath")) ||
+            !ObjectItems(root, "seriesState", x => TextProperty(x, "key", true))) return false;
+        var findings = root.GetProperty("findings");
+        if (!TextItems(findings, "pinned") || !TextItems(findings, "dismissed")) return false;
+        var phase = root.GetProperty("phaseMomentum");
+        if (phase.TryGetProperty("mappings", out var mappings) &&
+            (mappings.ValueKind != JsonValueKind.Array || !mappings.EnumerateArray().All(x =>
+                x.ValueKind == JsonValueKind.Array && x.GetArrayLength() == 2 &&
+                x[0].ValueKind == JsonValueKind.String && x[1].ValueKind == JsonValueKind.Object))) return false;
+        return !phase.TryGetProperty("userObservations", out var notes) ||
+            (notes.ValueKind == JsonValueKind.Array && notes.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object));
+    }
     internal static bool Valid(string key, string? value)
     {
         if (!Kinds.TryGetValue(key, out var kind)) return false;
@@ -55,9 +79,7 @@ internal sealed class NativeWorkspaceMetadata
             if (kind == "workspace") return root.TryGetProperty("format", out var format) &&
                 format.ValueKind == JsonValueKind.String && format.GetString() == "FoamLens Workspace" &&
                 root.TryGetProperty("schemaVersion", out var sv) && sv.ValueKind == JsonValueKind.Number &&
-                sv.TryGetInt32(out var v) && v == 2 && ObjectProperty(root, "ui") &&
-                ArrayProperty(root, "cases") && ArrayProperty(root, "seriesState") && ObjectProperty(root, "findings") &&
-                ObjectProperty(root, "phaseMomentum");
+                sv.TryGetInt32(out var v) && v == 2 && WorkspaceShape(root);
             return true;
         }
         catch (JsonException) { return false; }
@@ -111,12 +133,15 @@ internal sealed class NativeWorkspaceMetadata
             return Kinds.Keys.ToDictionary(k => k, _ => new Entry("unavailable", null, null), StringComparer.Ordinal);
         }
     }
-    internal Entry Write(string key, string? expected, string? value)
+    internal Entry Write(string key, string? expected, string? value, bool repair = false)
     {
         if (!Valid(key, value)) throw new InvalidDataException("Unsupported or invalid workspace metadata.");
         using var held = Lock();
         var old = ReadLocked(key);
-        if (old.Status is "corrupt" or "unavailable") throw new InvalidDataException("Workspace metadata has no verified generation.");
+        if (repair && (old.Status != "corrupt" || expected is not null || value is null))
+            throw new InvalidOperationException("Only explicitly selected valid metadata can repair a store with no verified generation.");
+        if (!repair && (old.Status is "corrupt" or "unavailable"))
+            throw new InvalidDataException("Workspace metadata has no verified generation.");
         if (!string.Equals(old.Token, expected, StringComparison.Ordinal))
             throw new InvalidOperationException("Workspace metadata changed in another window.");
         if (old.Status == "current" && old.Value == value) return old;
@@ -132,6 +157,13 @@ internal sealed class NativeWorkspaceMetadata
                 output.Flush(flushToDisk: true);
             }
             if (ReadEnvelope(temporary, key)?.Token != token) throw new InvalidDataException("Workspace metadata write verification failed.");
+            // Explicit repair retains both damaged files before publishing a new
+            // validated generation. Never overwrite them in place or remove them.
+            if (repair)
+            {
+                foreach (var damaged in new[] { path, path + ".previous" })
+                    if (File.Exists(damaged)) File.Copy(damaged, damaged + ".damaged-" + token, overwrite: false);
+            }
             // Never overwrite the valid previous generation with corrupt current bytes.
             if (old.Status == "current") File.Replace(temporary, path, path + ".previous");
             else File.Move(temporary, path, overwrite: true);
@@ -170,6 +202,13 @@ internal sealed class NativeWorkspaceMetadata
             File.WriteAllText(store.FileFor(key) + ".previous", "corrupt");
             if (store.ReadAll()[key].Status != "corrupt") throw new Exception("Double corruption hidden");
             try { store.Write(key, null, first); throw new Exception("Corrupt metadata overwritten"); } catch (InvalidDataException) { }
+            var repaired = store.Write(key, null, second, repair: true);
+            if (store.ReadAll()[key].Value != second || repaired.Status != "current" ||
+                Directory.EnumerateFiles(Path.GetDirectoryName(store.FileFor(key))!, "*.damaged-*").Count() != 2)
+                throw new Exception("Explicit repair failed to preserve damaged generations");
+            try { store.Write(key, repaired.Token, first, repair: true); throw new Exception("Repair replaced verified data"); } catch (InvalidOperationException) { }
+            if (Valid(WorkspaceKey, "{\"format\":\"FoamLens Workspace\",\"schemaVersion\":2,\"ui\":{},\"cases\":[null],\"seriesState\":[],\"findings\":{\"pinned\":[],\"dismissed\":[]},\"phaseMomentum\":{}}"))
+                throw new Exception("Invalid nested workspace accepted");
             Console.WriteLine("Workspace metadata native self-test PASS (generations, CAS, profile deletion, corruption, tombstone).");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

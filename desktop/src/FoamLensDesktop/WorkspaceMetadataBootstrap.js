@@ -5,6 +5,13 @@
   const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false;
   const bridge=win.chrome.webview;
   const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  const textItems=v=>Array.isArray(v)&&v.every(x=>typeof x==='string');
+  const workspaceShape=v=>object(v.ui)&&object(v.findings)&&object(v.phaseMomentum)&&
+    Array.isArray(v.cases)&&v.cases.every(x=>object(x)&&typeof x.name==='string'&&(x.rootPath==null||typeof x.rootPath==='string'))&&
+    Array.isArray(v.seriesState)&&v.seriesState.every(x=>object(x)&&typeof x.key==='string')&&
+    textItems(v.findings.pinned)&&textItems(v.findings.dismissed)&&
+    (!Object.hasOwn(v.phaseMomentum,'mappings')||Array.isArray(v.phaseMomentum.mappings)&&v.phaseMomentum.mappings.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='string'&&object(x[1])))&&
+    (!Object.hasOwn(v.phaseMomentum,'userObservations')||Array.isArray(v.phaseMomentum.userObservations)&&v.phaseMomentum.userObservations.every(object));
   const valid=(key,value)=>{
     if(value===null)return true;if(typeof value!=='string'||value.length>4*1024*1024)return false;
     if(['foamlens.granada.g23.analysis-focus.v1','foamlens.analysis.category.v1'].includes(key))return value.length>0&&value.length<=256&&!/[\x00-\x1f\x7f]/.test(value);
@@ -12,7 +19,7 @@
     try{const v=JSON.parse(value);if(['foamlens.field.viewport.order.v1','foamlens.material.library.v1'].includes(key))return Array.isArray(v);
       if(!object(v))return false;
       if(key==='foamlens.session.v1')return v.schema===1;
-      if(key==='foamlens.workspace.recovery.v1')return v.format==='FoamLens Workspace'&&v.schemaVersion===2&&Array.isArray(v.cases)&&Array.isArray(v.seriesState)&&object(v.ui)&&object(v.findings)&&object(v.phaseMomentum);
+      if(key==='foamlens.workspace.recovery.v1')return v.format==='FoamLens Workspace'&&v.schemaVersion===2&&workspaceShape(v);
       return true
     }catch{return false}
   };
@@ -21,8 +28,8 @@
     const state=states.get(key);if(!state||state.pending||state.blocked||state.next===undefined)return;
     const value=state.next;state.next=undefined;
     if(state.status==='current'&&state.value===value){notify();return}
-    const id='workspace_metadata_'+(++sequence);state.pending=id;requests.set(id,{key,value});
-    try{bridge.postMessage({type:'workspaceMetadataWrite',requestId:id,key,expected:state.token,value})}
+    const id='workspace_metadata_'+(++sequence);state.pending=id;const repair=state.repair===true;state.repair=false;requests.set(id,{key,value});
+    try{bridge.postMessage({type:'workspaceMetadataWrite',requestId:id,key,expected:state.token,value,repair})}
     catch{requests.delete(id);state.pending=null;state.blocked=true;failed=true;notify()}
   }
   function queue(key,value){
@@ -34,7 +41,8 @@
     const m=event.data||{},request=requests.get(m.requestId);if(m.type!=='nativeReply'||!request)return;
     requests.delete(m.requestId);const state=states.get(request.key);state.pending=null;
     if(!m.ok||m.data?.status!=='current'||typeof m.data?.token!=='string'){state.blocked=true;failed=true;notify();return}
-    state.status='current';state.token=m.data.token;state.value=request.value;send(request.key);notify()
+    state.status='current';state.token=m.data.token;state.value=request.value;state.browserConflict=undefined;
+    failed=[...states.values()].some(s=>s.blocked);send(request.key);notify()
   });
   for(const key of keys){
     const e=seed[key],state={...e,pending:null,next:undefined,blocked:e.status==='corrupt'||e.status==='unavailable'};states.set(key,state);
@@ -69,13 +77,20 @@
       if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||!object(payload.values))throw Error('Invalid FoamLens metadata backup.');
       const entries=Object.entries(payload.values);
       if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))throw Error('Unsupported or invalid metadata backup values.');
-      if(requests.size||entries.some(([k])=>states.get(k).blocked))throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
+      if(requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&s.status!=='corrupt'&&s.browserConflict===undefined}))
+        throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
       // Check total browser quota with rollback if a setItem fails, before any
       // native message is posted. Acknowledgements are per key, not a batch commit.
       const previous=entries.map(([k])=>[k,read.call(storage,k)]);
       try{for(const [k,v] of entries)write.call(storage,k,v)}
       catch(error){for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{}}throw error}
-      for(const [k,v] of entries)queue(k,v);
+      for(const [k,v] of entries){
+        const state=states.get(k);
+        // Explicitly chosen backup may resolve a browser conflict or repair
+        // double corruption. Native CAS and repair status still checked.
+        if(state.blocked){state.repair=state.status==='corrupt';state.blocked=false}
+        queue(k,v)
+      }
       return win.FoamLensDurableMetadata.flush()
     },
     backup:()=>({format:'FoamLens Local Metadata',schemaVersion:1,values:Object.fromEntries(keys.flatMap(key=>{const value=read.call(storage,key);return value!==null&&valid(key,value)?[[key,value]]:[]})),verifiedNativeValues:Object.fromEntries(keys.filter(k=>states.get(k).token&&states.get(k).value!==null).map(k=>[k,states.get(k).value])),unacknowledgedBrowserValues:Object.fromEntries(keys.filter(k=>states.get(k).browserConflict!==undefined).map(k=>[k,states.get(k).browserConflict]))})

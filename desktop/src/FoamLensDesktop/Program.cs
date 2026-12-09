@@ -4462,7 +4462,8 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
                     try
                     {
                         var entry = (_workspaceMetadata ?? throw new InvalidOperationException()).Write(
-                            RequiredString(root, "key"), root.GetProperty("expected").GetString(), root.GetProperty("value").GetString());
+                            RequiredString(root, "key"), root.GetProperty("expected").GetString(), root.GetProperty("value").GetString(),
+                            root.TryGetProperty("repair", out var repairFlag) && repairFlag.ValueKind == JsonValueKind.True);
                         Reply(requestId, true, new { entry.Status, entry.Token }, null);
                     }
                     catch (Exception) { Reply(requestId, false, null, "Workspace metadata unavailable, invalid, or changed elsewhere. Export a backup before closing."); }

@@ -31,6 +31,14 @@
     if(window.FoamLensMetadataReloading)return;
     clearTimeout(timer);timer=setTimeout(()=>{if(saved)recover();else window.FoamLensSessionState?.tryRestore?.();snapshot();renderStatus()},400)
   }
+  const priorApply=applyWorkspacePayload;
+  applyWorkspacePayload=function(payload){
+    if(applying)return priorApply.apply(this,arguments);
+    // Existing explicit Open Workspace supersedes pending auto-recovery only
+    // after its loader accepts the chosen file. Never clear on failed import.
+    const result=priorApply.apply(this,arguments);
+    saved=null;lastContent=null;window.FoamLensSessionState?.clear?.();schedule();return result
+  };
   const priorReview=refreshWorkspaceReview;
   refreshWorkspaceReview=function(...args){const result=priorReview.apply(this,args);if(!applying)schedule();return result};
   for(const event of ['change','click','foamlens-context-change','foamlens-plot-state-change','foamlens-field-view-change'])document.addEventListener(event,schedule,true);
@@ -47,11 +55,11 @@
     el('flRecoveryTitle').textContent=ui('Local workspace recovery','Recuperación local del espacio de trabajo');
     el('flRecoveryExport').textContent=ui('Export metadata backup','Exportar respaldo de metadatos');
     el('flRecoveryImport').textContent=ui('Import metadata backup','Importar respaldo de metadatos');
-    el('flRecoveryImport').disabled=state.failed||state.waiting;
+    el('flRecoveryImport').disabled=state.waiting;
     el('flRecoveryReplace').textContent=ui('Use current workspace instead','Usar el espacio actual');
     el('flRecoveryReplace').disabled=!saved||!hasRealWorkspaceEvidence()||state.failed;
     el('flRecoveryPrivacy').textContent=ui('Metadata only. No OpenFOAM fields, meshes or exported figures are copied. Backups may contain local case paths and user notes.','Solo metadatos. No se copian campos OpenFOAM, mallas ni figuras exportadas. Los respaldos pueden contener rutas locales y notas del usuario.');
-    status.textContent=state.failed?ui('Backup unavailable or changed elsewhere. Export remaining metadata before closing.','Respaldo no disponible o modificado en otra ventana. Exporta los metadatos restantes antes de cerrar.'):saved?ui('Saved workspace found. Open its matching original cases and series to restore settings; no source paths are opened automatically.','Se encontró un espacio guardado. Abre sus casos y series originales para restaurar ajustes; no se abren rutas automáticamente.'):state.waiting?ui('Saving local metadata…','Guardando metadatos locales…'):state.recovered?ui('Previous verified metadata recovered.','Metadatos anteriores verificados recuperados.'):ui('Local metadata backup ready.','Respaldo local de metadatos listo.');
+    status.textContent=state.failed?ui('Backup unavailable or changed elsewhere. Export remaining metadata; import a verified backup to resolve recoverable conflicts.','Respaldo no disponible o modificado en otra ventana. Exporta los metadatos restantes; importa un respaldo verificado para resolver conflictos recuperables.'):saved?ui('Saved workspace found. Open its matching original cases and series to restore settings; no source paths are opened automatically.','Se encontró un espacio guardado. Abre sus casos y series originales para restaurar ajustes; no se abren rutas automáticamente.'):state.waiting?ui('Saving local metadata…','Guardando metadatos locales…'):state.recovered?ui('Previous verified metadata recovered.','Metadatos anteriores verificados recuperados.'):ui('Local metadata backup ready.','Respaldo local de metadatos listo.');
   }
   el('flRecoveryExport').onclick=()=>{snapshot();downloadText('FoamLens-metadata-backup.json',JSON.stringify(durable.backup(),null,2),'application/json')};
   el('flRecoveryImport').onclick=()=>el('flRecoveryInput').click();
@@ -69,7 +77,7 @@
       alert(ui('Metadata backup imported. Close and reopen FoamLens to apply it.','Respaldo importado. Cierra y vuelve a abrir FoamLens para aplicarlo.'))
     }catch(e){alert(String(e?.message||e));applying=false;renderStatus()}
   };
-  el('flRecoveryReplace').onclick=()=>{if(!saved||!hasRealWorkspaceEvidence()||!confirm(ui('Replace the pending workspace recovery with the current workspace? Export a backup first if needed.','¿Reemplazar la recuperación pendiente por el espacio actual? Exporta un respaldo antes si lo necesitas.')))return;saved=null;lastContent=null;snapshot();renderStatus()};
+  el('flRecoveryReplace').onclick=()=>{if(!saved||!hasRealWorkspaceEvidence()||!confirm(ui('Replace the pending workspace recovery with the current workspace? Export a backup first if needed.','¿Reemplazar la recuperación pendiente por el espacio actual? Exporta un respaldo antes si lo necesitas.')))return;saved=null;lastContent=null;window.FoamLensSessionState?.clear?.();window.FoamLensSessionState?.save?.();snapshot();renderStatus()};
   window.addEventListener('foamlens-durable-metadata-status',renderStatus);
   document.getElementById('language')?.addEventListener('change',renderStatus);
   window.FoamLensWorkspaceRecovery={save:snapshot,pending:()=>!!saved,rootsReady};
