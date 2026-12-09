@@ -47,6 +47,11 @@ assert.deepEqual(advancedPlan.boxes,[{min:[.001,-.03,.001],max:[.009,-.01,.009],
 assert.deepEqual(advancedPlan.layerSettings,{expansionRatio:1.2,finalLayerThickness:.3,minThickness:.1});
 assert.equal(advanced(bg,1,'','','1.2 0.3 0.1').surfaceSettings.length,0);
 for(const [boxes,surfaces,layers] of [['0 -0.04 0 0.04 0 0.01 2','','1.2 .3 .1'],['0 -0.04 0 0 0 .01 2','','1.2 .3 .1'],['','','1.2 .1 .3'],['','1 1 2 9','1.2 .3 .1'],['','1 1 2 1\n1 2 3 0','1.2 .3 .1'],['','2 1 2 1','1.2 .3 .1'],['','1 3 2 1','1.2 .3 .1']])assert.throws(()=>advanced(bg,1,boxes,surfaces,layers));
+const absolute=advanced(bg,1,'','1 1 1 1','absolute_m 1.2 .008 .002 100');
+assert.deepEqual(absolute.layerSettings,{expansionRatio:1.2,finalLayerThickness:.008,minThickness:.002,relativeSizes:false,featureAngle:100});
+const explicitRelative=advanced(bg,1,'','1 1 1 1','relative 1.2 .25 .1 100');
+assert.deepEqual(explicitRelative.layerSettings,{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1,relativeSizes:true,featureAngle:100});
+for(const spec of ['absolute_m 1.2 .02 .002 100','absolute_m 1.2 .008 .009','absolute_m 1.2 .008 .002 0','relative 1.2 .95 .1','relative 1.2 .25 .1 181','1.2 .25 .1 100','absolute_mm 1.2 .008 .002','absolute_m 1.2 .008 .002\nrelative 1.2 .2 .1'])assert.throws(()=>advanced(bg,1,'','1 1 1 1',spec));
 console.log('Local box refinement, per-surface levels and relative layer validation PASS');
 
 const sliceStart=src.indexOf('function cmbBoxSlice('),sliceEnd=src.indexOf('function cmbVisibleSurfaces()',sliceStart);
@@ -265,6 +270,9 @@ const imp=ex.import(JSON.parse(JSON.stringify(e)));
 assert.equal(imp.importedRecord,true);assert.equal(imp.concaveCells,0);assert.equal(ex.config(imp).plan.cellCount,1728);
 assert.deepEqual(ex.config(imp).plan.axes[0],axis);
 assert.equal(ex.import({...e,source:null}).source,null);
+const sized={...e,settings:{...settings,layerSettings:{expansionRatio:1.2,finalLayerThickness:.008,minThickness:.002,relativeSizes:false,featureAngle:100}}};
+assert.deepEqual(ex.import(sized).settings.layerSettings,sized.settings.layerSettings);
+for(const bad of [{relativeSizes:'false'},{featureAngle:181},{unrecognized:2}])assert.throws(()=>ex.import({...sized,settings:{...sized.settings,layerSettings:{...sized.settings.layerSettings,...bad}}}));
 for(const bad of [{...e,qualityCertified:true},{...e,plannedCells:1},{...e,domain:[[1,2],[0,1],[0,1]]},{...e,concaveCells:1217},{...e,qualitySummary:{concaveCells:1}},{...e,settings:{...settings,inside:[2,0,0]}},{...e,settings:{...settings,unknown:true}},{...e,source:[{...e.source[0],sha256:'bad'}]},{...e,axes:[axis]},{...e,patches:['a','a','b','c','d','e']}])assert.throws(()=>ex.import(bad));
 const next={...imp,finalCells:1000,concaveCells:10,qualitySummary:{concaveCells:10,maxSkewness:.25,underdeterminedCells:5},settings:{...imp.settings,transitionLayers:3}};
 const rows=ex.rows(imp,next);
@@ -376,4 +384,14 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  assert.throws(()=>api.cuboid(one.slice(0,634)));
  for(const token of ['cmbBoxRegionList','cmbBoxRegionPreview','cmbBoxRegionExport','cmbBoxRegionApply','q.key!==boxRegionPreview.key','native-request.json','cmbSplit\').checked=true'])assert(src.includes(token));
  console.log('Exact closed cuboid material partition, interface areas, budgets and native split request PASS');
+}
+
+{
+ const begin=src.indexOf('function cmbLayerReceiptMatches('),end=src.indexOf('function cmbQualitySummary(',begin);
+ const match=new Function(src.slice(begin,end)+';return cmbLayerReceiptMatches')();
+ const payload={snappy:{surfaceSettings:[{id:1,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.008,minThickness:.002,relativeSizes:false,featureAngle:100}}};
+ const receipt={requestedSurfaceLayers:{flSurface_001:1},requestedLayerSettings:{...payload.snappy.layerSettings}};
+ assert(match(payload,receipt));assert(!match(payload,{...receipt,requestedLayerSettings:null}));
+ for(const patch of [{relativeSizes:true},{featureAngle:60},{finalLayerThickness:.08},{minThickness:.001}])assert(!match(payload,{...receipt,requestedLayerSettings:{...receipt.requestedLayerSettings,...patch}}));
+ console.log('Explicit physical layer sizing receipt and mismatches PASS');
 }

@@ -345,6 +345,22 @@ internal static class NativeCartesianMesh
             var (sd,_)=BuildSnappy(sn.RootElement,cells);
             if(!sd.Contains("type box;")||!sd.Contains("mode inside; level 3;")||!sd.Contains("level (2 3)")||!sd.Contains("addLayers true;")||!sd.Contains("nSurfaceLayers 2;")||!sd.Contains("expansionRatio 1.25;"))throw new InvalidOperationException("Advanced snappy dictionary self-test failed.");
         }
+        var absoluteLayers=JsonNode.Parse(advancedJson)!.AsObject();
+        var layerSizing=absoluteLayers["snappy"]!["layerSettings"]!.AsObject();
+        layerSizing["relativeSizes"]=false;layerSizing["finalLayerThickness"]=0.125;layerSizing["minThickness"]=0.03125;layerSizing["featureAngle"]=100;
+        var absoluteDict=BuildSnappy(JsonSerializer.SerializeToElement(absoluteLayers),cells).Dictionary;
+        if(!absoluteDict.Contains("relativeSizes false;")||!absoluteDict.Contains("finalLayerThickness 0.125;")||!absoluteDict.Contains("minThickness 0.03125;")||!absoluteDict.Contains("featureAngle 100;")||!absoluteDict.Contains("minFaceWeight 0.05;"))throw new InvalidOperationException("Absolute layer sizing or strict control mismatch.");
+        foreach(var bad in new[]{"mode","angle","thickness","minimum","unknown","missing-mode"}){
+            var badRequest=JsonNode.Parse(absoluteLayers.ToJsonString())!.AsObject();var sizes=badRequest["snappy"]!["layerSettings"]!.AsObject();
+            if(bad=="mode")sizes["relativeSizes"]="false";
+            if(bad=="angle")sizes["featureAngle"]=181;
+            if(bad=="thickness")sizes["finalLayerThickness"]=100;
+            if(bad=="minimum")sizes["minThickness"]=0;
+            if(bad=="unknown")sizes["qualityOverride"]=true;
+            if(bad=="missing-mode")sizes.Remove("relativeSizes");
+            bool denied=false;try{BuildSnappy(JsonSerializer.SerializeToElement(badRequest),cells);}catch(ArgumentException){denied=true;}
+            if(!denied)throw new InvalidOperationException("Invalid absolute layer configuration accepted: "+bad);
+        }
         foreach(var invalid in new[]{advancedJson.Replace("\"layers\":2","\"layers\":9"),advancedJson.Replace("\"level\":3","\"level\":5"),advancedJson.Replace("\"max\":[0.4,0.4,0.4]","\"max\":[0.05,0.4,0.4]")}){
             using var sn=JsonDocument.Parse(invalid);
             try{BuildSnappy(sn.RootElement,cells);throw new InvalidOperationException("Invalid advanced snappy settings accepted.");}catch(ArgumentException){}
@@ -533,10 +549,14 @@ internal static class NativeCartesianMesh
             int id=cfg.GetProperty("id").GetInt32(),lo=cfg.GetProperty("minLevel").GetInt32(),hi=cfg.GetProperty("maxLevel").GetInt32(),n=cfg.GetProperty("layers").GetInt32();
             if(id<1||id>surfaces.Count||lo<0||hi<lo||hi>4||n<0||n>8||!overrides.TryAdd(id,(lo,hi,n)))throw new ArgumentException("Invalid or duplicate surface refinement/layers.");
         }
-        double expansion=1.2,final=0.3,minThickness=0.1;
+        double expansion=1.2,final=0.3,minThickness=0.1,featureAngle=60;bool relativeSizes=true;
         if(settings.TryGetProperty("layerSettings",out var layer)){
             expansion=layer.GetProperty("expansionRatio").GetDouble();final=layer.GetProperty("finalLayerThickness").GetDouble();minThickness=layer.GetProperty("minThickness").GetDouble();
-            if(!double.IsFinite(expansion)||!double.IsFinite(final)||!double.IsFinite(minThickness)||expansion<1||expansion>2||final<=0||final>0.9||minThickness<=0||minThickness>final)throw new ArgumentException("Invalid relative layer thickness or expansion ratio.");
+            if(layer.EnumerateObject().Any(v=>v.Name is not ("expansionRatio" or "finalLayerThickness" or "minThickness" or "relativeSizes" or "featureAngle")))throw new ArgumentException("Unknown layer sizing setting.");
+            if(layer.TryGetProperty("relativeSizes",out var sizeMode)){if(sizeMode.ValueKind is not (JsonValueKind.True or JsonValueKind.False))throw new ArgumentException("Explicit layer size mode must be boolean.");relativeSizes=sizeMode.GetBoolean();}
+            if(layer.TryGetProperty("featureAngle",out var angle)){if(!layer.TryGetProperty("relativeSizes",out _))throw new ArgumentException("Feature angle requires explicit layer size mode.");featureAngle=angle.GetDouble();}
+            double maximum=relativeSizes?0.9:axes.Min(a=>a[^1]-a[0]);
+            if(!double.IsFinite(expansion)||!double.IsFinite(final)||!double.IsFinite(minThickness)||!double.IsFinite(featureAngle)||expansion<1||expansion>2||final<=0||final>maximum||minThickness<=0||minThickness>final||featureAngle<=0||featureAngle>180)throw new ArgumentException("Invalid layer thickness, expansion ratio or feature angle.");
         }
         if(settings.TryGetProperty("boxes",out var boxList)){
             if(boxList.GetArrayLength()>12)throw new ArgumentException("At most 12 refinement boxes.");
@@ -575,7 +595,7 @@ internal static class NativeCartesianMesh
                 allowFreeStandingZoneFaces false;
             }
             snapControls { nSmoothPatch 3; tolerance {{(explicitFeatures?"1":"2")}}; nSolveIter {{(explicitFeatures?300:30)}}; nRelaxIter 5; nFeatureSnapIter 10; implicitFeatureSnap {{(explicitFeatures?"false":"true")}}; explicitFeatureSnap {{(explicitFeatures?"true":"false")}}; multiRegionFeatureSnap {{(explicitFeatures?"true":"false")}}; }
-            addLayersControls { relativeSizes true; layers { {{layerPatches.ToString()}} } expansionRatio {{Num(expansion)}}; finalLayerThickness {{Num(final)}}; minThickness {{Num(minThickness)}}; nGrow 0; featureAngle 60; nRelaxIter 5; nSmoothSurfaceNormals 1; nSmoothNormals 3; nSmoothThickness 10; maxFaceThicknessRatio 0.5; maxThicknessToMedialRatio 0.3; minMedialAxisAngle 90; nBufferCellsNoExtrude 0; nLayerIter 50; }
+            addLayersControls { relativeSizes {{(relativeSizes?"true":"false")}}; layers { {{layerPatches.ToString()}} } expansionRatio {{Num(expansion)}}; finalLayerThickness {{Num(final)}}; minThickness {{Num(minThickness)}}; nGrow 0; featureAngle {{Num(featureAngle)}}; nRelaxIter 5; nSmoothSurfaceNormals 1; nSmoothNormals 3; nSmoothThickness 10; maxFaceThicknessRatio 0.5; maxThicknessToMedialRatio 0.3; minMedialAxisAngle 90; nBufferCellsNoExtrude 0; nLayerIter 50; }
             meshQualityControls { maxNonOrtho 65; maxBoundarySkewness 20; maxInternalSkewness 4; maxConcave 80; minVol 1e-20; minTetQuality 1e-15; minArea -1; minTwist 0.02; minDeterminant 0.001; minFaceWeight 0.05; minVolRatio 0.01; minTriangleTwist -1; nSmoothScale 4; errorReduction 0.75; }
             singleRegionName true;
             debug 0;
@@ -1044,6 +1064,7 @@ internal static class NativeCartesianMesh
             }
             var combinedEvidence=await ReportedQuality("checkMesh.log",cm);
             var requestedLayers=snappy?RequestedSurfaceLayers(root):null;
+            JsonElement? requestedLayerSettings=snappy&&root.GetProperty("snappy").TryGetProperty("layerSettings",out var layerSizingNode)?layerSizingNode.Clone():null;
             Dictionary<string,LayerPatchEvidence>? finalLayers=null;
             long? layerPeakLowWeightFaces=null;
             if(requestedLayers is {Count:>0}&&bm==0){
@@ -1054,7 +1075,7 @@ internal static class NativeCartesianMesh
                     layerPeakLowWeightFaces=LayerPeakLowWeightFaces(bm,generationLog);
                 }
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs,stagingControlDict,expectedRegionInput,stagingIsolated=true,uniformBackgroundLevel=background.UniformLevel,originalBackgroundCells=background.OriginalCells,plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=combinedEvidence.Status,nativeConcaveCells=combinedEvidence.ConcaveCells,nativeFinalCells=combinedEvidence.Cells,nativeQualitySummary=combinedEvidence.Summary,refinementLevelStatus,requestedSurfaceLayers=requestedLayers,finalSurfaceLayerEvidence=finalLayers,layerPeakLowWeightFaces,runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
+            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs,stagingControlDict,expectedRegionInput,stagingIsolated=true,uniformBackgroundLevel=background.UniformLevel,originalBackgroundCells=background.OriginalCells,plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=combinedEvidence.Status,nativeConcaveCells=combinedEvidence.ConcaveCells,nativeFinalCells=combinedEvidence.Cells,nativeQualitySummary=combinedEvidence.Summary,refinementLevelStatus,requestedSurfaceLayers=requestedLayers,requestedLayerSettings,finalSurfaceLayerEvidence=finalLayers,layerPeakLowWeightFaces,runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }

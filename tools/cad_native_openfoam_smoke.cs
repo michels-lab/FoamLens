@@ -366,6 +366,33 @@ foreach(var attempt in new[]{(Name:"thicker-050",Level:1,Thickness:.50,Cap:20000
   return evidence;
  });
 }
+// Independent new physical sizing/edge-angle diagnostics. Original strict
+// scenarios and the previous relative-thickness A/B controls remain intact.
+foreach(var attempt in new[]{(Name:"absolute-small",Relative:false,Thickness:.0078125,Minimum:.001953125,Angle:60.0),(Name:"absolute-angle100",Relative:false,Thickness:.0078125,Minimum:.001953125,Angle:100.0),(Name:"relative-angle100",Relative:true,Thickness:.25,Minimum:.1,Angle:100.0)}){
+ if(suite=="core")break;
+ string scenario="snappy-layer-recovery-"+attempt.Name;
+ await Scenario(scenario,async()=>{
+  var surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=1,layers=1},new{id=2,minLevel=1,maxLevel=1,layers=1}};
+  var cfg=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,uniformBackground=true,snapEnabled=true,explicitFeatures=true,transitionLayers=3,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.143f))},new{stlBase64=Convert.ToBase64String(SmallCube(.49f))}},surfaceSettings,layerSettings=new{expansionRatio=1.2,finalLayerThickness=attempt.Thickness,minThickness=attempt.Minimum,relativeSizes=attempt.Relative,featureAngle=attempt.Angle}}});
+  var prepared=NativeCartesianMesh.PrepareSnappyBackground(cfg);
+  var backgroundCells=NativeCartesianMesh.Build(prepared.Input).Cells;
+  var (dict,surfaces)=NativeCartesianMesh.BuildSnappy(prepared.Input,backgroundCells);
+  if(surfaces.Count!=2||!dict.Contains("minFaceWeight 0.05;")||!dict.Contains("maxConcave 80;")||!dict.Contains("nSurfaceLayers 1;")||!dict.Contains("relativeSizes "+(attempt.Relative?"true":"false")+";")||!dict.Contains("featureAngle "+attempt.Angle.ToString(System.Globalization.CultureInfo.InvariantCulture)+";"))throw new InvalidOperationException("Physical layer recovery changed strict controls or requested sizing.");
+  var dir=await Run(scenario,"snappyHexMesh",false,cfg);int cells=Cells(dir);
+  var boundary=File.ReadAllText(Path.Combine(dir,"constant","polyMesh","boundary"));
+  if(cells<=0||!boundary.Contains("flSurface_001")||!boundary.Contains("flSurface_002"))throw new InvalidOperationException("Physical layer recovery surface identities lost.");
+  var quality=NativeCartesianMesh.QualityStatus(0,File.ReadAllText(Path.Combine(dir,"checkMesh.log")));
+  if(quality is not ("mesh-ok-reported" or "checks-failed"))throw new InvalidOperationException("Missing native quality evidence.");
+  var generationLog=File.ReadAllText(Path.Combine(dir,"generation.log"));
+  var finalLayers=NativeCartesianMesh.FinalLayerEvidence(0,generationLog,NativeCartesianMesh.RequestedSurfaceLayers(prepared.Input));
+  if(finalLayers is null)throw new InvalidOperationException("Missing final physical sizing layer evidence.");
+  var peakLowWeightFaces=NativeCartesianMesh.LayerPeakLowWeightFaces(0,generationLog);
+  bool positiveOnBoth=finalLayers.Values.All(v=>v.AverageLayers>0),recoveryObserved=positiveOnBoth&&quality=="mesh-ok-reported";
+  var evidence=new{cells,backgroundCells,quality,attempt.Relative,attempt.Thickness,attempt.Minimum,attempt.Angle,finalLayers,peakLowWeightFaces,positiveOnBoth,recoveryObserved,layerCoverageCertified=false,qualityCertified=false};
+  Console.WriteLine(scenario+" evidence: "+JsonSerializer.Serialize(evidence));
+  return evidence;
+ });
+}
 // Conformal tensor-product bands, no octree refinement. Exact CAD bounds
 // become shared block planes; retain original strict local-refinement fixtures.
 if(suite!="core")await Scenario("snappy-conformal-bands",async()=>{
