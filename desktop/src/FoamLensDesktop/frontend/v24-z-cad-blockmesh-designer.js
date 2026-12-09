@@ -961,7 +961,7 @@ function cmbMount(){
     try{
      const evidence=msCore.generatedLayerCoverage(r);if(!evidence)throw Error('No completed layer stage');
      r.layerFaceCoverage=evidence;
-     el('cmbNativeStatus').textContent+=' · '+cgUi('Native full-layer face count: ','Caras con todas las capas: ')+evidence.rows.map(v=>v.patch+': '+v.fullFaces+' / '+v.faces+' ('+(100*v.fullFaceFraction).toFixed(2)+'%)').join(' | ')+'. '+cgUi('Face count, not area or solver certification.','Conteo de caras, no área ni certificación de solver.');
+     el('cmbNativeStatus').textContent+=' · '+cgUi('Native full-layer face count: ','Caras con todas las capas: ')+evidence.rows.map(v=>v.patch+': '+v.fullFaces+' / '+v.faces+' ('+(100*v.fullFaceFraction).toFixed(2)+'%); '+cgUi('final mesh area','área de malla final')+' '+(100*v.fullMeshAreaFraction).toFixed(2)+'%').join(' | ')+'. '+cgUi('Not original CAD area or solver certification.','No certifica el área CAD original ni el solver.');
     }catch(e){r.layerFaceCoverage=null;el('cmbNativeStatus').textContent+=' · '+cgUi('Layer face evidence rejected: ','Evidencia de caras rechazada: ')+e.message}
    }
    const retention=cmbLayerRetentionStatus(r);
@@ -1326,7 +1326,7 @@ const msCore=(()=>{
   if(r?.generationUtility!=='snappyHexMesh'||r.generationExit!==0||r.layerStageEnabled!==true||r.layerFaceFieldStatus!=='captured')return null;
   if(r.originalCaseModified!==false||r.exportError||r.meshGenerated!==true||typeof r.layerFaceField!=='string')fail('Layer evidence requires the same generated mesh');
   const m=fromNativeReport(r),d=scalarDictionary(r.layerFaceField),h=d.FoamFile;
-  if(h?.class!=='volScalarField'||h.format!=='ascii'||h.object!=='nSurfaceLayers'||(h.location!=='"0"'&&h.location!=='0')||!Array.isArray(d.dimensions)||d.dimensions.length!==7||d.dimensions.some(x=>num(x)!==0))fail('Unexpected native layer field identity');
+  if(h?.class!=='volScalarField'||h.format!=='ascii'||h.object!=='nSurfaceLayers'||(h.location!=='"0"'&&h.location!=='0')||!Array.isArray(d.dimensions)||![0,7].includes(d.dimensions.length)||d.dimensions.some(x=>num(x)!==0))fail('Unexpected native layer field identity');
   const targets=r.requestedSurfaceLayers;
   if(!targets||typeof targets!=='object'||Array.isArray(targets)||!Object.keys(targets).length||!d.boundaryField||typeof d.boundaryField!=='object')fail('Missing requested layer patches');
   const rows=[];
@@ -1336,19 +1336,23 @@ const msCore=(()=>{
    if(!p||p.count<1||!entry||entry.type!=='fixedValue'||!Array.isArray(entry.value))fail('Missing native layer patch '+name);
    const table=r.finalSurfaceLayerEvidence?.[name];
    if(table&&table.faces!==p.count)fail('Native layer table and boundary face count differ');
-   const raw=entry.value,counts=Array(target+1).fill(0);
+   const raw=entry.value,counts=Array(target+1).fill(0),areaByLayersM2=Array(target+1).fill(0);
    const layer=v=>{const x=num(v);if(!Number.isSafeInteger(x)||x<0||x>target)fail('Invalid reported layer count');return x};
-   if(raw.length===2&&raw[0]==='uniform')counts[layer(raw[1])]=p.count;
-   else if(raw.length===4&&raw[0]==='nonuniform'&&raw[1]==='List<scalar>'&&id(raw[2])===p.count&&Array.isArray(raw[3])&&raw[3].length===p.count){for(const v of raw[3])counts[layer(v)]++}
+   let values;
+   if(raw.length===2&&raw[0]==='uniform'){const k=layer(raw[1]);values=()=>k}
+   else if(raw.length===4&&raw[0]==='nonuniform'&&raw[1]==='List<scalar>'&&id(raw[2])===p.count&&Array.isArray(raw[3])&&raw[3].length===p.count){values=i=>layer(raw[3][i])}
    else fail('Native layer field count does not match final patch');
+   for(let i=0;i<p.count;i++){const k=values(i);counts[k]++;areaByLayersM2[k]+=faceGeometry(m,p.start+i).area_m2}
+   const totalAreaM2=areaByLayersM2.reduce((a,b)=>a+b,0);
+   if(!Number.isFinite(totalAreaM2)||totalAreaM2<=0)fail('Invalid final boundary area');
    const full=counts[target],zero=counts[0],partial=p.count-full-zero;
-   rows.push({patch:name,target,faces:p.count,zeroFaces:zero,partialFaces:partial,fullFaces:full,fullFaceFraction:full/p.count,counts});
+   rows.push({patch:name,target,faces:p.count,zeroFaces:zero,partialFaces:partial,fullFaces:full,fullFaceFraction:full/p.count,counts,totalAreaM2,areaByLayersM2,fullMeshAreaFraction:areaByLayersM2[target]/totalAreaM2});
   }
-  return {schema:'foamlens/native-layer-face-count/1',source:'0/nSurfaceLayers',association:'boundary-face adjacent-cell column count',rows,areaCoverageVerified:false,qualityCertified:false,solverReady:false};
+  return {schema:'foamlens/native-layer-face-count/1',source:'0/nSurfaceLayers',association:'boundary-face adjacent-cell column count',rows,areaMethod:'sum of final mesh face area-vector magnitudes; not original CAD surface coverage',areaCoverageVerified:false,qualityCertified:false,solverReady:false};
  }
  function layerCoverageCsv(v){
   if(v?.schema!=='foamlens/native-layer-face-count/1')fail('No native layer coverage');
-  return ['patch,requested_layers,total_faces,zero_faces,partial_faces,full_faces,full_face_fraction,reported_layers,face_count',...v.rows.flatMap(r=>r.counts.map((n,k)=>[r.patch,r.target,r.faces,r.zeroFaces,r.partialFaces,r.fullFaces,r.fullFaceFraction,k,n].join(',')))].join('\n')+'\n'
+  return ['patch,requested_layers,total_faces,zero_faces,partial_faces,full_faces,full_face_fraction,reported_layers,face_count,final_mesh_total_area_m2,final_mesh_area_m2,full_final_mesh_area_fraction',...v.rows.flatMap(r=>r.counts.map((n,k)=>[r.patch,r.target,r.faces,r.zeroFaces,r.partialFaces,r.fullFaces,r.fullFaceFraction,k,n,r.totalAreaM2,r.areaByLayersM2[k],r.fullMeshAreaFraction].join(',')))].join('\n')+'\n'
  }
  function qualityFacePolygons(m,map,kind){
   if(kind!=='faceSet')return [];

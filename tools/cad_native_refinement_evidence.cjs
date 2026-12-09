@@ -93,7 +93,7 @@ for(const [name,patches,expectedFraction] of coverageCases){
  const layerFaceField=fs.readFileSync(path.join(dirCase,'0/nSurfaceLayers'),'utf8');
  const evidence=ms.generatedLayerCoverage({schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers});
  assert.equal(evidence.rows.length,patches);
- for(const row of evidence.rows){assert.equal(row.fullFaceFraction,expectedFraction,name+' '+row.patch);assert.equal(row.partialFaces,0)}
+ for(const row of evidence.rows){assert.equal(row.fullFaceFraction,expectedFraction,name+' '+row.patch);assert.equal(row.partialFaces,0);assert.equal(row.fullMeshAreaFraction,expectedFraction);assert(row.totalAreaM2>0)}
  coverageRecords.push({name,sha256:createHash('sha256').update(layerFaceField).digest('hex'),...evidence});
  fs.writeFileSync(path.join(dirCase,'layer-face-counts.csv'),ms.layerCoverageCsv(evidence));
  console.log('ACTUAL_LAYER_FACE_COUNTS '+JSON.stringify({name,rows:evidence.rows}));

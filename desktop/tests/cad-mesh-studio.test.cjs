@@ -293,3 +293,16 @@ console.log('Native refinement interface topology and concavity overlap PASS');
  assert.throws(()=>ms.generatedLayerCoverage({...base,originalCaseModified:true}));
  console.log('Native nSurfaceLayers face-count histogram, full/partial/zero and mismatch regression PASS');
 }
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {'),points:cube.points.replaceAll('(1 0 0)','(2 0 0)').replaceAll('(1 1 0)','(2 1 0)').replaceAll('(1 0 1)','(2 0 1)').replaceAll('(1 1 1)','(2 1 1)')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field='FoamFile { format ascii; class volScalarField; location "0"; object nSurfaceLayers; }\ndimensions []; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value nonuniform List<scalar> 6 (1 0 0 0 0 0); } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:1},layerFaceField:field};
+ const ev=ms.generatedLayerCoverage(base),row=ev.rows[0];assert.equal(row.totalAreaM2,10);assert.deepEqual(row.areaByLayersM2,[8,2]);assert.equal(row.fullFaceFraction,1/6);assert.equal(row.fullMeshAreaFraction,.2);assert.equal(ev.areaCoverageVerified,false);assert.equal(ev.qualityCertified,false);
+ for(const d of ['[0 1 0 0 0 0 0]','[0]','[length]'])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field.replace('[]',d)}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field.replace('dimensions [];','')}));
+ assert(ms.layerCoverageCsv(ev).includes('final_mesh_area_m2'));
+ console.log('Foundation dimensionless [] and nonuniform final mesh face-area coverage PASS');
+}
