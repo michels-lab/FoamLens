@@ -3113,3 +3113,29 @@ test('Scientific video rejects contradictory synchronization and interpolation e
  assert(animationSource.includes('vaTimeSupports(descriptors,times[i],plan);vaAccumulateRanges'));
  assert(animationSource.includes("originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time"));
 });
+
+async function testPlannedVideoTimeAndTolerance(){
+ const extract=(a,b)=>animationSource.slice(animationSource.indexOf(a),animationSource.indexOf(b,animationSource.indexOf(a)));
+ const loadSource=extract('async function vaLoadPlannedTime(','async function vaPreload(');
+ const indexSource=extract('function vaRestoreTimeIndex(','async function vaExport(');
+ const label=new Function('vaUi',extract('function vaTimeSupportLabel(','function vaFrameTimeSupport(')+';return vaTimeSupportLabel')((en,es)=>en);
+ const support={basis:'tolerance-match',delta:1e-10,targetTime:4,sourceTime:4+1e-10,independent:false};
+ assert(label(support).includes('Tolerance match'));assert(label(support).includes('1e-10'));
+ assert(label({basis:'difference',operands:{comparison:support}}).includes('B: Tolerance match'));
+ assert(label({basis:'difference',operands:{comparison:{basis:'nearest',delta:2}}}).includes('B: Nearest'));
+ const legend=new Function(extract('function vaLegendEvidence(','function vaDrawComposite(')+';return vaLegendEvidence')();
+ const receipt=legend({region:'metal',time:4+1e-10},support,{region:'metal'});
+ assert.equal(receipt.sourceTime,4+1e-10);assert.equal(receipt.targetTime,4);assert.equal(receipt.timeBasis,'tolerance-match');
+ assert(!legend({region:'mold',time:4},support,{region:'metal'}).timeBasis);
+ async function trial({time=2,times=[0,1,2],wrong=false,cancel=false,sourceChange=false}={}){
+   let loads=[],guard=0,actual=null;
+   const run=new Function('vaCheckSession','vaTimes','vaUi','fvLoadFrame','vaDescriptorList',indexSource+loadSource+';return vaLoadPlannedTime')((plan,ds)=>{guard++;if(cancel||sourceChange&&guard>1)throw Error('source changed')},()=>times,(en,es)=>en,async i=>{loads.push(i);actual=wrong?1:times[i]},()=>[{key:'primary',time:actual}]);
+   let err=null,out;try{out=await run(time,{})}catch(e){err=e.message}return{loads,guard,err,out}
+ }
+ for(const [opts,index,error] of [[{times:[0,.5,1,2]},3,false],[{times:[0,2]},1,false],[{times:[0,1,3]},null,true],[{wrong:true},2,true],[{cancel:true},null,true],[{sourceChange:true},2,true],[{time:0},0,false],[{time:null},null,true]]){
+   const z=await trial(opts);assert.equal(z.loads[0]??null,index);assert.equal(!!z.err,error)
+ }
+ assert.equal(animationSource.split('vaLoadPlannedTime(times[i],plan)').length,3);
+ assert(animationSource.includes('vaLoadPlannedTime(times[start],plan)'));
+}
+testPlannedVideoTimeAndTolerance().then(()=>console.log('Physical video catalog rebind and explicit tolerance evidence PASS')).catch(e=>{console.error(e);process.exitCode=1});
