@@ -4,6 +4,17 @@
   if(!durable)return;
   const key='foamlens.workspace.recovery.v1';
   let saved=null,applying=false,timer=null,lastContent=null,previewPayload=null,importIncomplete=false,reopenRequired=false;
+  // File.text() resolves asynchronously: only the most recently selected
+  // file may become the preview, even after cancellation or a commit.
+  function recoveryPreviewReader(onChange,onError,parse){
+    let generation=0;
+    return {cancel(){generation++;onChange(null,false)},async select(file){
+      const token=++generation;onChange(null,true);
+      try{const payload=await parse(file);if(token===generation)onChange(payload,false)}
+      catch(error){if(token===generation){onChange(null,false);onError(error)}}
+    }}
+  }
+  let readingPreview=false;
   function readSaved(){try{const p=JSON.parse(localStorage.getItem(key)||'null');return p?.format==='FoamLens Workspace'&&p.schemaVersion===2&&Array.isArray(p.cases)&&Array.isArray(p.seriesState)?p:null}catch{return null}}
   saved=readSaved();
   function rootsReady(payload,loaded){
@@ -56,7 +67,7 @@
     el('flRecoveryTitle').textContent=ui('Local workspace recovery','Recuperación local del espacio de trabajo');
     el('flRecoveryExport').textContent=ui('Export metadata backup','Exportar respaldo de metadatos');
     el('flRecoveryImport').textContent=ui('Import metadata backup','Importar respaldo de metadatos');
-    el('flRecoveryImport').disabled=state.waiting||applying||reopenRequired||importIncomplete;
+    el('flRecoveryImport').disabled=state.waiting||sessionBusy||applying||reopenRequired||importIncomplete;
     el('flRecoveryReplace').textContent=ui('Use current workspace instead','Usar el espacio actual');
     el('flRecoveryReplace').disabled=!(saved||pendingWorkspaceRestore||sessionPending)||!hasRealWorkspaceEvidence()||state.failed||sessionBusy||applying||reopenRequired||importIncomplete;
     el('flRecoveryRetry').textContent=ui('Retry saved session','Reintentar sesión guardada');
@@ -73,7 +84,8 @@
   }
   function renderPreview(){
     const preview=el('flRecoveryPreview');if(!preview)return;
-    preview.hidden=!previewPayload;
+    preview.hidden=!previewPayload&&!readingPreview;
+    if(readingPreview){el('flRecoveryPreviewSummary').textContent=ui('Reading selected backup…','Leyendo el respaldo seleccionado…');el('flRecoveryCommit').disabled=true;el('flRecoveryCancel').textContent=ui('Cancel','Cancelar');return}
     if(!previewPayload)return;
     el('flRecoveryGenerationLabel').textContent=ui('Backup generation','Generación del respaldo');
     el('flRecoveryCommit').textContent=ui('Import selected generation','Importar generación seleccionada');
@@ -86,30 +98,32 @@
     try{
       const rows=durable.previewBackup(previewPayload,generation);
       el('flRecoveryPreviewSummary').textContent=ui('Only listed keys will be replaced. Missing keys are not deleted.','Solo se reemplazan las claves listadas. No se eliminan las ausentes.')+'\n'+describePreview(rows);
-      el('flRecoveryCommit').disabled=durable.status().waiting||applying||reopenRequired||importIncomplete;
+      el('flRecoveryCommit').disabled=durable.status().waiting||applying||reopenRequired||importIncomplete||window.FoamLensSessionState?.recoveryStatus?.()==='restoring';
     }catch(e){el('flRecoveryPreviewSummary').textContent=ui('No valid compatible generation found.','No se encontró una generación válida y compatible.');el('flRecoveryCommit').disabled=true}
   }
   el('flRecoveryExport').onclick=()=>{snapshot();downloadText('FoamLens-metadata-backup.json',JSON.stringify(durable.backup(),null,2),'application/json')};
   el('flRecoveryImport').onclick=()=>el('flRecoveryInput').click();
+  const reader=recoveryPreviewReader((payload,reading)=>{previewPayload=payload;readingPreview=reading;renderPreview()},e=>alert(String(e?.message||e)),async file=>{
+    if(!file||file.size>64*1024*1024)throw Error(ui('Metadata backup exceeds the operational 64 MiB limit.','El respaldo supera el límite operativo de 64 MiB.'));
+    return JSON.parse(await file.text())
+  });
   el('flRecoveryInput').onchange=async()=>{
-    const input=el('flRecoveryInput'),file=input.files?.[0];input.value='';if(!file)return;
-    previewPayload=null;renderPreview();
-    try{
-      if(file.size>64*1024*1024)throw Error(ui('Metadata backup exceeds the operational 64 MiB limit.','El respaldo supera el límite operativo de 64 MiB.'));
-      previewPayload=JSON.parse(await file.text());renderPreview()
-    }catch(e){previewPayload=null;renderPreview();alert(String(e?.message||e))}
+    const input=el('flRecoveryInput'),file=input.files?.[0];input.value='';
+    if(!file||applying||reopenRequired||importIncomplete||window.FoamLensSessionState?.recoveryStatus?.()==='restoring')return;
+    await reader.select(file)
   };
   el('flRecoveryGeneration').onchange=renderPreview;
-  el('flRecoveryCancel').onclick=()=>{previewPayload=null;renderPreview()};
+  el('flRecoveryCancel').onclick=()=>reader.cancel();
   el('flRecoveryCommit').onclick=async()=>{
-    if(!previewPayload||applying||reopenRequired||importIncomplete||durable.status().waiting)return;
-    const generation=el('flRecoveryGeneration').value;
+    if(!previewPayload||readingPreview||applying||reopenRequired||importIncomplete||durable.status().waiting||window.FoamLensSessionState?.recoveryStatus?.()==='restoring')return;
+    const generation=el('flRecoveryGeneration').value,payload=previewPayload;
     let rows;
     try{rows=durable.previewBackup(previewPayload,generation)}catch(e){alert(String(e?.message||e));return}
     if(!confirm(ui('Replace only the listed metadata keys, then close and reopen FoamLens? Export current metadata first if needed.','¿Reemplazar solo las claves listadas y después cerrar y reabrir FoamLens? Exporta los metadatos actuales antes si lo necesitas.')+'\n'+describePreview(rows)))return;
     applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer);
     try{
-      const acknowledged=await durable.importBackup(previewPayload,generation);
+      reader.cancel();
+      const acknowledged=await durable.importBackup(payload,generation);
       // A partially acknowledged native import is not atomic across keys.
       // Freeze automatic saves and leave export available for recovery.
       importIncomplete=!acknowledged;reopenRequired=acknowledged;previewPayload=null;renderStatus();

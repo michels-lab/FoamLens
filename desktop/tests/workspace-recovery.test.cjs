@@ -258,3 +258,34 @@ async function testRecoveryGenerations(){
   console.log('Selectable recovery generations, non-mutating preview, scoped acknowledgement and interrupted import protection PASS');
 }
 testRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testPreviewRace(){
+ const a=recovery.indexOf('function recoveryPreviewReader('),b=recovery.indexOf('let readingPreview',a);
+ const create=new Function(recovery.slice(a,b)+';return recoveryPreviewReader')();
+ const changes=[],errors=[],reads=new Map(),reader=create((p,r)=>changes.push([p,r]),e=>errors.push(String(e)),file=>new Promise((resolve,reject)=>reads.set(file,{resolve,reject})));
+ const old=reader.select('old'),newer=reader.select('new');
+ reads.get('new').resolve({id:'new'});await newer;reads.get('old').resolve({id:'old'});await old;
+ assert.deepEqual(changes.at(-1),[{id:'new'},false]);
+ const cancelled=reader.select('cancelled');reader.cancel();reads.get('cancelled').reject(Error('stale failure'));await cancelled;
+ assert.deepEqual(changes.at(-1),[null,false]);assert.equal(errors.length,0);
+ const invalid=reader.select('invalid');reads.get('invalid').reject(Error('bad backup'));await invalid;
+ assert.equal(errors.length,1);assert.deepEqual(changes.at(-1),[null,false]);
+ assert(recovery.includes('const acknowledged=await durable.importBackup(payload,generation)'));
+ console.log('Backup preview supersession, cancelled read and stale failure PASS')
+}
+testPreviewRace().catch(e=>{console.error(e);process.exitCode=1});
+async function testBrowserRollbackFailure(){
+ const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+ // A failing storage backend must reject both publication and rollback. Install
+ // the real bootstrap over this synthetic Storage, not an already wrapped one.
+ class Storage{constructor(){this.values=new Map([[key,valid('field')],[other,'thermal']])}getItem(k){return this.values.get(k)??null}setItem(k,v){if(this.fail&&(k===other||k===key&&v===valid('field')))throw Error('quota/rollback failure');this.values.set(k,v)}removeItem(k){this.values.delete(k)}}
+ const outgoing=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener(){}}},CustomEvent:class{},dispatchEvent(){},setTimeout};win.top=win;install(seed,win);win.localStorage.fail=true;
+ const api=win.FoamLensDurableMetadata;
+ assert.equal(await api.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review'),[other]:'flow'}}),false);
+ assert.equal(outgoing.length,0);assert(api.status().rollbackFailed);assert(api.status().failed);
+ assert.equal(api.backup().unacknowledgedBrowserValues[key],valid('field'));
+ assert.equal(api.backup().values[key],valid('review'));
+ win.localStorage.fail=false;win.localStorage.setItem(key,valid('data'));assert.equal(win.localStorage.getItem(key),valid('review'));assert.equal(outgoing.length,0);
+ console.log('Failed browser rollback preserves original generation, freezes saves and posts no native writes PASS')
+}
+testBrowserRollbackFailure().catch(e=>{console.error(e);process.exitCode=1});

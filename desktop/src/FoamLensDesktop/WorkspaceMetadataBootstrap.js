@@ -2,7 +2,7 @@
 (function installFoamLensDurableMetadata(seed,win){
   if(win.top!==win||win.location.origin!=='https://foamlens.local'||win.location.pathname!=='/index.html'||!win.chrome?.webview)return;
   const storage=win.localStorage,proto=win.Storage.prototype,read=proto.getItem,write=proto.setItem,remove=proto.removeItem;
-  const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false,importing=false;
+  const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false,importing=false,rollbackFailed=false;
   const bridge=win.chrome.webview;
   const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const textItems=v=>Array.isArray(v)&&v.every(x=>typeof x==='string');
@@ -67,11 +67,11 @@
     }catch{state.blocked=true;failed=true}
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
-  proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&(importing||win.FoamLensMetadataReloading))return;
+  proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;
     try{write.call(this,key,value)}catch(e){if(owned){failed=true;notify()}throw e}if(owned)queue(String(key),String(value))};
-  proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&(importing||win.FoamLensMetadataReloading))return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
+  proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
   win.FoamLensDurableMetadata={
-    status:()=>({failed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
+    status:()=>({failed:failed||rollbackFailed,rollbackFailed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
     flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},
     // Each backup generation is independently selectable. Never infer a
     // deletion from a missing key or silently prefer browser over native.
@@ -92,14 +92,20 @@
     importBackup:async(payload,generation='values')=>{
       win.FoamLensDurableMetadata.previewBackup(payload,generation);
       const entries=Object.entries(payload[generation]);
-      if(importing||requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&!['corrupt','missing'].includes(s.status)&&s.browserConflict===undefined}))
+      if(importing||rollbackFailed||requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&!['corrupt','missing'].includes(s.status)&&s.browserConflict===undefined}))
         throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
       importing=true;notify();
       try{
         // Check browser quota and roll back before native publication.
         const previous=entries.map(([k])=>[k,read.call(storage,k)]);
         try{for(const [k,v] of entries)write.call(storage,k,v)}
-        catch(error){for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{}}throw error}
+        catch(error){
+          for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{const state=states.get(k);state.blocked=true;state.rollbackOriginal=v;rollbackFailed=true;failed=true}}
+          // A failed rollback is a partial browser transaction, never a normal
+          // validation error. Keep the prior values exportable and suppress saves.
+          if(rollbackFailed)return false;
+          throw error
+        }
         for(const [k,v] of entries){
           const state=states.get(k);
           if(state.blocked){state.repair=state.status==='corrupt';state.blocked=false}
@@ -124,7 +130,7 @@
         const s=states.get(key),browser=read.call(storage,key);
         // Keep the original conflicting generation even if later local UI
         // writes changed the browser value. The live copy is in values.
-        const value=s.browserConflict!==undefined?s.browserConflict:browser!==s.value?browser:null;
+        const value=s.rollbackOriginal!==undefined?s.rollbackOriginal:s.browserConflict!==undefined?s.browserConflict:browser!==s.value?browser:null;
         return value!==null&&valid(key,value)?[[key,value]]:[]
       }))
     })
