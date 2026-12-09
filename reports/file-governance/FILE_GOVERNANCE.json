@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "75078e3ef8f3e011cc56f894ae75823c9dbac387162416f9d9b89a87bed32f01",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "218f97dd27a0f841132ee07db48c1b92702fdbe5e469bcf6b1b4abfd77b81cc6",
+  "evidence_fingerprint": "6260f8f391f50152ccd9c152abc575e9703c287ab09267abdd98571a570e87c9",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -406,7 +407,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "5fd3d884abde08c5744fc16a8b038519d8ab3ba5"
+      "blob": "64584e2a95f3e27538393fd45ad9ca030f094798"
     },
     {
       "path": ".github/workflows/granada-g38-scientific-export.yml",
@@ -1239,7 +1240,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f446bac26fe508f8f7ab7ffeff55e56abbd45e95"
+      "blob": "8db1cf4fba1c344c2395c9614b331c3be8cf5556"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js",
@@ -2163,7 +2164,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e4a1a2bfcbcbbd805d2921bd9ecc9a8eed56956c"
+      "blob": "8a759b097e480b2d4c7662f59851a79b155bd61d"
     },
     {
       "path": "desktop/tests/timeseries-provenance.test.cjs",
@@ -3941,7 +3942,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4f61925e17bd1e50e2899d06a07facb927b76d40"
+      "blob": "0a1d595e1c74c6f6d5501a518f91420117dd801a"
     },
     {
       "path": "tools/granada_g41_native_play_diagnostics.test.cjs",
@@ -3976,14 +3977,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "99d47b576f82ff8a6d3f40288858a1d0646ea16a"
+      "blob": "b5c673a57f8001a305994cfb499f0ba35b7414f0"
     },
     {
       "path": "tools/granada_native_qa_lineage.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2baa72a911f5bc01306c1868013697694ba45f4b"
+      "blob": "90a46da898e3cc4046e58744a0f22c9d327e1fae"
     },
     {
       "path": "tools/granada_official_windows_upgrade.test.cjs",
@@ -4260,6 +4261,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "0050ad5be17714f5",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js, desktop/tests/thermocouple-xyz-mapping.spec.cjs, tools/granada_g37_real_b13_stress_guards.test.cjs, tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
