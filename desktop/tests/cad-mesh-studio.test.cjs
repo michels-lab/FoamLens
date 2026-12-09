@@ -281,3 +281,39 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert(src.includes('flVerifyRequestedMeshPlan(report,{regionNames:splitRegions?canonical.mapping'));
  console.log('Requested Cartesian geometry, grading, named zones and exact Gmsh region inventory independently bound PASS');
 }
+
+{
+ const a=src.indexOf('function flVerifyMeshOutputReceipt('),b=src.indexOf('async function flVerifyMeshStaging(',a);
+ const verify=new Function(src.slice(a,b)+';return flVerifyMeshOutputReceipt')();
+ const files=Object.fromEntries(['points','faces','owner','neighbour','boundary'].map(n=>['constant/polyMesh/'+n,'synthetic '+n]));
+ const base={meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:3,splitRequested:false,files,regions:{}};
+ assert.equal(verify(base),true);
+ const split={...base,splitRequested:true,splitExit:0,files:{},regions:{metal:{expectedCells:1,files},mold:{expectedCells:2,files}}};
+ const expected={metal:1,mold:2};
+ assert.equal(verify(split,expected),true);
+ for(const bad of [
+  {...split,regions:{metal:split.regions.metal}},
+  {...split,regions:{metal:split.regions.metal,other:split.regions.mold}},
+  {...split,regions:{metal:{expectedCells:2,files},mold:{expectedCells:1,files}}},
+  {...split,regions:{...split.regions,mold:{expectedCells:2,files:{'constant/polyMesh/points':'partial'}}}},
+  {...split,splitError:'transfer limit'},
+  {...split,files},
+  {...split,splitExit:1},
+  {...split,version:'13'}
+ ])assert.throws(()=>verify(bad,expected));
+ assert.throws(()=>verify(split,{metal:1,mold:1}));
+ assert.throws(()=>verify({...base,files:{'constant/polyMesh/points':'partial'}}));
+ assert.throws(()=>verify({...base,exportError:'transfer limit'}));
+ assert.throws(()=>verify({...base,meshGenerated:false,generationExit:1}));
+ assert.throws(()=>verify({...base,regions:split.regions}));
+ assert.throws(()=>verify({...base,version:'13'}));
+ assert.equal(verify({...split,splitError:'transfer limit',regions:{}},expected),true);
+ assert.equal(verify({...split,splitExit:1,files,regions:{}},expected),true);
+ assert.equal(verify({...base,exportError:'transfer limit',files:{}}),true);
+ assert.equal(verify({...base,meshGenerated:false,generationExit:1,files:{}}),true);
+ assert.deepEqual(normalized.regionCells,{fl_3_101:1,fl_3_102:1});
+ assert.equal(Object.values(normalized41.regionCells).reduce((a,b)=>a+b,0),normalized41.volumes);
+ assert(src.includes('flVerifyMeshOutputReceipt(r,payload.splitRegions===true?p.zoneCells:null)'));
+ assert(src.includes('flVerifyMeshOutputReceipt(report,splitRegions?canonical.regionCells:null)'));
+ console.log('Independent split-output region identity, counts, completeness and diagnostic fallback PASS');
+}
