@@ -75,7 +75,7 @@ assert.equal(pickedQuality.points[0].color,ms.metricColor(5,-1,999));assert.deep
 assert.equal(ms.qualityMap(mapMesh,mapMetric,[]).total,0);assert.equal(ms.qualityMap(mapMesh,mapMetric,null,1).points[0].id,97);
 assert.match(ms.metricColor(2,2,2),/^#[0-9a-f]{6}$/);assert.throws(()=>ms.metricColor(NaN,0,1));assert.throws(()=>ms.qualityMap(mapMesh,mapMetric,null,0));
 console.log('Quality map preserves extrema, exact IDs, stable scale and bounded samples PASS');
-const nativeQualityMesh={cells:[[],[]],points:[[0,0,0],[1,0,0],[0,1,0]],faces:[[0,1,2],[0,1,2],[0,1,2]],neighbour:[1],patches:[{name:'wall',start:1,count:2}]};
+const nativeQualityMesh={cells:[[0,1],[0,2]],points:[[0,0,0],[1,0,0],[0,1,0]],faces:[[0,1,2],[0,1,2],[0,1,2]],neighbour:[1],patches:[{name:'wall',start:1,count:2}]};
 const qualityHead=cls=>'FoamFile { format ascii; class '+cls+'; object skewness; location "0/metal"; } dimensions [0 0 0 0 0 0 0]; ';
 const scalarQuality=ms.nativeQualityField(qualityHead('volScalarField')+'internalField nonuniform List<scalar> 2 (1 3); boundaryField {}',nativeQualityMesh);
 assert.equal(scalarQuality.kind,'cellSet');assert.deepEqual(scalarQuality.values,[{id:0,value:1},{id:1,value:3}]);assert.equal(scalarQuality.sourceBindingVerified,false);

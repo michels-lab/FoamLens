@@ -472,9 +472,9 @@ if(suite!="core")await Scenario("snappy-conformal-protected-multi",async()=>{
 // approximation. The original strict local/refined gates below are unchanged.
 if(suite!="core"&&args.Length>3){
  using var recoveryFixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
- if(recoveryFixtures.RootElement.GetArrayLength()!=4)throw new InvalidOperationException("Expected four generated recovery fixtures");
+ if(recoveryFixtures.RootElement.GetArrayLength()!=7)throw new InvalidOperationException("Expected four existing and three same-input recovery fixtures");
  var seenRecovery=new HashSet<string>(StringComparer.Ordinal);
- foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray()){
+ foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray().Where(v=>!v.TryGetProperty("original",out _))){
   string name=fixture.GetProperty("name").GetString()??"";
   if(name is not ("recovery-planner-single" or "recovery-planner-multi" or "recovery-planner-offset" or "recovery-planner-balanced")||!seenRecovery.Add(name))throw new InvalidOperationException("Invalid recovery fixture name");
   await Scenario(name,async()=>{
@@ -557,6 +557,73 @@ if(suite!="core"){
     return new{original,stage,cells,quality,qualityCertified=false,identicalInputsExceptStageSwitches=true};
    });
   }
+ }
+}
+// Run the production recovery planner against the actual original STL bytes
+// and retained point. Original strict tests above are NEVER replaced.
+if(suite!="core"&&args.Length>3){
+ using var fixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
+ var alternatives=fixtures.RootElement.EnumerateArray().Where(v=>v.TryGetProperty("original",out _)).ToArray();
+ if(alternatives.Length!=3)throw new InvalidOperationException("Expected three same-input alternatives");
+ var originals=new HashSet<string>(StringComparer.Ordinal);
+ foreach(var fixture in alternatives){
+  var original=fixture.GetProperty("original").GetString()!;
+  var name=fixture.GetProperty("name").GetString()!;
+  if(original is not ("snappy" or "snappy-multi" or "snappy-advanced")||name!=original+"-same-input-recovery"||!originals.Add(original))throw new InvalidOperationException("Invalid same-input recovery fixture");
+  await Scenario(name,async()=>{
+   var initial=originalSnappyRequests[original];var cfg=fixture.GetProperty("payload");
+   var s=initial.GetProperty("snappy");var next=cfg.GetProperty("snappy");
+   long cells0=NativeCartesianMesh.Build(initial).Cells,cells1=NativeCartesianMesh.Build(cfg).Cells;
+   var (baseDict,baseStls)=NativeCartesianMesh.BuildSnappy(initial,cells0);
+   var (nextDict,nextStls)=NativeCartesianMesh.BuildSnappy(cfg,cells1);
+   if(cells1!=fixture.GetProperty("background").GetInt64()||
+      baseStls.Count!=nextStls.Count||baseStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
+      !s.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()).SequenceEqual(next.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()))||
+      s.GetProperty("maxCells").GetInt32()!=next.GetProperty("maxCells").GetInt32()||
+      !nextDict.Contains("snap true;")||!nextDict.Contains("level (0 0)")||
+      Regex.Match(baseDict,@"meshQualityControls\s*\{[^}]*\}").Value!=Regex.Match(nextDict,@"meshQualityControls\s*\{[^}]*\}").Value||
+      Regex.Match(baseDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value!=Regex.Match(nextDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value||
+      !NativeCartesianMesh.RequestedSurfaceLayers(initial).OrderBy(x=>x.Key).SequenceEqual(NativeCartesianMesh.RequestedSurfaceLayers(cfg).OrderBy(x=>x.Key)))
+      throw new InvalidOperationException("Same-input recovery altered original CAD, retained point, quality, budget or layer settings");
+   var dir=await Run(name,"snappyHexMesh",false,cfg);
+   var cellCount=Cells(dir);CheckLog(dir,"checkMesh.log");
+   var q=Path.Combine(dir,"nativeQuality");
+   if(File.ReadAllText(q+".exit").Trim()!="0")throw new InvalidOperationException("Native metric extraction failed");
+   double[] Metric(string metric){
+    return File.ReadLines(Path.Combine(q,metric+".csv")).Skip(1).Select((row,i)=>{
+     var p=row.Split(',');
+     if(p.Length!=2||int.Parse(p[0],CultureInfo.InvariantCulture)!=i)throw new InvalidOperationException("Metric ID mismatch");
+     double value=double.Parse(p[1],CultureInfo.InvariantCulture);
+     if(!double.IsFinite(value)||value<=0)throw new InvalidOperationException("Nonpositive native metric");
+     return value;
+    }).ToArray();
+   }
+   var volumes=Metric("cellVolume");var areas=Metric("faceArea");
+   double expected=fixture.GetProperty("retainedVolume").GetDouble(),volume=volumes.Sum();
+   // Physical acceptance is separate from quality. These exact cuboids
+   // have analytic retained volume and six-face surface area.
+   if(volumes.Length!=cellCount||Math.Abs(volume-expected)>1e-8)throw new InvalidOperationException("Recovered retained volume differs from original geometry: "+volume+" vs "+expected);
+   var boundary=File.ReadAllText(Path.Combine(dir,"constant","polyMesh","boundary"));
+   var patchAreas=new Dictionary<string,double>();
+   int surfaceIndex=0;
+   foreach(var expectedArea in fixture.GetProperty("areas").EnumerateArray()){
+    string patch="flSurface_"+(++surfaceIndex).ToString("D3",CultureInfo.InvariantCulture);
+    var matches=Regex.Matches(boundary,@"(?m)^\s*"+Regex.Escape(patch)+@"\s*\{([^}]+)\}");
+    if(matches.Count!=1)throw new InvalidOperationException("Missing or duplicate recovered CAD patch "+patch);
+    var body=matches[0].Groups[1].Value;
+    var m1=Regex.Match(body,@"\bnFaces\s+(\d+)\s*;");
+    var m2=Regex.Match(body,@"\bstartFace\s+(\d+)\s*;");
+    if(!m1.Success||!m2.Success)throw new InvalidOperationException("CAD patch range unavailable");
+    int n=int.Parse(m1.Groups[1].Value,CultureInfo.InvariantCulture),start=int.Parse(m2.Groups[1].Value,CultureInfo.InvariantCulture);
+    if(n<=0||start<0||start>areas.Length-n)throw new InvalidOperationException("CAD patch range mismatch");
+    double sum=areas.Skip(start).Take(n).Sum();patchAreas.Add(patch,sum);
+    if(Math.Abs(sum-expectedArea.GetDouble())>1e-8)throw new InvalidOperationException("Recovered CAD surface area mismatch "+patch);
+   }
+   var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
+   var layers=NativeCartesianMesh.FinalLayerEvidence(0,File.ReadAllText(Path.Combine(dir,"generation.log")),requested);
+   if(requested.Count>0&&(layers is null||layers.Any(x=>x.Value.AverageLayers<=0||x.Value.ThicknessM<=0)))throw new InvalidOperationException("Mesh OK is not layer success: no positive retained extrusion evidence");
+   return new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,volume,patchAreas,layers,qualityCertified=false,physicalOwnerAcceptance=false};
+  });
  }
 }
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));

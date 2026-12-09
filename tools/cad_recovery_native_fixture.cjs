@@ -23,6 +23,22 @@ const recoveryFixtures=[{name:'recovery-planner-single',stls:[cube(.25,.75)],ins
  assert(v.nativeEligible);assert.equal(v.plan.cellCount,f.background);if(f.ratio){assert(v.plan.cellCount>v.unbalancedCells);assert(v.axisEvidence.every(a=>a.balance.after<=f.ratio*(1+1e-12)));}
  return {name:f.name,background:f.background,retained:f.retained,sourceCount:f.stls.length,payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:f.stls.map(b=>({stlBase64:b.toString('base64')}))}}}
 });
+// Same CAD bytes, physical retained point, budget, and requested snapping/layers
+// as the original failing fixtures. The exact source bytes are compared by
+// the native runner before these alternative recovery experiments execute.
+for(const q of [
+ {original:'snappy',stls:[cube(.25,.75)],background:1728,retainedVolume:.875,areas:[1.5]},
+ {original:'snappy-multi',stls:[cube(.25,.5),cube(.625,.875)],background:2744,retainedVolume:.96875,areas:[.375,.375]},
+ {original:'snappy-advanced',stls:[cube(.25,.75)],background:19683,retainedVolume:.875,areas:[1.5],advanced:true}
+]){
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const settings={...adv,snapEnabled:true,...(q.advanced?{boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}]}:{})};
+ const v=api.recover(input,q.stls.map(api.bounds),cfg,settings,null,true);
+ assert(v.nativeEligible);assert.equal(v.plan.cellCount,q.background);assert.deepEqual(v.settings.inside,cfg.inside);
+ assert.equal(v.settings.snapEnabled,true);assert.deepEqual(v.settings.layerSettings,settings.layerSettings);
+ if(q.advanced)assert.equal(v.retainedPointAdjustments.length,3);
+ recoveryFixtures.push({name:q.original+'-same-input-recovery',original:q.original,background:q.background,retainedVolume:q.retainedVolume,areas:q.areas,sourceCount:q.stls.length,payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:q.stls.map(b=>({stlBase64:b.toString('base64')}))}}});
+}
 const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
  const plan=api.regions(input,f.solids,'background',.125);
  assert(plan.nativeEligible);assert.deepEqual(plan.plan.zoneCells,f.expected);assert.deepEqual(plan.volumes,f.volumes);
