@@ -68,3 +68,14 @@ test('current main automatically retains native reinstall/Unicode protection for
  ])assert(trigger.includes("'"+file+"'"),'relevant original product change does not retrigger G23: '+file);
  assert(trigger.includes('workflow_dispatch:'),'manual original main QA must remain available');
 });
+
+test('G23 preserves tested SHA and admits only verified administrative lineage; PR never runs a main-only installer as candidate proof',()=>{
+ assert(workflow.includes("if($sha -ne $env:G23_MAIN_SHA)"));
+ assert(workflow.includes("node ../qa/tools/granada_native_qa_lineage.cjs . $sha $remote live"));
+ assert(workflow.includes("if($LASTEXITCODE -ne 0){throw 'Main product or unverified source changed during native profile lifecycle'}"));
+ assert(workflow.includes("if($still -ne $remote)"));
+ assert(workflow.includes("if: ${{ github.event_name != 'pull_request' }}".replace('\\$','$')));
+ assert(workflow.includes("$report.originalMainSha -ne $sha"));
+ assert(workflow.includes("$report.innoInstall -ne 2"));
+ assert(workflow.includes("$report.innoUninstall -ne 1"));
+});
