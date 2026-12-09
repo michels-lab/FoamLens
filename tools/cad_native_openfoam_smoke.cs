@@ -27,8 +27,11 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
+var originalSnappyRequests=new Dictionary<string,JsonElement>(StringComparer.Ordinal);
+var originalStrictNames=new HashSet<string>(new[]{"snappy","snappy-multi","snappy-advanced","snappy-conformal-bands"},StringComparer.Ordinal);
 async Task<string> Run(string name, string utility, bool split, JsonElement input)
 {
+    if(utility=="snappyHexMesh"&&originalStrictNames.Contains(name))originalSnappyRequests.Add(name,input.Clone());
     var background=utility=="snappyHexMesh"?NativeCartesianMesh.PrepareSnappyBackground(input):(Input:input,UniformLevel:(int?)null,OriginalCells:(long?)null);
     input=background.Input;
     var dir=Path.Combine(output,name);
@@ -469,6 +472,44 @@ CheckLog(advanced,"checkMesh.log");
 var advancedLog=File.ReadAllText(Path.Combine(advanced,"generation.log"));
 if(!advancedLog.Contains("layer",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Layer stage diagnostics unavailable");
 return new{cells=advancedCells,layerCoverageCertified=false};});
+// Discriminating prefix runs: reproduce the original failing inputs, not
+// altered fixtures. Only top-level snap/addLayers switches may differ.
+// Prefix quality is recorded even when failed; original strict scenarios
+// remain mandatory and independently red when checkMesh rejects them.
+if(suite!="core"){
+ foreach(string original in new[]{"snappy","snappy-multi","snappy-advanced","snappy-conformal-bands"}){
+  if(!originalSnappyRequests.TryGetValue(original,out var initial))throw new InvalidOperationException("Missing original strict request: "+original);
+  var prepared=NativeCartesianMesh.PrepareSnappyBackground(initial);
+  var (_,backgroundCells)=NativeCartesianMesh.Build(prepared.Input);
+  var (baseline,baselineSurfaces)=NativeCartesianMesh.BuildSnappy(prepared.Input,backgroundCells);
+  var settings=initial.GetProperty("snappy");
+  bool snap=!settings.TryGetProperty("snapEnabled",out var snapFlag)||snapFlag.GetBoolean();
+  bool layers=NativeCartesianMesh.RequestedSurfaceLayers(prepared.Input).Count>0;
+  var stages=layers?new[]{"castellated","snapped"}:snap?new[]{"castellated"}:Array.Empty<string>();
+  foreach(string stage in stages){
+   string name=original+"-prefix-"+stage;
+   await Scenario(name,async()=>{
+    var node=System.Text.Json.Nodes.JsonNode.Parse(initial.GetRawText())!.AsObject();
+    node["snappy"]!["diagnosticStage"]=stage;
+    var cfg=JsonSerializer.SerializeToElement(node);
+    var prefix=NativeCartesianMesh.PrepareSnappyBackground(cfg);
+    var (prefixDict,prefixSurfaces)=NativeCartesianMesh.BuildSnappy(prefix.Input,backgroundCells);
+    var expected=baseline.Replace("addLayers true;","addLayers false;",StringComparison.Ordinal);
+    if(stage=="castellated")expected=expected.Replace("snap true;","snap false;",StringComparison.Ordinal);
+    if(prefixDict!=expected||NativeCartesianMesh.Build(prefix.Input).Dictionary!=NativeCartesianMesh.Build(prepared.Input).Dictionary||
+       prefixSurfaces.Count!=baselineSurfaces.Count||prefixSurfaces.Any(x=>!baselineSurfaces.TryGetValue(x.Key,out var bytes)||!x.Value.SequenceEqual(bytes))||
+       NativeCartesianMesh.BuildSurfaceFeatures(prefix.Input,prefixSurfaces.Keys)!=NativeCartesianMesh.BuildSurfaceFeatures(prepared.Input,baselineSurfaces.Keys))
+        throw new InvalidOperationException("Prefix inputs changed beyond stage switches");
+    var dir=await Run(name,"snappyHexMesh",false,cfg);
+    var cells=Cells(dir);
+    var log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));
+    var quality=NativeCartesianMesh.QualityStatus(0,log);
+    if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Prefix checkMesh evidence missing or cell count mismatch");
+    return new{original,stage,cells,quality,qualityCertified=false,identicalInputsExceptStageSwitches=true};
+   });
+  }
+ }
+}
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));
 var failed=outcomes.Where(x=>!(bool)x.Value.GetType().GetProperty("passed")!.GetValue(x.Value)!).Select(x=>x.Key).ToArray();
 if(failed.Length>0)throw new InvalidOperationException("Actual Foundation "+version+" failed scenarios: "+string.Join(", ",failed));

@@ -295,6 +295,26 @@ internal static class NativeCartesianMesh
             var (sd,surface)=BuildSnappy(sn.RootElement,cells);
             if(!sd.Contains("insidePoint (0.5 0.5 0.5);")||!sd.Contains("level (1 2)")||!sd.Contains("addLayers false;")||surface.Count!=1||surface.Values.Single().Length!=134)throw new InvalidOperationException("Snappy dictionary self-test failed.");
         }
+        // Prefix dictionaries must differ only in their two top-level switches.
+        // Explicit feature refinement remains present in the castellated prefix.
+        var stageNode=JsonNode.Parse(snappyJson)!.AsObject();
+        var stageSettings=stageNode["snappy"]!.AsObject();
+        stageSettings["explicitFeatures"]=true;
+        stageSettings["surfaceSettings"]=JsonNode.Parse("[{\"id\":1,\"minLevel\":1,\"maxLevel\":2,\"layers\":1}]");
+        string DictFor(string stage){stageSettings["diagnosticStage"]=stage;return BuildSnappy(JsonSerializer.SerializeToElement(stageNode),cells).Dictionary;}
+        string complete=DictFor("configured"),castellated=DictFor("castellated"),snapped=DictFor("snapped");
+        if(!complete.Contains("snap true;")||!complete.Contains("addLayers true;")||
+           castellated!=complete.Replace("snap true;","snap false;",StringComparison.Ordinal).Replace("addLayers true;","addLayers false;",StringComparison.Ordinal)||
+           snapped!=complete.Replace("addLayers true;","addLayers false;",StringComparison.Ordinal)||
+           !castellated.Contains(".extendedFeatureEdgeMesh")||!castellated.Contains("nSurfaceLayers 1;"))
+            throw new InvalidOperationException("Diagnostic prefix changed scientific settings.");
+        foreach(var badStage in new[]{"layers","background","unknown",""}){
+            bool denied=false;try{_=DictFor(badStage);}catch(ArgumentException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid stage accepted.");
+        }
+        stageSettings["diagnosticStage"]=false;
+        try{BuildSnappy(JsonSerializer.SerializeToElement(stageNode),cells);throw new InvalidOperationException("Non-string stage accepted.");}catch(ArgumentException){}
+        stageSettings["surfaceSettings"]=new JsonArray();stageSettings["explicitFeatures"]=false;stageSettings["snapEnabled"]=false;
+        try{_=DictFor("snapped");throw new InvalidOperationException("Unavailable snap prefix accepted.");}catch(ArgumentException){}
         // Exact native transformation, independently of frontend validation.
         var uniformNode=JsonNode.Parse(snappyJson)!.AsObject();
         foreach(var axis in uniformNode["axes"]!.AsArray())
@@ -510,6 +530,24 @@ internal static class NativeCartesianMesh
         return(prepared,min,baseCells);
     }
 
+    // An explicit diagnostic prefix keeps the original surface, refinement,
+    // feature and layer configuration intact; only stage switches change.
+    // Not a solver-ready mesh or an automatic remediation policy.
+    internal sealed record SnappyStagePlan(string RequestedStage,string PlannedStage,bool Snap,bool Layers);
+    internal static SnappyStagePlan ResolveSnappyStage(JsonElement settings,bool configuredSnap,bool configuredLayers)
+    {
+        string stage="configured";
+        if(settings.TryGetProperty("diagnosticStage",out var node))
+        {
+            if(node.ValueKind!=JsonValueKind.String)throw new ArgumentException("Diagnostic stage must be an explicit string.");
+            stage=node.GetString()??"";
+        }
+        if(stage is not ("configured" or "castellated" or "snapped"))throw new ArgumentException("Unknown snappy diagnostic stage.");
+        if(stage=="snapped"&&!configuredSnap)throw new ArgumentException("Snapped prefix requires snapping in the configured run.");
+        bool snap=configuredSnap&&stage!="castellated",layers=configuredLayers&&stage=="configured";
+        return new(stage,layers?"layers":snap?"snapped":"castellated",snap,layers);
+    }
+
     internal static (string Dictionary, Dictionary<string,byte[]> Surfaces) BuildSnappy(JsonElement root, long cells)
     {
         var settings=root.GetProperty("snappy");
@@ -578,11 +616,12 @@ internal static class NativeCartesianMesh
             if(cfg.Item3>0)layerPatches.AppendLine("\""+key+"(_.*)?\" { nSurfaceLayers "+cfg.Item3+"; }");
         }
         if(!snapEnabled&&layerPatches.Length>0)throw new ArgumentException("Boundary layers require snapping; use a separate explicit run.");
+        var stage=ResolveSnappyStage(settings,snapEnabled,layerPatches.Length>0);
         string dict=$$"""
             FoamFile { version 2.0; format ascii; class dictionary; object snappyHexMeshDict; }
             castellatedMesh true;
-            snap {{(snapEnabled?"true":"false")}};
-            addLayers {{(layerPatches.Length>0?"true":"false")}};
+            snap {{(stage.Snap?"true":"false")}};
+            addLayers {{(stage.Layers?"true":"false")}};
             geometry { {{geometry.ToString()}} }
             castellatedMeshControls
             {
@@ -1064,10 +1103,11 @@ internal static class NativeCartesianMesh
             }
             var combinedEvidence=await ReportedQuality("checkMesh.log",cm);
             var requestedLayers=snappy?RequestedSurfaceLayers(root):null;
+            var stagePlan=snappy?ResolveSnappyStage(root.GetProperty("snappy"),!root.GetProperty("snappy").TryGetProperty("snapEnabled",out var snapFlag)||snapFlag.GetBoolean(),requestedLayers is {Count:>0}):null;
             JsonElement? requestedLayerSettings=snappy&&root.GetProperty("snappy").TryGetProperty("layerSettings",out var layerSizingNode)?layerSizingNode.Clone():null;
             Dictionary<string,LayerPatchEvidence>? finalLayers=null;
             long? layerPeakLowWeightFaces=null;
-            if(requestedLayers is {Count:>0}&&bm==0){
+            if(stagePlan?.Layers==true&&requestedLayers is {Count:>0}&&bm==0){
                 var generation=new FileInfo(Path.Combine(dir,"generation.log"));
                 if(generation.Exists&&generation.Length<=16*1024*1024&&(generation.Attributes&FileAttributes.ReparsePoint)==0){
                     string generationLog=await File.ReadAllTextAsync(generation.FullName,token);
@@ -1075,7 +1115,7 @@ internal static class NativeCartesianMesh
                     layerPeakLowWeightFaces=LayerPeakLowWeightFaces(bm,generationLog);
                 }
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs,stagingControlDict,expectedRegionInput,stagingIsolated=true,uniformBackgroundLevel=background.UniformLevel,originalBackgroundCells=background.OriginalCells,plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=combinedEvidence.Status,nativeConcaveCells=combinedEvidence.ConcaveCells,nativeFinalCells=combinedEvidence.Cells,nativeQualitySummary=combinedEvidence.Summary,refinementLevelStatus,requestedSurfaceLayers=requestedLayers,requestedLayerSettings,finalSurfaceLayerEvidence=finalLayers,layerPeakLowWeightFaces,runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
+            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs,stagingControlDict,expectedRegionInput,stagingIsolated=true,uniformBackgroundLevel=background.UniformLevel,originalBackgroundCells=background.OriginalCells,plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=combinedEvidence.Status,nativeConcaveCells=combinedEvidence.ConcaveCells,nativeFinalCells=combinedEvidence.Cells,nativeQualitySummary=combinedEvidence.Summary,refinementLevelStatus,diagnosticStage=stagePlan?.RequestedStage,plannedSnappyStage=stagePlan?.PlannedStage,snapStageEnabled=stagePlan?.Snap,layerStageEnabled=stagePlan?.Layers,requestedSurfaceLayers=requestedLayers,requestedLayerSettings,finalSurfaceLayerEvidence=finalLayers,layerPeakLowWeightFaces,runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
