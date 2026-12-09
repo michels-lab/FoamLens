@@ -273,3 +273,23 @@ console.log('Native refinement interface topology and concavity overlap PASS');
  assert(ms.refinementExport(r,missing)[1].data.includes('0,1,1,,,,'));
  console.log('Native defect distribution, transition/level association and unknown-safe export PASS');
 }
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field=value=>'FoamFile { version 2.0; format ascii; class volScalarField; location "0"; object nSurfaceLayers; }\ndimensions [0 0 0 0 0 0 0]; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value '+value+'; } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:2},finalSurfaceLayerEvidence:{[patch]:{faces:6}},layerFaceField:field('nonuniform List<scalar> 6 (0 1 2 2 0 2)')};
+ const ev=ms.generatedLayerCoverage(base),row=ev.rows[0];assert.deepEqual(row.counts,[2,1,3]);assert.equal(row.fullFaceFraction,.5);assert.equal(row.zeroFaces,2);assert.equal(row.partialFaces,1);assert.equal(ev.areaCoverageVerified,false);assert.equal(ev.solverReady,false);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceField:field('uniform 2')}).rows[0].fullFaces,6);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceField:field('uniform 0')}).rows[0].zeroFaces,6);
+ assert.equal(ms.generatedLayerCoverage({...base,layerStageEnabled:false}),null);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceFieldStatus:'unavailable'}),null);
+ assert(ms.layerCoverageCsv(ev).includes(patch+',2,6,2,1,3,0.5,2,3'));
+ for(const value of ['uniform -1','uniform 3','uniform 1.5','uniform NaN','nonuniform List<scalar> 5 (0 1 2 2 0)','nonuniform List<scalar> 6 (0 1 2 2 0)','nonuniform List<vector> 6 (0 1 2 2 0 2)'])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field(value)}));
+ for(const mutation of [base.layerFaceField.replace('object nSurfaceLayers','object thickness'),base.layerFaceField.replace('location "0"','location "1"'),base.layerFaceField.replace('[0 0 0 0 0 0 0]','[0 1 0 0 0 0 0]'),base.layerFaceField.replace('fixedValue','zeroGradient'),base.layerFaceField.replace(patch,'other')])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:mutation}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,finalSurfaceLayerEvidence:{[patch]:{faces:7}}}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,requestedSurfaceLayers:{other:2}}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,originalCaseModified:true}));
+ console.log('Native nSurfaceLayers face-count histogram, full/partial/zero and mismatch regression PASS');
+}

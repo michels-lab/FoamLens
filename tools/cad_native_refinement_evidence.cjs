@@ -74,3 +74,28 @@ for(const name of names){
 }
 fs.writeFileSync(path.join(dir,'refinement-diagnostics.json'),JSON.stringify({version,records,errors,qualityCertified:false},null,2)+'\n');
 assert.equal(errors.length,0,'Actual Mesh Studio diagnostics incomplete');
+
+// Distinguish actual full face-count retention from the rounded mean layer
+// table. These are synthetic CAD control cases run by genuine Foundation.
+const coverageCases=[
+ ['snappy-advanced-uniform-relative60-control',1,0],
+ ['snappy-advanced-uniform-relative100-control',1,1],
+ ['snappy-advanced-uniform-target-control',1,1],
+ ['snappy-multi-uniform-layer-control',2,1]
+];
+const coverageRecords=[];
+for(const [name,patches,expectedFraction] of coverageCases){
+ const dirCase=path.join(dir,name),root=path.join(dirCase,'constant/polyMesh');
+ const quality=summary.scenarios[name]?.quality?.find(v=>v.file==='checkMesh.log');
+ assert(quality&&quality.status==='mesh-ok-reported'&&quality.exitCode===0,'Missing actual layer-control quality '+name);
+ const files=Object.fromEntries(['points','faces','owner','neighbour','boundary'].map(k=>['constant/polyMesh/'+k,fs.readFileSync(path.join(root,k),'utf8')]));
+ const requestedSurfaceLayers=Object.fromEntries(Array.from({length:patches},(_,i)=>['flSurface_'+String(i+1).padStart(3,'0'),1]));
+ const layerFaceField=fs.readFileSync(path.join(dirCase,'0/nSurfaceLayers'),'utf8');
+ const evidence=ms.generatedLayerCoverage({schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers});
+ assert.equal(evidence.rows.length,patches);
+ for(const row of evidence.rows){assert.equal(row.fullFaceFraction,expectedFraction,name+' '+row.patch);assert.equal(row.partialFaces,0)}
+ coverageRecords.push({name,sha256:createHash('sha256').update(layerFaceField).digest('hex'),...evidence});
+ fs.writeFileSync(path.join(dirCase,'layer-face-counts.csv'),ms.layerCoverageCsv(evidence));
+ console.log('ACTUAL_LAYER_FACE_COUNTS '+JSON.stringify({name,rows:evidence.rows}));
+}
+fs.writeFileSync(path.join(dir,'layer-face-coverage.json'),JSON.stringify({version,records:coverageRecords,qualityCertified:false},null,2)+'\n');
