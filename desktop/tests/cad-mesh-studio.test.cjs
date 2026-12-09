@@ -233,3 +233,31 @@ assert.equal(sameLevel.transitionCells,0);assert.deepEqual(sameLevel.sets,[]);
 for(const invalid of ['1(0)','2(0 -1)','2(0 1) trailing'])assert.throws(()=>ms.generatedRefinement({...refinementFixture,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+invalid}},null,two));
 console.log('Native refinement interface topology and concavity overlap PASS');
 }
+
+
+{
+ const r={generationUtility:'snappyHexMesh',version:'14',distribution:'Ubuntu',refinementLevelStatus:'captured',nativeQualitySummary:{concaveCells:1,underdeterminedCells:1},qualityStatus:'checks-failed',plannedSnappyStage:'castellated',checkMeshExit:0,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2(0 1)'}};
+ const nativeSets=[{name:'concaveCells',kind:'cellSet',values:[0]},{name:'underdeterminedCells',kind:'cellSet',values:[1]},{name:'lowWeightFaces',kind:'faceSet',values:[0,6]}];
+ const d=ms.generatedRefinement(r,null,two,nativeSets);
+ assert.deepEqual(d.defects,{concavity:{total:1,atTransition:1,outsideTransition:0},underdetermined:{total:1,atTransition:1,outsideTransition:0},lowWeight:{total:2,atTransition:1,sameLevel:0,boundary:1}});
+ assert.deepEqual(d.levelRows,[{level:0,cells:1,transitionCells:1,concaveCells:1,concaveAtTransition:1,underdeterminedCells:0,underdeterminedAtTransition:0},{level:1,cells:1,transitionCells:1,concaveCells:0,concaveAtTransition:0,underdeterminedCells:1,underdeterminedAtTransition:1}]);
+ assert.deepEqual(d.facePairRows,[{levelA:0,levelB:null,faces:5,lowWeightFaces:0},{levelA:0,levelB:1,faces:1,lowWeightFaces:1},{levelA:1,levelB:null,faces:5,lowWeightFaces:1}]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_underdeterminedAtTransition').values,[1]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_lowWeightAtTransition').values,[0]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_lowWeightBoundary').values,[6]);
+ assert.equal(d.qualityCertified,false);
+ const missing=ms.generatedRefinement(r,null,two,[]);
+ assert.equal(missing.defects.concavity,null);assert.equal(missing.defects.underdetermined,null);assert.equal(missing.defects.lowWeight,null);
+ assert(missing.levelRows.every(v=>v.concaveCells===null&&v.underdeterminedCells===null));assert(missing.facePairRows.every(v=>v.lowWeightFaces===null));
+ for(const sets of [[...nativeSets,nativeSets[0]],[{...nativeSets[0],kind:'faceSet'}],[{...nativeSets[0],values:[0,0]}],[{...nativeSets[1],values:[2]}],[{...nativeSets[2],values:[99]}],[{...nativeSets[0],values:[]}]])assert.throws(()=>ms.generatedRefinement(r,null,two,sets));
+ const same=ms.generatedRefinement({...r,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2{0}'}},null,two,nativeSets);
+ assert.deepEqual(same.defects.lowWeight,{total:2,atTransition:0,sameLevel:1,boundary:1});
+ assert.equal(same.defects.concavity.outsideTransition,1);
+ const entries=ms.refinementExport(r,d);
+ assert.deepEqual(entries.map(v=>v.name),['refinement-defects.json','cell-levels.csv','face-level-pairs.csv','README.txt']);
+ const evidence=JSON.parse(entries[0].data);assert.equal(evidence.plannedSnappyStage,'castellated');assert.equal(evidence.qualityCertified,false);
+ assert(entries[1].data.includes('0,1,1,1,1,0,0'));
+ assert(entries[2].data.includes('0,1,1,1'));
+ assert(ms.refinementExport(r,missing)[1].data.includes('0,1,1,,,,'));
+ console.log('Native defect distribution, transition/level association and unknown-safe export PASS');
+}
