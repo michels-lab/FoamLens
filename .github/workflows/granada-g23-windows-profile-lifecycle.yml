@@ -144,21 +144,7 @@ jobs:
           $sha=(git rev-parse HEAD).Trim()
           $remote=((git ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
           if($sha -ne $env:G23_MAIN_SHA){throw 'Original tested checkout changed during native profile lifecycle'}
-          if($remote -notmatch '^[a-f0-9]{40}
-          foreach($f in @('desktop/src/FoamLensDesktop/Program.cs','desktop/installer/FoamLens.iss')){
-            if((git hash-object $f).Trim() -ne (git rev-parse ("HEAD:"+$f)).Trim()){throw 'Official main installer product changed'}
-          }
-          $report=Get-Content ../g23-evidence/report.json -Raw | ConvertFrom-Json
-          if($report.originalMainSha -ne $sha -or $report.innoInstall -ne 2 -or $report.innoUninstall -ne 1 -or $report.syntheticProfileSentinelsPreserved -ne 3){throw 'Actual Windows lifecycle not complete'}
-      - name: Upload hashes and synthetic-test result ONLY; no installers, binaries or user profile contents
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FoamLens-G23-original-main-profile-lifecycle-metadata-only
-          path: g23-evidence/report.json
-          if-no-files-found: warn
-          retention-days: 7
-){throw 'G23 live main SHA unavailable'}
+          if($remote -notmatch '^[a-f0-9]{40}$'){throw 'G23 live main SHA unavailable'}
           if($remote -ne $sha){
             git fetch --no-tags origin main
             if($LASTEXITCODE -ne 0 -or (git rev-parse origin/main).Trim() -ne $remote){throw 'G23 live main changed during fetch'}

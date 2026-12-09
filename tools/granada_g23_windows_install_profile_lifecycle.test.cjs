@@ -86,3 +86,17 @@ test('G23 initial and final main drift checks are independently fail closed',()=
  assert(workflow.includes('G23 live main changed after initial lineage verification'));
  assert(workflow.includes('G23 live main changed after lineage verification'));
 });
+
+test('G23 workflow final provenance block is unique, complete and followed by one metadata-only artifact step',()=>{
+ const guard=w=>{
+  assert.equal(w.split('      - name: Upload hashes and synthetic-test result ONLY').length,2);
+  assert.equal(w.split('      - name: Check source still exact original official main after native install/uninstall').length,2);
+  assert(w.includes("if($remote -notmatch '^[a-f0-9]{40}$'){throw 'G23 live main SHA unavailable'}"));
+  assert(!w.split('\n').some(l=>l.startsWith('){throw')));
+  assert.equal(w.split('path: g23-evidence/report.json').length,2);
+ };
+ guard(workflow);
+ const duplicate=workflow+workflow.slice(workflow.indexOf('      - name: Upload hashes and synthetic-test result ONLY'));
+ assert.throws(()=>guard(duplicate));
+ assert.throws(()=>guard(workflow.replace("^[a-f0-9]{40}$'){throw 'G23 live main SHA unavailable'}","^[a-f0-9]{40}\n){throw 'G23 live main SHA unavailable'}")));
+});
