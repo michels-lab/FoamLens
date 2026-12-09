@@ -213,3 +213,48 @@ async function testProtectedSessionTransaction(){
 }
 
 testProtectedSessionTransaction().then(()=>console.log('Protected saved-session transaction and manual retry PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+async function testRecoveryGenerations(){
+  const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+  const backup=(values,verifiedNativeValues={},unacknowledgedBrowserValues={})=>({format:'FoamLens Local Metadata',schemaVersion:1,values,verifiedNativeValues,unacknowledgedBrowserValues});
+  const x=setup(seed,{[key]:valid('review'),[other]:'flow'}),api=x.win.FoamLensDurableMetadata;
+  const exported=api.backup();
+  assert.equal(exported.verifiedNativeValues[key],valid('field'));
+  assert.equal(exported.unacknowledgedBrowserValues[key],valid('review'));
+  assert.deepEqual(api.previewBackup(exported,'verifiedNativeValues').find(r=>r.key===key),{key,browser:'different',native:'same',blocked:true,repair:false});
+  assert.equal(x.outgoing.length,0);
+  assert.equal(x.win.localStorage.getItem(key),valid('review'));
+  assert.equal(await api.importBackup(backup({}, {[key]:valid('field')}),'verifiedNativeValues'),true);
+  assert.equal(api.status().failed,true); // unrelated conflict stays protected
+  assert.equal(x.win.localStorage.getItem(other),'flow');
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));
+  const pending=api.importBackup(backup({}, {},{[other]:'energy'}),'unacknowledgedBrowserValues');
+  assert.equal(api.status().waiting,true);
+  x.win.localStorage.setItem(other,'ignored-during-import');
+  x.win.localStorage.removeItem(key);
+  assert.equal(x.win.localStorage.getItem(other),'energy');
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));
+  await assert.rejects(()=>api.importBackup(backup({[other]:'flow'})),/busy/);
+  x.ack(x.outgoing[0]);assert.equal(await pending,true);
+  assert.equal(api.status().failed,false);
+  const invalid=backup({}, {[key]:'broken'});
+  await assert.rejects(()=>api.importBackup(invalid,'verifiedNativeValues'),/Unsupported/);
+  await assert.rejects(()=>api.importBackup(backup({[key]:valid('field')}),'unknown'),/Invalid/);
+  assert.equal(x.outgoing.length,1);
+  const y=setup(seed),yApi=y.win.FoamLensDurableMetadata;
+  const transaction=yApi.importBackup(backup({[key]:valid('review'),[other]:'flow'}));
+  y.ack(y.outgoing[0]);y.ack(y.outgoing[1],false);
+  assert.equal(await transaction,false);
+  assert.equal(yApi.backup().verifiedNativeValues[key],valid('review'));
+  assert.equal(yApi.backup().verifiedNativeValues[other],'thermal');
+  assert.equal(yApi.backup().unacknowledgedBrowserValues[other],'flow');
+  const z=setup(seed),zApi=z.win.FoamLensDurableMetadata;
+  z.win.localStorage.clear();
+  assert.equal(zApi.backup().values[key],undefined);
+  assert.equal(zApi.backup().verifiedNativeValues[key],valid('field'));
+  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'missing');
+  assert(recovery.includes('durable.previewBackup(previewPayload,generation)'));
+  assert(recovery.includes('importIncomplete=!acknowledged;reopenRequired=acknowledged'));
+  console.log('Selectable recovery generations, non-mutating preview, scoped acknowledgement and interrupted import protection PASS');
+}
+testRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});

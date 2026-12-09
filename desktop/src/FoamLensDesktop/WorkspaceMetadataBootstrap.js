@@ -2,7 +2,7 @@
 (function installFoamLensDurableMetadata(seed,win){
   if(win.top!==win||win.location.origin!=='https://foamlens.local'||win.location.pathname!=='/index.html'||!win.chrome?.webview)return;
   const storage=win.localStorage,proto=win.Storage.prototype,read=proto.getItem,write=proto.setItem,remove=proto.removeItem;
-  const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false;
+  const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false,importing=false;
   const bridge=win.chrome.webview;
   const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const textItems=v=>Array.isArray(v)&&v.every(x=>typeof x==='string');
@@ -67,34 +67,66 @@
     }catch{state.blocked=true;failed=true}
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
-  proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&win.FoamLensMetadataReloading)return;
+  proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&(importing||win.FoamLensMetadataReloading))return;
     try{write.call(this,key,value)}catch(e){if(owned){failed=true;notify()}throw e}if(owned)queue(String(key),String(value))};
-  proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&win.FoamLensMetadataReloading)return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
+  proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&(importing||win.FoamLensMetadataReloading))return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
   win.FoamLensDurableMetadata={
-    status:()=>({failed,waiting:requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
+    status:()=>({failed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
     flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},
-    // Import only an explicit, fully validated metadata backup. Missing keys are
-    // not deletion requests; corrupt native generations cannot be overwritten.
-    importBackup:async(payload)=>{
-      if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||!object(payload.values))throw Error('Invalid FoamLens metadata backup.');
-      const entries=Object.entries(payload.values);
-      if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))throw Error('Unsupported or invalid metadata backup values.');
-      if(requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&!['corrupt','missing'].includes(s.status)&&s.browserConflict===undefined}))
-        throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
-      // Check total browser quota with rollback if a setItem fails, before any
-      // native message is posted. Acknowledgements are per key, not a batch commit.
-      const previous=entries.map(([k])=>[k,read.call(storage,k)]);
-      try{for(const [k,v] of entries)write.call(storage,k,v)}
-      catch(error){for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{}}throw error}
-      for(const [k,v] of entries){
-        const state=states.get(k);
-        // Explicitly chosen backup may resolve a browser conflict or repair
-        // double corruption. Native CAS and repair status still checked.
-        if(state.blocked){state.repair=state.status==='corrupt';state.blocked=false}
-        queue(k,v)
-      }
-      return win.FoamLensDurableMetadata.flush()
+    // Each backup generation is independently selectable. Never infer a
+    // deletion from a missing key or silently prefer browser over native.
+    previewBackup:(payload,generation='values')=>{
+      if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||
+        !['values','verifiedNativeValues','unacknowledgedBrowserValues'].includes(generation)||!object(payload[generation]))
+        throw Error('Invalid FoamLens metadata backup generation.');
+      const entries=Object.entries(payload[generation]);
+      if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))
+        throw Error('Unsupported or invalid metadata backup values.');
+      return entries.map(([key,value])=>{
+        const state=states.get(key),browser=read.call(storage,key);
+        return {key,browser:browser===value?'same':browser===null?'missing':'different',
+          native:state.status==='current'||state.status==='recovered'?(state.value===value?'same':state.value===null?'deleted':'different'):state.status,
+          blocked:state.blocked,repair:state.status==='corrupt'};
+      });
     },
-    backup:()=>({format:'FoamLens Local Metadata',schemaVersion:1,values:Object.fromEntries(keys.flatMap(key=>{const value=read.call(storage,key);return value!==null&&valid(key,value)?[[key,value]]:[]})),verifiedNativeValues:Object.fromEntries(keys.filter(k=>states.get(k).token&&states.get(k).value!==null).map(k=>[k,states.get(k).value])),unacknowledgedBrowserValues:Object.fromEntries(keys.filter(k=>states.get(k).browserConflict!==undefined).map(k=>[k,states.get(k).browserConflict]))})
+    importBackup:async(payload,generation='values')=>{
+      win.FoamLensDurableMetadata.previewBackup(payload,generation);
+      const entries=Object.entries(payload[generation]);
+      if(importing||requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&!['corrupt','missing'].includes(s.status)&&s.browserConflict===undefined}))
+        throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
+      importing=true;notify();
+      try{
+        // Check browser quota and roll back before native publication.
+        const previous=entries.map(([k])=>[k,read.call(storage,k)]);
+        try{for(const [k,v] of entries)write.call(storage,k,v)}
+        catch(error){for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{}}throw error}
+        for(const [k,v] of entries){
+          const state=states.get(k);
+          if(state.blocked){state.repair=state.status==='corrupt';state.blocked=false}
+          queue(k,v)
+        }
+        // Independent conflicts in omitted keys must not misreport an
+        // acknowledged selected-generation import as failed. Conversely a
+        // timeout or rejected CAS can never claim success for that generation.
+        for(let i=0;i<100;i++){
+          if(entries.every(([k])=>!states.get(k).pending)){
+            return entries.every(([k,v])=>{const s=states.get(k);return !s.blocked&&s.status==='current'&&s.value===v&&s.next===undefined})
+          }
+          await new Promise(resolve=>win.setTimeout(resolve,25))
+        }
+        return false
+      }finally{importing=false;notify()}
+    },
+    backup:()=>({format:'FoamLens Local Metadata',schemaVersion:1,
+      values:Object.fromEntries(keys.flatMap(key=>{const value=read.call(storage,key);return value!==null&&valid(key,value)?[[key,value]]:[]})),
+      verifiedNativeValues:Object.fromEntries(keys.flatMap(key=>{const s=states.get(key);return s.token&&s.value!==null&&valid(key,s.value)?[[key,s.value]]:[]})),
+      unacknowledgedBrowserValues:Object.fromEntries(keys.flatMap(key=>{
+        const s=states.get(key),browser=read.call(storage,key);
+        // Keep the original conflicting generation even if later local UI
+        // writes changed the browser value. The live copy is in values.
+        const value=s.browserConflict!==undefined?s.browserConflict:browser!==s.value?browser:null;
+        return value!==null&&valid(key,value)?[[key,value]]:[]
+      }))
+    })
   };
 })
