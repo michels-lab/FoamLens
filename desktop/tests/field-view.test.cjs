@@ -925,7 +925,7 @@ test('cancelled video sessions never deliver partial files or restore a differen
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
  assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaCheckSession(plan)'));
  assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
- assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan()))await fvLoadFrame(originalIndex)'));
+ assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}'));
  assert(animationSource.includes('id="fvVideoCancel"'));
 });
 
@@ -992,7 +992,7 @@ test('Field and video reject false zero timestamps from empty OpenFOAM metadata'
 });
 
 test('OpenFOAM video frame provenance distinguishes measured, missing, hidden and stale regions',()=>{
-  const start=animationSource.indexOf('function vaFrameEvidence('),end=animationSource.indexOf('function vaDownloadProvenance()',start);
+  const start=animationSource.indexOf('function vaPublicCaseId('),end=animationSource.indexOf('function vaDownloadProvenance()',start);
   assert(start>0&&end>start,'Missing executable per-frame provenance function');
   const capture=new Function(animationSource.slice(start,end)+';return vaFrameEvidence;')();
   const main={time:9.8,fieldName:'T',dimensions:'[0 0 0 1 0 0 0]'};
@@ -1026,7 +1026,7 @@ test('OpenFOAM video frame provenance distinguishes measured, missing, hidden an
   assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(null,main,scene,'metal'),/Missing physical time/);
   assert(animationSource.includes('physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map'),
-    'One provenance record per encoded frame is required');
+    'One provenance record per source sample is required');
   assert(animationSource.includes('fvVideoProvenance')&&animationSource.includes('vaDownloadProvenance'),
     'User must be able to download the per-video provenance sidecar');
   assert(source.includes('sourceTime:exact===undefined?null:exact'),
@@ -2973,4 +2973,34 @@ test('large original decomposed scalar field combines without spread and preserv
 // Original installed/portable smoke must decode the ordinary video recorder output, then cancel in recording phase.
 test('native video test checks actual media and recording cancellation',()=>{
  for(const token of ["videoApi.exportVideo({download:false})","decodeScientificVideo(output.blob)","decoded.width===1280","videoApi.getPhase()!=='recording'","cancelled===null","nativeVideoValid,nativeVideoEvidence","!nativeVideoValid.GetBoolean()"])assert(program.includes(token),'missing native video contract '+token);
+});
+
+test('Scientific video selection rejects stale indices and reports the actual sampled end',()=>{
+ const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')();
+ const times=[0,1e-11,1,2,3,4,5];
+ assert.deepStrictEqual(api.vaFrameSelection(times,'0','5','2'),{start:0,end:5,step:2,total:3,last:4,requestedStart:0,requestedEnd:4,lastTime:3});
+ assert.equal(api.vaFrameSelection(times,'1','1','99').lastTime,1e-11);
+ assert.equal(api.vaFrameSelection(times,'0','0','1').total,1);
+ for(const args of [['0','7','1'],['-1','1','1'],['1.5','3','1'],['3','1','1'],['0','1','0'],['0','1','1.5'],['0','1','Infinity']])assert.throws(()=>api.vaFrameSelection(times,...args));
+ assert.equal(api.vaRestoreTimeIndex([0,1,2,3],2),2);
+ assert.equal(api.vaRestoreTimeIndex([0,.5,1,2,3],2),3);
+ assert.equal(api.vaRestoreTimeIndex([0,1,2+1e-11],2),-1);
+ assert.equal(api.vaRestoreTimeIndex([0,1],null),-1);
+ assert(animationSource.includes("String(times[start])+'-'+String(times[last])+'s.'"));
+ assert(animationSource.includes('actualEnd:times[last],sourceSampleCount:total'));
+});
+test('Video range and receipt never turn missing physical values into zero or expose local IDs',()=>{
+ const a=animationSource.indexOf('function vaAccumulateRanges('),b=animationSource.indexOf('function vaApplyRanges(',a);
+ const range=new Function(animationSource.slice(a,b)+';return vaAccumulateRanges')();
+ const target={};range(target,[{key:'primary',range:{valid:true,min:0,max:20}}]);
+ range(target,[{key:'primary',range:{valid:true,min:-3,max:10}},{key:'view2',range:{valid:false,min:null,max:null}}]);
+ assert.deepStrictEqual(target,{primary:{valid:true,min:-3,max:20}});
+ for(const [min,max] of [[null,20],['',20],[false,20],['0',20],[20,10],[NaN,20],[0,Infinity]])assert.throws(()=>range({},[{key:'primary',range:{valid:true,min,max}}]),/Invalid measured/);
+ const c=animationSource.indexOf('function vaPublicCaseId('),d=animationSource.indexOf('function vaDownloadProvenance(',c);
+ const api=new Function(animationSource.slice(c,d)+';return {vaPublicCaseId,vaPublicIdentity,vaFrameEvidence}')();
+ for(const id of ['C:\\private\\case','/home/user/case','foo/bar','https://host/case','a'+String.fromCharCode(10)+'b'])assert.equal(api.vaPublicCaseId(id),null);
+ assert.equal(api.vaPublicCaseId('case-1'),'case-1');assert.equal(api.vaPublicCaseId(0),0);
+ assert.deepStrictEqual(api.vaPublicIdentity({primary:{caseId:'/private/case',region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'}),{primary:{caseId:null,region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'});
+ assert.equal(api.vaFrameEvidence(0,{time:0,fieldName:'T'},{caseId:'/private/case',choices:new Map(),layers:new Map()},'metal').caseId,null);
 });
