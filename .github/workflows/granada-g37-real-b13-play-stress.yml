@@ -78,6 +78,53 @@ jobs:
           $tokens=$null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/granada_g37_real_b13_play_stress.ps1').Path,[ref]$tokens,[ref]$errors)
           if($errors.Count){$errors | ForEach-Object { Write-Error $_.Message };throw 'G37 native real B13 test harness cannot parse'}
+      - name: Execute original fixture receipt block with PowerShell automatic Matches collision and invalid metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $workflow=Get-Content '.github/workflows/granada-g37-real-b13-play-stress.yml' -Raw
+          $match=[regex]::Match($workflow,'(?ms)^[ ]*# BEGIN G37 fixture receipt block[^\r\n]*\r?\n(?<code>.*?)^[ ]*# END G37 fixture receipt block[^\r\n]*\r?$')
+          if(-not $match.Success){throw 'G37 executable receipt block missing'}
+          $code=$match.Groups['code'].Value
+          function Run-Receipt([string]$body,[object[]]$items,[bool]$expected){
+            $candidateInput=[pscustomobject]@{id=101;head_sha=('a'*40)}
+            $artifactList=[pscustomobject]@{artifacts=$items}
+            $resolved=$false
+            $oldEnv=$env:GITHUB_ENV
+            $temp=[IO.Path]::GetTempFileName()
+            try {
+              $env:GITHUB_ENV=$temp
+              $probe=[scriptblock]::Create('foreach($candidate in @($candidateInput)){' + [Environment]::NewLine + $body + [Environment]::NewLine + '}')
+              . $probe
+              $lines=@(Get-Content -LiteralPath $temp)
+              if($resolved -ne $expected){throw 'G37 fixture selection outcome mismatch'}
+              if($expected){
+                $want=@('G37_B13_FIXTURE_RUN_ID=101',('G37_B13_FIXTURE_SOURCE_SHA='+('a'*40)),'G37_B13_FIXTURE_ARTIFACT_ID=202',('G37_B13_FIXTURE_DIGEST=sha256:'+('b'*64)))
+                if($lines.Count -ne $want.Count -or (Compare-Object -CaseSensitive $want $lines)){throw 'G37 selected artifact receipt was corrupted'}
+              }elseif($lines.Count -ne 0){throw 'G37 rejected metadata emitted a receipt'}
+            }finally{
+              $env:GITHUB_ENV=$oldEnv
+              Remove-Item -LiteralPath $temp -Force
+            }
+          }
+          $good=[pscustomobject]@{name='QuickCup-MultiCase-Windows-runtime';expired=$false;size_in_bytes=407618559;id=202;digest=('sha256:'+('b'*64))}
+          Run-Receipt $code @($good) $true
+          Run-Receipt $code @() $false
+          Run-Receipt $code @($good,$good) $false
+          foreach($bad in @(
+            @{expired=$true},@{size_in_bytes=1},@{id=0},@{digest='sha256:invalid'},@{name='other-artifact'}
+          )){
+            $entry=$good.PSObject.Copy()
+            foreach($key in $bad.Keys){$entry.$key=$bad[$key]}
+            Run-Receipt $code @($entry) $false
+          }
+          # Reproduce original code: the successful digest regex rewrites the
+          # automatic $Matches hashtable before it is used for receipt fields.
+          $legacy=$code.Replace('$fixtureArtifacts','$matches').Replace('$($artifact.id)','$($matches[0].id)').Replace('$($artifact.digest)','$($matches[0].digest)')
+          $caught=$false
+          try{Run-Receipt $legacy @($good) $true}catch{if($_.Exception.Message -notmatch 'receipt was corrupted'){throw};$caught=$true}
+          if(-not $caught){throw 'G37 regression did not reproduce the old Matches collision'}
+          Write-Host 'G37 actual PowerShell fixture receipt: valid, seven negative metadata cases, and legacy collision verified'
   six-genuine-native-windows-B13:
     if: ${{ github.event_name != 'pull_request' }}
     needs: fail-closed-source-regression
@@ -206,18 +253,20 @@ jobs:
               $artifactList=gh api "repos/$repo/actions/runs/$($candidate.id)/artifacts?per_page=100" | ConvertFrom-Json
               if($LASTEXITCODE -ne 0){throw 'G62 unable to verify original B13 artifact metadata'}
               if($artifactList.total_count -ne @($artifactList.artifacts).Count){throw 'G62 incomplete original artifact inventory'}
-              $matches=@($artifactList.artifacts | Where-Object {
+              # BEGIN G37 fixture receipt block (executed by PowerShell regression)
+              $fixtureArtifacts=@($artifactList.artifacts | Where-Object {
                 $_.name -ceq 'QuickCup-MultiCase-Windows-runtime'
               })
-              if($matches.Count -ne 1){continue}
-              $artifact=$matches[0]
+              if($fixtureArtifacts.Count -ne 1){continue}
+              $artifact=$fixtureArtifacts[0]
               if($artifact.expired -ne $false -or $artifact.size_in_bytes -le 100000000 -or $artifact.id -notmatch '^[1-9][0-9]*$' -or $artifact.digest -notmatch '^sha256:[a-f0-9]{64}$'){continue}
               "G37_B13_FIXTURE_RUN_ID=$($candidate.id)" | Out-File -FilePath $env:GITHUB_ENV -Append
               "G37_B13_FIXTURE_SOURCE_SHA=$($candidate.head_sha)" | Out-File -FilePath $env:GITHUB_ENV -Append
-              "G37_B13_FIXTURE_ARTIFACT_ID=$($matches[0].id)" | Out-File -FilePath $env:GITHUB_ENV -Append
-              "G37_B13_FIXTURE_DIGEST=$($matches[0].digest)" | Out-File -FilePath $env:GITHUB_ENV -Append
+              "G37_B13_FIXTURE_ARTIFACT_ID=$($artifact.id)" | Out-File -FilePath $env:GITHUB_ENV -Append
+              "G37_B13_FIXTURE_DIGEST=$($artifact.digest)" | Out-File -FilePath $env:GITHUB_ENV -Append
               Write-Host 'G62: independently generated real five-case B13 artifact available from verified product-equivalent source'
               $resolved=$true
+              # END G37 fixture receipt block
               break
             }
             if(-not $resolved -and $attempt -lt 23){Start-Sleep -Seconds 15}
@@ -227,7 +276,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           run-id: ${{ env.G37_B13_FIXTURE_RUN_ID }}
-          name: QuickCup-MultiCase-Windows-runtime
+          artifact-ids: ${{ env.G37_B13_FIXTURE_ARTIFACT_ID }}
           path: quickcup-runtime-fixture
           github-token: ${{ secrets.GITHUB_TOKEN }}
 

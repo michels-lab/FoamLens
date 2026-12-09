@@ -29,7 +29,7 @@ function guarded(p,c,w){
  assert.match(p,/originalProductReleaseReady=\$false/,'no false stable release');
  assert.match(w,/run-id: \$\{\{ env\.G37_B13_FIXTURE_RUN_ID \}\}/,'must download independently produced source-verified B13 artifact');
  assert.match(w,/\$sourceJobs\.Count -ne 1/,'original QuickCup builder must complete successfully');
- assert.match(w,/\$matches\.Count -ne 1/,'artifact must be unique, real and unexpired');
+ assert.match(w,/\$fixtureArtifacts\.Count -ne 1/,'artifact must be unique, real and unexpired');
  assert.doesNotMatch(w,/run-id:\s*\d+/,'no permanently pinned expiring artifact run id');
  assert.match(w,/QuickCup-MultiCase-Windows-runtime/,'real 407 MB original B13 fixture');
  assert.match(w,/actions: read/,'read-only artifact permission');
@@ -182,7 +182,7 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
   assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=/);
   assert.match(w,/G37_B13_FIXTURE_DIGEST=/);
   assert.match(w,/\$sourceJobs\.Count -ne 1/);
-  assert.match(w,/\$matches\.Count -ne 1/);
+  assert.match(w,/\$fixtureArtifacts\.Count -ne 1/);
   assert.match(w,/if\(-not \$resolved\)\{throw 'G62:/);
   assert.doesNotMatch(w,/run-id:\s*\d+/);
  };
@@ -193,7 +193,7 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
   wf.replace('$artifactList.total_count -ne @($artifactList.artifacts).Count','$false'),
   wf.replace('$jobs.total_count -ne @($jobs.jobs).Count','$false'),
   wf.replace('$sourceJobs.Count -ne 1','$false'),
-  wf.replace('$matches.Count -ne 1','$false'),
+  wf.replace('$fixtureArtifacts.Count -ne 1','$false'),
   wf.replace('if(-not $resolved){throw','if($false){throw'),
   wf.replace('run-id: $'+'{{ env.G37_B13_FIXTURE_RUN_ID }}','run-id: 40439636990')
  ])assert.throws(()=>guard(broken));
@@ -229,7 +229,29 @@ test('independent original fixture metadata stays bound through the sanitized ac
   assert.ok(ps.includes(field+'=$env:'+env));
   assert.ok(wf.includes('$r.'+field+' -cne $env:'+env));
  }
- assert.match(wf,/\$matches\.Count -ne 1/);
+ assert.match(wf,/\$fixtureArtifacts\.Count -ne 1/);
  assert.match(wf,/\$artifact\.expired -ne \$false/);
  assert.match(ps,/not a claim of independently hashing the ZIP/);
+});
+
+test('G37 artifact receipt uses the selected record, never PowerShell automatic Matches, and downloads by exact artifact ID',()=>{
+ const guard=w=>{
+  assert.doesNotMatch(w,/\$matches\b/i);
+  assert.match(w,/\$artifact=\$fixtureArtifacts\[0\]/);
+  assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=\$\(\$artifact\.id\)/);
+  assert.match(w,/G37_B13_FIXTURE_DIGEST=\$\(\$artifact\.digest\)/);
+  const retrieve=w.split('name: Retrieve provenance-checked REAL original B13 metal and mold fixture')[1].split('name: Fail closed')[0];
+  assert.match(retrieve,/artifact-ids: \$\{\{ env\.G37_B13_FIXTURE_ARTIFACT_ID \}\}/);
+  assert.doesNotMatch(retrieve,/\n\s+name: QuickCup-MultiCase-Windows-runtime/);
+ };
+ const resolver=wf.slice(wf.indexOf('      - name: Resolve independently generated'));
+ guard(resolver);
+ for(const broken of [
+  resolver.replaceAll('$fixtureArtifacts','$matches'),
+  resolver.replace('$($artifact.id)','$($fixtureArtifacts[0].id)'),
+  resolver.replace('$($artifact.digest)','$($fixtureArtifacts[0].digest)'),
+  resolver.replace('artifact-ids: $'+'{{ env.G37_B13_FIXTURE_ARTIFACT_ID }}','name: QuickCup-MultiCase-Windows-runtime')
+ ])assert.throws(()=>guard(broken));
+ assert.match(wf,/ScriptBlock|scriptblock/);
+ assert.match(wf,/regression did not reproduce the old Matches collision/);
 });
