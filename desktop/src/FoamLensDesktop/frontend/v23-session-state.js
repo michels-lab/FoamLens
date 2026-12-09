@@ -2,6 +2,7 @@
 
 const flSessionKey='foamlens.session.v1';
 let flSessionRestoring=false,flSessionFieldRestoring=false,flSessionInstalled=false,flSessionPending=null,flSessionSaveTimer=null,flSessionObserver=null,flSessionLastRestorePromise=Promise.resolve(false),flSessionRestoreGeneration=0,flSessionLastReplayStatus='idle';
+let flSessionAutoRestoreToken=null,flSessionAutoRestoreBlocked=false;
 
 function flSessionLoad(){
   try{
@@ -157,20 +158,49 @@ function flSessionRestoreSnapshot(payload,{force=false}={}){
   return true
 }
 function flSessionTryRestore(){
-  if(!flSessionPending)return false;
+  if(!flSessionPending||flSessionAutoRestoreToken||flSessionAutoRestoreBlocked)return false;
   if(!flSessionHasWorkspaceData())return false;
   // Wait for the exact saved context case, rather than accidentally selecting
   // a different imported case with the same display name.
   if((flSessionPending.context?.caseRoot||flSessionPending.context?.caseName)&&!flSessionFindCase(flSessionPending.context))return false;
-  const pending=flSessionPending;flSessionPending=null;
-  const restored=flSessionRestoreSnapshot(pending);
-  if(!restored)flSessionPending=pending;
-  else flSessionSaveNow();
-  return restored
+  const pending=flSessionPending,token={};
+  flSessionAutoRestoreToken=token;
+  // Keep the original snapshot protected from autosave until actual replay
+  // settles. A failure must remain recoverable, not consume the saved session.
+  const finish=complete=>{
+    if(flSessionAutoRestoreToken!==token)return;
+    flSessionAutoRestoreToken=null;
+    if(flSessionPending!==pending){flSessionNotifyRecovery();return}
+    flSessionAutoRestoreBlocked=!complete;
+    if(complete){
+      flSessionPending=null;
+      if(!flSessionSaveNow()){flSessionPending=pending;flSessionAutoRestoreBlocked=true}
+    }
+    flSessionNotifyRecovery()
+  };
+  try{
+    if(!flSessionRestoreSnapshot(pending)){finish(false);return false}
+    const generation=flSessionRestoreGeneration;
+    const needsFrame=pending.activeMode==='field'&&!!pending.fieldSelection?.fieldName;
+    Promise.resolve(flSessionLastRestorePromise).then(frame=>{
+      finish(generation===flSessionRestoreGeneration&&(!needsFrame||frame===true))
+    },()=>finish(false));
+    flSessionNotifyRecovery();
+    return true
+  }catch(e){console.warn('Saved session recovery failed',e);finish(false);return false}
+}
+function flSessionNotifyRecovery(){
+  document.dispatchEvent(new CustomEvent('foamlens-session-recovery-status'))
+}
+function flSessionRetryPending(){
+  if(!flSessionPending||flSessionAutoRestoreToken)return false;
+  flSessionAutoRestoreBlocked=false;return flSessionTryRestore()
 }
 function flSessionClear(){
   clearTimeout(flSessionSaveTimer);flSessionPending=null;
+  flSessionAutoRestoreToken=null;flSessionAutoRestoreBlocked=false;++flSessionRestoreGeneration;
   try{localStorage.removeItem(flSessionKey)}catch{}
+  flSessionNotifyRecovery()
 }
 function flSessionPatchNavigation(){
   const prevSetAppMode=setAppMode;
@@ -208,6 +238,8 @@ function flSessionInstall(){
     restoreSnapshot:flSessionRestoreSnapshot,
     restoreStored:(options={})=>{const saved=flSessionLoad();return saved?flSessionRestoreSnapshot(saved,options):false},
     tryRestore:flSessionTryRestore,
+    retryPending:flSessionRetryPending,
+    recoveryStatus:()=>flSessionAutoRestoreToken?'restoring':flSessionAutoRestoreBlocked?'blocked':flSessionPending?'pending':'idle',
     clear:flSessionClear,
     pending:()=>!!flSessionPending,
     whenRestored:()=>flSessionLastRestorePromise,

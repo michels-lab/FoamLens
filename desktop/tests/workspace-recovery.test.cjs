@@ -167,3 +167,49 @@ const workflow=fs.readFileSync(path.join(base,'../../../.github/workflows/build-
 assert(workflow.includes('Synthetic recovery profile removal verified'));
 assert(workflow.includes('if(-not(Test-Path -LiteralPath $profile)){break}'));
 console.log('Incremental explicit workspace restore and bounded synthetic profile removal guards PASS');
+
+
+async function testProtectedSessionTransaction(){
+ const a=sessionSource.indexOf('function flSessionTryRestore(){'),b=sessionSource.indexOf('function flSessionPatchNavigation(',a);
+ assert(a>=0&&b>a);
+ const source=sessionSource.slice(a,b);
+ function fixture(payload={activeMode:'field',fieldSelection:{fieldName:'T',component:'value',time:9.8}},options={}){
+   const state={saves:0,events:0,clears:0,attempts:0,ready:true,match:true};
+   let settle,fail;
+   const factory=new Function('payload','state','options','document','CustomEvent','localStorage','clearTimeout','console',
+     "let flSessionPending=payload,flSessionAutoRestoreToken=null,flSessionAutoRestoreBlocked=false,flSessionLastRestorePromise=Promise.resolve(false),flSessionRestoreGeneration=0,flSessionSaveTimer=null;const flSessionKey='foamlens.session.v1';"+
+     "const flSessionHasWorkspaceData=()=>state.ready,flSessionFindCase=()=>state.match;"+
+     "const flSessionSaveNow=()=>{state.saves++;return !options.saveFails};"+
+     "const flSessionRestoreSnapshot=()=>{state.attempts++;flSessionRestoreGeneration++;if(options.throws)throw Error('failed');if(options.rejectSync)return false;flSessionLastRestorePromise=new Promise((resolve,reject)=>{state.settle=resolve;state.fail=reject});return true};"+
+     source+";return {try:flSessionTryRestore,retry:flSessionRetryPending,clear:flSessionClear,pending:()=>flSessionPending,blocked:()=>flSessionAutoRestoreBlocked,busy:()=>!!flSessionAutoRestoreToken,supersede:()=>++flSessionRestoreGeneration}");
+   const api=factory(payload,state,options,{dispatchEvent(){state.events++}},class{constructor(type){this.type=type}},{removeItem(){state.clears++}},()=>{},{warn(){}});
+   return {api,state,payload}
+ }
+ const turn=async()=>{await Promise.resolve();await Promise.resolve()};
+ {
+   const {api,state,payload}=fixture();assert(api.try());assert.equal(api.pending(),payload);assert(api.busy());assert.equal(state.saves,0);assert(!api.try());assert.equal(state.attempts,1);
+   state.settle(false);await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert(!api.busy());assert.equal(state.saves,0);assert(!api.try());assert(api.retry());assert.equal(state.attempts,2);
+   state.settle(true);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,1);assert(!api.blocked())
+ }
+ {
+   const {api,state,payload}=fixture();state.match=false;state.ready=false;assert(!api.try());assert.equal(api.pending(),payload);state.ready=true;assert(api.try());api.supersede();state.settle(true);await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ {
+   const {api,state}=fixture();assert(api.try());api.clear();state.settle(true);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,0);assert.equal(state.clears,1)
+ }
+ {
+   const {api,state}=fixture({activeMode:'data'});assert(api.try());state.settle(false);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,1)
+ }
+ {
+   const {api,state,payload}=fixture(undefined,{saveFails:true});assert(api.try());state.settle(true);await turn();assert.equal(api.pending(),payload);assert(api.blocked())
+ }
+ {
+   const {api,state,payload}=fixture();assert(api.try());state.fail(Error('async'));await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ for(const opts of [{throws:true},{rejectSync:true}]){
+   const {api,state,payload}=fixture(undefined,opts);assert(!api.try());assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ assert(recoverySource.includes('foamlens-session-recovery-status'));assert(recoverySource.includes('flRecoveryRetry'));assert(recoverySource.includes('retryPending?.()'))
+}
+
+testProtectedSessionTransaction().then(()=>console.log('Protected saved-session transaction and manual retry PASS')).catch(e=>{console.error(e);process.exitCode=1});
