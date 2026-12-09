@@ -479,7 +479,8 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert(api.uniform(bg,bytes,{...cfg,inside:[.125,.11,.11]},advanced,[24,24,24]).onGrid.includes('X'));
  assert(api.uniform(bg,bytes,{...cfg,maxCells:10000},advanced,[24,24,24]).blockers.includes('native-cell-budget'));
  assert.throws(()=>api.uniform(bg,bytes,{...cfg,inside:[.5,.5,.5]},advanced,[24,24,24]));
- assert.throws(()=>api.uniform(bg,bytes,cfg,{...advanced,layerSettings:{...advanced.layerSettings,relativeSizes:true}},[24,24,24]));
+ assert.throws(()=>api.uniform(bg,bytes,cfg,{...advanced,layerSettings:{...advanced.layerSettings,relativeSizes:true}},[24,28,24]),/isotropic/);
+ assert.throws(()=>api.uniform(bg,bytes,cfg,{...advanced,layerSettings:{...advanced.layerSettings,relativeSizes:undefined}},[24,24,24]),/explicit relative or absolute/);
  assert.throws(()=>api.uniform(bg,bytes,cfg,advanced,[24,0,24]));
  assert.throws(()=>api.uniform(bg,bytes.slice(0,634),cfg,advanced,[24,24,24]));
  assert(src.includes("q.mode==='uniform'?cmbUniformLayerRecovery"));assert(src.includes('local resolution is NOT equivalent'));
@@ -586,4 +587,25 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert.throws(()=>api.suggest(bg,stl,{...cfg,maxCells:40000},adv,[0,24,24]));
  assert(src.includes('id="cmbRecoverySuggestTargets"'));assert(src.includes('nominal target'));
  console.log('Projected target-aware uniform recovery: explicit budget, nominal spacing, geometry and no false equivalence PASS');
+}
+
+{
+ const api=new Function(src.slice(a,b)+';return {uniform:cmbUniformLayerRecovery,suggest:cmbSuggestUniformCounts,target:cmbSuggestUniformTargetCounts}')();
+ function cube(lo,hi){const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),dv=new DataView(bytes.buffer);dv.setUint32(80,12,true);let i=0;for(const f of faces)for(const ids of [[f[0],f[1],f[2]],[f[0],f[2],f[3]]]){let off=96+i++*50;for(const id of ids)for(const x of v[id]){dv.setFloat32(off,x,true);off+=4}}return bytes}
+ const bg={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:40000};
+ const adv={boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1,relativeSizes:true,featureAngle:60},snapEnabled:true,transitionLayers:2,explicitFeatures:false};
+ const stl=cube(.25,.75),v=api.target(bg,stl,cfg,adv,[24,24,24]);
+ assert.deepEqual(v.counts,[32,32,32]);assert.equal(v.layerSizing.mode,'relative-isotropic');assert.equal(v.layerSizing.nominalCellSizeM,1/32);assert.equal(v.layerSizing.nominalFinalThicknessM,.25/32);assert.equal(v.layerSizing.nominalMinimumThicknessM,.1/32);assert.equal(v.surfaceRows[0].totalLayerThicknessM,.25/32);assert.equal(v.layerSizing.actualThicknessVerified,false);assert.deepEqual(v.settings.layerSettings,adv.layerSettings);
+ assert.equal(v.qualityCertified,false);assert.equal(v.localResolutionEquivalent,false);assert.equal(v.search.noAutomaticRun,true);
+ assert.throws(()=>api.uniform(bg,stl,cfg,adv,[24,28,24]),/isotropic/);
+ assert.throws(()=>api.target(bg,stl,{...cfg,maxCells:20000},adv,[24,24,24]),/budget/);
+ assert.deepEqual(api.suggest(bg,stl,cfg,adv,[16,20,16]).counts,[20,20,20]);
+ const rect={...bg,axes:[bg.axes[0],'0\n2 16 1',bg.axes[2]]};
+ const r=api.suggest(rect,stl,{...cfg,maxCells:200000},adv,[16,20,16]);assert.deepEqual(r.counts,[16,32,16]);assert(r.layerSizing.isotropic);
+ assert.throws(()=>api.suggest(bg,stl,{...cfg,maxCells:5000},adv,[16,20,16]));
+ assert.throws(()=>api.uniform(bg,stl,cfg,{...adv,layerSettings:{...adv.layerSettings,finalLayerThickness:.95}},[24,24,24]));
+ const absolute={...adv,layerSettings:{expansionRatio:1.2,finalLayerThickness:.004,minThickness:.001,relativeSizes:false}};
+ const absPlan=api.uniform(bg,stl,cfg,absolute,[24,28,24]);assert.equal(absPlan.layerSizing.mode,'absolute_m');assert.equal(absPlan.layerSizing.featureAngle,60);assert.equal(absPlan.layerSizing.nominalFinalThicknessM,.004);assert.equal(absPlan.layerSizing.isotropic,false);assert.deepEqual(absPlan.settings.layerSettings,absolute.layerSettings);
+ console.log('Explicit isotropic relative-layer recovery and no automatic conversion; preserved native controls PASS');
 }

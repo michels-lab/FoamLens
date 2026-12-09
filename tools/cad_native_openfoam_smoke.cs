@@ -682,13 +682,15 @@ if(suite!="core"&&args.Length>3){
 // another thickness sweep, change ONLY the background axes. The cube and
 // retained point are identical to the failed advanced case, the 20k budget
 // stays, and all original strict cases above remain mandatory.
-if(suite!="core"&&args.Length>3)foreach(bool targetControl in new[]{false,true}){
- string scenario=targetControl?"snappy-advanced-uniform-target-control":"snappy-advanced-uniform-layer-control";
+if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine","relative60","relative100"}){
+ bool targetControl=variant!="coarse",relativeControl=variant.StartsWith("relative",StringComparison.Ordinal);
+ int angle=variant=="relative60"?60:100;
+ string scenario=relativeControl?"snappy-advanced-uniform-"+variant+"-control":targetControl?"snappy-advanced-uniform-target-control":"snappy-advanced-uniform-layer-control";
  await Scenario(scenario,async()=>{
  using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
  ValidateRecoveryManifest(manifest.RootElement);
  var row=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small");
- var baseline=row.GetProperty("payload");var uniform=row.GetProperty(targetControl?"uniformTargetControl":"uniformLayerControl");var cfg=uniform.GetProperty("payload");
+ var baseline=row.GetProperty("payload");var uniform=relativeControl?row.GetProperty("uniformRelativeControls").EnumerateArray().Single(x=>x.GetProperty("angle").GetInt32()==angle):row.GetProperty(targetControl?"uniformTargetControl":"uniformLayerControl");var cfg=uniform.GetProperty("payload");
  long expectedBackground=targetControl?32768:13824,expectedRetained=targetControl?28672:12096;
  if(uniform.GetProperty("background").GetInt64()!=expectedBackground||uniform.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=expectedRetained||uniform.GetProperty("expectedRetainedVolume").GetDouble()!=.875||uniform.GetProperty("localResolutionEquivalent").GetBoolean())throw new InvalidOperationException("Production uniform planner evidence mismatch");
  if(uniform.GetProperty("projectedResolution").GetProperty("notCoarserThanProjectedTargets").GetBoolean()!=targetControl)throw new InvalidOperationException("Uniform nominal target receipt mismatch");
@@ -700,6 +702,19 @@ if(suite!="core"&&args.Length>3)foreach(bool targetControl in new[]{false,true})
   if(uniform.GetProperty("explicitBudget").GetInt32()!=40000||baseline.GetProperty("snappy").GetProperty("maxCells").GetInt32()!=20000)throw new InvalidOperationException("Explicit diagnostic budget mismatch");
   expectedSettings["maxCells"]=40000;
   before=before.Replace("maxLocalCells 20000; maxGlobalCells 20000;","maxLocalCells 40000; maxGlobalCells 40000;",StringComparison.Ordinal);
+ }
+ if(relativeControl){
+  var sizing=uniform.GetProperty("layerSizing");
+  if(sizing.GetProperty("mode").GetString()!="relative-isotropic"||sizing.GetProperty("nominalCellSizeM").GetDouble()!=.03125||sizing.GetProperty("nominalFinalThicknessM").GetDouble()!=.0078125||sizing.GetProperty("nominalMinimumThicknessM").GetDouble()!=.003125||sizing.GetProperty("actualThicknessVerified").GetBoolean())throw new InvalidOperationException("Invalid relative nominal layer receipt");
+  var settings=expectedSettings["layerSettings"]!;
+  settings["relativeSizes"]=true;settings["finalLayerThickness"]=.25;settings["minThickness"]=.1;settings["featureAngle"]=angle;
+  var original=originalSnappyRequests["snappy-advanced"];
+  var originalLayer=original.GetProperty("snappy").GetProperty("layerSettings");
+  if(originalLayer.GetProperty("expansionRatio").GetDouble()!=1.2||originalLayer.GetProperty("finalLayerThickness").GetDouble()!=.25||originalLayer.GetProperty("minThickness").GetDouble()!=.1)throw new InvalidOperationException("Original relative controls changed");
+  var originalDict=NativeCartesianMesh.BuildSnappy(original,NativeCartesianMesh.Build(original).Cells).Item1;
+  var minToken=Regex.Match(originalDict,@"\bminThickness ([^;]+);");
+  if(!minToken.Success)throw new InvalidOperationException("Original relative minimum missing");
+  before=before.Replace("relativeSizes false;","relativeSizes true;",StringComparison.Ordinal).Replace("finalLayerThickness 0.00390625;","finalLayerThickness 0.25;",StringComparison.Ordinal).Replace("minThickness 0.0009765625;","minThickness "+minToken.Groups[1].Value+";",StringComparison.Ordinal).Replace("featureAngle 100;","featureAngle "+angle.ToString(CultureInfo.InvariantCulture)+";",StringComparison.Ordinal);
  }
  if(background!=expectedBackground||before!=after||source.Count!=surfaces.Count||source.Any(v=>!surfaces.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
     !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(cfg.GetProperty("snappy").GetRawText()),expectedSettings))
@@ -731,8 +746,8 @@ if(suite!="core"&&args.Length>3)foreach(bool targetControl in new[]{false,true})
  double volume=volumes.Sum(),patchArea=areas.Skip(start).Take(faceCount).Sum();
  bool geometryPreserved=Math.Abs(volume-.875)<=1e-8&&Math.Abs(patchArea-1.5)<=1e-8;
  bool positive=layers.Values.All(v=>v.AverageLayers>0&&v.ThicknessM>0);
- var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl,explicitBudget=targetControl?40000:20000,nominalTargetsNotCoarser=targetControl,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
- Console.WriteLine((targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl,explicitBudget=targetControl?40000:20000,nominalTargetsNotCoarser=targetControl,relativeSizing=relativeControl,layerFeatureAngle=angle,nominalFinalThicknessM=relativeControl?.0078125:.00390625,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ Console.WriteLine((relativeControl?"UNIFORM_RELATIVE_LAYER_CONTROL ":targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
  File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
  // Diagnostic negative is useful; never turns the original strict gate green.
  if(!geometryPreserved)throw new InvalidOperationException("Uniform control changed analytic retained geometry");

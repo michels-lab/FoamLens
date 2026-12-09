@@ -70,6 +70,15 @@ for(const q of [
  const finePayload={...api.native(fine.plan,version),snappy:{...fine.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};
  assert.deepEqual(finePayload.snappy,{...payload.snappy,maxCells:40000});
  baseline.uniformTargetControl={payload:finePayload,background:fine.plan.cellCount,expectedRetainedBeforeLayers:fine.expectedRetainedBeforeLayers,expectedRetainedVolume:fine.expectedRetainedVolume,localResolutionEquivalent:false,projectedResolution:fine.projectedResolution,explicitBudget:40000};
+ // Same grid, CAD and retained point; vary only the explicit layer controls.
+ baseline.uniformRelativeControls=[60,100].map(angle=>{
+  const relative={...advanced,layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1,relativeSizes:true,featureAngle:angle}};
+  const q=api.suggestTarget(input,stl,{...cfg,maxCells:40000},relative,[24,24,24]);
+  assert.deepEqual(q.counts,fine.counts);assert.equal(q.layerSizing.nominalFinalThicknessM,.0078125);assert.equal(q.layerSizing.nominalMinimumThicknessM,.003125);assert.equal(q.layerSizing.actualThicknessVerified,false);
+  const payload={...api.native(q.plan,version),snappy:{...q.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};
+  assert.deepEqual(payload.snappy,{...finePayload.snappy,layerSettings:relative.layerSettings});
+  return {angle,payload,background:q.plan.cellCount,expectedRetainedBeforeLayers:q.expectedRetainedBeforeLayers,expectedRetainedVolume:q.expectedRetainedVolume,projectedResolution:q.projectedResolution,layerSizing:q.layerSizing,localResolutionEquivalent:false,explicitBudget:40000};
+ });
 }
 // New multi-patch control: same original CAD bytes and retained point,
 // explicitly add absolute layer requests to the original multi case.
