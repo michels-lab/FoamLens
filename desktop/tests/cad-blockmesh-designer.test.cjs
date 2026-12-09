@@ -485,3 +485,25 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert(src.includes("q.mode==='uniform'?cmbUniformLayerRecovery"));assert(src.includes('local resolution is NOT equivalent'));
  console.log('Explicit uniform layer recovery: aligned CAD, unchanged absolute layers, preview budget and reject paths PASS')
 }
+
+{
+ const api=new Function(src.slice(a,b)+';return {uniform:cmbUniformLayerRecovery}')();
+ function cube(lo,hi){const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),dv=new DataView(bytes.buffer);dv.setUint32(80,12,true);let i=0;for(const f of faces)for(const ids of [[f[0],f[1],f[2]],[f[0],f[2],f[3]]]){let off=96+i++*50;for(const id of ids)for(const x of v[id]){dv.setFloat32(off,x,true);off+=4}}return bytes}
+ const bg={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const adv={boxes:[],surfaceSettings:[{id:1,minLevel:1,maxLevel:1,layers:1},{id:2,minLevel:1,maxLevel:1,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.00390625,minThickness:.0009765625,relativeSizes:false,featureAngle:100},snapEnabled:true,transitionLayers:2,explicitFeatures:false};
+ const A=cube(.25,.5),B=cube(.625,.875),v=api.uniform(bg,[A,B],cfg,adv,[24,24,24]);
+ assert(v.nativeEligible);assert.equal(v.plan.cellCount,13824);assert.equal(v.expectedRetainedBeforeLayers,13392);assert.equal(v.expectedRetainedVolume,.96875);
+ assert.deepEqual(v.surfaceRows.map(s=>s.name),['flSurface_001','flSurface_002']);
+ assert(v.surfaceRows.every(s=>s.area_m2===.375&&s.volume_m3===.015625&&s.excludedCells===216&&s.expectedPatchFacesBeforeLayers===216&&s.requestedLayers===1));
+ assert.equal(v.gaps.length,1);assert(v.gaps[0].separatingAxes.every(s=>s.cells===3));assert.equal(v.qualityCertified,false);assert.equal(v.geometryVerified,false);
+ assert.deepEqual(v.settings.layerSettings,adv.layerSettings);assert(v.settings.surfaceSettings.every(s=>s.minLevel===0&&s.maxLevel===0&&s.layers===1));
+ assert.throws(()=>api.uniform(bg,[A,A],cfg,adv,[24,24,24]));assert.throws(()=>api.uniform(bg,[A,cube(.5,.75)],cfg,adv,[24,24,24]));
+ assert.throws(()=>api.uniform(bg,[A,B],{...cfg,inside:[.75,.75,.75]},adv,[24,24,24]));
+ const thin=api.uniform(bg,[A,cube(.53125,.75)],cfg,adv,[32,32,32]);assert(thin.blockers.includes('inter-surface-clearance'));assert(!thin.nativeEligible);
+ const unaligned=api.uniform(bg,[A,B],cfg,adv,[23,24,24]);assert(!unaligned.nativeEligible);assert.equal(unaligned.expectedRetainedBeforeLayers,null);
+ assert(unaligned.unalignedSurfaces.some(x=>x.surface==='flSurface_002'));
+ const layer=api.uniform(bg,[A,B],cfg,{...adv,layerSettings:{...adv.layerSettings,finalLayerThickness:.2}},[24,24,24]);assert(layer.blockers.includes('inter-surface-layer-clearance'));assert(!layer.nativeEligible);
+ const asymmetric=api.uniform(bg,[A,B],cfg,{...adv,surfaceSettings:[{id:2,minLevel:1,maxLevel:1,layers:2}]},[24,24,24]);assert.deepEqual(asymmetric.surfaceRows.map(s=>s.requestedLayers),[0,2]);assert(asymmetric.surfaceRows[1].totalLayerThicknessM>.00390625);
+ console.log('Multi-cuboid uniform control: exact analytic geometry, per-patch identity, gap/layer clearance, no false certification PASS');
+}

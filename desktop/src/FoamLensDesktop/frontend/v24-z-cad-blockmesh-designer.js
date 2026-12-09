@@ -291,29 +291,58 @@ function cmbClosedCuboid(bytes){
 // Explicit alternative for exact axis-aligned cuboids. Never silently
 // reinterpret a requested local refinement or relative layer thickness.
 function cmbUniformLayerRecovery(input,bytes,cfg,advanced,counts){
- const solid=cmbClosedCuboid(bytes),original=cmbPlan(input);
+ // Backwards compatible single-STL call; preserve exact staged order for
+ // flSurface_001...008 and never aggregate distinct patch identities.
+ const sources=Array.isArray(bytes)?bytes:[bytes],original=cmbPlan(input);
+ if(sources.length<1||sources.length>8)throw Error('Select 1–8 exact closed cuboids');
+ const solids=sources.map(cmbClosedCuboid);
  if(!Array.isArray(counts)||counts.length!==3||counts.some(n=>!Number.isSafeInteger(n)||n<2||n>10000))throw Error('Enter three integer uniform cell counts (2–10000)');
- if(!advanced?.snapEnabled||!advanced.surfaceSettings?.some(r=>r.id===1&&r.layers>0)||advanced.layerSettings?.relativeSizes!==false)throw Error('Uniform layer control requires snap, requested layers and explicit absolute thickness in meters');
- const base=cmbConformalRecovery(input,[solid],cfg,advanced,null,false);
- if(cfg.inside.every((x,d)=>x>=solid.min[d]&&x<=solid.max[d]))throw Error('Retained point must lie outside the closed cuboid');
- const blockers=[],onGrid=[],unaligned=[],spacing=[],indices=[];
+ if(!advanced?.snapEnabled||!advanced.surfaceSettings?.some(r=>r.layers>0)||advanced.layerSettings?.relativeSizes!==false)throw Error('Uniform layer control requires snap, requested layers and explicit absolute thickness in meters');
+ const base=cmbConformalRecovery(input,solids,cfg,advanced,null,false);
+ const layer=advanced.layerSettings;
+ if(!Number.isFinite(layer.expansionRatio)||layer.expansionRatio<1||layer.expansionRatio>2||!Number.isFinite(layer.finalLayerThickness)||layer.finalLayerThickness<=0||!Number.isFinite(layer.minThickness)||layer.minThickness<=0||layer.minThickness>layer.finalLayerThickness||!Number.isFinite(layer.featureAngle)||layer.featureAngle<=0||layer.featureAngle>180)throw Error('Invalid explicit absolute layer controls');
+ if(solids.some(s=>cfg.inside.every((x,d)=>x>=s.min[d]&&x<=s.max[d])))throw Error('Retained point must lie outside every closed cuboid');
+ const blockers=[],onGrid=[],unaligned=[],spacing=original.axes.map((axis,d)=>(axis.points.at(-1)-axis.points[0])/counts[d]),indices=[];
+ const integral=x=>Math.abs(x-Math.round(x))<=1e-9;
+ const add=v=>{if(!blockers.includes(v))blockers.push(v)};
+ const surfaceRows=solids.map((solid,i)=>{
+  const id=i+1,name='flSurface_'+String(id).padStart(3,'0'),target=advanced.surfaceSettings.find(v=>v.id===id)?.layers??0;
+  const totalLayerThicknessM=Array.from({length:target},(_,k)=>layer.finalLayerThickness/layer.expansionRatio**k).reduce((v,n)=>v+n,0);
+  const ij=original.axes.map((axis,d)=>{
+   const lo=axis.points[0],a=(solid.min[d]-lo)/spacing[d],b=(solid.max[d]-lo)/spacing[d];
+   if(!integral(a)||!integral(b)){unaligned.push({surface:name,axis:'XYZ'[d]});add('unaligned-cad-plane')}
+   if(a<2-1e-9||counts[d]-b<2-1e-9)add('exterior-clearance-'+('XYZ'[d]));
+   if(target>0&&Math.min(solid.min[d]-lo,axis.points.at(-1)-solid.max[d])<=totalLayerThicknessM)add('layer-exterior-clearance');
+   return [Math.round(a),Math.round(b)]
+  });
+  indices.push(ij);
+  const aligned=!unaligned.some(v=>v.surface===name),n=ij.map(([a,b])=>b-a);
+  const area_m2=2*[0,1,2].reduce((a,d)=>a+(solid.max[(d+1)%3]-solid.min[(d+1)%3])*(solid.max[(d+2)%3]-solid.min[(d+2)%3]),0);
+  return {id,name,bounds:{min:solid.min,max:solid.max},volume_m3:solid.volume_m3,area_m2,requestedLayers:target,totalLayerThicknessM,excludedCells:aligned?n.reduce((a,b)=>a*b,1):null,expectedPatchFacesBeforeLayers:aligned?2*(n[0]*n[1]+n[1]*n[2]+n[2]*n[0]):null}
+ });
+ const gaps=[];
+ for(let i=0;i<solids.length;i++)for(let j=0;j<i;j++){
+  const a=solids[i],b=solids[j];
+  const distances=a.min.map((lo,d)=>Math.max(0,lo-b.max[d],b.min[d]-a.max[d]));
+  if(distances.every(n=>n===0))throw Error('Touching, nested or overlapping cuboids are not supported');
+  const separatingAxes=distances.flatMap((n,d)=>n>0?[{axis:'XYZ'[d],gapM:n,cells:n/spacing[d]}]:[]);
+  const clearance=Math.hypot(...distances),requestedThicknessM=surfaceRows[i].totalLayerThicknessM+surfaceRows[j].totalLayerThicknessM;
+  if(!separatingAxes.some(v=>v.cells>=2-1e-9))add('inter-surface-clearance');
+  if(requestedThicknessM>0&&clearance<=requestedThicknessM)add('inter-surface-layer-clearance');
+  gaps.push({A:surfaceRows[j].name,B:surfaceRows[i].name,clearanceM:clearance,requestedThicknessM,separatingAxes})
+ }
  const axes=original.axes.map((axis,d)=>{
-  const lo=axis.points[0],hi=axis.points.at(-1),n=counts[d],dx=(hi-lo)/n;
-  spacing.push(dx);
-  const a=(solid.min[d]-lo)/dx,b=(solid.max[d]-lo)/dx,q=(cfg.inside[d]-lo)/dx;
-  const integral=x=>Math.abs(x-Math.round(x))<=1e-9;
-  if(!integral(a)||!integral(b))unaligned.push('XYZ'[d]);
-  if(integral(q))onGrid.push('XYZ'[d]);
-  if(Math.round(a)<2||n-Math.round(b)<2)blockers.push('exterior-clearance-'+('XYZ'[d]));
-  indices.push([Math.round(a),Math.round(b)]);
-  return lo+'\n'+hi+' '+n+' 1'
+  const lo=axis.points[0],hi=axis.points.at(-1);
+  if(integral((cfg.inside[d]-lo)/spacing[d]))onGrid.push('XYZ'[d]);
+  return lo+'\n'+hi+' '+counts[d]+' 1'
  });
  const plan=cmbPlan({...input,axes,zones:''});
- if(plan.cellCount>200000||plan.cellCount>cfg.maxCells)blockers.push('native-cell-budget');
- if(unaligned.length)blockers.push('unaligned-cad-plane');
- if(onGrid.length)blockers.push('retained-point-on-grid-plane');
- const aligned=unaligned.length===0,interior=aligned?indices.reduce((n,[a,b])=>n*(b-a),1):null;
- return {schema:'foamlens/uniform-layer-control-plan/1',axes,plan,settings:base.settings,originalCells:original.cellCount,counts:counts.slice(),spacing,unaligned,onGrid,blockers,nativeEligible:!blockers.length,expectedRetainedBeforeLayers:aligned?plan.cellCount-interior:null,expectedRetainedVolume:original.axes.reduce((v,a)=>v*(a.points.at(-1)-a.points[0]),1)-solid.volume_m3,localResolutionEquivalent:false,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
+ if(plan.cellCount>200000||plan.cellCount>cfg.maxCells)add('native-cell-budget');
+ if(onGrid.length)add('retained-point-on-grid-plane');
+ const aligned=unaligned.length===0,interior=aligned?surfaceRows.reduce((n,s)=>n+s.excludedCells,0):null;
+ const retainedVolume=original.axes.reduce((v,a)=>v*(a.points.at(-1)-a.points[0]),1)-solids.reduce((v,s)=>v+s.volume_m3,0);
+ if(!(retainedVolume>0)||!Number.isFinite(retainedVolume)||aligned&&(!(interior>0)||interior>=plan.cellCount))throw Error('Invalid analytic retained geometry');
+ return {schema:'foamlens/uniform-layer-control-plan/1',axes,plan,settings:base.settings,originalCells:original.cellCount,counts:counts.slice(),spacing,unaligned:[...new Set(unaligned.map(v=>v.axis))],unalignedSurfaces:unaligned,onGrid,blockers,nativeEligible:!blockers.length,expectedRetainedBeforeLayers:aligned?plan.cellCount-interior:null,expectedRetainedVolume:retainedVolume,surfaceRows,gaps,localResolutionEquivalent:false,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
 }
 function cmbCuboidRegions(input,sources,background,spacing,ratio=null){
  const original=cmbPlan(input);
@@ -888,10 +917,10 @@ function cmbMount(){
   el('cmbRecoveryPreview').onclick=()=>{
    recoveryPreview=null;el('cmbRecoveryApply').disabled=true;el('cmbRecoveryExport').disabled=true;
    try{
-    const q=recoveryInputs();if(q.mode==='uniform'&&q.selected.length!==1)throw Error(cgUi('Select exactly one closed axis-aligned cuboid.','Selecciona exactamente un cuboide cerrado alineado a ejes.'));
-    const v=q.mode==='uniform'?cmbUniformLayerRecovery(q.originalInput,q.selected[0].bytes,q.cfg,q.advanced,q.uniformCounts):cmbConformalRecovery(q.originalInput,q.bounds,q.cfg,q.advanced,q.maxAdjacentRatio,q.avoidRetainedPointPlane);
+    const q=recoveryInputs();
+    const v=q.mode==='uniform'?cmbUniformLayerRecovery(q.originalInput,q.selected.map(s=>s.bytes),q.cfg,q.advanced,q.uniformCounts):cmbConformalRecovery(q.originalInput,q.bounds,q.cfg,q.advanced,q.maxAdjacentRatio,q.avoidRetainedPointPlane);
     recoveryPreview={key:q.key,value:v};el('cmbRecoveryApply').disabled=!v.nativeEligible;el('cmbRecoveryExport').disabled=false;
-    if(q.mode==='uniform'){el('cmbRecoveryStatus').textContent=cgUi('Uniform control; local refinement is NOT equivalent. Background cells: ','Control uniforme; el refinamiento local NO es equivalente. Celdas de fondo: ')+v.originalCells.toLocaleString()+' → '+v.plan.cellCount.toLocaleString()+' · '+cgUi('Spacing [m]: ','Paso [m]: ')+v.spacing.map(x=>x.toPrecision(6)).join(' × ')+' · '+cgUi('Expected retained cells before layers: ','Celdas retenidas esperadas antes de capas: ')+(v.expectedRetainedBeforeLayers??'—')+' · '+cgUi('Review blockers: ','Revisa bloqueos: ')+(v.blockers.join(', ')||'—')+' · '+cgUi('No mesh generated; quality and layers not verified.','Sin malla generada; calidad y capas sin verificar.');return}
+    if(q.mode==='uniform'){el('cmbRecoveryStatus').textContent=cgUi('Uniform control; local refinement is NOT equivalent. Background cells: ','Control uniforme; el refinamiento local NO es equivalente. Celdas de fondo: ')+v.originalCells.toLocaleString()+' → '+v.plan.cellCount.toLocaleString()+' · '+cgUi('Spacing [m]: ','Paso [m]: ')+v.spacing.map(x=>x.toPrecision(6)).join(' × ')+' · '+cgUi('Expected retained cells before layers: ','Celdas retenidas esperadas antes de capas: ')+(v.expectedRetainedBeforeLayers??'—')+' · '+cgUi('Analytic retained volume [m³]: ','Volumen retenido analítico [m³]: ')+v.expectedRetainedVolume.toPrecision(8)+' · '+v.surfaceRows.map(s=>s.name+': '+s.area_m2.toPrecision(6)+' m² / '+(s.expectedPatchFacesBeforeLayers??'—')+' '+cgUi('planned faces','caras previstas')+' / '+s.requestedLayers+' '+cgUi('layers','capas')).join(' | ')+' · '+cgUi('Review blockers: ','Revisa bloqueos: ')+(v.blockers.join(', ')||'—')+' · '+cgUi('No mesh generated; quality and layers not verified.','Sin malla generada; calidad y capas sin verificar.');return}
     el('cmbRecoveryStatus').textContent=cgUi('Background cells: ','Celdas de fondo: ')+v.originalCells.toLocaleString()+' → '+v.plan.cellCount.toLocaleString()+' · '+cgUi('Protected clearances: ','Separaciones protegidas: ')+v.clearances.length+' · '+cgUi('Retained-point subdivisions: ','Subdivisiones para el punto retenido: ')+v.retainedPointAdjustments.map(a=>a.axis+' '+a.from+' → '+a.to+(a.resolved?'':' (!)')).join(' | ')+' · '+cgUi('Before → after spacing balance: ','Antes → después del balance: ')+v.unbalancedCells.toLocaleString()+' → '+v.plan.cellCount.toLocaleString()+' · '+v.axisEvidence.map(a=>a.axis+': '+a.balance.before.toPrecision(3)+' → '+a.balance.after.toPrecision(3)).join(' | ')+' · '+cgUi('Projected target / actual cell size [m]: ','Tamaño proyectado objetivo / real [m]: ')+v.axisEvidence.map(a=>a.axis+': '+Math.min(...a.intervals.map(r=>r.target)).toPrecision(5)+' / '+Math.min(...a.intervals.map(r=>r.actual)).toPrecision(5)).join(' | ')+(v.blockers.includes('native-cell-budget')?' · '+cgUi('Exceeds native budget; export only.','Supera presupuesto nativo; solo exportación.'):'')+(v.onGrid.length?' · '+cgUi('Retained point is on a grid plane; edit it and preview again: ','Punto retenido en plano de malla; edítalo y previsualiza nuevamente: ')+v.onGrid.join(', '):'')+' · '+cgUi('No mesh generated; quality not verified.','Sin malla generada; calidad no verificada.')
    }catch(e){el('cmbRecoveryStatus').textContent=e.message}
   };

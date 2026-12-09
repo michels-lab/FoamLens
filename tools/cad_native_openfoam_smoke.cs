@@ -729,6 +729,61 @@ if(suite!="core"&&args.Length>3)await Scenario("snappy-advanced-uniform-layer-co
  if(!geometryPreserved)throw new InvalidOperationException("Uniform control changed analytic retained geometry");
  return evidence;
 });
+
+// Independent multi-patch uniform control from production planner. Preserve
+// original strict tests and exact original CAD/point. No local equivalence.
+if(suite!="core"&&args.Length>3)await Scenario("snappy-multi-uniform-layer-control",async()=>{
+ using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
+ ValidateRecoveryManifest(manifest.RootElement);
+ var row=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-multi-same-input-recovery");
+ var control=row.GetProperty("multiUniformControl");var cfg=control.GetProperty("payload");
+ var original=originalSnappyRequests["snappy-multi"];
+ var (before,source)=NativeCartesianMesh.BuildSnappy(original,NativeCartesianMesh.Build(original).Cells);
+ long background=NativeCartesianMesh.Build(cfg).Cells;
+ var (after,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);
+ var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
+ if(background!=13824||control.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=13392||control.GetProperty("expectedRetainedVolume").GetDouble()!=.96875||control.GetProperty("localResolutionEquivalent").GetBoolean()||
+    source.Count!=2||surfaces.Count!=2||source.Any(v=>!surfaces.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
+    !original.GetProperty("snappy").GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()).SequenceEqual(cfg.GetProperty("snappy").GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()))||
+    Regex.Match(before,@"meshQualityControls\s*\{[^}]*\}").Value!=Regex.Match(after,@"meshQualityControls\s*\{[^}]*\}").Value||
+    requested.Count!=2||requested.Values.Any(v=>v!=1)||!after.Contains("relativeSizes false;")||!after.Contains("finalLayerThickness 0.00390625;"))
+  throw new InvalidOperationException("Multi-patch control input, layer or strict quality identity mismatch");
+ var dir=await Run("snappy-multi-uniform-layer-control","snappyHexMesh",false,cfg);
+ int cells=Cells(dir);
+ string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log")),generation=File.ReadAllText(Path.Combine(dir,"generation.log"));
+ string quality=NativeCartesianMesh.QualityStatus(0,log);
+ if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Multi-patch control quality/topology evidence missing");
+ var layers=NativeCartesianMesh.FinalLayerEvidence(0,generation,requested);
+ var q=Path.Combine(dir,"nativeQuality");
+ if(File.ReadAllText(q+".exit").Trim()!="0")throw new InvalidOperationException("Multi-patch native metrics unavailable");
+ double[] Metric(string metric)=>File.ReadLines(Path.Combine(q,metric+".csv")).Skip(1).Select((line,i)=>{
+  var parts=line.Split(',');if(parts.Length!=2||int.Parse(parts[0],CultureInfo.InvariantCulture)!=i)throw new InvalidOperationException("Multi-patch metric ID mismatch");
+  var value=double.Parse(parts[1],CultureInfo.InvariantCulture);if(!double.IsFinite(value)||value<=0)throw new InvalidOperationException("Multi-patch invalid metric");return value;
+ }).ToArray();
+ var volumes=Metric("cellVolume");var areas=Metric("faceArea");
+ var boundary=File.ReadAllText(Path.Combine(dir,"constant","polyMesh","boundary"));
+ var patchAreas=new Dictionary<string,double>();var patchFaces=new Dictionary<string,int>();
+ foreach(var p in control.GetProperty("surfaceRows").EnumerateArray()){
+  string name=p.GetProperty("name").GetString()!;
+  if(!requested.ContainsKey(name)||p.GetProperty("area_m2").GetDouble()!=.375||p.GetProperty("expectedPatchFacesBeforeLayers").GetInt64()!=216)throw new InvalidOperationException("Multi-patch analytic identity mismatch");
+  var matches=Regex.Matches(boundary,@"(?m)^\s*"+Regex.Escape(name)+@"\s*\{([^}]+)\}");
+  if(matches.Count!=1)throw new InvalidOperationException("Multi-patch native boundary missing or duplicate");
+  var body=matches[0].Groups[1].Value;
+  var nf=Regex.Match(body,@"\bnFaces\s+(\d+)\s*;");var sf=Regex.Match(body,@"\bstartFace\s+(\d+)\s*;");
+  if(!nf.Success||!sf.Success)throw new InvalidOperationException("Multi-patch boundary range missing");
+  int n=int.Parse(nf.Groups[1].Value,CultureInfo.InvariantCulture),start=int.Parse(sf.Groups[1].Value,CultureInfo.InvariantCulture);
+  if(n<=0||start<0||start>areas.Length-n||!patchAreas.TryAdd(name,areas.Skip(start).Take(n).Sum()))throw new InvalidOperationException("Multi-patch boundary range mismatch");
+  patchFaces.Add(name,n);
+ }
+ double volume=volumes.Sum();
+ bool geometryPreserved=volumes.Length==cells&&Math.Abs(volume-.96875)<=1e-8&&patchAreas.Count==2&&patchAreas.Values.All(v=>Math.Abs(v-.375)<=1e-8);
+ bool positive=layers is not null&&layers.Count==2&&requested.Keys.All(k=>layers.TryGetValue(k,out var v)&&v.AverageLayers>0&&v.ThicknessM>0&&v.Faces==patchFaces[k]);
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchAreas,patchFaces,geometryPreserved,layers,positiveExtrusionEveryRequestedPatch=positive,peakLowWeightFaces=NativeCartesianMesh.LayerPeakLowWeightFaces(0,generation),sourceBytesIdentical=true,strictControlsIdentical=true,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ Console.WriteLine("MULTI_UNIFORM_LAYER_CONTROL "+JsonSerializer.Serialize(evidence));
+ File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
+ if(!geometryPreserved||quality!="mesh-ok-reported"||!positive)throw new InvalidOperationException("Multi-patch control failed physical geometry, strict quality or positive extrusion");
+ return evidence;
+});
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));
 var failed=outcomes.Where(x=>!(bool)x.Value.GetType().GetProperty("passed")!.GetValue(x.Value)!).Select(x=>x.Key).ToArray();
 if(failed.Length>0)throw new InvalidOperationException("Actual Foundation "+version+" failed scenarios: "+string.Join(", ",failed));

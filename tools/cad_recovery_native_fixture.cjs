@@ -63,6 +63,15 @@ for(const q of [
  const payload={...api.native(v.plan,version),snappy:{...v.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};assert.deepEqual(payload.snappy,baseline.payload.snappy);
  baseline.uniformLayerControl={payload,background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,localResolutionEquivalent:false};
 }
+// New multi-patch control: same original CAD bytes and retained point,
+// explicitly add absolute layer requests to the original multi case.
+{
+ const row=recoveryFixtures.find(x=>x.original==='snappy-multi'),stls=[cube(.25,.5),cube(.625,.875)];
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const advanced={...adv,snapEnabled:true,surfaceSettings:[{id:1,minLevel:1,maxLevel:1,layers:1},{id:2,minLevel:1,maxLevel:1,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.00390625,minThickness:.0009765625,relativeSizes:false,featureAngle:100}};
+ const v=api.uniform(input,stls,cfg,advanced,[24,24,24]);assert(v.nativeEligible);assert.equal(v.expectedRetainedBeforeLayers,13392);assert.equal(v.expectedRetainedVolume,.96875);
+ row.multiUniformControl={payload:{...api.native(v.plan,version),snappy:{...v.settings,surfaces:stls.map(b=>({stlBase64:b.toString('base64')}))}},background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,surfaceRows:v.surfaceRows,localResolutionEquivalent:false};
+}
 const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
  const plan=api.regions(input,f.solids,'background',.125);
  assert(plan.nativeEligible);assert.deepEqual(plan.plan.zoneCells,f.expected);assert.deepEqual(plan.volumes,f.volumes);
