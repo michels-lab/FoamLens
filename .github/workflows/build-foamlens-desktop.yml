@@ -785,7 +785,7 @@ jobs:
         shell: pwsh
         run: node desktop/tests/v16-final-ux-audit.test.cjs
 
-      - name: Test developer-only app isolation and redacted AI report
+      - name: Test public app isolation from retired Developer edition
         shell: pwsh
         run: node desktop/tests/developer-twin-audit.test.cjs
 
@@ -812,18 +812,6 @@ jobs:
       - name: Test bilingual UI and overflow hardening
         shell: pwsh
         run: node desktop/tests/bilingual-ui.test.cjs
-
-      - name: Build and verify independent private FoamLens Developer twin
-        shell: pwsh
-        run: |
-          ./desktop/developer/build-developer.ps1 -SkipInstaller
-          if (-not (Test-Path 'desktop/artifacts/developer-publish/FoamLensDeveloper.exe')) {
-            throw 'Developer edition did not create independent executable'
-          }
-          if (Test-Path 'desktop/artifacts/developer-publish/FoamLens.exe') {
-            throw 'Developer output must not reuse public executable identity'
-          }
-          Write-Host 'Developer binary was compiled and tested locally; never added to public release assets.'
 
       - name: Publish portable Windows executable
         shell: pwsh
@@ -1216,7 +1204,7 @@ jobs:
                   raise SystemExit(f'BLOCKED: missing or incorrect SHA-256 sidecar: {sidecar}')
           print('Release installer, portable, screenshot evidence and both sidecars verified:',digest,pdigest)
           PY
-      # Fail closed at the FINAL publishing boundary, not the developer build:
+      # Fail closed at the FINAL publishing boundary, not an internal CI build:
       # a valid Home/About/Data/Field-only manifest is 16/36, not an owner
       # approved 36-workspace review. The reviewed image source must be the
       # same exact installed/portable binary bytes used by this publish job.
