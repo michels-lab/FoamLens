@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 596; classified: 592; readable documents: 166; above read cap: 1; findings: 2.
+Tracked: 597; classified: 593; readable documents: 168; above read cap: 1; findings: 3.
 
 ## File roles
 
@@ -16,7 +16,7 @@ Tracked: 596; classified: 592; readable documents: 166; above read cap: 1; findi
 | bitacora | 2 |
 | build_script | 10 |
 | config | 10 |
-| document | 158 |
+| document | 160 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
@@ -25,10 +25,11 @@ Tracked: 596; classified: 592; readable documents: 166; above read cap: 1; findi
 | text_metadata | 1 |
 | unknown | 2 |
 | web_ui | 2 |
-| workflow | 70 |
+| workflow | 69 |
 
 ## Findings (human review required)
 
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-developer-note-triage.yml, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/developer-twin-audit.test.cjs, desktop/tests/multipanel-performance.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID afc141fa9b5d29f9)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

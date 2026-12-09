@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 596,
-  "classified_files_total": 592,
-  "docs_content_inspected": 166,
+  "tracked_files_total": 597,
+  "classified_files_total": 593,
+  "docs_content_inspected": 168,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 158,
+    "document": 160,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,14 +21,15 @@
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 70
+    "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "201581e0e4252cc54942cb0952f48950af841f10b7d6ba516b7238643c7ea312",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "53bd6daf2820337498e129ba20073c9939d924af5d9304bc5e1f2314521ffe6e",
+  "evidence_fingerprint": "5810f6a81a87da4edf3cb848e7e2727440bc633335d78eac0ba7ae9be715a9d9",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -77,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "0369f0b3c0bfd33ca9f325f03f3bfbb844f095de"
+      "blob": "a0264081b978a103651caf6ad738129957d522c9"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -253,13 +254,6 @@
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "4fd8838bdb8d0b7ea0df51281a102423f931290a"
-    },
-    {
-      "path": ".github/workflows/granada-developer-note-triage.yml",
-      "role": "workflow",
-      "purpose": "GitHub Actions automation",
-      "certainty": "rule",
-      "blob": "5674d43fba068b24117506a7da78df94b43ddd14"
     },
     {
       "path": ".github/workflows/granada-field-f2-dpi.yml",
@@ -1057,7 +1051,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5684de50f01d83d71db1bca2d28ee95900591253"
+      "blob": "9c36f5d09d658a50aa91e91e94bbd77969f4c7b2"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1498,7 +1492,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ffe387a75f2e3de8af59e374d8296fea64bf4e85"
+      "blob": "d7a7507c72f390d61f3d1d9bbb36efc36ace922f"
     },
     {
       "path": "desktop/tests/dimensions-units.test.cjs",
@@ -1827,7 +1821,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "06c28b2e67cd3463af6c7beb4d049775d6465211"
+      "blob": "2ab070955f24fa791296151861e8145176f7e15e"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2537,6 +2531,13 @@
       "blob": "9cae88468a5ab58ddc71a85d2bb6d8c8fd85b8d7"
     },
     {
+      "path": "docs/GRANADA_CUSTOM_HD_FIGURES_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "d47c2ecbac2f5680e3a81c362e3ad3155b5f68f7"
+    },
+    {
       "path": "docs/GRANADA_DERIVED_FIELDS_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2941,6 +2942,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "7ddc5cc77bd9404c50217ae822f79767756490f6"
+    },
+    {
+      "path": "docs/GRANADA_RETIRE_DEVELOPER_CI_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "224305dff982310f785ed08edfde9228408d90c8"
     },
     {
       "path": "docs/GRANADA_SCIENCE_EXTRACTION_2026-12-08.md",
@@ -4176,6 +4184,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "afc141fa9b5d29f9",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-developer-note-triage.yml, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/developer-twin-audit.test.cjs, desktop/tests/multipanel-performance.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
