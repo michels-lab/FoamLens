@@ -4,3 +4,6 @@ Previous export recomputed visible descriptors after each asynchronous frame wit
 
 
 2026-12-08 convergence: retain all #418 print-density test hunks from current main; shared PNG encoder used by photo and multipanel plus installed WebView2 gate now requires actual pHYs 300/600 DPI (including individual photo), exact native dimensions and prior content/restoration checks. Fix temporary 2D raster ownership on GPU copy, plot, axes, and composite failures; video releases composite, rejects near-but-distinct native timestamps and cancels on region-choice edits. 14 direct V8 checks including old-source negative reproductions; JS syntax PASS. Full Windows/CAD CI pending; strict CAD gates unchanged; no release/owner acceptance.
+
+
+2026-12-08: actual previous exact-head Windows run 48197624457 validated native 4K/8K/custom PNG dimensions and pHYs 11811/23622 on installed + portable; CAD 48197624742 still strict red. Add bounded MediaRecorder stop, reject mismatched actual byte header, expose no-download capture using the same encoder and receipt, and original native smoke gate decoding two real source samples then cancelling during recording. 7 direct V8 helper checks and syntax PASS; full actual native decode/cancel not yet executed. No claim of encoded frame count or video scientific accuracy. No CAD threshold/fixture changes.

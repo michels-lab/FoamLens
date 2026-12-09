@@ -923,9 +923,28 @@ test('cancelled video sessions never deliver partial files or restore a differen
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
- assert(animationSource.includes('await stopped;vaCheckSession(plan);const {type,ext}'));
+ assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaCheckSession(plan)'));
+ assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
  assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan()))await fvLoadFrame(originalIndex)'));
  assert(animationSource.includes('id="fvVideoCancel"'));
+});
+
+
+test('video bytes must carry the encoder-declared container and termination must be bounded',async()=>{
+ const a=animationSource.indexOf('async function vaVerifyMediaContainer('),b=animationSource.indexOf('function vaDelay(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaVerifyMediaContainer,vaStopAndWait}')();
+ const mp4=new Blob([new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109])],{type:'video/mp4'});
+ const webm=new Blob([new Uint8Array([26,69,223,163,0,0,0,0,0,0,0,0])],{type:'video/webm'});
+ assert.deepStrictEqual(await api.vaVerifyMediaContainer(mp4,'mp4'),{bytes:12,header:'ftyp'});
+ assert.deepStrictEqual(await api.vaVerifyMediaContainer(webm,'webm'),{bytes:12,header:'EBML'});
+ await assert.rejects(()=>api.vaVerifyMediaContainer(mp4,'webm'),/header/);
+ await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(12)],{type:'video/mp4'}),'mp4'),/header/);
+ await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(8)]),'webm'),/incomplete/);
+ let stopped=0;const recorder={state:'recording',stop(){stopped++;this.state='inactive'}};
+ await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
+ await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
+ await assert.rejects(()=>api.vaStopAndWait(recorder,new Promise(()=>{}),1),/did not finish/);
+ await assert.rejects(()=>api.vaStopAndWait(recorder,Promise.reject(Error('encoder error')),50),/encoder error/);
 });
 
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
@@ -2949,3 +2968,8 @@ test('large original decomposed scalar field combines without spread and preserv
   assert.equal(apiLoad.fvMeshInflight.size,0);
   console.log('Field decomposed mesh Granada PASS: 7 processors, <=3 concurrent, 4 A–D callers, exact order, retry.');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// Original installed/portable smoke must decode the ordinary video recorder output, then cancel in recording phase.
+test('native video test checks actual media and recording cancellation',()=>{
+ for(const token of ["videoApi.exportVideo({download:false})","decodeScientificVideo(output.blob)","decoded.width===1280","videoApi.getPhase()!=='recording'","cancelled===null","nativeVideoValid,nativeVideoEvidence","!nativeVideoValid.GetBoolean()"])assert(program.includes(token),'missing native video contract '+token);
+});

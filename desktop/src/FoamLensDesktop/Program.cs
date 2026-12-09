@@ -2836,6 +2836,57 @@ internal sealed class FoamLensForm : Form
                         }
                         const hdFiguresValid=hdFigureEvidence.length===3&&hdFigureEvidence.every(r=>r.valid);
 
+                        const videoApi=window.FoamLensAnimationExport;
+                        if(typeof videoApi?.exportVideo!=='function'||typeof videoApi?.getPhase!=='function')throw Error('Scientific video runtime unavailable');
+                        videoApi.refresh();
+                        const videoControls=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat'].map(id=>document.getElementById(id));
+                        if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
+                        const videoOriginal=videoControls.map(x=>x.value),videoFrameBefore=String(document.getElementById('fvTimeSlider')?.value||'');
+                        let nativeVideoEvidence=null;
+                        const decodeScientificVideo=async blob=>{
+                          const url=URL.createObjectURL(blob),video=document.createElement('video');
+                          video.muted=true;video.preload='auto';let timer;
+                          try{
+                            await new Promise((resolve,reject)=>{
+                              timer=setTimeout(()=>reject(Error('Native video decoding timeout')),12000);
+                              video.onloadeddata=resolve;video.onerror=()=>reject(Error('Native video decode failed: '+(video.error?.message||video.error?.code)));
+                              video.src=url;video.load();
+                            });
+                            const c=document.createElement('canvas');c.width=160;c.height=90;
+                            try{
+                              const ctx=c.getContext('2d');ctx.drawImage(video,0,0,c.width,c.height);
+                              const data=ctx.getImageData(0,0,c.width,c.height).data;let varied=0;
+                              for(let i=0;i<data.length;i+=4)if(Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])>15)varied++;
+                              return {width:video.videoWidth,height:video.videoHeight,varied};
+                            }finally{c.width=c.height=1}
+                          }finally{clearTimeout(timer);video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
+                        };
+                        try{
+                          const count=videoControls[0].options.length;
+                          if(count<2)throw Error('Native scientific video test requires two real field times');
+                          videoControls[0].value='0';videoControls[1].value='1';videoControls[2].value='1';
+                          videoControls[3].value='24';videoControls[4].value='1280x720';videoControls[5].value='auto';
+                          const output=await videoApi.exportVideo({download:false});
+                          if(!output?.blob||!output?.provenance)throw Error('Native scientific video export failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const decoded=await decodeScientificVideo(output.blob),receipt=output.provenance;
+                          const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
+                            receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
+                            receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
+                            receipt.media.encodedFrameCount===null&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
+                          const pending=videoApi.exportVideo({download:false});
+                          const until=performance.now()+12000;
+                          while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
+                          const recording=videoApi.getPhase()==='recording',requested=videoApi.cancel();
+                          const cancelled=await pending;
+                          const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
+                            !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!clean)throw Error('Actual recording cancellation or source restoration failed');
+                          nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:null,cancelled:true,restored:true,valid:true};
+                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
+                        const nativeVideoValid=nativeVideoEvidence?.valid===true;
+
+
                         const canvas=document.getElementById('fcCanvas');
                         if(!canvas)throw new Error('View 2 canvas is unavailable.');
                         const linkCameras=document.getElementById('fcLinkCameras');
@@ -2939,7 +2990,7 @@ internal sealed class FoamLensForm : Form
                           multiPanelWidth,
                           multiPanelHeight,
                           multiPanelPixels,
-                          hdFiguresValid,hdFigureEvidence,
+                          hdFiguresValid,hdFigureEvidence,nativeVideoValid,nativeVideoEvidence,
                           independentCameraChanged,
                           primaryCameraUnaffected,
                           independentVisualApplied,
@@ -3003,6 +3054,7 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("multiPanelPixels", out var multiPanelPixels) || multiPanelPixels.GetInt64() != 3_840_000 ||
                         !root.TryGetProperty("hdFiguresValid", out var hdFiguresValid) || !hdFiguresValid.GetBoolean() ||
                         !root.TryGetProperty("hdFigureEvidence", out var hdFigureEvidence) || hdFigureEvidence.GetArrayLength() != 3 ||
+                        !root.TryGetProperty("nativeVideoValid", out var nativeVideoValid) || !nativeVideoValid.GetBoolean() ||
                         !root.TryGetProperty("independentCameraChanged", out var independentCameraChanged) || !independentCameraChanged.GetBoolean() ||
                         !root.TryGetProperty("primaryCameraUnaffected", out var primaryCameraUnaffected) || !primaryCameraUnaffected.GetBoolean() ||
                         !root.TryGetProperty("independentVisualApplied", out var independentVisualApplied) || !independentVisualApplied.GetBoolean() ||
