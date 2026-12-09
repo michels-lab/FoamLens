@@ -35,7 +35,7 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
   for(const token of [
     'Thesis 2400×1600','Thesis Hi-Res 3200×2000','Paper 2400×1800','Presentation 1920×1080',
     '1-up','2-up','2×2','3D + Profile',
-    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meCompose([source]'
+    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meComposeTransaction([source]'
   ])assert(multipanel.includes(token),'Missing multi-panel preset token: '+token);
 });
 
@@ -368,8 +368,8 @@ async function testRasterFailureOwnership(){
  assert.deepStrictEqual([src.width,src.height,out.width,out.height],[8,6,1,1]);
  const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
  const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
- const compose=new Function('mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
- x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:1,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{throw Error('panel failed')},c=>{c.width=c.height=1},s=>s,{});
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:1,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{throw Error('panel failed')},c=>{c.width=c.height=1},s=>s,{});
  await assert.rejects(()=>compose([{key:'primary'}],{preset:{w:800,h:600},layout:{cols:1,rows:1}}),/panel failed/);
  assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
  const e=multipanel.indexOf('async function meEncodeFigurePng('),f=multipanel.indexOf('async function meCapturePhoto(',e);
@@ -396,6 +396,30 @@ testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and sha
  assert(!api.same(original,api.snapshot(camera,2,visual,scene,state,controls)));
  assert(multipanel.includes('verify();const source=sources[i]'));
  assert(multipanel.includes('sources.length,flags));verify()'));
- assert(multipanel.includes('annotations,verifySources}'));
+ assert(multipanel.includes('annotations},verifySources)'));
  console.log('Figure transaction rejects camera, viewport, region, scale, buffer and control drift PASS');
 }
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {snapshot:meFigureSnapshot,same:meSameFigureSnapshot,hash:mePlotValueFingerprint}')();
+ const state={mesh:{},fieldValues:[1,2],renderer:{photoPaint:{range:{min:1,max:2,valid:true},palette:'viridis'}}};
+ const a={mesh:{},fieldValues:[2],sourceTime:20,gpuPayloadBytes:5},b={mesh:{},fieldValues:[3],sourceTime:20};
+ const scene={choices:new Map([['a',{visible:true}],['b',{visible:true}]]),layers:new Map([['a',a],['b',b]])};
+ const snapshot=()=>api.snapshot(null,1,null,scene,state,[]),baseline=snapshot();
+ a.gpuPayloadBytes=900;scene.layers=new Map([['b',b],['a',a]]);assert(api.same(baseline,snapshot()),'Cache diagnostics and Map insertion order are not visual drift');
+ a.sourceTime=21;assert(!api.same(baseline,snapshot()));
+ const v=new Float64Array([0,1,2,3,4]),hash=api.hash(v);v[2]=2.000001;assert.notDeepStrictEqual(api.hash(v),hash);v[2]=2;assert.deepStrictEqual(api.hash(v),hash);
+ assert.notDeepStrictEqual(api.hash([null]),api.hash([0]));assert.notDeepStrictEqual(api.hash([1,2]),api.hash([2,1]));
+ assert.notDeepStrictEqual(api.hash([0]),api.hash([-0]));assert.notDeepStrictEqual(api.hash([NaN]),api.hash([0]));
+}
+async function testFigureDriftCleanup(){
+ const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
+ const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
+ let checks=0,draws=0;
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{checks++;if(draws===1)throw Error('source drift')},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:2,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{draws++;return {}},c=>{c.width=c.height=1},s=>s,{});
+ await assert.rejects(()=>compose([{key:'a'},{key:'b'}],{preset:{w:1200,h:800},layout:{cols:2,rows:1},verifySources:()=>{}}),/source drift/);
+ assert.equal(draws,1);assert.equal(checks,3);assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
+}
+testFigureDriftCleanup().then(()=>console.log('Figure transaction real composition drift rejects and releases raster PASS')).catch(e=>{console.error(e);process.exitCode=1});

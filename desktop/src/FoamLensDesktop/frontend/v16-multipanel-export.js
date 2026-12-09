@@ -479,23 +479,36 @@ function meLayout(count,sources){
 // Freeze only scalar visual metadata and source-buffer references; never copy CFD arrays.
 // A figure is one transaction across all selected panels, including separate downloads.
 function meFigureSnapshot(camera,aspect,visual,scene,state,controls){
- const scalar=o=>Object.fromEntries(Object.entries(o||{}).filter(([,v])=>v===null||['string','number','boolean'].includes(typeof v)));
+ const scalar=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o?.[k]]));
  const range=o=>o?{min:o.min,max:o.max,valid:o.valid}:null;
- const layers=[...(scene?.layers||[])],choices=[...(scene?.choices||[])];
- return {signature:JSON.stringify({camera:camera?{...scalar(camera),target:Array.from(camera.target||[])}:null,aspect,visual:scalar(visual),controls,
-  choices:choices.map(([k,v])=>[k,scalar(v)]),layers:layers.map(([k,v])=>[k,scalar(v),range(v.paintRange)]),
+ const ordered=entries=>[...(entries||[])].sort(([a],[b])=>String(a).localeCompare(String(b)));
+ const layers=ordered(scene?.layers),choices=ordered(scene?.choices);
+ return {signature:JSON.stringify({camera:camera?{...scalar(camera,['yaw','pitch','distance','projection']),target:Array.from(camera.target||[])}:null,aspect,visual:scalar(visual,['palette','opacity','surface','edges','slice','iso','vectors','streamlines']),controls,
+  choices:choices.map(([k,v])=>[k,scalar(v,['visible','field','storage','component','opacity','palette'])]),layers:layers.map(([k,v])=>[k,scalar(v,['region','field','storage','time','sourceTime','geometryOnly','palette','colored','surfaceCount','edgeCount','faceFieldCount']),range(v.paintRange)]),
   paint:range(state?.renderer?.photoPaint?.range),palette:state?.renderer?.photoPaint?.palette,difference:range(state?.differenceRange)}),
   refs:[state?.mesh,state?.fieldValues,state?.differenceValues,...layers.flatMap(([,v])=>[v.mesh,v.values,v.fieldValues])]}
 }
 function meSameFigureSnapshot(a,b){
  return a.signature===b.signature&&a.refs.length===b.refs.length&&a.refs.every((v,i)=>Object.is(v,b.refs[i]))
 }
+// Full-series change detector for plot export. Bounded scratch storage; two
+// independent 32-bit accumulators, not a cryptographic or collision-free proof.
+function mePlotValueFingerprint(values){
+ const cell=new DataView(new ArrayBuffer(8));let a=2166136261,b=0x9e3779b9;
+ for(const v of values||[]){
+  if(typeof v==='number'){cell.setFloat64(0,v,true);const lo=cell.getUint32(0,true),hi=cell.getUint32(4,true);
+   a=Math.imul(a^lo,16777619);a=Math.imul(a^hi,16777619);b=Math.imul(b^hi,0x85ebca6b);b=Math.imul(b^lo,0xc2b2ae35)
+  }else{const tag=v===null?1:v===undefined?2:3;a=Math.imul(a^tag,16777619);b=Math.imul(b^tag,0x85ebca6b);
+   if(tag===3){for(const ch of String(v)){a=Math.imul(a^ch.codePointAt(0),16777619);b=Math.imul(b^ch.codePointAt(0),0xc2b2ae35)}}}
+ }
+ return [values?.length??0,a>>>0,b>>>0]
+}
 function meFreezeFigureSource(source){
  const actual=meSources().find(s=>s.key===source.key);
  if(!meSameSource(source,actual))throw Error(meUi('Selected figure source changed; refresh panels','Cambió la fuente de la figura; actualiza los paneles'));
  if(source.type==='plot'){
   const series=visibleCurrentSeries();
-  return {signature:JSON.stringify({identity:actual.identity,styles:series.map(s=>[s.color,s.lineWidth,s.dash,s.name,s.visible])}),refs:series.flatMap(s=>[s.t,s.y])}
+  return {signature:JSON.stringify({identity:actual.identity,styles:series.map(s=>[s.color,s.lineWidth,s.dash,s.name,s.visible]),values:series.map(s=>[mePlotValueFingerprint(s.t),mePlotValueFingerprint(s.y)])}),refs:series.flatMap(s=>[s.t,s.y])}
  }
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const n=mePhotoSource(view),primary=n.key==='primary',difference=n.key==='difference',state=n.state;
@@ -570,8 +583,11 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
   return panelReceipt
 }
 async function meCompose(sources=meSelectedSources(),options={}){
+ return meComposeTransaction(sources,options,meFreezeFigureSources(sources))
+}
+async function meComposeTransaction(sources,options,verify){
   sources=[...(sources||[])];if(!sources.length)throw new Error(meUi('No panels selected.','No hay paneles seleccionados.'));
-  const flags=mePhotoOptions(options.annotations||meMultiFlags()),receipts=[],verify=options.verifySources||meFreezeFigureSources(sources);verify();
+  const flags=mePhotoOptions(options.annotations||meMultiFlags()),receipts=[];verify();
   const requested=options.preset||mePreset(),preset={...requested,...meFigureSize(requested.w,requested.h)},layout=options.layout?meResolveLayout(sources,'auto',options.layout):meLayout(sources.length,sources),canvas=document.createElement('canvas');try{canvas.width=preset.w;canvas.height=preset.h;const ctx=canvas.getContext('2d');if(!ctx||canvas.width!==preset.w||canvas.height!==preset.h)throw Error('Exact figure allocation failed');
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);const margin=Math.max(24,Math.round(canvas.width*.018)),gap=Math.max(22,Math.round(canvas.width*.014)),titleH=Math.max(62,Math.round(canvas.height*.07)),cols=Math.max(1,layout.cols),rows=Math.max(1,layout.rows),cellW=(canvas.width-2*margin-gap*(cols-1))/cols,cellH=(canvas.height-titleH-2*margin-gap*(rows-1))/rows;
   ctx.fillStyle='#0d1a27';ctx.font='700 '+Math.max(26,Math.round(canvas.height*.027))+'px Arial';ctx.textBaseline='middle';const custom=document.getElementById('meTitle')?.value?.trim(),title=custom||meUi('FoamLens scientific comparison','Comparación científica FoamLens');if(cellW<220||cellH<220)throw Error('Figure is too small for the selected layout; increase dimensions or select fewer panels');mePhotoLegendText(ctx,title,margin,margin+titleH*.42,canvas.width-2*margin);
@@ -606,7 +622,7 @@ async function meExportPanels(){
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const sources=meSelectedSources();if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
   const verifySources=meFreezeFigureSources(sources),archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,annotations=meMultiFlags(),base=mePreset(),panelPreset={...base,...(base.key==='custom'||base.key==='4k'||base.key==='8k'?{w:base.w,h:base.h}:{w:Math.max(1800,Math.round(base.w*.75)),h:Math.max(1200,Math.round(base.h*.75))}),key:base.key+'-panel'};
-  for(let i=0;i<sources.length;i++){meStatus(meUi('Rendering panel ','Renderizando panel ')+(i+1)+' / '+sources.length);const source=sources[i],result=await meCompose([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations,verifySources});try{const receipt=archive?meFigureReceipt('individual-panel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png',receipt,printDpi);prepared++}finally{meReleaseRaster(result.canvas)}}
+  for(let i=0;i<sources.length;i++){meStatus(meUi('Rendering panel ','Renderizando panel ')+(i+1)+' / '+sources.length);const source=sources[i],result=await meComposeTransaction([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations},verifySources);try{const receipt=archive?meFigureReceipt('individual-panel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png',receipt,printDpi);prepared++}finally{meReleaseRaster(result.canvas)}}
   meStatus((archive?meUi('Individual provenance ZIPs prepared: ','ZIP individuales con procedencia preparados: '):meUi('Individual PNGs prepared for download: ','PNG individuales preparados para descargar: '))+prepared)
  }catch(e){meStatus(meUi('Prepared before error: ','Preparados antes del error: ')+prepared+' · '+String(e?.message||e),true)}finally{meSetExportBusy(false)}
 }
