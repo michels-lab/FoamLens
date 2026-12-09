@@ -123,9 +123,13 @@ internal static class NativeCartesianMesh
         var receiptDir=Path.Combine(Path.GetTempPath(),"foamlens-stage-receipt-"+Guid.NewGuid().ToString("N"));
         try{
             Directory.CreateDirectory(receiptDir);File.WriteAllText(Path.Combine(receiptDir,"source.msh"),"abc");
+            string nonce=CreateStagingChallengeAsync(receiptDir,CancellationToken.None).GetAwaiter().GetResult();
             var inputs=HashStagingInputs(receiptDir,CancellationToken.None).GetAwaiter().GetResult();
-            string manifest=StagingManifest(inputs),nonce=Guid.NewGuid().ToString("N");
-            if(manifest!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  source.msh\n")throw new InvalidOperationException("Cross-boundary manifest mismatch.");
+            string manifest=StagingManifest(inputs);
+            if(!manifest.StartsWith("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  source.msh\n")||
+               inputs.Count(e=>e.Path==StagingChallengeName&&e.Bytes==33)!=1)
+                throw new InvalidOperationException("Cross-boundary manifest or invocation challenge mismatch.");
+            try{_=CreateStagingChallengeAsync(receiptDir,CancellationToken.None).GetAwaiter().GetResult();throw new InvalidOperationException("Existing challenge replaced.");}catch(IOException){}
             foreach(var invalid in new[]{inputs.Concat(inputs).ToArray(),new[]{inputs[0] with {Path="../source.msh"}},new[]{inputs[0] with {Sha256="bad"}}}){
                 bool denied=false;try{_=StagingManifest(invalid);}catch(InvalidOperationException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid manifest accepted.");
             }
@@ -133,6 +137,9 @@ internal static class NativeCartesianMesh
             void Reject(){bool denied=false;try{Verify();}catch(InvalidOperationException){denied=true;}if(!denied)throw new InvalidOperationException("Unverified staging receipt accepted.");}
             Reject();File.WriteAllText(Path.Combine(receiptDir,"staging-verified.txt"),new string('0',32)+"\n");Reject();
             File.WriteAllText(Path.Combine(receiptDir,"staging-verified.txt"),nonce+"\n");Verify();
+            try{VerifyStagingReceiptAsync(receiptDir,inputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),nonce,CancellationToken.None).GetAwaiter().GetResult();throw new Exception("Unbound receipt accepted.");}catch(InvalidOperationException){}
+            File.WriteAllText(Path.Combine(receiptDir,StagingChallengeName),new string('f',32)+"\n");Reject();
+            File.WriteAllText(Path.Combine(receiptDir,StagingChallengeName),nonce+"\n");Verify();
             File.WriteAllText(Path.Combine(receiptDir,"source.msh"),"abd");Reject();
         }finally{Directory.Delete(receiptDir,true);}
         var translationFixture=new NativeCadSurfaceCheck.ProcessOutput(0,"/mnt/c/path with spaces\r\n","",false);
@@ -404,6 +411,16 @@ internal static class NativeCartesianMesh
           [[ "$actual" == "$expected" ]] || return 1
           printf '%s' "$manifest" | sha256sum --check --strict --status
         }
+        # Bind translated directory to this fresh host-side invocation.
+        fl_verify_stage_challenge() {
+          local nonce="$1" actual extra
+          [[ "$nonce" =~ ^[0-9a-f]{32}$ && -f staging-challenge.txt && ! -L staging-challenge.txt ]] || return 1
+          {
+            IFS= read -r actual || return 1
+            [[ "$actual" == "$nonce" ]] || return 1
+            if IFS= read -r extra || [[ -n "$extra" ]]; then return 1; fi
+          } < staging-challenge.txt
+        }
         """.ReplaceLineEndings("\n");
     internal static readonly string Script = """
         set -e
@@ -431,7 +448,7 @@ internal static class NativeCartesianMesh
         [[ -d "$1" && ! -L "$1" ]] || exit 65
         cd -- "$1"
         FL_STAGING_VERIFIER_PLACEHOLDER
-        [[ "${6:-}" =~ ^[0-9a-f]{32}$ ]] || exit 65
+        fl_verify_stage_challenge "${6:-}" || { printf 'FoamLens staging challenge mismatch before meshing.\n' >&2; exit 65; }
         fl_verify_staging "${5:-}" || { printf 'FoamLens staging input verification failed before meshing.\n' >&2; exit 65; }
         printf '%s\n' "$6" > staging-verified.txt
         printf '%s\n' "$WM_PROJECT_VERSION" > detected-version.txt
@@ -648,6 +665,16 @@ internal static class NativeCartesianMesh
         return ParsePreflight(output,version);
     }
     internal sealed record StagedInput(string Path,long Bytes,string Sha256);
+    internal const string StagingChallengeName = "staging-challenge.txt";
+    internal static async Task<string> CreateStagingChallengeAsync(string dir,CancellationToken token)
+    {
+        var nonce=Guid.NewGuid().ToString("N");
+        var path=Path.Combine(dir,StagingChallengeName);
+        using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        await file.WriteAsync(Encoding.ASCII.GetBytes(nonce+"\n"),token);
+        await file.FlushAsync(token);
+        return nonce;
+    }
     // Output provenance boundary. Check ancestors, not just the final file:
     // e.g. a normal points file under a linked constant/polyMesh is not staged evidence.
     // This is a local post-run integrity check, not an OS sandbox or a defense
@@ -720,6 +747,9 @@ internal static class NativeCartesianMesh
         _=StagingManifest(entries);
         if(!System.Text.RegularExpressions.Regex.IsMatch(nonce,@"\A[0-9a-f]{32}\z"))
             throw new InvalidOperationException("Invalid staging verification token.");
+        var expectedChallenge=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(nonce+"\n"))).ToLowerInvariant();
+        if(entries.Count(x=>x.Path==StagingChallengeName&&x.Bytes==33&&x.Sha256==expectedChallenge)!=1)
+            throw new InvalidOperationException("Missing or mismatched host staging challenge.");
         var root=Path.GetFullPath(dir);
         var rootInfo=new DirectoryInfo(root);
         if(!rootInfo.Exists||(rootInfo.Attributes&FileAttributes.ReparsePoint)!=0)
@@ -797,8 +827,9 @@ internal static class NativeCartesianMesh
                 var target=Path.Combine(sourceDir,asset);Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 using var file=File.Create(target);await stream.CopyToAsync(file,token);
             }
+            var stagingNonce=await CreateStagingChallengeAsync(dir,token);
             var stagingInputs=await HashStagingInputs(dir,token);
-            var manifest=StagingManifest(stagingInputs);var stagingNonce=Guid.NewGuid().ToString("N");
+            var manifest=StagingManifest(stagingInputs);
             var stagingControlDict=await File.ReadAllTextAsync(Path.Combine(dir,"system","controlDict"),token);
             var expectedRegionInput=split?await File.ReadAllTextAsync(Path.Combine(dir,"expected-regions.txt"),token):null;
             var translated=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"wslpath","-a",dir),TimeSpan.FromSeconds(15),token);
@@ -924,7 +955,7 @@ internal static class NativeCartesianMesh
                 }
                 if(exportError!=null)files.Clear();else{var captured=await ReadSets(mesh,exportLimit-total);nativeSets=captured.Sets;setWarnings=captured.Warnings;total+=captured.Bytes;var volumes=await ReadVolumes(null,exportLimit-total);nativeQualityFields=volumes.Fields;nativeVolumeStatus=volumes.Status;total+=volumes.Bytes;var quality=await ReadQuality(null,exportLimit-total);nativeMetrics=quality.Metrics;nativeMetricsStatus=quality.Status;nativeMetricsManifest=quality.Manifest;}
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
+            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }

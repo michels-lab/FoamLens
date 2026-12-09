@@ -221,12 +221,12 @@ async function stagingAndCancellationRegression(src,assert,digest,encode){
  const begin=src.indexOf('async function flVerifyMeshStaging('),end=src.indexOf('function flWslPreview(',begin);
  const verify=new Function(src.slice(begin,end)+';return flVerifyMeshStaging')();
  const hex=async b=>Array.from(new Uint8Array(await digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
- const make=async (files,other={})=>({stagingIsolated:true,stagingVerified:true,stagingVerification:'wsl-sha256-before-host-sha256-after',stagingControlDict:'control\n',dictionary:'block\n',expectedRegionInput:null,snappyDictionary:null,surfaceFeaturesDictionary:null,...other,
+ const make=async (files,other={})=>({stagingIsolated:true,stagingVerified:true,stagingChallengeVerified:true,stagingVerification:'wsl-sha256-before-host-sha256-after',stagingControlDict:'control\n',dictionary:'block\n',expectedRegionInput:null,snappyDictionary:null,surfaceFeaturesDictionary:null,...other,
   stagingInputs:await Promise.all(Object.entries(files).map(async([path,value])=>{const bytes=typeof value==='string'?encode(value):value;return{path,bytes:bytes.byteLength,sha256:await hex(bytes)}}))});
  const baseFiles={'system/controlDict':'control\n','system/blockMeshDict':'block\n'},base=await make(baseFiles);
  const run=(r,o={})=>verify(r,o,digest,encode);
  assert.equal(await run(base),true);
- for(const change of [{stagingVerified:false},{stagingVerification:'host-only'},{dictionary:'different\n'},{stagingControlDict:'wrong\n'},{expectedRegionInput:'metal\n'},{stagingInputs:base.stagingInputs.slice(1)},{stagingInputs:[...base.stagingInputs,base.stagingInputs[0]]},{stagingInputs:[...base.stagingInputs,{path:'unexpected',bytes:1,sha256:'0'.repeat(64)}]},{stagingInputs:base.stagingInputs.map(e=>({...e,sha256:'f'.repeat(64)}))}]){
+ for(const change of [{stagingVerified:false},{stagingChallengeVerified:false},{stagingChallengeVerified:undefined},{stagingVerification:'host-only'},{dictionary:'different\n'},{stagingControlDict:'wrong\n'},{expectedRegionInput:'metal\n'},{stagingInputs:base.stagingInputs.slice(1)},{stagingInputs:[...base.stagingInputs,base.stagingInputs[0]]},{stagingInputs:[...base.stagingInputs,{path:'unexpected',bytes:1,sha256:'0'.repeat(64)}]},{stagingInputs:base.stagingInputs.map(e=>({...e,sha256:'f'.repeat(64)}))}]){
   await assert.rejects(()=>run({...base,...change}));
  }
  const stl=Uint8Array.from([1,2,3,4]),file='constant/geometry/surface_001.stl',snappyFiles={...baseFiles,'system/snappyHexMeshDict':'snappy\n',[file]:stl,'system/surfaceFeaturesDict':'features\n'};

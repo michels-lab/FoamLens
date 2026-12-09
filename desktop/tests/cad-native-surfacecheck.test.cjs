@@ -41,7 +41,7 @@ const create=(mode='success',bridgeEnabled=true)=>{
         executed:true,exitCode:0,triangleCount:mode==='wrong-count'?2:1,requestedVersion:message.version,detectedVersion:mode==='wrong-version'?'13':message.version,distribution:mode==='wrong-target'?'Other':(message.distribution||'Ubuntu-24.04'),
         inputSha256:mode==='wrong-hash'?'0'.repeat(64):crypto.createHash('sha256').update(Buffer.from(message.stlBase64,'base64')).digest('hex'),
         stdout:'Statistics: 1 triangle\nSurface does not have any illegal triangles',
-        stderr:'',outputTruncated:false,openFoamCaseMutated:false,stagingVerified:mode!=='unverified-staging',stagingVerification:mode==='wrong-staging-basis'?'host-only':'wsl-sha256-before-host-sha256-after'
+        stderr:'',outputTruncated:false,openFoamCaseMutated:false,stagingVerified:mode!=='unverified-staging',stagingChallengeVerified:mode!=='unbound-stage',stagingVerification:mode==='wrong-staging-basis'?'host-only':'wsl-sha256-before-host-sha256-after'
       }};
      for(const fn of [...listeners])fn({data:output})
     })
@@ -104,7 +104,7 @@ const create=(mode='success',bridgeEnabled=true)=>{
  const wrong=create('wrong-target');wrong.elements.get('cgNativeDistribution').value='Ubuntu-26.04';await wrong.api.cgRunNativeSurfaceCheck();
  assert.match(wrong.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);
  assert.strictEqual(wrong.elements.get('cgSurfaceCheckExport').disabled,true);
- for(const mode of ['wrong-count','wrong-version','wrong-hash','unverified-staging','wrong-staging-basis']){const x=create(mode);await x.api.cgRunNativeSurfaceCheck();assert.match(x.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);assert.strictEqual(x.elements.get('cgSurfaceCheckExport').disabled,true)}
+ for(const mode of ['wrong-count','wrong-version','wrong-hash','unverified-staging','unbound-stage','wrong-staging-basis']){const x=create(mode);await x.api.cgRunNativeSurfaceCheck();assert.match(x.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);assert.strictEqual(x.elements.get('cgSurfaceCheckExport').disabled,true)}
  const missing=create();const select=missing.elements.get('cgNativeDistribution');select.value='Ubuntu-26.04';select.replaceChildren=function(){this.options=[];this.value=''};select.append=function(o){this.options.push(o)};
  const inventory={schema:'foamlens/wsl-distributions/1',distributions:[{name:'Ubuntu-24.04',isDefault:true}]};
  missing.api.flWslOptions(select,inventory,x=>x);

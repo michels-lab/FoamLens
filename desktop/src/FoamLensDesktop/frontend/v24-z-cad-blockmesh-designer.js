@@ -142,7 +142,7 @@ function flWslReceiptMatches(report,version,distribution){
 // Packaged native-quality sources are host-attested; the frontend does not
 // claim an independent digest of those embedded source files.
 async function flVerifyMeshStaging(r,{split=false,surfaces=null,msh=null,explicitFeatures=false}={},digest=globalThis.crypto?.subtle?.digest?.bind(globalThis.crypto.subtle),encode=s=>new TextEncoder().encode(s)){
- if(r?.stagingIsolated!==true||r.stagingVerified!==true||r.stagingVerification!=='wsl-sha256-before-host-sha256-after'||!Array.isArray(r.stagingInputs)||typeof digest!=='function')throw Error('Unverified native staging receipt');
+ if(r?.stagingIsolated!==true||r.stagingVerified!==true||r.stagingChallengeVerified!==true||r.stagingVerification!=='wsl-sha256-before-host-sha256-after'||!Array.isArray(r.stagingInputs)||typeof digest!=='function')throw Error('Unverified native staging receipt');
  const entries=new Map();
  for(const e of r.stagingInputs){
   if(typeof e?.path!=='string'||!Number.isSafeInteger(e.bytes)||e.bytes<0||typeof e.sha256!=='string'||!/^[a-f0-9]{64}$/.test(e.sha256)||entries.has(e.path))throw Error('Invalid native staging manifest');

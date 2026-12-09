@@ -22,7 +22,7 @@ internal static class NativeCadSurfaceCheck
         [[ "$1" == */surface.stl ]] || exit 65
         [[ -d "$(dirname "$1")" && ! -L "$(dirname "$1")" ]] || exit 65
         cd -- "$(dirname "$1")"
-        [[ "${4:-}" =~ ^[0-9a-f]{32}$ ]] || exit 65
+        fl_verify_stage_challenge "${4:-}" || { printf 'FoamLens surface staging challenge mismatch.\n' >&2; exit 65; }
         fl_verify_staging "${3:-}" || { printf 'FoamLens surface staging input verification failed.\n' >&2; exit 65; }
         printf '%s\n' "$4" > staging-verified.txt
         printf 'foamlens-surfacecheck-foundation=%s\n' "$WM_PROJECT_VERSION"
@@ -37,6 +37,7 @@ internal static class NativeCadSurfaceCheck
         string? DetectedVersion,
         string InputSha256,
         bool StagingVerified,
+        bool StagingChallengeVerified,
         string StagingVerification,
         bool Executed,
         int ExitCode,
@@ -127,8 +128,11 @@ internal static class NativeCadSurfaceCheck
             var file = Path.Combine(directory, "surface.stl");
             await File.WriteAllBytesAsync(file, data, cancellationToken);
             var inputHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
-            var inputs=new[]{new NativeCartesianMesh.StagedInput("surface.stl",data.LongLength,inputHash)};
-            var manifest=NativeCartesianMesh.StagingManifest(inputs);var nonce=Guid.NewGuid().ToString("N");
+            var nonce=await NativeCartesianMesh.CreateStagingChallengeAsync(directory,cancellationToken);
+            var inputs=await NativeCartesianMesh.HashStagingInputs(directory,cancellationToken);
+            if(inputs.Length!=2||!inputs.Any(e=>e.Path=="surface.stl"&&e.Bytes==data.LongLength&&e.Sha256==inputHash))
+                throw new InvalidOperationException("Selected surface bytes changed before staging verification.");
+            var manifest=NativeCartesianMesh.StagingManifest(inputs);
 
             // Translate via WSL's own wslpath, not guessed /mnt/c or shell quoting.
             var translation = await RunProcessAsync(wsl, directory,
@@ -156,6 +160,7 @@ internal static class NativeCadSurfaceCheck
                 DetectedVersion: detected,
                 InputSha256: inputHash,
                 StagingVerified: true,
+                StagingChallengeVerified: true,
                 StagingVerification: "wsl-sha256-before-host-sha256-after",
                 Executed: detected is not null && result.ExitCode is not (126 or 127),
                 ExitCode: result.ExitCode,
