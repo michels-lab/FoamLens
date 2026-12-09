@@ -1,3 +1,7 @@
+## 2026-12-08 — combined HD/public-only Windows gate verified
+
+[48192671928](https://github.com/michels-lab/FoamLens/actions/runs/48192671928) SUCCESS on e061095707735fb1136cc6c18b0931cdd362912e. Actual QuickCup and ordinary Windows Setup/Portable pass. No new release; #417 strict CAD gate still red and #418 CI pending. 8/15 unchanged.
+
 ## 2026-12-08 — GRANADA: actual 4K/8K/custom native PNGs, print-density metadata and raster lifetime
 
 **53% → 53% (8/15, 53.3% exact; V2 N/D).** Stable [v1.8.27](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27) unchanged. No new public binaries. Open PRs 3 → 4 (one new independent export candidate).
