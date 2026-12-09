@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "b832306bcfe0e68a32e2db5d641116ddc92fed1d779bf81f551e15c3311888c7",
-  "evidence_fingerprint": "c0a38499059d93f858599ce9f7056845adace58a64b38553aaa5689a6b63c238",
+  "inventory_fingerprint": "382fe2638fb4187556af5c54a044646560e66bad1fc45b45a0f8a3067bbcec98",
+  "evidence_fingerprint": "b28d8c83144a0ecd0a9706f6923b417f46ab2f0a02aacc2fa635df6a30460ba6",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1065,7 +1065,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "362c2d79ddd5a2bd54776b7dfe560666ff2e1557"
+      "blob": "4e4b6f358e76f49b6efdf6f069e54f0d73eb2fbb"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1842,7 +1842,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "614950c4879792e32b74c30948fa5fe364dadf86"
+      "blob": "aa9eaf9b380d13cb23770f8019568d97dc8560d8"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -4262,11 +4262,11 @@
   ],
   "findings": [
     {
-      "id": "bb1c3d9dd7abe214",
+      "id": "da605e5b97b3269e",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, tools/granada_g37_real_b13_stress_guards.test.cjs",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs, tools/granada_g37_real_b13_stress_guards.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
