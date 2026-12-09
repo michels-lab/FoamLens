@@ -14,6 +14,7 @@ on:
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
       - 'desktop/tests/cad-native-surfacecheck.test.cjs'
+      - 'desktop/tests/cad-staging-verifier.test.py'
       - 'desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js'
       - 'desktop/tests/cad-surface-inspector.test.cjs'
       - 'desktop/tests/cad-assembly-visibility.test.cjs'
@@ -36,6 +37,7 @@ on:
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
       - 'desktop/tests/cad-native-surfacecheck.test.cjs'
+      - 'desktop/tests/cad-staging-verifier.test.py'
       - 'desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js'
       - 'desktop/tests/cad-surface-inspector.test.cjs'
       - 'desktop/tests/cad-assembly-visibility.test.cjs'
@@ -83,6 +85,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Execute actual Bash staged-input verifier regression (no WSL or meshing)
+        run: python3 desktop/tests/cad-staging-verifier.test.py
       - name: Compile native Cartesian host and execute its input/topology self-test (no WSL)
         shell: bash
         run: |

@@ -18,7 +18,7 @@ if(suite!="snappy"){
     var probe=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",output,new[]{"-lc",NativeCartesianMesh.ProbeScript(),"foamlens-wsl-probe","unused",version},TimeSpan.FromSeconds(30),CancellationToken.None);
     File.WriteAllText(Path.Combine(output,"environment-preflight.log"),probe.Stdout+"\n"+probe.Stderr);
     var lines=probe.Stdout.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
-    if(probe.ExitCode!=0||probe.Truncated||!lines.Contains("project=OpenFOAM")||!lines.Contains("version="+version)||new[]{"blockMesh","checkMesh","gmshToFoam","splitMeshRegions","timeout"}.Any(t=>!lines.Contains(t+"=available")))throw new InvalidOperationException("Foundation environment preflight failed.");
+    if(probe.ExitCode!=0||probe.Truncated||!lines.Contains("project=OpenFOAM")||!lines.Contains("version="+version)||new[]{"blockMesh","checkMesh","gmshToFoam","splitMeshRegions","timeout","sha256sum","find","sort"}.Any(t=>!lines.Contains(t+"=available")))throw new InvalidOperationException("Foundation environment preflight failed.");
     if(Directory.Exists(Path.Combine(output,"constant"))||Directory.Exists(Path.Combine(output,"system")))throw new InvalidOperationException("Preflight wrote case staging directories.");
     Console.WriteLine("PASS native Foundation environment preflight "+version);
 }
@@ -49,7 +49,9 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
     var source=Path.GetFullPath(Path.Combine(output,"..","tools","native-quality"));
     var staged=Path.Combine(dir,"native-quality-src");
     foreach(var asset in new[]{"foamlensMeshQuality.C","Make/files","Make/options"}){var target=Path.Combine(staged,asset);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Path.Combine(source,asset),target,true);}
-    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single"},TimeSpan.FromMinutes(30),CancellationToken.None);
+    var inputs=await NativeCartesianMesh.HashStagingInputs(dir,CancellationToken.None);var nonce=Guid.NewGuid().ToString("N");
+    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single",NativeCartesianMesh.StagingManifest(inputs),nonce},TimeSpan.FromMinutes(30),CancellationToken.None);
+    await NativeCartesianMesh.VerifyStagingReceiptAsync(dir,inputs,nonce,CancellationToken.None);
     File.WriteAllText(Path.Combine(dir,"runner.log"),run.Stdout+"\n"+run.Stderr);
     if(run.ExitCode!=0){
         foreach(var log in Directory.EnumerateFiles(dir,"*.log").OrderBy(x=>x)){

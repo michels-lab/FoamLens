@@ -17,9 +17,14 @@ internal static class NativeCadSurfaceCheck
 
     // Share the exact Foundation loader with native meshing, rather than
     // accepting whatever surfaceCheck happens to appear first in PATH.
-    private static string WslScript => NativeCartesianMesh.FoundationLoader()+"""
+    private static string WslScript => NativeCartesianMesh.FoundationLoader()+"\n"+NativeCartesianMesh.StagingVerifier+"\n"+"""
         command -v surfaceCheck >/dev/null || exit 127
-        cd "$(dirname "$1")"
+        [[ "$1" == */surface.stl ]] || exit 65
+        [[ -d "$(dirname "$1")" && ! -L "$(dirname "$1")" ]] || exit 65
+        cd -- "$(dirname "$1")"
+        [[ "${4:-}" =~ ^[0-9a-f]{32}$ ]] || exit 65
+        fl_verify_staging "${3:-}" || { printf 'FoamLens surface staging input verification failed.\n' >&2; exit 65; }
+        printf '%s\n' "$4" > staging-verified.txt
         printf 'foamlens-surfacecheck-foundation=%s\n' "$WM_PROJECT_VERSION"
         timeout --kill-after=5s 65s surfaceCheck -checkSelfIntersection "$1"
         """.ReplaceLineEndings("\n");
@@ -31,6 +36,8 @@ internal static class NativeCadSurfaceCheck
         string RequestedVersion,
         string? DetectedVersion,
         string InputSha256,
+        bool StagingVerified,
+        string StagingVerification,
         bool Executed,
         int ExitCode,
         int TriangleCount,
@@ -119,6 +126,9 @@ internal static class NativeCadSurfaceCheck
         {
             var file = Path.Combine(directory, "surface.stl");
             await File.WriteAllBytesAsync(file, data, cancellationToken);
+            var inputHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+            var inputs=new[]{new NativeCartesianMesh.StagedInput("surface.stl",data.LongLength,inputHash)};
+            var manifest=NativeCartesianMesh.StagingManifest(inputs);var nonce=Guid.NewGuid().ToString("N");
 
             // Translate via WSL's own wslpath, not guessed /mnt/c or shell quoting.
             var translation = await RunProcessAsync(wsl, directory,
@@ -128,8 +138,9 @@ internal static class NativeCadSurfaceCheck
 
             var result = await RunProcessAsync(wsl, directory,
                 NativeCartesianMesh.WslArgs(distribution,"/bin/bash","-lc",WslScript,
-                    "foamlens-cad-surfacecheck",linuxPath,version),
+                    "foamlens-cad-surfacecheck",linuxPath,version,manifest,nonce),
                 TimeSpan.FromSeconds(75), cancellationToken);
+            await NativeCartesianMesh.VerifyStagingReceiptAsync(directory,inputs,nonce,cancellationToken);
 
             string Clean(string message) =>
                 message.Replace(linuxPath, "<temporary FoamLens STL>", StringComparison.Ordinal)
@@ -143,7 +154,9 @@ internal static class NativeCadSurfaceCheck
                 Distribution: distribution,
                 RequestedVersion: version,
                 DetectedVersion: detected,
-                InputSha256: Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant(),
+                InputSha256: inputHash,
+                StagingVerified: true,
+                StagingVerification: "wsl-sha256-before-host-sha256-after",
                 Executed: detected is not null && result.ExitCode is not (126 or 127),
                 ExitCode: result.ExitCode,
                 TriangleCount: triangleCount,
