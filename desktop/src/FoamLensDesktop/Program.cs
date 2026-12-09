@@ -2758,6 +2758,61 @@ internal sealed class FoamLensForm : Form
                         const multiPanelHeight=Number(multiResult?.canvas?.height||0);
                         const multiPanelPixels=multiPanelWidth*multiPanelHeight;
 
+                        // Native exact-pixel export proof: invoke the ordinary figure UI and
+                        // production compositor, encode each real figure, then decode its PNG.
+                        // Downsample ONLY the verification image; never the exported raster.
+                        const hdFigureSources=multiApi.getSources().filter(x=>x.key==='primary'||x.key==='view2');
+                        if(hdFigureSources.length!==2)throw new Error('Exact HD test requires two real 3D sources.');
+                        const hdFigureOriginal=hdFigureSources.map(d=>{const c=document.getElementById(d.canvasId);return {key:d.key,canvasId:d.canvasId,width:c.width,height:c.height}});
+                        const hdFigureEvidence=[];
+                        multiApi.open();
+                        const hdPreset=document.getElementById('mePreset'),hdCustomWidth=document.getElementById('meCustomWidth'),hdCustomHeight=document.getElementById('meCustomHeight');
+                        if(!hdPreset||!hdCustomWidth||!hdCustomHeight)throw new Error('Custom figure controls unavailable.');
+                        const hdOriginalControls=[hdPreset.value,hdCustomWidth.value,hdCustomHeight.value];
+                        try{
+                          for(const spec of [{key:'4k',w:3840,h:2160},{key:'8k',w:7680,h:4320},{key:'custom',w:2160,h:3000}]){
+                            hdPreset.value=spec.key;hdCustomWidth.value=String(spec.w);hdCustomHeight.value=String(spec.h);
+                            hdPreset.dispatchEvent(new Event('input',{bubbles:true}));hdCustomWidth.dispatchEvent(new Event('input',{bubbles:true}));hdCustomHeight.dispatchEvent(new Event('input',{bubbles:true}));
+                            const sizeText=document.getElementById('meSizeNote')?.textContent||'';
+                            const figure=await multiApi.compose(hdFigureSources,{layout:{cols:2,rows:1},annotations:{scale:true,time:true,axes:true}});
+                            let decoded=null;
+                            try{
+                              const actual=figure.canvas;
+                              const exact=actual.width===spec.w&&actual.height===spec.h&&sizeText.includes(spec.w+' × '+spec.h+' px');
+                              const panelEvidence=figure.receipts?.length===2&&figure.receipts.every((r,i)=>{
+                                const d=hdFigureSources[i];
+                                return r.key===d.key&&r.caseName===d.caseName&&r.fieldName===d.fieldName&&r.time===d.time&&
+                                  r.width>0&&r.height>0&&Number.isFinite(r.viewportAspect)&&r.viewportAspect>0&&
+                                  Math.abs(r.width-r.height*r.viewportAspect)<=Math.max(1,r.viewportAspect)+1e-8&&
+                                  r.annotations?.scale===true&&r.annotations?.time===true&&r.annotations?.axes===true&&r.annotations.scales?.length>0;
+                              });
+                              const blob=await new Promise((resolve,reject)=>actual.toBlob(b=>b?resolve(b):reject(new Error('HD PNG encoding failed')),'image/png'));
+                              const header=new DataView(await blob.slice(0,24).arrayBuffer());
+                              decoded=await createImageBitmap(blob);
+                              const decodedExact=header.getUint32(0)===0x89504e47&&header.getUint32(4)===0x0d0a1a0a&&header.getUint32(12)===0x49484452&&header.getUint32(16)===spec.w&&header.getUint32(20)===spec.h&&decoded.width===spec.w&&decoded.height===spec.h;
+                              const check=document.createElement('canvas');check.width=320;check.height=240;
+                              const ctx=check.getContext('2d');ctx.drawImage(decoded,0,0,320,240);
+                              const rgba=ctx.getImageData(0,0,320,240).data;
+                              let left=0,right=0,opaque=0;
+                              for(let y=30;y<210;y++)for(let x=0;x<320;x++){
+                                const at=(y*320+x)*4;
+                                if(rgba[at+3]===255)opaque++;
+                                if(Math.min(rgba[at],rgba[at+1],rgba[at+2])<225){if(x<160)left++;else right++}
+                              }
+                              const restored=hdFigureOriginal.every(d=>{const c=document.getElementById(d.canvasId);return c.width===d.width&&c.height===d.height});
+                              const valid=!!(exact&&panelEvidence&&decodedExact&&left>100&&right>100&&opaque===320*180&&restored&&blob.size>100);
+                              hdFigureEvidence.push({key:spec.key,width:decoded.width,height:decoded.height,bytes:blob.size,leftNonWhite:left,rightNonWhite:right,opaque,restored,panelEvidence:!!panelEvidence,valid});
+                              check.width=check.height=1;
+                              if(!valid)throw new Error('Actual HD figure verification failed: '+JSON.stringify(hdFigureEvidence.at(-1)));
+                            }finally{decoded?.close();figure.canvas.width=figure.canvas.height=1}
+                            await new Promise(resolve=>requestAnimationFrame(resolve));
+                          }
+                        }finally{
+                          [hdPreset.value,hdCustomWidth.value,hdCustomHeight.value]=hdOriginalControls;
+                          hdPreset.dispatchEvent(new Event('input',{bubbles:true}));multiApi.close();
+                        }
+                        const hdFiguresValid=hdFigureEvidence.length===3&&hdFigureEvidence.every(r=>r.valid);
+
                         const canvas=document.getElementById('fcCanvas');
                         if(!canvas)throw new Error('View 2 canvas is unavailable.');
                         const linkCameras=document.getElementById('fcLinkCameras');
@@ -2861,6 +2916,7 @@ internal sealed class FoamLensForm : Form
                           multiPanelWidth,
                           multiPanelHeight,
                           multiPanelPixels,
+                          hdFiguresValid,hdFigureEvidence,
                           independentCameraChanged,
                           primaryCameraUnaffected,
                           independentVisualApplied,
@@ -2884,7 +2940,7 @@ internal sealed class FoamLensForm : Form
 
                 string secondaryVisualJson = "null";
                 var secondaryVisualDeadline = Stopwatch.StartNew();
-                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(60))
+                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(120))
                 {
                     await Task.Delay(120);
                     secondaryVisualJson = await _web.CoreWebView2.ExecuteScriptAsync(
@@ -2922,6 +2978,8 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||
                         !root.TryGetProperty("multiPanelPixels", out var multiPanelPixels) || multiPanelPixels.GetInt64() != 3_840_000 ||
+                        !root.TryGetProperty("hdFiguresValid", out var hdFiguresValid) || !hdFiguresValid.GetBoolean() ||
+                        !root.TryGetProperty("hdFigureEvidence", out var hdFigureEvidence) || hdFigureEvidence.GetArrayLength() != 3 ||
                         !root.TryGetProperty("independentCameraChanged", out var independentCameraChanged) || !independentCameraChanged.GetBoolean() ||
                         !root.TryGetProperty("primaryCameraUnaffected", out var primaryCameraUnaffected) || !primaryCameraUnaffected.GetBoolean() ||
                         !root.TryGetProperty("independentVisualApplied", out var independentVisualApplied) || !independentVisualApplied.GetBoolean() ||

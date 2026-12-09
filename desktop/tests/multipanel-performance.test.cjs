@@ -327,3 +327,9 @@ async function testPngOutputDimensions(){
  await assert.rejects(()=>verify(new Blob([bytes],{type:'text/plain'}),2,2),/valid image/);
 }
 testPngOutputDimensions().then(()=>console.log('Actual PNG header, dimensions and terminal validation PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
+ for(const token of ["{key:'4k',w:3840,h:2160}","{key:'8k',w:7680,h:4320}","{key:'custom',w:2160,h:3000}","const figure=await multiApi.compose(hdFigureSources","actual.toBlob","decoded=await createImageBitmap(blob)","hdFigureOriginal.every","hdFiguresValid,hdFigureEvidence","!hdFiguresValid.GetBoolean()","hdFigureEvidence.GetArrayLength() != 3"])assert(native.includes(token),'Missing real HD figure receipt gate '+token);
+ assert(native.includes('decoded?.close();figure.canvas.width=figure.canvas.height=1'),'Native test must release big raster allocations');
+}
