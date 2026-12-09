@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "0e0b6b3c8fc5cb31a9375616dc09c7c7ad124a1de7eff34d2314106525cc1bc9",
+  "inventory_fingerprint": "ca6961e0e7a34444b028e89df27c38b5dc5f09adf1871e4cd127bdfe3880ebc2",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -609,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "09887aba0cdadd33f14d62a6c78a7c54a9cd3510"
+      "blob": "f6abd12d232e20b5aa32c776c9d064ff1ba36b08"
     },
     {
       "path": ".michelslab/project.yml",
@@ -651,7 +651,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "701e599e3cefd36217b0fc86ac635b5c8c797ec6"
+      "blob": "a8de8c1c5d9128906b33be4c9ca86ce9bbbbdd96"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -2317,7 +2317,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "5a850ae5e83c4d51de53645557f366eb8b61a6bc"
+      "blob": "4473076de9d8d20423ae08b3089a0accc19086fd"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3122,7 +3122,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1e5a44f479a03c33a4d73dbe3221bbb9d89598de"
+      "blob": "4d235b33ab1d8fd4d37796f636b2bb4bb0f909fd"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
