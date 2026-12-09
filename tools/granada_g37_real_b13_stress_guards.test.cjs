@@ -174,7 +174,12 @@ test('G57 smoke-only numerical case is isolated from original normal WebView2 us
 test('G62 fixture resolver fails closed on missing source provenance',()=>{
  const guard=w=>{
   assert.match(w,/git merge-base --is-ancestor \$candidate\.head_sha \$source/);
-  assert.match(w,/\$_ -cnotin \$allowedQA/);
+  assert.match(w,/node tools\/granada_native_qa_lineage\.cjs \. \$candidate\.head_sha \$source fixture/);
+  assert.match(w,/\$jobs\.total_count -ne @\(\$jobs\.jobs\)\.Count/);
+  assert.match(w,/\$artifactList\.total_count -ne @\(\$artifactList\.artifacts\)\.Count/);
+  assert.match(w,/\$_\.digest -match '\^sha256:/);
+  assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=/);
+  assert.match(w,/G37_B13_FIXTURE_DIGEST=/);
   assert.match(w,/\$sourceJobs\.Count -ne 1/);
   assert.match(w,/\$matches\.Count -ne 1/);
   assert.match(w,/if\(-not \$resolved\)\{throw 'G62:/);
@@ -183,7 +188,9 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
  guard(wf);
  for(const broken of [
   wf.replace('git merge-base --is-ancestor $candidate.head_sha $source','Write-Host trust-any'),
-  wf.replace('$_ -cnotin $allowedQA','$_ -like "*"'),
+  wf.replace('node tools/granada_native_qa_lineage.cjs . $candidate.head_sha $source fixture','Write-Host trust-all'),
+  wf.replace('$artifactList.total_count -ne @($artifactList.artifacts).Count','$false'),
+  wf.replace('$jobs.total_count -ne @($jobs.jobs).Count','$false'),
   wf.replace('$sourceJobs.Count -ne 1','$false'),
   wf.replace('$matches.Count -ne 1','$false'),
   wf.replace('if(-not $resolved){throw','if($false){throw'),

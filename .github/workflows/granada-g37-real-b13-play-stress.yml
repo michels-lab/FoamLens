@@ -181,18 +181,6 @@ jobs:
         run: |
           $repo=$env:GITHUB_REPOSITORY
           $source=$env:G37_ACTUAL_SHA
-          $allowedQA=@(
-            '.github/workflows/granada-g37-real-b13-play-stress.yml',
-            'tools/granada_g37_real_b13_play_stress.ps1',
-            'tools/granada_g37_real_b13_stress_guards.test.cjs',
-            'tools/granada_g37_per_restart_source_gate.cjs',
-            'tools/granada_g37_per_restart_source_gate.test.cjs',
-            'docs/GRANADA_G14B_G37_PER_START_SOURCE_PNG_2026-11-03.md',
-            'docs/GRANADA_G62_G37_FRESH_B13_ARTIFACT_2026-10-30.md',
-            'docs/audits/FILE_GOVERNANCE_LOG.md',
-            'reports/file-governance/FILE_GOVERNANCE.json',
-            'reports/file-governance/FILE_GOVERNANCE.md',
-            'reports/file-governance/SUMMARY.json')
           $resolved=$false
           for($attempt=0;$attempt -lt 24 -and -not $resolved;$attempt++){
             $recent=gh api "repos/$repo/actions/workflows/build-foamlens-desktop.yml/runs?branch=main&per_page=50" | ConvertFrom-Json
@@ -204,23 +192,28 @@ jobs:
               if($candidate.head_sha -cne $source){
                 git merge-base --is-ancestor $candidate.head_sha $source
                 if($LASTEXITCODE -ne 0){continue}
-                $delta=@(git diff --name-only $candidate.head_sha $source)
-                if(@($delta | Where-Object {$_ -cnotin $allowedQA}).Count -gt 0){continue}
+                # Check the actual first-parent history and every changed tree path.
+                node tools/granada_native_qa_lineage.cjs . $candidate.head_sha $source fixture
+                if($LASTEXITCODE -ne 0){continue}
               }
               $jobs=gh api "repos/$repo/actions/runs/$($candidate.id)/jobs?per_page=100" | ConvertFrom-Json
               if($LASTEXITCODE -ne 0){throw 'G62 unable to inspect independent QuickCup builder job'}
+              if($jobs.total_count -ne @($jobs.jobs).Count){throw 'G62 incomplete independent builder job inventory'}
               $sourceJobs=@($jobs.jobs | Where-Object {
                 $_.name -ceq 'Real OpenFOAM QuickCup regression' -and $_.status -ceq 'completed' -and $_.conclusion -ceq 'success'
               })
               if($sourceJobs.Count -ne 1){continue}
               $artifactList=gh api "repos/$repo/actions/runs/$($candidate.id)/artifacts?per_page=100" | ConvertFrom-Json
               if($LASTEXITCODE -ne 0){throw 'G62 unable to verify original B13 artifact metadata'}
+              if($artifactList.total_count -ne @($artifactList.artifacts).Count){throw 'G62 incomplete original artifact inventory'}
               $matches=@($artifactList.artifacts | Where-Object {
-                $_.name -ceq 'QuickCup-MultiCase-Windows-runtime' -and $_.expired -eq $false -and $_.size_in_bytes -gt 100000000
+                $_.name -ceq 'QuickCup-MultiCase-Windows-runtime' -and $_.expired -eq $false -and $_.size_in_bytes -gt 100000000 -and $_.digest -match '^sha256:[a-f0-9]{64}$'
               })
               if($matches.Count -ne 1){continue}
               "G37_B13_FIXTURE_RUN_ID=$($candidate.id)" | Out-File -FilePath $env:GITHUB_ENV -Append
               "G37_B13_FIXTURE_SOURCE_SHA=$($candidate.head_sha)" | Out-File -FilePath $env:GITHUB_ENV -Append
+              "G37_B13_FIXTURE_ARTIFACT_ID=$($matches[0].id)" | Out-File -FilePath $env:GITHUB_ENV -Append
+              "G37_B13_FIXTURE_DIGEST=$($matches[0].digest)" | Out-File -FilePath $env:GITHUB_ENV -Append
               Write-Host 'G62: independently generated real five-case B13 artifact available from verified product-equivalent source'
               $resolved=$true
               break
