@@ -675,6 +675,8 @@ jobs:
       - name: Test CAD surface import, topology, units and triSurface export
         shell: pwsh
         run: node desktop/tests/cad-surface-inspector.test.cjs
+      - name: Native CAD recovery fixture producer and consumer manifest contract
+        run: node desktop/tests/cad-recovery-manifest.test.cjs
       - name: CAD Cartesian designer and native request
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Case Builder Foundation draft and boundary integrity
