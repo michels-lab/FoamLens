@@ -32,7 +32,7 @@ for(const q of [
  {original:'snappy-advanced',stls:[cube(.25,.75)],background:19683,retainedVolume:.875,areas:[1.5],advanced:true}
 ]){
  const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
- const settings={...adv,snapEnabled:true,...(q.advanced?{boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}]}:{})};
+ const settings={...adv,snapEnabled:true,layerSettings:{...adv.layerSettings,finalLayerThickness:q.advanced?.25:.3},...(q.advanced?{boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}]}:{})};
  const v=api.recover(input,q.stls.map(api.bounds),cfg,settings,null,true);
  assert(v.nativeEligible);assert.equal(v.plan.cellCount,q.background);assert.deepEqual(v.settings.inside,cfg.inside);
  assert.equal(v.settings.snapEnabled,true);assert.deepEqual(v.settings.layerSettings,settings.layerSettings);
