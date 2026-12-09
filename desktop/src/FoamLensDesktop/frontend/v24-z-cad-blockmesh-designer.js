@@ -471,6 +471,18 @@ function cmbLayerRecoveryEvidence(r){
  if(!rows)return null;
  return {zeroExtrusion:rows.every(v=>v.averageLayers===0),peakLowWeightFaces:Number.isSafeInteger(peak)&&peak>=0?peak:null}
 }
+// Mean layers and mean thickness are NOT per-face coverage. Distinguish
+// omitted patches and partial retention, even when checkMesh reports Mesh OK.
+function cmbLayerRetentionStatus(r){
+ const targets=Object.entries(r?.requestedSurfaceLayers||{});
+ if(!targets.length)return {status:'not-requested',missing:[],partial:[],coverageCertified:false};
+ if(r.layerStageEnabled===false)return {status:'not-executed',missing:[],partial:[],coverageCertified:false};
+ const rows=cmbFinalLayerSummary(r);
+ if(!rows)return {status:'unavailable',missing:targets.map(([name])=>name),partial:[],coverageCertified:false};
+ const missing=rows.filter(v=>v.averageLayers<=0||v.thicknessM<=0).map(v=>v.name);
+ const partial=rows.filter(v=>v.averageLayers>0&&v.thicknessM>0&&v.averageLayers<v.target).map(v=>v.name);
+ return {status:missing.length===rows.length?'zero-extrusion':missing.length||partial.length?'partial-retention':'mean-target-reported',missing,partial,coverageCertified:false}
+}
 function cmbLayerReceiptMatches(payload,r){
  const expected=Object.fromEntries((payload.snappy?.surfaceSettings||[]).filter(v=>v.layers>0).map(v=>['flSurface_'+String(v.id).padStart(3,'0'),v.layers]));
  const sizing=payload.snappy?.layerSettings,reported=r.requestedLayerSettings;
@@ -744,6 +756,9 @@ function cmbMount(){
    const requestedLayers=Object.entries(r.requestedSurfaceLayers||{});if(requestedLayers.length)el('cmbNativeStatus').textContent+=' · '+cgUi('Requested layers (coverage unverified): ','Capas solicitadas (cobertura sin verificar): ')+requestedLayers.map(([name,n])=>name+': '+n).join(' | ');
    const finalLayers=cmbFinalLayerSummary(r);if(requestedLayers.length){el('cmbNativeStatus').textContent+=' · '+(r.layerStageEnabled===false?cgUi('Layers not executed in this diagnostic prefix.','Capas no ejecutadas en este prefijo diagnóstico.'):finalLayers?cgUi('Final native mean layers: ','Capas medias finales nativas: ')+finalLayers.map(v=>v.name+': '+v.averageLayers+' / '+v.target+' · '+v.faces+' '+cgUi('faces','caras')+' · '+v.thicknessM+' m · '+v.thicknessPercent+'% '+cgUi('thickness','espesor')).join(' | ')+'. '+cgUi('Thickness percentage is not face coverage.','El porcentaje de espesor no es cobertura de caras.'):cgUi('Final layer table unavailable; extrusion unverified.','Tabla final de capas no disponible; extrusión sin verificar.'))}
    const layerRecovery=cmbLayerRecoveryEvidence(r);if(layerRecovery?.zeroExtrusion){el('cmbNativeStatus').textContent+=' · '+cgUi('No layers retained. Mesh OK is not extrusion success.','No se conservaron capas. Mesh OK no implica extrusión exitosa.');if(layerRecovery.peakLowWeightFaces>0)el('cmbNativeStatus').textContent+=' · '+cgUi('Peak low-weight faces during attempted extrusion (<0.05): ','Máximo de caras con bajo peso durante el intento de extrusión (<0.05): ')+layerRecovery.peakLowWeightFaces+'. '+cgUi('For a separate run, compare explicit absolute thickness or layer feature angle if physically appropriate; keep the quality threshold unchanged.','En otra ejecución, compara espesor absoluto o ángulo de arista de capas explícitos si son físicamente apropiados; conserva el umbral de calidad.') }
+   const retention=cmbLayerRetentionStatus(r);
+   if(retention.status==='partial-retention')el('cmbNativeStatus').textContent+=' · '+cgUi('Incomplete layer retention; not solver-ready for the requested layer configuration.','Retención incompleta de capas; no apta para solver con la configuración solicitada.')+' '+[...retention.missing,...retention.partial].join(', ');
+   if(retention.status==='mean-target-reported')el('cmbNativeStatus').textContent+=' · '+cgUi('Requested mean layers reported, but per-face coverage is not certified.','Capas medias solicitadas reportadas, pero la cobertura por cara no está certificada.');
    const defects=cmbSnappyDefects(r);if(defects?.concaveCells!=null)el('cmbNativeStatus').textContent+=' · '+cgUi('Native concave cells: ','Celdas cóncavas nativas: ')+defects.concaveCells.toLocaleString()+' · '+cgUi('For a separate comparison, consider uniform background + explicit sharp-edge snap if eligible; preserve this failed result first.','Para una comparación separada, considera fondo uniforme + ajuste explícito de aristas si es compatible; conserva primero este resultado fallido.');
    el('cmbNativeLogs').textContent=[r.stderr,r.stdout,r.blockMeshLog,r.surfaceCheckLog,r.snappyLog,r.checkMeshLog,r.splitLog].filter(Boolean).join('\n\n');
   }catch(e){if(token===undefined||token===revision)el('cmbNativeStatus').textContent=e.message}finally{nativeTask=null;buttons()}};

@@ -559,20 +559,29 @@ if(suite!="core"){
   }
  }
 }
+// Exact invariant: only the explicit layer sizing mode and two physical
+// thickness settings may change. The previous relative configuration stays.
+string AbsoluteLayerSizing(string dictionary){
+ if(!dictionary.Contains("relativeSizes true;")||!dictionary.Contains("finalLayerThickness 0.25;")||
+    !Regex.IsMatch(dictionary,@"minThickness 0\.1(?:0+1)?;"))throw new InvalidOperationException("Unexpected baseline relative layer sizing");
+ return Regex.Replace(dictionary.Replace("relativeSizes true;","relativeSizes false;",StringComparison.Ordinal).Replace("finalLayerThickness 0.25;","finalLayerThickness 0.00390625;",StringComparison.Ordinal),@"minThickness 0\.1(?:0+1)?;","minThickness 0.0009765625;");
+}
 // Run the production recovery planner against the actual original STL bytes
 // and retained point. Original strict tests above are NEVER replaced.
 if(suite!="core"&&args.Length>3){
  using var fixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
  var alternatives=fixtures.RootElement.EnumerateArray().Where(v=>v.TryGetProperty("original",out _)).ToArray();
- if(alternatives.Length!=4)throw new InvalidOperationException("Expected three same-input and one explicit angle alternative");
+ if(alternatives.Length!=5)throw new InvalidOperationException("Expected three same-input and two explicit layer alternatives");
  var originals=new HashSet<string>(StringComparer.Ordinal);
  foreach(var fixture in alternatives){
   var original=fixture.GetProperty("original").GetString()!;
   var name=fixture.GetProperty("name").GetString()!;
   bool changedAngle=fixture.TryGetProperty("changedLayerFeatureAngle",out var angle);
+  bool absolute=fixture.TryGetProperty("changedAbsoluteSizing",out var absoluteFlag)&&absoluteFlag.GetBoolean();
+  if(absolute&&!changedAngle)throw new InvalidOperationException("Absolute sizing alternative must preserve explicit angle.");
   if(original is not ("snappy" or "snappy-multi" or "snappy-advanced")||
      (changedAngle&&(original!="snappy-advanced"||angle.GetInt32()!=100))||
-     name!=original+"-same-input-recovery"+(changedAngle?"-angle100":"")||!originals.Add(name))
+     name!=original+"-same-input-recovery"+(absolute?"-absolute-small":changedAngle?"-angle100":"")||!originals.Add(name))
       throw new InvalidOperationException("Invalid same-input recovery fixture");
   await Scenario(name,async()=>{
    var initial=originalSnappyRequests[original];var cfg=fixture.GetProperty("payload");
@@ -583,14 +592,17 @@ if(suite!="core"&&args.Length>3){
    if(changedAngle){
     var baseline=alternatives.Single(v=>v.GetProperty("name").GetString()==original+"-same-input-recovery").GetProperty("payload");
     var (baseRecoveryDict,baseRecoveryStls)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
+    var expectedAlternative=baseRecoveryDict.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal);
+    if(absolute)expectedAlternative=AbsoluteLayerSizing(expectedAlternative);
     if(!baseRecoveryDict.Contains("featureAngle 60;")||
-       nextDict!=baseRecoveryDict.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal)||
+       nextDict!=expectedAlternative||
        NativeCartesianMesh.Build(cfg).Dictionary!=NativeCartesianMesh.Build(baseline).Dictionary||
        baseRecoveryStls.Count!=nextStls.Count||baseRecoveryStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes)))
         throw new InvalidOperationException("Angle experiment changed more than the layer feature angle");
    }
    var expectedLayerControls=Regex.Match(baseDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value;
    if(changedAngle)expectedLayerControls=expectedLayerControls.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal);
+   if(absolute)expectedLayerControls=AbsoluteLayerSizing(expectedLayerControls);
    if(cells1!=fixture.GetProperty("background").GetInt64()||
       baseStls.Count!=nextStls.Count||baseStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
       !s.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()).SequenceEqual(next.GetProperty("inside").EnumerateArray().Select(v=>v.GetDouble()))||
@@ -637,7 +649,7 @@ if(suite!="core"&&args.Length>3){
    var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
    var layers=NativeCartesianMesh.FinalLayerEvidence(0,File.ReadAllText(Path.Combine(dir,"generation.log")),requested);
    var layerStatus=requested.Count==0?"not-requested":layers is null?"unavailable":layers.Any(x=>x.Value.AverageLayers<=0||x.Value.ThicknessM<=0)?"zero-extrusion":"positive-extrusion";
-   var evidence=new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,layerFeatureAngle=changedAngle?100:60,volume,patchAreas,layers,layerStatus,qualityCertified=false,physicalOwnerAcceptance=false};
+   var evidence=new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,layerFeatureAngle=changedAngle?100:60,relativeLayerSizing=!absolute,absoluteSizingM=absolute?(double?)0.00390625:null,volume,patchAreas,layers,layerStatus,qualityCertified=false,physicalOwnerAcceptance=false};
    string json=JsonSerializer.Serialize(evidence);
    File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),json);
    Console.WriteLine("SAME_INPUT_RECOVERY "+name+" "+json);

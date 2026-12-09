@@ -451,3 +451,17 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  assert(src.includes("el('cmbRecoveryRetainedPoint').checked"));
 }
 console.log('Refinement-only retained-point plane avoidance: same coordinates, required planes, resolution, layer settings and budget PASS');
+
+{
+ const classify=new Function(src.slice(src.indexOf('function cmbFinalLayerSummary('),src.indexOf('function cmbLayerReceiptMatches('))+';return cmbLayerRetentionStatus')();
+ const positive={faces:96,averageLayers:1,thicknessM:.00390625,thicknessPercent:100};
+ const base={layerStageEnabled:true,requestedSurfaceLayers:{a:1,b:1},finalSurfaceLayerEvidence:{a:positive,b:{...positive,averageLayers:0,thicknessM:0,thicknessPercent:0}}};
+ assert.deepEqual(classify(base),{status:'partial-retention',missing:['b'],partial:[],coverageCertified:false});
+ assert.deepEqual(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:{...positive,averageLayers:.5}}}),{status:'partial-retention',missing:[],partial:['b'],coverageCertified:false});
+ assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:positive}}).status,'mean-target-reported');
+ assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:positive}}).coverageCertified,false);
+ assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:{...positive,thicknessM:0},b:{...positive,thicknessM:0}}}).status,'zero-extrusion');
+ assert.equal(classify({...base,layerStageEnabled:false}).status,'not-executed');
+ assert.equal(classify({...base,finalSurfaceLayerEvidence:null}).status,'unavailable');
+ assert.equal(classify({}).status,'not-requested');
+}

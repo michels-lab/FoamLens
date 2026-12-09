@@ -46,6 +46,14 @@ for(const q of [
  assert(baseline);const b=baseline.payload;
  recoveryFixtures.push({...baseline,name:'snappy-advanced-same-input-recovery-angle100',changedLayerFeatureAngle:100,payload:{...b,snappy:{...b.snappy,layerSettings:{...b.snappy.layerSettings,relativeSizes:true,featureAngle:100}}}});
 }
+// The earlier relative sizing failed at both feature angles. Keep the exact
+// recovered background and 100-degree controls; test one smaller absolute
+// thickness in meters (1/8 of nominal 1/32 m L2 spacing, not a new default).
+{
+ const baseline=recoveryFixtures.find(x=>x.name==='snappy-advanced-same-input-recovery-angle100');
+ assert(baseline);const b=baseline.payload;
+ recoveryFixtures.push({...baseline,name:'snappy-advanced-same-input-recovery-absolute-small',changedLayerFeatureAngle:100,changedAbsoluteSizing:true,payload:{...b,snappy:{...b.snappy,layerSettings:{...b.snappy.layerSettings,relativeSizes:false,finalLayerThickness:.00390625,minThickness:.0009765625}}}});
+}
 const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
  const plan=api.regions(input,f.solids,'background',.125);
  assert(plan.nativeEligible);assert.deepEqual(plan.plan.zoneCells,f.expected);assert.deepEqual(plan.volumes,f.volumes);
