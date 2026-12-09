@@ -170,9 +170,9 @@ console.log('Incremental explicit workspace restore and bounded synthetic profil
 
 
 async function testProtectedSessionTransaction(){
- const a=sessionSource.indexOf('function flSessionTryRestore(){'),b=sessionSource.indexOf('function flSessionPatchNavigation(',a);
+ const a=session.indexOf('function flSessionTryRestore(){'),b=session.indexOf('function flSessionPatchNavigation(',a);
  assert(a>=0&&b>a);
- const source=sessionSource.slice(a,b);
+ const source=session.slice(a,b);
  function fixture(payload={activeMode:'field',fieldSelection:{fieldName:'T',component:'value',time:9.8}},options={}){
    const state={saves:0,events:0,clears:0,attempts:0,ready:true,match:true};
    let settle,fail;
@@ -209,7 +209,7 @@ async function testProtectedSessionTransaction(){
  for(const opts of [{throws:true},{rejectSync:true}]){
    const {api,state,payload}=fixture(undefined,opts);assert(!api.try());assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
  }
- assert(recoverySource.includes('foamlens-session-recovery-status'));assert(recoverySource.includes('flRecoveryRetry'));assert(recoverySource.includes('retryPending?.()'))
+ assert(recovery.includes('foamlens-session-recovery-status'));assert(recovery.includes('flRecoveryRetry'));assert(recovery.includes('retryPending?.()'))
 }
 
 testProtectedSessionTransaction().then(()=>console.log('Protected saved-session transaction and manual retry PASS')).catch(e=>{console.error(e);process.exitCode=1});
