@@ -472,7 +472,7 @@ if(suite!="core")await Scenario("snappy-conformal-protected-multi",async()=>{
 // approximation. The original strict local/refined gates below are unchanged.
 if(suite!="core"&&args.Length>3){
  using var recoveryFixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
- if(recoveryFixtures.RootElement.GetArrayLength()!=8)throw new InvalidOperationException("Expected four existing, three same-input and one explicit angle alternative");
+ ValidateRecoveryManifest(recoveryFixtures.RootElement);
  var seenRecovery=new HashSet<string>(StringComparer.Ordinal);
  foreach(var fixture in recoveryFixtures.RootElement.EnumerateArray().Where(v=>!v.TryGetProperty("original",out _))){
   string name=fixture.GetProperty("name").GetString()??"";
@@ -559,6 +559,23 @@ if(suite!="core"){
   }
  }
 }
+// Validate identity, not only cardinality. The generator and the native
+// runner must agree before any expensive native scenario can be skipped.
+void ValidateRecoveryManifest(JsonElement root){
+ string[] expected={"recovery-planner-single","recovery-planner-multi","recovery-planner-offset","recovery-planner-balanced","snappy-same-input-recovery","snappy-multi-same-input-recovery","snappy-advanced-same-input-recovery","snappy-advanced-same-input-recovery-angle100","snappy-advanced-same-input-recovery-absolute-small"};
+ if(root.ValueKind!=JsonValueKind.Array)throw new InvalidOperationException("Recovery fixture manifest is not an array");
+ var actual=root.EnumerateArray().Select(v=>v.GetProperty("name").GetString()??"").ToArray();
+ if(actual.Length!=expected.Length||!new HashSet<string>(actual,StringComparer.Ordinal).SetEquals(expected))
+  throw new InvalidOperationException("Recovery fixture identity mismatch: "+string.Join(",",actual));
+ foreach(var v in root.EnumerateArray()){
+  string name=v.GetProperty("name").GetString()!;
+  bool sameInput=name.StartsWith("snappy-",StringComparison.Ordinal);
+  if(v.TryGetProperty("original",out _)!=sameInput||
+     v.TryGetProperty("changedAbsoluteSizing",out _)!=name.EndsWith("-absolute-small",StringComparison.Ordinal)||
+     v.TryGetProperty("changedLayerFeatureAngle",out _)!=(name.EndsWith("-angle100",StringComparison.Ordinal)||name.EndsWith("-absolute-small",StringComparison.Ordinal)))
+   throw new InvalidOperationException("Recovery fixture classification mismatch: "+name);
+ }
+}
 // Exact invariant: only the explicit layer sizing mode and two physical
 // thickness settings may change. The previous relative configuration stays.
 string AbsoluteLayerSizing(string dictionary){
@@ -570,6 +587,7 @@ string AbsoluteLayerSizing(string dictionary){
 // and retained point. Original strict tests above are NEVER replaced.
 if(suite!="core"&&args.Length>3){
  using var fixtures=JsonDocument.Parse(File.ReadAllText(args[3]));
+ ValidateRecoveryManifest(fixtures.RootElement);
  var alternatives=fixtures.RootElement.EnumerateArray().Where(v=>v.TryGetProperty("original",out _)).ToArray();
  if(alternatives.Length!=5)throw new InvalidOperationException("Expected three same-input and two explicit layer alternatives");
  var originals=new HashSet<string>(StringComparer.Ordinal);
@@ -598,7 +616,7 @@ if(suite!="core"&&args.Length>3){
        nextDict!=expectedAlternative||
        NativeCartesianMesh.Build(cfg).Dictionary!=NativeCartesianMesh.Build(baseline).Dictionary||
        baseRecoveryStls.Count!=nextStls.Count||baseRecoveryStls.Any(v=>!nextStls.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes)))
-        throw new InvalidOperationException("Angle experiment changed more than the layer feature angle");
+        throw new InvalidOperationException("Layer experiment changed outside its explicit angle/sizing parameters");
    }
    var expectedLayerControls=Regex.Match(baseDict,@"addLayersControls\s*\{.*?nLayerIter 50; \}",RegexOptions.Singleline).Value;
    if(changedAngle)expectedLayerControls=expectedLayerControls.Replace("featureAngle 60;","featureAngle 100;",StringComparison.Ordinal);

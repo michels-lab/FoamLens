@@ -12,6 +12,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
+      - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -39,6 +40,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
+      - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -72,6 +74,8 @@ jobs:
         run: node desktop/tests/cad-assembly-visibility.test.cjs
       - name: OpenFOAM Foundation vs .com staging of original physical STL surfaces and geometry references
         run: node desktop/tests/cad-openfoam-staging.test.cjs
+      - name: Native recovery fixture producer and consumer manifest contract
+        run: node desktop/tests/cad-recovery-manifest.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Case Builder Foundation draft and boundary integrity
