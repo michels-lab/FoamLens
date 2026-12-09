@@ -2,6 +2,7 @@
 
 const flSessionKey='foamlens.session.v1';
 let flSessionRestoring=false,flSessionFieldRestoring=false,flSessionInstalled=false,flSessionPending=null,flSessionSaveTimer=null,flSessionObserver=null,flSessionLastRestorePromise=Promise.resolve(false),flSessionRestoreGeneration=0,flSessionLastReplayStatus='idle';
+let flSessionAutoRestoreToken=null,flSessionAutoRestoreBlocked=false;
 
 function flSessionLoad(){
   try{
@@ -19,7 +20,8 @@ function flSessionContextSnapshot(){
 }
 function flSessionFieldSelectionSnapshot(){
   const field=document.getElementById('fvField'),component=document.getElementById('fvComponent');
-  const time=Number(fvState?.time);
+  const rawTime=fvState?.time;
+  const time=typeof rawTime==='number'||(typeof rawTime==='string'&&rawTime.trim()!=='')?Number(rawTime):NaN;
   return{
     fieldName:String(field?.value||fvState?.fieldName||''),
     component:String(component?.value||fvState?.component||'value'),
@@ -38,7 +40,9 @@ function flSessionSnapshot(){
   }
 }
 function flSessionSaveNow(){
-  if(flSessionRestoring||flSessionFieldRestoring)return false;
+  if(flSessionRestoring||flSessionFieldRestoring||window.FoamLensMetadataReloading)return false;
+  // An empty startup must not replace a saved session while its original cases are absent.
+  if(flSessionPending)return false;
   try{localStorage.setItem(flSessionKey,JSON.stringify(flSessionSnapshot()));return true}catch{return false}
 }
 function flSessionScheduleSave(){
@@ -48,8 +52,8 @@ function flSessionScheduleSave(){
 function flSessionFindCase(saved){
   if(!saved||!Array.isArray(cases)||!cases.length)return null;
   const root=String(saved.caseRoot||''),name=String(saved.caseName||'');
-  return cases.find(c=>root&&String(c?.rootPath||'')===root)||
-    cases.find(c=>name&&String(c?.name||'')===name)||null
+  const matches=cases.filter(c=>root?String(c?.rootPath||'')===root:name&&String(c?.name||'')===name);
+  return matches.length===1?matches[0]:null
 }
 function flSessionHasWorkspaceData(){
   return !!((Array.isArray(cases)&&cases.length)||(Array.isArray(series)&&series.length)||document.body.classList.contains('hasWorkspaceData'))
@@ -69,23 +73,30 @@ function flSessionRestoreFieldSelection(saved){
     try{
       fvRefreshSelectors(false);
       const field=document.getElementById('fvField'),requestedField=String(saved.fieldName||'');
-      if(requestedField&&field&&[...field.options].some(o=>o.value===requestedField))field.value=requestedField;
+      if(!requestedField||!field||![...field.options].some(o=>o.value===requestedField))return false;
+      field.value=requestedField;
       const group=typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null;
       const component=document.getElementById('fvComponent');
       if(component&&group&&typeof fvFieldComponents==='function'){
         const requestedComponent=String(saved.component||'value');
         component.innerHTML=fvFieldComponents(group).map(o=>'<option value="'+o.v+'">'+fvEsc(o.t)+'</option>').join('');
-        if([...component.options].some(o=>o.value===requestedComponent))component.value=requestedComponent
+        if(![...component.options].some(o=>o.value===requestedComponent))return false;
+        component.value=requestedComponent
       }
-      const times=(group?.times||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
+      if(!component||!group||typeof fvFieldComponents!=='function')return false;
+      // Use the same physical-time normalization and sorted indices as fvLoadFrame.
+      const physical=value=>typeof value==='number'?value:typeof value==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())?Number(value):NaN;
+      const normalize=typeof fvRegionPhysicalTime==='function'?fvRegionPhysicalTime:physical;
+      const times=(group?.times||[]).map(normalize).filter(Number.isFinite).sort((a,b)=>a-b);
       if(!times.length)return false;
-      const requestedTime=Number(saved.time);let index=0;
-      if(Number.isFinite(requestedTime)){
-        let distance=Infinity;
-        for(let i=0;i<times.length;i++){const d=Math.abs(times[i]-requestedTime);if(d<distance){distance=d;index=i}}
-      }
+      const rawTime=saved.time;
+      const requestedTime=physical(rawTime);let index=0;
+      // Never substitute a nearby or missing physical time for the saved frame.
+      if(!Number.isFinite(requestedTime))return false;
+      index=times.indexOf(requestedTime);
+      if(index<0)return false;
       await fvLoadFrame(index);
-      return String(fvState?.fieldName||'')===String(field?.value||'')
+      return String(fvState?.fieldName||'')===requestedField&&String(fvState?.component||'')===String(saved.component||'value')&&fvState?.time===requestedTime
     }catch(e){
       console.warn('Session Field selection restore failed',e);return false
     }finally{flSessionFieldRestoring=false}
@@ -147,17 +158,49 @@ function flSessionRestoreSnapshot(payload,{force=false}={}){
   return true
 }
 function flSessionTryRestore(){
-  if(!flSessionPending)return false;
+  if(!flSessionPending||flSessionAutoRestoreToken||flSessionAutoRestoreBlocked)return false;
   if(!flSessionHasWorkspaceData())return false;
-  const pending=flSessionPending;flSessionPending=null;
-  const restored=flSessionRestoreSnapshot(pending);
-  if(!restored)flSessionPending=pending;
-  else flSessionSaveNow();
-  return restored
+  // Wait for the exact saved context case, rather than accidentally selecting
+  // a different imported case with the same display name.
+  if((flSessionPending.context?.caseRoot||flSessionPending.context?.caseName)&&!flSessionFindCase(flSessionPending.context))return false;
+  const pending=flSessionPending,token={};
+  flSessionAutoRestoreToken=token;
+  // Keep the original snapshot protected from autosave until actual replay
+  // settles. A failure must remain recoverable, not consume the saved session.
+  const finish=complete=>{
+    if(flSessionAutoRestoreToken!==token)return;
+    flSessionAutoRestoreToken=null;
+    if(flSessionPending!==pending){flSessionNotifyRecovery();return}
+    flSessionAutoRestoreBlocked=!complete;
+    if(complete){
+      flSessionPending=null;
+      if(!flSessionSaveNow()){flSessionPending=pending;flSessionAutoRestoreBlocked=true}
+    }
+    flSessionNotifyRecovery()
+  };
+  try{
+    if(!flSessionRestoreSnapshot(pending)){finish(false);return false}
+    const generation=flSessionRestoreGeneration;
+    const needsFrame=pending.activeMode==='field'&&!!pending.fieldSelection?.fieldName;
+    Promise.resolve(flSessionLastRestorePromise).then(frame=>{
+      finish(generation===flSessionRestoreGeneration&&(!needsFrame||frame===true))
+    },()=>finish(false));
+    flSessionNotifyRecovery();
+    return true
+  }catch(e){console.warn('Saved session recovery failed',e);finish(false);return false}
+}
+function flSessionNotifyRecovery(){
+  document.dispatchEvent(new CustomEvent('foamlens-session-recovery-status'))
+}
+function flSessionRetryPending(){
+  if(!flSessionPending||flSessionAutoRestoreToken)return false;
+  flSessionAutoRestoreBlocked=false;return flSessionTryRestore()
 }
 function flSessionClear(){
   clearTimeout(flSessionSaveTimer);flSessionPending=null;
+  flSessionAutoRestoreToken=null;flSessionAutoRestoreBlocked=false;++flSessionRestoreGeneration;
   try{localStorage.removeItem(flSessionKey)}catch{}
+  flSessionNotifyRecovery()
 }
 function flSessionPatchNavigation(){
   const prevSetAppMode=setAppMode;
@@ -195,6 +238,8 @@ function flSessionInstall(){
     restoreSnapshot:flSessionRestoreSnapshot,
     restoreStored:(options={})=>{const saved=flSessionLoad();return saved?flSessionRestoreSnapshot(saved,options):false},
     tryRestore:flSessionTryRestore,
+    retryPending:flSessionRetryPending,
+    recoveryStatus:()=>flSessionAutoRestoreToken?'restoring':flSessionAutoRestoreBlocked?'blocked':flSessionPending?'pending':'idle',
     clear:flSessionClear,
     pending:()=>!!flSessionPending,
     whenRestored:()=>flSessionLastRestorePromise,

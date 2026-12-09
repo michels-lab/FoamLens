@@ -753,6 +753,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/session-persistence.test.cjs
 
+      - name: Test durable workspace metadata bridge and recovery
+        shell: pwsh
+        run: node desktop/tests/workspace-recovery.test.cjs
+
       - name: Test contextual help and resizable workspace
         shell: pwsh
         run: node desktop/tests/context-help-resize.test.cjs
@@ -821,6 +825,13 @@ jobs:
           dotnet restore desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           dotnet publish desktop/src/FoamLensDesktop/FoamLensDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o artifacts/publish
           Copy-Item artifacts/publish/FoamLens.exe "artifacts/FoamLens-Portable-v$v.exe"
+
+      - name: Run actual packaged native workspace metadata self-test
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path "artifacts/publish/FoamLens.exe").Path
+          $p=Start-Process -FilePath $exe -ArgumentList "--workspace-metadata-self-test" -PassThru -Wait
+          if($p.ExitCode -ne 0){throw "Native durable workspace metadata self-test failed"}
 
       - name: Smoke-test packaged FoamLens executable
         shell: pwsh
@@ -1010,6 +1021,53 @@ jobs:
             Write-Host '-------------------------------------------'
           } else {
             throw 'FoamLens installed smoke log was not created.'
+          }
+
+
+          # New #422: isolated actual WebView2 state survives profile deletion
+          # and falls back to previous verified native generation on corruption.
+          $id=[Guid]::NewGuid().ToString('N')
+          $env:FOAMLENS_RECOVERY_SMOKE_ID=$id
+          $root=Join-Path ([IO.Path]::GetTempPath()) "FoamLens-Recovery-Smoke-$id"
+          function Invoke-RecoverySmoke($exe,$mode){
+            $p=Start-Process -FilePath $exe -ArgumentList $mode -PassThru
+            if(-not $p.WaitForExit(60000)){try{$p.Kill($true)}catch{};throw "Workspace recovery fixture timed out"}
+            if($p.ExitCode -ne 0){throw "Workspace recovery fixture failed: $mode"}
+          }
+          function Remove-RecoveryProfile {
+            $profile=Join-Path $root 'WebView2'
+            if(-not(Test-Path -LiteralPath $profile)){throw 'Synthetic WebView2 profile not found'}
+            # The exited host may leave a short-lived browser process/file lock.
+            # Wait only for the GUID-owned directory; never kill other WebView2 processes.
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            $lastErrorType='none'
+            while(Test-Path -LiteralPath $profile){
+              try{Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
+              catch{$lastErrorType=$_.Exception.GetType().Name}
+              if(-not(Test-Path -LiteralPath $profile)){break}
+              if($clock.Elapsed.TotalSeconds -ge 30){throw "Synthetic WebView2 profile was not removed after bounded cleanup ($lastErrorType)"}
+              Start-Sleep -Milliseconds 250
+            }
+            if(Test-Path -LiteralPath $profile){throw 'Synthetic WebView2 profile was not removed'}
+            Write-Host "Synthetic recovery profile removal verified in $($clock.ElapsedMilliseconds) ms"
+          }
+          try {
+            if(Test-Path -LiteralPath $root){throw 'Unexpected reused recovery fixture'}
+            $portable=(Resolve-Path 'artifacts/publish/FoamLens.exe').Path
+            Invoke-RecoverySmoke $portable '--workspace-recovery-seed'
+            Remove-RecoveryProfile
+            Invoke-RecoverySmoke $installedExe '--workspace-recovery-verify'
+            $key='foamlens.workspace.recovery.v1'
+            $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($key)))
+            $current=Join-Path (Join-Path $root 'WorkspaceMetadata') "$hash.json"
+            if(-not(Test-Path -LiteralPath "$current.previous")){throw 'Verified previous generation absent'}
+            [IO.File]::WriteAllText($current,'synthetic-corruption')
+            Remove-RecoveryProfile
+            Invoke-RecoverySmoke $installedExe '--workspace-recovery-previous'
+            Write-Host 'Actual portable-to-installed workspace metadata recovery after profile removal and checksum corruption PASS'
+          } finally {
+            Remove-Item Env:FOAMLENS_RECOVERY_SMOKE_ID -ErrorAction SilentlyContinue
+            if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
           }
 
           $uninstaller=Join-Path $installDir 'unins000.exe'

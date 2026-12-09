@@ -46,6 +46,7 @@
     <EmbeddedResource Include="NativeCadOcctFreecad.py">
       <LogicalName>FoamLens.NativeCadOcctFreecad.py</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="WorkspaceMetadataBootstrap.js" LogicalName="FoamLens.WorkspaceMetadataBootstrap.js" />
     <EmbeddedResource Include="AppBundle.zip">
       <LogicalName>FoamLensDesktop.AppBundle.zip</LogicalName>
     </EmbeddedResource>

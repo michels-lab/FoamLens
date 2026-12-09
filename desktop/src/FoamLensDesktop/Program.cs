@@ -18,6 +18,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--workspace-metadata-self-test", StringComparer.Ordinal))
+        {
+            NativeWorkspaceMetadata.SelfTest();
+            return;
+        }
         if (args.Any(arg => string.Equals(arg, "--temporal-cache-self-test", StringComparison.OrdinalIgnoreCase)))
         {
             NativeTemporalCache.RunSelfTestAsync().GetAwaiter().GetResult();
@@ -60,9 +65,10 @@ internal static class Program
             string.Equals(arg, "--developer-audit-smoke-test", StringComparison.OrdinalIgnoreCase));
         var smokeTest = args.Any(arg =>
             string.Equals(arg, "--smoke-test", StringComparison.OrdinalIgnoreCase));
-        using var form = new FoamLensForm(smokeTest || developerSmoke, developerSmoke);
+        var recoverySmoke = args.SingleOrDefault(arg => arg is "--workspace-recovery-seed" or "--workspace-recovery-verify" or "--workspace-recovery-previous");
+        using var form = new FoamLensForm(smokeTest || developerSmoke || recoverySmoke is not null, developerSmoke, recoverySmoke);
         Application.Run(form);
-        if (smokeTest || developerSmoke)
+        if (smokeTest || developerSmoke || recoverySmoke is not null)
             Environment.ExitCode = form.SmokeTestExitCode;
     }
 }
@@ -78,6 +84,17 @@ internal sealed class FoamLensForm : Form
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _operations = new(StringComparer.Ordinal);
     private long _tokenSequence;
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+    private NativeWorkspaceMetadata? _workspaceMetadata;
+    private string? _workspaceMetadataSmokeRoot;
+    private string? _workspaceBrowserSmokeRoot;
+    private readonly string? _workspaceRecoverySmoke;
+    private string? _workspaceRecoveryFixtureRoot;
+    private string? _metadataBootstrapId;
+    private string? _metadataBootstrapSource;
+    private bool _metadataNavigationAllowed = true;
+    private bool _metadataRefreshing;
+    private bool _metadataClosing;
+    private bool _metadataCloseApproved;
     private static readonly Uri LatestReleaseApi = new("https://api.github.com/repos/michels-lab/FoamLens/releases/latest");
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private int _updateCheckInProgress;
@@ -122,10 +139,17 @@ internal sealed class FoamLensForm : Form
 
     public int SmokeTestExitCode { get; private set; }
 
-    public FoamLensForm(bool smokeTest = false, bool developerAuditSmoke = false)
+    public FoamLensForm(bool smokeTest = false, bool developerAuditSmoke = false, string? workspaceRecoverySmoke = null)
     {
         _smokeTest = smokeTest;
         _developerAuditSmoke = developerAuditSmoke;
+        _workspaceRecoverySmoke = workspaceRecoverySmoke;
+        if (workspaceRecoverySmoke is not null)
+        {
+            if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("FOAMLENS_RECOVERY_SMOKE_ID"), "N", out var fixtureId))
+                throw new InvalidOperationException("Workspace recovery smoke requires a synthetic GUID fixture.");
+            _workspaceRecoveryFixtureRoot = Path.Combine(Path.GetTempPath(), "FoamLens-Recovery-Smoke-" + fixtureId.ToString("N"));
+        }
         SmokeTestExitCode = smokeTest ? 1 : 0;
         Text = DeveloperEdition ? "FoamLens Developer · Diagnostic Edition" : "FoamLens Desktop";
         var executableIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -136,6 +160,7 @@ internal sealed class FoamLensForm : Form
         BackColor = Color.FromArgb(8, 17, 28);
         Controls.Add(_web);
         Shown += async (_, _) => await InitializeAsync();
+        FormClosing += OnWorkspaceMetadataClosing;
     }
 
     private bool _viewFullscreen;
@@ -191,9 +216,15 @@ internal sealed class FoamLensForm : Form
             var isolatedG56Smoke = _smokeTest && string.Equals(
                 Environment.GetEnvironmentVariable("FOAMLENS_SMOKE_TIMESERIES_B13"),
                 "1", StringComparison.Ordinal);
+            // Standard portable/installed acceptance must start independently.
+            // The explicit recovery fixture is the ONLY shared smoke root.
+            _workspaceBrowserSmokeRoot = _smokeTest && _workspaceRecoveryFixtureRoot is null
+                ? Path.Combine(Path.GetTempPath(), "FoamLens-Browser-Smoke-" + Guid.NewGuid().ToString("N")) : null;
             var userData = isolatedG56Smoke
                 ? Path.Combine(originalWebView2Data, "G56-PrivateNumericSmoke")
                 : originalWebView2Data;
+            if (_workspaceBrowserSmokeRoot is not null) userData = Path.Combine(_workspaceBrowserSmokeRoot, "WebView2");
+            if (_workspaceRecoveryFixtureRoot is not null) userData = Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2");
             Directory.CreateDirectory(userData);
 
             // These Chromium switches are intentional: FoamLens performs long scientific
@@ -218,6 +249,26 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            // Durable metadata lives outside Desktop/WebView2, caches and versioned AppRoot.
+            _workspaceMetadataSmokeRoot = _smokeTest ? Path.Combine(Path.GetTempPath(), "FoamLens-Workspace-Smoke-" + Guid.NewGuid().ToString("N")) : null;
+            var metadataRoot = _workspaceRecoveryFixtureRoot is not null ? Path.Combine(_workspaceRecoveryFixtureRoot, "WorkspaceMetadata")
+                : _workspaceMetadataSmokeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductDataFolder, "WorkspaceMetadata", "v1");
+            _workspaceMetadata = new NativeWorkspaceMetadata(metadataRoot);
+            using (var metadataScript = Assembly.GetExecutingAssembly().GetManifestResourceStream("FoamLens.WorkspaceMetadataBootstrap.js") ?? throw new InvalidOperationException("Embedded workspace metadata bootstrap missing"))
+            using (var reader = new StreamReader(metadataScript))
+            {
+                _metadataBootstrapSource = await reader.ReadToEndAsync();
+                await RegisterWorkspaceMetadataBootstrapAsync();
+            }
+            FormClosed += (_, _) =>
+            {
+                if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } }
+                if (_workspaceBrowserSmokeRoot is not null)
+                {
+                    // Release our own handles; never delete originalWebView2Data.
+                    try { _web.Dispose(); Directory.Delete(_workspaceBrowserSmokeRoot, true); } catch { }
+                }
+            };
             _web.CoreWebView2.ContainsFullScreenElementChanged += (_, _) => SetViewFullscreen(_web.CoreWebView2.ContainsFullScreenElement);
 #if FOAMLENS_DEVELOPER
             // Inject the developer-only auditor at document creation.
@@ -240,6 +291,29 @@ internal sealed class FoamLensForm : Form
                     // javascript:, about:, HTTP-local host and invalid URLs.
                     e.Cancel = true;
                     OpenExternal(e.Uri);
+                    return;
+                }
+                // A document-created script contains a point-in-time native
+                // seed. Never reuse that seed on a later reload/navigation.
+                if (!_smokeTest && Uri.TryCreate(e.Uri, UriKind.Absolute, out var navigationUri) && navigationUri.AbsolutePath == "/index.html")
+                {
+                    if (_metadataNavigationAllowed) { _metadataNavigationAllowed = false; return; }
+                    e.Cancel = true;
+                    if (_metadataRefreshing) return;
+                    _metadataRefreshing = true;
+                    var target = e.Uri;
+                    BeginInvoke(new Action(async () =>
+                    {
+                        try
+                        {
+                            if (!await FlushWorkspaceMetadataAsync()) throw new InvalidOperationException("Workspace metadata has pending or blocked writes.");
+                            await RegisterWorkspaceMetadataBootstrapAsync();
+                            _metadataNavigationAllowed = true;
+                            _web.CoreWebView2.Navigate(target);
+                        }
+                        catch { MessageBox.Show(this, "Workspace metadata could not be verified. Export a backup before reopening.", "FoamLens", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                        finally { _metadataRefreshing = false; }
+                    }));
                 }
             };
             _web.CoreWebView2.ProcessFailed += (_, e) =>
@@ -257,7 +331,11 @@ internal sealed class FoamLensForm : Form
 #endif
             };
 
-            if (_smokeTest)
+            if (_workspaceRecoverySmoke is not null)
+            {
+                await RunWorkspaceRecoverySmokeAsync();
+            }
+            else if (_smokeTest)
             {
 #if FOAMLENS_DEVELOPER
                 if (_developerAuditSmoke) await RunDeveloperAuditSmokeAsync();
@@ -288,6 +366,128 @@ internal sealed class FoamLensForm : Form
         }
     }
 
+
+
+    private async Task RegisterWorkspaceMetadataBootstrapAsync()
+    {
+        if (_metadataBootstrapId is not null)
+            _web.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(_metadataBootstrapId);
+        var seed = JsonSerializer.Serialize((_workspaceMetadata ?? throw new InvalidOperationException()).ReadAll(), _json);
+        _metadataBootstrapId = await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+            _metadataBootstrapSource + "(" + seed + ",window);");
+    }
+
+    private async Task<bool> EvaluateWorkspaceBooleanAsync(string expression)
+    {
+        var raw = await _web.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
+            JsonSerializer.Serialize(new { expression, awaitPromise = true, returnByValue = true }));
+        using var doc = JsonDocument.Parse(raw);
+        return !doc.RootElement.TryGetProperty("exceptionDetails", out _) &&
+            doc.RootElement.TryGetProperty("result", out var result) &&
+            result.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    private async Task<bool> FlushWorkspaceMetadataAsync()
+    {
+        if (_web.CoreWebView2 is null || !ExternalNavigationPolicy.IsInternalNavigation(_web.CoreWebView2.Source)) return true;
+        var task = EvaluateWorkspaceBooleanAsync("""
+            (async()=>{if(!window.FoamLensDurableMetadata)return false;
+            window.FoamLensSessionState?.save?.();window.FoamLensWorkspaceRecovery?.save?.();
+            return (await window.FoamLensDurableMetadata.flush())===true})()
+            """);
+        return await task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private async void OnWorkspaceMetadataClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (_smokeTest || _metadataCloseApproved || _web.CoreWebView2 is null || e.CloseReason != CloseReason.UserClosing) return;
+        e.Cancel = true;
+        if (_metadataClosing) return;
+        _metadataClosing = true;
+        try
+        {
+            bool saved = false;
+            try { saved = await FlushWorkspaceMetadataAsync(); } catch { }
+            if (!saved && MessageBox.Show(this,
+                "Some workspace metadata is not verified. Close anyway? Choose No to export a local backup first.",
+                "FoamLens — workspace recovery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            _metadataCloseApproved = true;
+            Close();
+        }
+        finally { _metadataClosing = false; }
+    }
+
+    private async Task RunWorkspaceRecoverySmokeAsync()
+    {
+        // Actual installed/portable WebView2, only the GUID-owned synthetic profile.
+        // No OpenFOAM path is enumerated and no original profile is deleted.
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args) => completion.TrySetResult(args.IsSuccess);
+        _web.CoreWebView2.NavigationCompleted += Completed;
+        try
+        {
+            _web.CoreWebView2.Navigate("https://foamlens.local/index.html?desktop=1");
+            if (!await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)))
+                throw new InvalidOperationException("Synthetic workspace recovery navigation failed.");
+            var mode = _workspaceRecoverySmoke;
+            string script;
+            if (mode == "--workspace-recovery-seed")
+            {
+                script = """
+                    (async()=>{
+                      const api=window.FoamLensDurableMetadata;
+                      if(!api||!document.getElementById('flWorkspaceRecovery'))return false;
+                      const key='foamlens.workspace.recovery.v1';
+                      const make=projectName=>JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,projectName,
+                        ui:{},cases:[{name:'synthetic',rootPath:'synthetic-reference-only'}],seriesState:[],
+                        findings:{pinned:['synthetic-note'],dismissed:[]},phaseMomentum:{}});
+                      localStorage.setItem(key,make('first'));
+                      if(!await api.flush())return false;
+                      localStorage.setItem(key,make('second'));
+                      if(!await api.flush())return false;
+                      return JSON.parse(localStorage.getItem(key)).projectName==='second'
+                    })()
+                    """;
+            }
+            else
+            {
+                var expected = mode == "--workspace-recovery-previous" ? "first" : "second";
+                script = """
+                    (async()=>{
+                      const api=window.FoamLensDurableMetadata, key='foamlens.workspace.recovery.v1';
+                      if(!api||!window.FoamLensWorkspaceRecovery?.pending?.())return false;
+                      const p=JSON.parse(localStorage.getItem(key)||'null');
+                      if(!p||p.projectName!==EXPECTED||p.cases?.[0]?.rootPath!=='synthetic-reference-only'||p.findings?.pinned?.[0]!=='synthetic-note')return false;
+                      if(PREVIOUS&&api.status().recovered<1)return false;
+                      return await api.flush()
+                    })()
+                    """.Replace("EXPECTED", JsonSerializer.Serialize(expected), StringComparison.Ordinal)
+                       .Replace("PREVIOUS", mode == "--workspace-recovery-previous" ? "true" : "false", StringComparison.Ordinal);
+            }
+            if (!await EvaluateWorkspaceBooleanAsync(script).WaitAsync(TimeSpan.FromSeconds(20)))
+                throw new InvalidOperationException("Synthetic workspace metadata persistence/recovery did not pass.");
+            SmokeTestExitCode = 0;
+        }
+        catch
+        {
+            // Do not log user metadata or paths, even in a synthetic fixture.
+            SmokeTestExitCode = 1;
+        }
+        finally
+        {
+            _web.CoreWebView2.NavigationCompleted -= Completed;
+            // This path owns ONLY the GUID-scoped recovery fixture WebView2.
+            // Dispose before the host exits; CI waits for actual profile removal.
+            try { _web.Dispose(); }
+            catch (Exception ex)
+            {
+                Log("Synthetic workspace recovery WebView2 disposal failed: " + ex.GetType().Name);
+                SmokeTestExitCode = 1;
+            }
+            BeginInvoke(Close);
+        }
+    }
 
     // Generated ONLY from the actual running packaged WebView2 surface.
     // Screenshots are evidence for independent review, never automatic approval.
@@ -2758,6 +2958,135 @@ internal sealed class FoamLensForm : Form
                         const multiPanelHeight=Number(multiResult?.canvas?.height||0);
                         const multiPanelPixels=multiPanelWidth*multiPanelHeight;
 
+                        // Native exact-pixel export proof: invoke the ordinary figure UI and
+                        // production compositor, encode each real figure, then decode its PNG.
+                        // Downsample ONLY the verification image; never the exported raster.
+                        const hdFigureSources=multiApi.getSources().filter(x=>x.key==='primary'||x.key==='view2');
+                        if(hdFigureSources.length!==2)throw new Error('Exact HD test requires two real 3D sources.');
+                        const hdFigureOriginal=hdFigureSources.map(d=>{const c=document.getElementById(d.canvasId);return {key:d.key,canvasId:d.canvasId,width:c.width,height:c.height}});
+                        const hdFigureEvidence=[];
+                        multiApi.open();
+                        const hdPreset=document.getElementById('mePreset'),hdCustomWidth=document.getElementById('meCustomWidth'),hdCustomHeight=document.getElementById('meCustomHeight');
+                        if(!hdPreset||!hdCustomWidth||!hdCustomHeight)throw new Error('Custom figure controls unavailable.');
+                        const hdDpi=document.getElementById('meMultiPrintDpi');
+                        if(!hdDpi||typeof multiApi.encodePng!=='function')throw new Error('Print density controls or shared PNG encoder unavailable.');
+                        const hdOriginalControls=[hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value];
+                        // Independently inspect actual encoded pHYs; do not use the encoder's own verifier.
+                        const hdReadDensity=async blob=>{
+                          let pos=8,count=0,ppm=null;
+                          while(pos+12<=blob.size){
+                            const d=new DataView(await blob.slice(pos,pos+8).arrayBuffer()),len=d.getUint32(0),type=d.getUint32(4);
+                            if(pos+12+len>blob.size)throw new Error('Truncated PNG chunk');
+                            if(type===0x49444154)break;
+                            if(type===0x70485973){
+                              if(len!==9)throw new Error('Invalid native pHYs length');
+                              const b=new DataView(await blob.slice(pos+8,pos+17).arrayBuffer());
+                              if(b.getUint32(0)!==b.getUint32(4)||b.getUint8(8)!==1)throw new Error('Invalid native pHYs unit or axes');
+                              count++;ppm=b.getUint32(0);
+                            }
+                            pos+=12+len;
+                          }
+                          if(count!==1)throw new Error('Expected one native print-density chunk');
+                          return ppm
+                        };
+                        const hdPhoto300=await multiApi.capturePhoto('A',640,'white',{scale:true,time:true,axes:true,printDpi:300});
+                        if(await hdReadDensity(hdPhoto300.blob)!==11811)throw new Error('Actual individual PNG print density mismatch');
+                        try{
+                          for(const spec of [{key:'4k',w:3840,h:2160},{key:'8k',w:7680,h:4320},{key:'custom',w:2160,h:3000}]){
+                            hdPreset.value=spec.key;hdCustomWidth.value=String(spec.w);hdCustomHeight.value=String(spec.h);const dpi=spec.key==='8k'?600:300;hdDpi.value=String(dpi);hdDpi.dispatchEvent(new Event('input',{bubbles:true}));
+                            hdPreset.dispatchEvent(new Event('input',{bubbles:true}));hdCustomWidth.dispatchEvent(new Event('input',{bubbles:true}));hdCustomHeight.dispatchEvent(new Event('input',{bubbles:true}));
+                            const sizeText=document.getElementById('meSizeNote')?.textContent||'';
+                            const figure=await multiApi.compose(hdFigureSources,{layout:{cols:2,rows:1},annotations:{scale:true,time:true,axes:true}});
+                            let decoded=null;
+                            try{
+                              const actual=figure.canvas;
+                              const exact=actual.width===spec.w&&actual.height===spec.h&&sizeText.includes(spec.w+' × '+spec.h+' px');
+                              const panelEvidence=figure.receipts?.length===2&&figure.receipts.every((r,i)=>{
+                                const d=hdFigureSources[i];
+                                return r.key===d.key&&r.caseName===d.caseName&&r.fieldName===d.fieldName&&r.time===d.time&&
+                                  r.width>0&&r.height>0&&Number.isFinite(r.viewportAspect)&&r.viewportAspect>0&&
+                                  Math.abs(r.width-r.height*r.viewportAspect)<=Math.max(1,r.viewportAspect)+1e-8&&
+                                  r.annotations?.scale===true&&r.annotations?.time===true&&r.annotations?.axes===true&&r.annotations.scales?.length>0;
+                              });
+                              const blob=await multiApi.encodePng(actual,hdDpi.value);
+                              const printDensityPpm=await hdReadDensity(blob),printDensityValid=printDensityPpm===Math.round(dpi/0.0254)&&sizeText.includes(dpi+' dpi');
+                              const header=new DataView(await blob.slice(0,24).arrayBuffer());
+                              decoded=await createImageBitmap(blob);
+                              const decodedExact=header.getUint32(0)===0x89504e47&&header.getUint32(4)===0x0d0a1a0a&&header.getUint32(12)===0x49484452&&header.getUint32(16)===spec.w&&header.getUint32(20)===spec.h&&decoded.width===spec.w&&decoded.height===spec.h;
+                              const check=document.createElement('canvas');check.width=320;check.height=240;
+                              const ctx=check.getContext('2d');ctx.drawImage(decoded,0,0,320,240);
+                              const rgba=ctx.getImageData(0,0,320,240).data;
+                              let left=0,right=0,opaque=0;
+                              for(let y=30;y<210;y++)for(let x=0;x<320;x++){
+                                const at=(y*320+x)*4;
+                                if(rgba[at+3]===255)opaque++;
+                                if(Math.min(rgba[at],rgba[at+1],rgba[at+2])<225){if(x<160)left++;else right++}
+                              }
+                              const restored=hdFigureOriginal.every(d=>{const c=document.getElementById(d.canvasId);return c.width===d.width&&c.height===d.height});
+                              const valid=!!(exact&&panelEvidence&&decodedExact&&printDensityValid&&left>100&&right>100&&opaque===320*180&&restored&&blob.size>100);
+                              hdFigureEvidence.push({key:spec.key,width:decoded.width,height:decoded.height,bytes:blob.size,printDpi:dpi,printDensityPpm,printDensityValid,leftNonWhite:left,rightNonWhite:right,opaque,restored,panelEvidence:!!panelEvidence,valid});
+                              check.width=check.height=1;
+                              if(!valid)throw new Error('Actual HD figure verification failed: '+JSON.stringify(hdFigureEvidence.at(-1)));
+                            }finally{decoded?.close();figure.canvas.width=figure.canvas.height=1}
+                            await new Promise(resolve=>requestAnimationFrame(resolve));
+                          }
+                        }finally{
+                          [hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value]=hdOriginalControls;
+                          hdPreset.dispatchEvent(new Event('input',{bubbles:true}));multiApi.close();
+                        }
+                        const hdFiguresValid=hdFigureEvidence.length===3&&hdFigureEvidence.every(r=>r.valid);
+
+                        const videoApi=window.FoamLensAnimationExport;
+                        if(typeof videoApi?.exportVideo!=='function'||typeof videoApi?.getPhase!=='function')throw Error('Scientific video runtime unavailable');
+                        videoApi.refresh();
+                        const videoControls=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat'].map(id=>document.getElementById(id));
+                        if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
+                        const videoOriginal=videoControls.map(x=>x.value),videoFrameBefore=String(document.getElementById('fvTimeSlider')?.value||'');
+                        let nativeVideoEvidence=null;
+                        const decodeScientificVideo=async blob=>{
+                          const url=URL.createObjectURL(blob),video=document.createElement('video');
+                          video.muted=true;video.preload='auto';let timer;
+                          try{
+                            await new Promise((resolve,reject)=>{
+                              timer=setTimeout(()=>reject(Error('Native video decoding timeout')),12000);
+                              video.onloadeddata=resolve;video.onerror=()=>reject(Error('Native video decode failed: '+(video.error?.message||video.error?.code)));
+                              video.src=url;video.load();
+                            });
+                            const c=document.createElement('canvas');c.width=160;c.height=90;
+                            try{
+                              const ctx=c.getContext('2d');ctx.drawImage(video,0,0,c.width,c.height);
+                              const data=ctx.getImageData(0,0,c.width,c.height).data;let varied=0;
+                              for(let i=0;i<data.length;i+=4)if(Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])>15)varied++;
+                              return {width:video.videoWidth,height:video.videoHeight,varied};
+                            }finally{c.width=c.height=1}
+                          }finally{clearTimeout(timer);video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
+                        };
+                        try{
+                          const count=videoControls[0].options.length;
+                          if(count<2)throw Error('Native scientific video test requires two real field times');
+                          videoControls[0].value='0';videoControls[1].value='1';videoControls[2].value='1';
+                          videoControls[3].value='24';videoControls[4].value='1280x720';videoControls[5].value='auto';
+                          const output=await videoApi.exportVideo({download:false});
+                          if(!output?.blob||!output?.provenance)throw Error('Native scientific video export failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const decoded=await decodeScientificVideo(output.blob),receipt=output.provenance;
+                          const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
+                            receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
+                            receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
+                            (receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===false&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0)&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
+                          const pending=videoApi.exportVideo({download:false});
+                          const until=performance.now()+12000;
+                          while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
+                          const recording=videoApi.getPhase()==='recording',requested=videoApi.cancel();
+                          const cancelled=await pending;
+                          const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
+                            !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!clean)throw Error('Actual recording cancellation or source restoration failed');
+                          nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};
+                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
+                        const nativeVideoValid=nativeVideoEvidence?.valid===true;
+
+
                         const canvas=document.getElementById('fcCanvas');
                         if(!canvas)throw new Error('View 2 canvas is unavailable.');
                         const linkCameras=document.getElementById('fcLinkCameras');
@@ -2861,6 +3190,7 @@ internal sealed class FoamLensForm : Form
                           multiPanelWidth,
                           multiPanelHeight,
                           multiPanelPixels,
+                          hdFiguresValid,hdFigureEvidence,nativeVideoValid,nativeVideoEvidence,
                           independentCameraChanged,
                           primaryCameraUnaffected,
                           independentVisualApplied,
@@ -2884,7 +3214,7 @@ internal sealed class FoamLensForm : Form
 
                 string secondaryVisualJson = "null";
                 var secondaryVisualDeadline = Stopwatch.StartNew();
-                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(60))
+                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(120))
                 {
                     await Task.Delay(120);
                     secondaryVisualJson = await _web.CoreWebView2.ExecuteScriptAsync(
@@ -2922,6 +3252,9 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||
                         !root.TryGetProperty("multiPanelPixels", out var multiPanelPixels) || multiPanelPixels.GetInt64() != 3_840_000 ||
+                        !root.TryGetProperty("hdFiguresValid", out var hdFiguresValid) || !hdFiguresValid.GetBoolean() ||
+                        !root.TryGetProperty("hdFigureEvidence", out var hdFigureEvidence) || hdFigureEvidence.GetArrayLength() != 3 ||
+                        !root.TryGetProperty("nativeVideoValid", out var nativeVideoValid) || !nativeVideoValid.GetBoolean() ||
                         !root.TryGetProperty("independentCameraChanged", out var independentCameraChanged) || !independentCameraChanged.GetBoolean() ||
                         !root.TryGetProperty("primaryCameraUnaffected", out var primaryCameraUnaffected) || !primaryCameraUnaffected.GetBoolean() ||
                         !root.TryGetProperty("independentVisualApplied", out var independentVisualApplied) || !independentVisualApplied.GetBoolean() ||
@@ -4278,6 +4611,18 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
             requestId = root.TryGetProperty("requestId", out var idNode) ? idNode.GetString() ?? "" : "";
             switch (type)
             {
+                case "workspaceMetadataWrite":
+                    if (!ExternalNavigationPolicy.IsInternalNavigation(e.Source) || !Uri.TryCreate(e.Source, UriKind.Absolute, out var metadataOrigin) || metadataOrigin.AbsolutePath != "/index.html")
+                    { Reply(requestId, false, null, "Untrusted workspace metadata origin."); break; }
+                    try
+                    {
+                        var entry = (_workspaceMetadata ?? throw new InvalidOperationException()).Write(
+                            RequiredString(root, "key"), root.GetProperty("expected").GetString(), root.GetProperty("value").GetString(),
+                            root.TryGetProperty("repair", out var repairFlag) && repairFlag.ValueKind == JsonValueKind.True);
+                        Reply(requestId, true, new { entry.Status, entry.Token }, null);
+                    }
+                    catch (Exception) { Reply(requestId, false, null, "Workspace metadata unavailable, invalid, or changed elsewhere. Export a backup before closing."); }
+                    break;
                 case "pickFolder":
                     await PickAndEnumerateFolderAsync(requestId);
                     break;

@@ -1,0 +1,361 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),path=require('path');
+const base=path.join(__dirname,'../src/FoamLensDesktop');
+const bootstrap=fs.readFileSync(path.join(base,'WorkspaceMetadataBootstrap.js'),'utf8');
+const session=fs.readFileSync(path.join(base,'frontend/v23-session-state.js'),'utf8');
+const install=new Function('return ('+bootstrap+')')();
+const key='foamlens.session.v1',valid=mode=>JSON.stringify({schema:1,activeMode:mode});
+function setup(seed,initial={}){
+  class Storage{constructor(values){this.values=new Map(Object.entries(values))}getItem(k){return this.values.get(k)??null}setItem(k,v){this.values.set(String(k),String(v))}removeItem(k){this.values.delete(String(k))}clear(){this.values.clear()}}
+  const outgoing=[],listeners=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(initial),chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener:(n,fn)=>listeners.push(fn)}},CustomEvent:class{},dispatchEvent(){},setTimeout};
+  win.top=win;install(seed,win);
+  const ack=(m,ok=true)=>listeners.forEach(fn=>fn({data:{type:'nativeReply',requestId:m.requestId,ok,data:ok?{status:'current',token:'token-'+m.requestId}:null}}));
+  return {win,outgoing,ack}
+}
+let x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
+assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
+x.win.localStorage.setItem('other','private-cache');assert.equal(x.outgoing.length,0);
+x.win.localStorage.clear();assert.equal(x.outgoing.length,0);
+x.win.localStorage.setItem(key,valid('data'));assert.equal(x.outgoing[0].expected,'a');
+x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1);
+x.ack(x.outgoing[0]);assert.equal(x.outgoing.length,2);assert.equal(x.outgoing[1].value,valid('review'));assert.equal(x.outgoing[1].expected,'token-'+x.outgoing[0].requestId);
+x.ack(x.outgoing[1]);assert.equal(x.win.FoamLensDurableMetadata.status().waiting,false);
+x.win.localStorage.removeItem(key);assert.equal(x.outgoing[2].value,null);x.ack(x.outgoing[2]);
+x=setup({[key]:{status:'missing',token:null,value:null}},{[key]:valid('analysis')});
+assert.equal(x.outgoing[0].value,valid('analysis'));
+x=setup({[key]:{status:'current',token:'deleted',value:null}},{[key]:valid('analysis')});
+assert.equal(x.win.localStorage.getItem(key),null);assert.equal(x.outgoing.length,0);
+assert.equal(x.win.FoamLensDurableMetadata.backup().values[key],undefined);
+x=setup({[key]:{status:'recovered',token:'previous',value:valid('field')}});
+assert.equal(x.outgoing[0].expected,'previous');assert.equal(x.win.localStorage.getItem(key),valid('field'));
+x=setup({[key]:{status:'corrupt',token:null,value:null}},{[key]:valid('review')});
+assert.equal(x.win.localStorage.getItem(key),valid('review'));assert(x.win.FoamLensDurableMetadata.status().failed);assert.equal(x.outgoing.length,0);
+assert.equal(x.win.FoamLensDurableMetadata.backup().values[key],valid('review'));
+x=setup({[key]:{status:'current',token:'old',value:valid('field')}});
+x.win.localStorage.setItem(key,valid('data'));x.ack(x.outgoing[0],false);
+x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1);assert(x.win.FoamLensDurableMetadata.status().failed);
+assert(session.includes('if(flSessionPending)return false'));
+new Function(session);
+console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
+
+
+const recovery=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
+let mismatch=setup({[key]:{status:'current',token:'native',value:valid('field')}},{[key]:valid('review')});
+assert.equal(mismatch.win.localStorage.getItem(key),valid('review'));
+assert(mismatch.win.FoamLensDurableMetadata.status().failed);
+assert.equal(mismatch.win.FoamLensDurableMetadata.backup().verifiedNativeValues[key],valid('field'));
+assert.equal(mismatch.outgoing.length,0);
+const start=recovery.indexOf('function rootsReady('),end=recovery.indexOf('function snapshot(',start);
+const rootsReady=new Function(recovery.slice(start,end)+';return rootsReady')();
+assert(!rootsReady({cases:[{name:'same',rootPath:'original'}]},[{name:'same',rootPath:'other'}]));
+assert(!rootsReady({cases:[{rootPath:'a'},{rootPath:'b'}]},[{rootPath:'a'}]));
+assert(rootsReady({cases:[{rootPath:'a'},{rootPath:'b'}]},[{rootPath:'a'},{rootPath:'b'}]));
+assert(recovery.includes('saved||pendingWorkspaceRestore||!hasRealWorkspaceEvidence()'));
+assert(!recovery.includes('pickNativeOpenFOAMFolder('));
+new Function(recovery);
+const fsStart=session.indexOf('function flSessionFindCase('),fsEnd=session.indexOf('function flSessionHasWorkspaceData(',fsStart);
+const find=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'same',rootPath:'other'}]);
+assert.equal(find({caseRoot:'original',caseName:'same'}),null);
+assert.equal(find({caseName:'same'}).rootPath,'other');
+async function importRegression(){
+  const x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
+  await assert.rejects(()=>x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review'),unknown:'{}'}}),/Unsupported/);
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
+  const resolveConflict=mismatch.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('data')}});
+  assert.equal(mismatch.outgoing[0].expected,'native');assert.equal(mismatch.outgoing[0].repair,false);
+  mismatch.ack(mismatch.outgoing[0]);assert.equal(await resolveConflict,true);
+  const sameNative=setup({[key]:{status:'current',token:'native',value:valid('field')}},{[key]:valid('review')});
+  assert(sameNative.win.FoamLensDurableMetadata.status().failed);
+  assert.equal(await sameNative.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')}}),true);
+  assert.equal(sameNative.outgoing.length,0);assert.equal(sameNative.win.FoamLensDurableMetadata.status().failed,false);
+  const legacyInvalid=setup({[key]:{status:'missing',token:null,value:null}},{[key]:'broken'});
+  const replaceLegacy=legacyInvalid.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')}});
+  assert.equal(legacyInvalid.outgoing[0].repair,false);legacyInvalid.ack(legacyInvalid.outgoing[0]);assert.equal(await replaceLegacy,true);
+  const damaged=setup({[key]:{status:'corrupt',token:null,value:null}});
+  const repair=damaged.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
+  assert.equal(damaged.outgoing[0].repair,true);assert.equal(damaged.outgoing[0].expected,null);
+  damaged.ack(damaged.outgoing[0]);assert.equal(await repair,true);
+  const pending=x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
+  assert.equal(x.outgoing[0].value,valid('review'));x.ack(x.outgoing[0]);assert.equal(await pending,true);
+  x.win.FoamLensMetadataReloading=true;x.win.localStorage.setItem(key,valid('field'));
+  assert.equal(x.win.localStorage.getItem(key),valid('review'));assert.equal(x.outgoing.length,1);
+  console.log('Workspace backup import, exact case identity, pending state and conflicting generations PASS');
+}
+importRegression().catch(e=>{console.error(e);process.exitCode=1});
+
+assert(!rootsReady({cases:[{name:'same'}]},[{name:'same'},{name:'same'}]));
+assert(recovery.includes('saved.seriesState.some(x=>!loadedKeys.has(x.key))'));
+const host=fs.readFileSync(path.join(base,'Program.cs'),'utf8');
+assert(host.includes('RegisterWorkspaceMetadataBootstrapAsync'));
+assert(host.includes('OnWorkspaceMetadataClosing'));
+assert(host.includes('RunWorkspaceRecoverySmokeAsync'));
+assert(host.includes('FoamLens-Recovery-Smoke-'));
+assert(host.includes('RemoveScriptToExecuteOnDocumentCreated'));
+console.log('Native recovery wiring and exact series identity guards PASS (source only).');
+
+const workspaceKey='foamlens.workspace.recovery.v1';
+const invalidWorkspace=setup({[workspaceKey]:{status:'missing',token:null,value:null}});
+invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}}));
+assert.equal(invalidWorkspace.outgoing.length,0);
+assert(invalidWorkspace.win.FoamLensDurableMetadata.status().failed);
+assert(recovery.includes('const priorApply=applyWorkspacePayload;'));
+assert(recovery.includes('window.FoamLensSessionState?.clear?.();schedule()'));
+console.log('Explicit backup repair, nested metadata validation and workspace override guards PASS');
+
+assert(recovery.includes('applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer)'));
+assert(recovery.includes('catch(e){window.FoamLensMetadataReloading=false;'));
+console.log('Recovery import quiescence and verified no-op conflict resolution PASS');
+
+// #422: exact context and time are metadata, not permission to substitute another source.
+const fieldSelectionStart=session.indexOf('function flSessionFieldSelectionSnapshot('),fieldSelectionEnd=session.indexOf('function flSessionSnapshot(',fieldSelectionStart);
+const selection=(time)=>new Function('document','fvState',session.slice(fieldSelectionStart,fieldSelectionEnd)+';return flSessionFieldSelectionSnapshot')({getElementById:()=>null},{time})();
+for(const missing of [null,undefined,false,'',' '])assert.equal(selection(missing).time,null);
+assert.equal(selection(0).time,0);assert.equal(selection('9.8').time,9.8);
+const duplicateName=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'same',rootPath:'a'},{name:'same',rootPath:'b'}]);
+assert.equal(duplicateName({caseName:'same'}),null);assert.equal(duplicateName({caseRoot:'b',caseName:'same'}).rootPath,'b');
+const duplicateRoot=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'a',rootPath:'x'},{name:'b',rootPath:'x'}]);
+assert.equal(duplicateRoot({caseRoot:'x'}),null);
+const restoreBegin=session.indexOf('function flSessionRestoreFieldSelection('),restoreEnd=session.indexOf('function flSessionRestoreSnapshot(',restoreBegin);
+async function exactTimeRegression(){
+  function fixture({time,fieldName='T',component='value',times=[0,9.8,10],observed={}}){
+    const loads=[],field={value:'T',options:[{value:'T'}]},comp={value:'value',options:[{value:'value'}]},state={};
+    const physical=v=>(typeof v==='number'||typeof v==='string')&&String(v).trim()!==''?Number(v):NaN;
+    const catalog=times.map(physical).filter(Number.isFinite).sort((a,b)=>a-b);
+    const restore=new Function('fvRefreshSelectors','fvLoadFrame','document','fvCurrentFieldGroup','fvFieldComponents','fvEsc','fvRegionPhysicalTime','fvState','flSessionFieldRestoring','console',session.slice(restoreBegin,restoreEnd)+';return flSessionRestoreFieldSelection')(()=>{},async i=>{loads.push(i);Object.assign(state,{fieldName:field.value,component:comp.value,time:catalog[i]},observed)},{getElementById:id=>id==='fvField'?field:id==='fvComponent'?comp:null},()=>({name:field.value,times}),()=>[{v:'value',t:'Value'}],String,physical,state,false,console);
+    return {loads,run:()=>restore({time,fieldName,component})}
+  }
+  for(const [time,expected] of [[null,[]],[undefined,[]],[false,[]],['',[]],[9.81,[]],[0,[0]],[9.8,[1]],['10',[2]],['0x1',[]]]){
+    const x=fixture({time});assert.equal(await x.run(),expected.length===1);assert.deepEqual(x.loads,expected)
+  }
+  for(const opts of [{time:9.8,fieldName:'U'},{time:9.8,component:'x'}]){const x=fixture(opts);assert.equal(await x.run(),false);assert.deepEqual(x.loads,[])}
+  const shifted=fixture({time:9.8,times:[null,9.8,10]});assert.equal(await shifted.run(),true);assert.deepEqual(shifted.loads,[0]);
+  for(const observed of [{time:10},{component:'x'},{fieldName:'U'}]){const x=fixture({time:9.8,observed});assert.equal(await x.run(),false);assert.deepEqual(x.loads,[1])}
+  console.log('Exact field, component, physical time, unknown time and observed frame identity PASS');
+}
+exactTimeRegression().catch(e=>{console.error(e);process.exitCode=1});
+assert(host.includes('_smokeTest && _workspaceRecoveryFixtureRoot is null'));
+assert(host.includes('Path.Combine(_workspaceBrowserSmokeRoot, "WebView2")'));
+assert(host.includes('Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2")'));
+assert(!host.includes('Directory.Delete(originalWebView2Data'));
+
+const indexHtml=fs.readFileSync(path.join(base,'frontend/index.html'),'utf8');
+const applyBegin=indexHtml.indexOf('function workspaceRestorePlan('),applyEnd=indexHtml.indexOf('async function openFoamLensWorkspaceFile',applyBegin);
+assert(applyBegin>=0&&applyEnd>applyBegin);
+const applySource=indexHtml.slice(applyBegin,applyEnd);
+function workspaceFixture(payload,cases,series){
+  return new Function('pendingWorkspaceRestore','cases','series','hasRealWorkspaceEvidence','normalizeCaseTags','seriesWorkspaceKey','activeContextCaseId','activeContextRegion','refreshGlobalContext','renderCaseManager','refreshDatasetControls','setDataView','renderList','updateMeta','draw',applySource+';return {apply:applyPendingWorkspaceRestore,pending:()=>pendingWorkspaceRestore,context:()=>activeContextCaseId}')(payload,cases,series,()=>true,x=>x,s=>s.key,null,'',()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{})
+}
+const makePartial=()=>({ui:{activeContextCaseRoot:'a'},cases:[{name:'same',rootPath:'a',visible:false},{name:'second',rootPath:'b',visible:false}],seriesState:[{key:'A',color:'red'},{key:'B',color:'blue'}]});
+{
+  const cases=[{id:1,rootPath:'a',name:'same',visible:true}],series=[{key:'A',color:'black'}],payload=makePartial(),x=workspaceFixture(payload,cases,series);
+  assert.equal(x.apply(),false);assert.equal(x.pending(),payload);assert.equal(cases[0].visible,true);assert.equal(series[0].color,'black');
+  cases.push({id:2,rootPath:'b',name:'second',visible:true});assert.equal(x.apply(),false);
+  series.push({key:'B',color:'black'});assert.equal(x.apply(),true);assert.equal(x.pending(),null);assert(cases.every(c=>!c.visible));assert.equal(series[1].color,'blue');assert.equal(x.context(),1)
+}
+for(const [cases,series,payload] of [
+  [[{id:1,rootPath:'a',name:'same'},{id:2,rootPath:'wrong',name:'second'}],[{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'a'},{id:3,rootPath:'b'}],[{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'b'}],[{key:'A'},{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'b'}],[{key:'A'},{key:'B'}],{...makePartial(),seriesState:[{key:'A'},{key:'A'}]}]
+]){
+  const x=workspaceFixture(payload,cases,series);assert.equal(x.apply(),false);assert.equal(x.pending(),payload)
+}
+assert(recovery.includes('!workspaceRestorePlan(saved)'));
+assert(recovery.includes('saved=null;pendingWorkspaceRestore=null;'));
+assert(host.includes('Synthetic workspace recovery WebView2 disposal failed'));
+const workflow=fs.readFileSync(path.join(base,'../../../.github/workflows/build-foamlens-desktop.yml'),'utf8');
+assert(workflow.includes('Synthetic recovery profile removal verified'));
+assert(workflow.includes('if(-not(Test-Path -LiteralPath $profile)){break}'));
+console.log('Incremental explicit workspace restore and bounded synthetic profile removal guards PASS');
+
+
+async function testProtectedSessionTransaction(){
+ const a=session.indexOf('function flSessionTryRestore(){'),b=session.indexOf('function flSessionPatchNavigation(',a);
+ assert(a>=0&&b>a);
+ const source=session.slice(a,b);
+ function fixture(payload={activeMode:'field',fieldSelection:{fieldName:'T',component:'value',time:9.8}},options={}){
+   const state={saves:0,events:0,clears:0,attempts:0,ready:true,match:true};
+   let settle,fail;
+   const factory=new Function('payload','state','options','document','CustomEvent','localStorage','clearTimeout','console',
+     "let flSessionPending=payload,flSessionAutoRestoreToken=null,flSessionAutoRestoreBlocked=false,flSessionLastRestorePromise=Promise.resolve(false),flSessionRestoreGeneration=0,flSessionSaveTimer=null;const flSessionKey='foamlens.session.v1';"+
+     "const flSessionHasWorkspaceData=()=>state.ready,flSessionFindCase=()=>state.match;"+
+     "const flSessionSaveNow=()=>{state.saves++;return !options.saveFails};"+
+     "const flSessionRestoreSnapshot=()=>{state.attempts++;flSessionRestoreGeneration++;if(options.throws)throw Error('failed');if(options.rejectSync)return false;flSessionLastRestorePromise=new Promise((resolve,reject)=>{state.settle=resolve;state.fail=reject});return true};"+
+     source+";return {try:flSessionTryRestore,retry:flSessionRetryPending,clear:flSessionClear,pending:()=>flSessionPending,blocked:()=>flSessionAutoRestoreBlocked,busy:()=>!!flSessionAutoRestoreToken,supersede:()=>++flSessionRestoreGeneration}");
+   const api=factory(payload,state,options,{dispatchEvent(){state.events++}},class{constructor(type){this.type=type}},{removeItem(){state.clears++}},()=>{},{warn(){}});
+   return {api,state,payload}
+ }
+ const turn=async()=>{await Promise.resolve();await Promise.resolve()};
+ {
+   const {api,state,payload}=fixture();assert(api.try());assert.equal(api.pending(),payload);assert(api.busy());assert.equal(state.saves,0);assert(!api.try());assert.equal(state.attempts,1);
+   state.settle(false);await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert(!api.busy());assert.equal(state.saves,0);assert(!api.try());assert(api.retry());assert.equal(state.attempts,2);
+   state.settle(true);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,1);assert(!api.blocked())
+ }
+ {
+   const {api,state,payload}=fixture();state.match=false;state.ready=false;assert(!api.try());assert.equal(api.pending(),payload);state.ready=true;assert(api.try());api.supersede();state.settle(true);await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ {
+   const {api,state}=fixture();assert(api.try());api.clear();state.settle(true);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,0);assert.equal(state.clears,1)
+ }
+ {
+   const {api,state}=fixture({activeMode:'data'});assert(api.try());state.settle(false);await turn();assert.equal(api.pending(),null);assert.equal(state.saves,1)
+ }
+ {
+   const {api,state,payload}=fixture(undefined,{saveFails:true});assert(api.try());state.settle(true);await turn();assert.equal(api.pending(),payload);assert(api.blocked())
+ }
+ {
+   const {api,state,payload}=fixture();assert(api.try());state.fail(Error('async'));await turn();assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ for(const opts of [{throws:true},{rejectSync:true}]){
+   const {api,state,payload}=fixture(undefined,opts);assert(!api.try());assert.equal(api.pending(),payload);assert(api.blocked());assert.equal(state.saves,0)
+ }
+ assert(recovery.includes('foamlens-session-recovery-status'));assert(recovery.includes('flRecoveryRetry'));assert(recovery.includes('retryPending?.()'))
+}
+
+testProtectedSessionTransaction().then(()=>console.log('Protected saved-session transaction and manual retry PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+async function testRecoveryGenerations(){
+  const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+  const backup=(values,verifiedNativeValues={},unacknowledgedBrowserValues={})=>({format:'FoamLens Local Metadata',schemaVersion:1,values,verifiedNativeValues,unacknowledgedBrowserValues});
+  const x=setup(seed,{[key]:valid('review'),[other]:'flow'}),api=x.win.FoamLensDurableMetadata;
+  const exported=api.backup();
+  assert.equal(exported.verifiedNativeValues[key],valid('field'));
+  assert.equal(exported.unacknowledgedBrowserValues[key],valid('review'));
+  assert.deepEqual(api.previewBackup(exported,'verifiedNativeValues').find(r=>r.key===key),{key,browser:'different',native:'same',blocked:true,repair:false});
+  assert.equal(x.outgoing.length,0);
+  assert.equal(x.win.localStorage.getItem(key),valid('review'));
+  assert.equal(await api.importBackup(backup({}, {[key]:valid('field')}),'verifiedNativeValues'),true);
+  assert.equal(api.status().failed,true); // unrelated conflict stays protected
+  assert.equal(x.win.localStorage.getItem(other),'flow');
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));
+  const pending=api.importBackup(backup({}, {},{[other]:'energy'}),'unacknowledgedBrowserValues');
+  assert.equal(api.status().waiting,true);
+  x.win.localStorage.setItem(other,'ignored-during-import');
+  x.win.localStorage.removeItem(key);
+  assert.equal(x.win.localStorage.getItem(other),'energy');
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));
+  await assert.rejects(()=>api.importBackup(backup({[other]:'flow'})),/busy/);
+  x.ack(x.outgoing[0]);assert.equal(await pending,true);
+  assert.equal(api.status().failed,false);
+  const invalid=backup({}, {[key]:'broken'});
+  await assert.rejects(()=>api.importBackup(invalid,'verifiedNativeValues'),/Unsupported/);
+  await assert.rejects(()=>api.importBackup(backup({[key]:valid('field')}),'unknown'),/Invalid/);
+  assert.equal(x.outgoing.length,1);
+  const y=setup(seed),yApi=y.win.FoamLensDurableMetadata;
+  const transaction=yApi.importBackup(backup({[key]:valid('review'),[other]:'flow'}));
+  y.ack(y.outgoing[0]);y.ack(y.outgoing[1],false);
+  assert.equal(await transaction,false);
+  assert.equal(yApi.backup().verifiedNativeValues[key],valid('review'));
+  assert.equal(yApi.backup().verifiedNativeValues[other],'thermal');
+  assert.equal(yApi.backup().unacknowledgedBrowserValues[other],'flow');
+  const z=setup(seed),zApi=z.win.FoamLensDurableMetadata;
+  z.win.localStorage.clear();
+  assert.equal(zApi.backup().values[key],undefined);
+  assert.equal(zApi.backup().verifiedNativeValues[key],valid('field'));
+  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'missing');
+  assert(recovery.includes('durable.previewBackup(previewPayload,generation)'));
+  assert(recovery.includes('importIncomplete=!acknowledged;reopenRequired=acknowledged'));
+  console.log('Selectable recovery generations, non-mutating preview, scoped acknowledgement and interrupted import protection PASS');
+}
+testRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testPreviewRace(){
+ const a=recovery.indexOf('function recoveryPreviewReader('),b=recovery.indexOf('let readingPreview',a);
+ const create=new Function(recovery.slice(a,b)+';return recoveryPreviewReader')();
+ const changes=[],errors=[],reads=new Map(),reader=create((p,r)=>changes.push([p,r]),e=>errors.push(String(e)),file=>new Promise((resolve,reject)=>reads.set(file,{resolve,reject})));
+ const old=reader.select('old'),newer=reader.select('new');
+ reads.get('new').resolve({id:'new'});await newer;reads.get('old').resolve({id:'old'});await old;
+ assert.deepEqual(changes.at(-1),[{id:'new'},false]);
+ const cancelled=reader.select('cancelled');reader.cancel();reads.get('cancelled').reject(Error('stale failure'));await cancelled;
+ assert.deepEqual(changes.at(-1),[null,false]);assert.equal(errors.length,0);
+ const invalid=reader.select('invalid');reads.get('invalid').reject(Error('bad backup'));await invalid;
+ assert.equal(errors.length,1);assert.deepEqual(changes.at(-1),[null,false]);
+ assert(recovery.includes('const acknowledged=await durable.importBackup(payload,generation)'));
+ console.log('Backup preview supersession, cancelled read and stale failure PASS')
+}
+testPreviewRace().catch(e=>{console.error(e);process.exitCode=1});
+async function testBrowserRollbackFailure(){
+ const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+ // A failing storage backend must reject both publication and rollback. Install
+ // the real bootstrap over this synthetic Storage, not an already wrapped one.
+ class Storage{constructor(){this.values=new Map([[key,valid('field')],[other,'thermal']])}getItem(k){return this.values.get(k)??null}setItem(k,v){if(this.fail&&(k===other||k===key&&v===valid('field')))throw Error('quota/rollback failure');this.values.set(k,v)}removeItem(k){this.values.delete(k)}}
+ const outgoing=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener(){}}},CustomEvent:class{},dispatchEvent(){},setTimeout};win.top=win;install(seed,win);win.localStorage.fail=true;
+ const api=win.FoamLensDurableMetadata;
+ assert.equal(await api.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review'),[other]:'flow'}}),false);
+ assert.equal(outgoing.length,0);assert(api.status().rollbackFailed);assert(api.status().failed);
+ assert.equal(api.backup().unacknowledgedBrowserValues[key],valid('field'));
+ assert.equal(api.backup().values[key],valid('review'));
+ win.localStorage.fail=false;win.localStorage.setItem(key,valid('data'));assert.equal(win.localStorage.getItem(key),valid('review'));assert.equal(outgoing.length,0);
+ console.log('Failed browser rollback preserves original generation, freezes saves and posts no native writes PASS')
+}
+testBrowserRollbackFailure().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testFourDistinctRecoveryGenerations(){
+ const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+ class Storage{constructor(){this.values=new Map([[key,valid('review')],[other,'thermal']])}getItem(k){return this.values.get(k)??null}setItem(k,v){if(this.fail&&(k===other||k===key&&v===valid('data')))throw Error('quota/rollback failure');this.values.set(k,v)}removeItem(k){this.values.delete(k)}}
+ const outgoing=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener(){}}},CustomEvent:class{},dispatchEvent(){},setTimeout};win.top=win;install(seed,win);
+ const api=win.FoamLensDurableMetadata;
+ win.localStorage.setItem(key,valid('data'));assert.equal(outgoing.length,0);
+ win.localStorage.fail=true;
+ const chosen=valid('analysis');
+ assert.equal(await api.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:chosen,[other]:'flow'}}),false);
+ const backup=api.backup();
+ assert.equal(backup.verifiedNativeValues[key],valid('field'));
+ assert.equal(backup.unacknowledgedBrowserValues[key],valid('review'));
+ assert.equal(backup.preImportBrowserValues[key],valid('data'));
+ assert.equal(backup.values[key],chosen);
+ assert.equal(new Set([backup.verifiedNativeValues[key],backup.unacknowledgedBrowserValues[key],backup.preImportBrowserValues[key],backup.values[key]]).size,4);
+ assert.deepEqual(api.previewBackup(backup,'preImportBrowserValues').map(v=>v.key),[key,other]);
+ assert.equal(outgoing.length,0);
+ assert(recovery.includes('preImportBrowserValues'));
+ console.log('Four distinct recovery generations survive rollback failure PASS')
+}
+testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});
+
+// Native invariant decimal widths and Unicode Cc controls: reject browser
+// values before mutating the native write queue, not after a rejected CAS.
+{
+  const width='foamlens.granada.analysis-results-width.v1';
+  const category='foamlens.analysis.category.v1';
+  for(const invalid of ['0x20','0b10','0o10','Infinity','1,000','\u00a020','-1','100001','']){
+    const a=setup({[width]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(width,invalid);
+    assert.equal(a.outgoing.length,0);assert(a.win.FoamLensDurableMetadata.status().failed);
+  }
+  for(const valid of ['0',' 125.5 ','1e2','+.5','100000']){
+    const a=setup({[width]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(width,valid);assert.equal(a.outgoing[0].value,valid);
+  }
+  for(const invalid of ['x\u0085','x\u009f','x\u007f','x\n']){
+    const a=setup({[category]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(category,invalid);assert.equal(a.outgoing.length,0);
+  }
+  const a=setup({[category]:{status:'missing',token:null,value:null}});
+  a.win.localStorage.setItem(category,'Térmico');assert.equal(a.outgoing[0].value,'Térmico');
+  console.log('Native/browser metadata lexical parity PASS');
+}
+
+// Actual SHA-256 with Node's WebCrypto, using the exact functions embedded
+// in the production recovery surface (no digest mock).
+async function verifiedBackupRoundtrip(){
+  const a=recovery.indexOf('async function metadataBackupDigest('),b=recovery.indexOf('let readingPreview=',a);
+  assert(a>=0&&b>a);
+  const api=new Function('return (function(){'+recovery.slice(a,b)+';return {sealMetadataBackup,parseMetadataBackup,metadataBackupDigest}})()')();
+  const crypto=require('node:crypto').webcrypto;
+  const payload={format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')},verifiedNativeValues:{[key]:valid('data')},unacknowledgedBrowserValues:{},preImportBrowserValues:{},preImportBrowserMissingKeys:[]};
+  assert.equal(await api.metadataBackupDigest('abc',crypto),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const sealed=await api.sealMetadataBackup(payload,crypto),parsed=await api.parseMetadataBackup(sealed,crypto);
+  assert.equal(parsed.integrity,'sha256-verified');assert.deepEqual(parsed.payload,payload);
+  const e=JSON.parse(sealed);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,data:e.data.replace('field','review')}),crypto),/mismatch/);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,sha256:'0'.repeat(64)}),crypto),/mismatch/);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,format:'Another Product'}),crypto),/Invalid/);
+  await assert.rejects(()=>api.parseMetadataBackup(sealed.replace('"schemaVersion":2','"schemaVersion":2,"schemaVersion":2'),crypto),/canonical/);
+  const duplicate=e.data.replace('"schemaVersion":1','"schemaVersion":1,"schemaVersion":1');
+  await assert.rejects(async()=>api.parseMetadataBackup(JSON.stringify({...e,data:duplicate,sha256:await api.metadataBackupDigest(duplicate,crypto)}),crypto),/canonical/);
+  await assert.rejects(()=>api.sealMetadataBackup(payload,{}),/unavailable/);
+  const legacy=await api.parseMetadataBackup(JSON.stringify(payload),crypto);
+  assert.equal(legacy.integrity,'legacy-unchecked');assert.deepEqual(legacy.payload,payload);
+  console.log('Exact WebCrypto backup round-trip, tamper, duplicate, cross-product and legacy checks PASS');
+}
+verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
