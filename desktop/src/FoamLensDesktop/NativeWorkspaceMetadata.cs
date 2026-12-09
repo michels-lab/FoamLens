@@ -112,6 +112,13 @@ internal sealed class NativeWorkspaceMetadata
             catch (IOException) when (i < 15) { Thread.Sleep(10); }
         }
     }
+    private static bool ExistsForRecovery(string path)
+    {
+        // File.Exists swallows access errors; inaccessible is not missing.
+        try { _ = File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
     private Entry ReadLocked(string key)
     {
         var path = FileFor(key);
@@ -119,7 +126,7 @@ internal sealed class NativeWorkspaceMetadata
         if (current is not null) return new("current", current.Token, current.Value);
         var previous = ReadEnvelope(path + ".previous", key);
         if (previous is not null) return new("recovered", previous.Token, previous.Value);
-        return File.Exists(path) || File.Exists(path + ".previous") ? new("corrupt", null, null) : new("missing", null, null);
+        return ExistsForRecovery(path) || ExistsForRecovery(path + ".previous") ? new("corrupt", null, null) : new("missing", null, null);
     }
     internal Dictionary<string, Entry> ReadAll()
     {

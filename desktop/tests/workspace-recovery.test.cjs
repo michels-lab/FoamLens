@@ -64,6 +64,13 @@ async function importRegression(){
   const resolveConflict=mismatch.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('data')}});
   assert.equal(mismatch.outgoing[0].expected,'native');assert.equal(mismatch.outgoing[0].repair,false);
   mismatch.ack(mismatch.outgoing[0]);assert.equal(await resolveConflict,true);
+  const sameNative=setup({[key]:{status:'current',token:'native',value:valid('field')}},{[key]:valid('review')});
+  assert(sameNative.win.FoamLensDurableMetadata.status().failed);
+  assert.equal(await sameNative.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')}}),true);
+  assert.equal(sameNative.outgoing.length,0);assert.equal(sameNative.win.FoamLensDurableMetadata.status().failed,false);
+  const legacyInvalid=setup({[key]:{status:'missing',token:null,value:null}},{[key]:'broken'});
+  const replaceLegacy=legacyInvalid.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')}});
+  assert.equal(legacyInvalid.outgoing[0].repair,false);legacyInvalid.ack(legacyInvalid.outgoing[0]);assert.equal(await replaceLegacy,true);
   const damaged=setup({[key]:{status:'corrupt',token:null,value:null}});
   const repair=damaged.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
   assert.equal(damaged.outgoing[0].repair,true);assert.equal(damaged.outgoing[0].expected,null);
@@ -94,3 +101,7 @@ assert(invalidWorkspace.win.FoamLensDurableMetadata.status().failed);
 assert(recovery.includes('const priorApply=applyWorkspacePayload;'));
 assert(recovery.includes('window.FoamLensSessionState?.clear?.();schedule()'));
 console.log('Explicit backup repair, nested metadata validation and workspace override guards PASS');
+
+assert(recovery.includes('applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer)'));
+assert(recovery.includes('catch(e){window.FoamLensMetadataReloading=false;'));
+console.log('Recovery import quiescence and verified no-op conflict resolution PASS');

@@ -66,7 +66,7 @@
   el('flRecoveryInput').onchange=async()=>{
     const input=el('flRecoveryInput'),file=input.files?.[0];input.value='';if(!file)return;
     if(!confirm(ui('Replace metadata keys from this backup and then close and reopen FoamLens? Export current metadata first if needed.','¿Reemplazar los metadatos del respaldo y después cerrar y volver a abrir FoamLens? Exporta los actuales antes si lo necesitas.')))return;
-    applying=true;clearTimeout(timer);
+    applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer);
     try{
       if(file.size>64*1024*1024)throw Error(ui('Metadata backup exceeds the operational 64 MiB limit.','El respaldo supera el límite operativo de 64 MiB.'));
       const payload=JSON.parse(await file.text());
@@ -75,7 +75,7 @@
       // and session saves from the unloading document.
       window.FoamLensMetadataReloading=true;
       alert(ui('Metadata backup imported. Close and reopen FoamLens to apply it.','Respaldo importado. Cierra y vuelve a abrir FoamLens para aplicarlo.'))
-    }catch(e){alert(String(e?.message||e));applying=false;renderStatus()}
+    }catch(e){window.FoamLensMetadataReloading=false;alert(String(e?.message||e));applying=false;renderStatus()}
   };
   el('flRecoveryReplace').onclick=()=>{if(!saved||!hasRealWorkspaceEvidence()||!confirm(ui('Replace the pending workspace recovery with the current workspace? Export a backup first if needed.','¿Reemplazar la recuperación pendiente por el espacio actual? Exporta un respaldo antes si lo necesitas.')))return;saved=null;lastContent=null;window.FoamLensSessionState?.clear?.();window.FoamLensSessionState?.save?.();snapshot();renderStatus()};
   window.addEventListener('foamlens-durable-metadata-status',renderStatus);

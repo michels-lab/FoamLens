@@ -27,7 +27,9 @@
   function send(key){
     const state=states.get(key);if(!state||state.pending||state.blocked||state.next===undefined)return;
     const value=state.next;state.next=undefined;
-    if(state.status==='current'&&state.value===value){notify();return}
+    if(state.status==='current'&&state.value===value){
+      state.browserConflict=undefined;failed=[...states.values()].some(s=>s.blocked);notify();return
+    }
     const id='workspace_metadata_'+(++sequence);state.pending=id;const repair=state.repair===true;state.repair=false;requests.set(id,{key,value});
     try{bridge.postMessage({type:'workspaceMetadataWrite',requestId:id,key,expected:state.token,value,repair})}
     catch{requests.delete(id);state.pending=null;state.blocked=true;failed=true;notify()}
@@ -77,7 +79,7 @@
       if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||!object(payload.values))throw Error('Invalid FoamLens metadata backup.');
       const entries=Object.entries(payload.values);
       if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))throw Error('Unsupported or invalid metadata backup values.');
-      if(requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&s.status!=='corrupt'&&s.browserConflict===undefined}))
+      if(requests.size||entries.some(([k])=>{const s=states.get(k);return s.blocked&&!['corrupt','missing'].includes(s.status)&&s.browserConflict===undefined}))
         throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
       // Check total browser quota with rollback if a setItem fails, before any
       // native message is posted. Acknowledgements are per key, not a batch commit.
