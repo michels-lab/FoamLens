@@ -286,3 +286,19 @@ test('G37 exact-ID extraction keeps the verified fixture at the runtime root',()
  const guard=w=>{assert.match(w,/artifact-ids: \$\{\{ env\.G37_B13_FIXTURE_ARTIFACT_ID \}\}/);assert.match(w,/merge-multiple: true/);assert.match(w,/path: quickcup-runtime-fixture/)};
  guard(retrieve);assert.throws(()=>guard(retrieve.replace('merge-multiple: true','merge-multiple: false')));
 });
+
+function integratedReentryGuard(workflow){
+ const push=workflow.split('  push:')[1]?.split('  workflow_dispatch:')[0]||'';
+ for(const file of ["desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js","desktop/tests/multipanel-performance.test.cjs","desktop/src/FoamLensDesktop/frontend/v14-field-view.js","desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js","desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js","desktop/src/FoamLensDesktop/frontend/v14-animation-export.js","desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js","desktop/src/FoamLensDesktop/FoamLensDesktop.csproj","desktop/installer/FoamLens.iss"]){
+  assert.ok(push.includes("'"+file+"'"),'missing native integration trigger '+file);
+ }
+ assert.ok(push.split(/\r?\n/).some(l=>l.trim()==='- fix/granada-g37-hd-integrated-reentry-20261209'),'scoped QA push missing');
+ assert.ok(workflow.includes("'refs/heads/fix/granada-g37-hd-integrated-reentry-20261209'"),'scoped QA branch missing');
+ const allowed=workflow.match(/\$allowed=@\(([\s\S]*?)\)/)?.[1]||'';
+ assert.doesNotMatch(allowed,/desktop\/src|desktop\/installer/,'QA branch must not mutate product or package');
+}
+test('integrated G37 reruns on HD, Field renderer, export preflight and packaging changes',()=>integratedReentryGuard(wf));
+test('negative: prior HD omission and every omitted product trigger fail closed',()=>{
+ for(const file of ["desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js","desktop/tests/multipanel-performance.test.cjs","desktop/src/FoamLensDesktop/frontend/v14-field-view.js","desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js","desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js","desktop/src/FoamLensDesktop/frontend/v14-animation-export.js","desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js","desktop/src/FoamLensDesktop/FoamLensDesktop.csproj","desktop/installer/FoamLens.iss"])assert.throws(()=>integratedReentryGuard(wf.replace("      - '"+file+"'","      # omitted")),/missing native integration trigger/);
+ assert.throws(()=>integratedReentryGuard(wf.replace("'refs/heads/fix/granada-g37-hd-integrated-reentry-20261209'","'refs/heads/unrelated'")),/scoped QA branch missing/);
+});

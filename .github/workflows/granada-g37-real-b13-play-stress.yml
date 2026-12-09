@@ -18,6 +18,7 @@ on:
       - fix/granada-g40-g37-live-main-reentry-20261027
       - fix/granada-g42-file-steward-main-drift-20261027
       - fix/granada-g37-artifact-receipt-20261209
+      - fix/granada-g37-hd-integrated-reentry-20261209
       - test/granada-g14-repeat-physics-evidence-20261022
     # Avoid 400MB original B13 smoke on metadata-only File Steward commits.
     # Automatically verify real, newly merged Play/Field and original G37 QA sources.
@@ -36,6 +37,16 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/v31-granada-wide-field-ribbon.js'
       - 'desktop/src/FoamLensDesktop/frontend/v32-granada-field-cameras.js'
       - 'desktop/src/FoamLensDesktop/frontend/v33-granada-wide-play-cascade-guard.js'
+      # Render/export and packaging changes can invalidate the prior G37 native witness.
+      - 'desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js'
+      - 'desktop/tests/multipanel-performance.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-animation-export.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
+      - 'desktop/src/FoamLensDesktop/FoamLensDesktop.csproj'
+      - 'desktop/installer/FoamLens.iss'
   workflow_dispatch:
 permissions:
   contents: read
@@ -215,6 +226,7 @@ jobs:
                                'refs/heads/fix/granada-g40-g37-live-main-reentry-20261027',
                                'refs/heads/fix/granada-g42-file-steward-main-drift-20261027',
                                'refs/heads/fix/granada-g37-artifact-receipt-20261209',
+                               'refs/heads/fix/granada-g37-hd-integrated-reentry-20261209',
                                'refs/heads/test/granada-g14-repeat-physics-evidence-20261022')){
             $branchBase=(git merge-base HEAD origin/main).Trim()
             if($branchBase -notmatch '^[a-f0-9]{40}$'){throw 'G37 cannot identify QA branch merge base'}
