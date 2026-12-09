@@ -107,6 +107,18 @@ assert.throws(()=>ms.generatedMetric({regions:{mold:sixReceipt}},'mold',nativeQu
 assert.throws(()=>ms.generatedMetric({regions:{metal:{...sixReceipt,nativeMetrics:{nonOrthogonality:'id,value\n1,15\n'}}}},'metal',nativeQualityMesh,'nonOrthogonality'));
 assert.throws(()=>ms.generatedMetric({regions:{metal:{...sixReceipt,nativeMetricsStatus:'command-failed'}}},'metal',nativeQualityMesh,'cellVolume'));
 console.log('Native six-metric receipt region, topology and exact ID gates PASS');
+{
+ const added={...sixReceipt,nativeMetrics:{...sixReceipt.nativeMetrics,cellDeterminant:'id,value\n0,0\n1,0.125\n',cellSupportFaces:'id,value\n0,1\n1,1\n'}};
+ const read=(metric,record=added)=>ms.generatedMetric({regions:{metal:record}},'metal',nativeQualityMesh,metric);
+ const d=read('cellDeterminant');assert.equal(d.kind,'cellSet');assert.equal(d.unit,'1');assert.equal(d.values[0].value,0);assert.equal(d.values[1].value,.125);assert(d.method.includes('internal/coupled'));
+ const support=read('cellSupportFaces');assert.equal(support.unit,'faces');assert.equal(support.values[0].value,1);assert(support.method.includes('not a determinant'));
+ for(const [metric,data] of [['cellDeterminant','id,value\n0,-0.1\n1,1\n'],['cellDeterminant','id,value\n0,0\n'],['cellDeterminant','id,value\n1,0\n1,1\n'],['cellSupportFaces','id,value\n0,0.5\n1,1\n'],['cellSupportFaces','id,value\n0,100\n1,1\n'],['cellSupportFaces','id,value\n0,-1\n1,1\n']]){
+   assert.throws(()=>read(metric,{...added,nativeMetrics:{...added.nativeMetrics,[metric]:data}}))
+ }
+ assert.throws(()=>read('cellDeterminant',sixReceipt));
+ assert.throws(()=>read('cellDeterminant',{...added,nativeMetricsManifest:added.nativeMetricsManifest.replace('cells=2','cells=3')}));
+}
+console.log('Native determinant and supporting-face metrics preserve zeros, exact cell IDs and reject invalid values PASS');
 
 
 

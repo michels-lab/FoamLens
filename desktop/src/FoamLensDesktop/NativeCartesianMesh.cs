@@ -1028,7 +1028,7 @@ internal static class NativeCartesianMesh
                 if(!manifest.Exists||manifest.Length>2048||(manifest.Attributes&FileAttributes.ReparsePoint)!=0)return(metrics,"incomplete",null,0);
                 var receipt=await File.ReadAllTextAsync(manifest.FullName,token);
                 long bytes=manifest.Length;
-                foreach(var name in new[]{"nonOrthogonality","skewness","faceWeight","volumeRatio","faceArea","cellVolume"})
+                foreach(var name in new[]{"nonOrthogonality","skewness","faceWeight","volumeRatio","faceArea","cellVolume","cellDeterminant","cellSupportFaces"})
                 {
                     var info=new FileInfo(Path.Combine(folder,name+".csv"));
                     if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length>Math.Min(16*1024*1024,remaining-bytes))return(new(),"incomplete-or-transfer-limit",null,0);

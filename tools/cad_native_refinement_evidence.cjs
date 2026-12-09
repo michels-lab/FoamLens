@@ -46,12 +46,27 @@ for(const name of names){
    const set=captured.sets.find(v=>v.name===key);
    if(set)assert.equal(d.defects[field]?.total,set.values.length);
   }
+  const qdir=path.join(dir,name,'nativeQuality');
+  assert.equal(fs.readFileSync(qdir+'.exit','utf8').trim(),'0','Native metric extraction failed');
+  const nativeMetricsManifest=fs.readFileSync(path.join(qdir,'complete.txt'),'utf8');
+  const nativeMetrics=Object.fromEntries(['cellDeterminant','cellSupportFaces'].map(k=>[k,fs.readFileSync(path.join(qdir,k+'.csv'),'utf8')]));
+  const nativeReceipt={nativeMetricsManifest,nativeMetrics,nativeMetricsStatus:'captured'};
+  const determinants=ms.generatedMetric(nativeReceipt,null,topology,'cellDeterminant').values;
+  const support=ms.generatedMetric(nativeReceipt,null,topology,'cellSupportFaces').values;
+  const low=determinants.filter(v=>v.value<.001).map(v=>v.id);
+  const nativeLow=captured.sets.find(v=>v.name==='underdeterminedCells')?.values||[];
+  assert.deepEqual(low,[...nativeLow].sort((a,b)=>a-b),'Native determinant field differs from actual checkMesh set');
+  const minimum=determinants.reduce((n,v)=>Math.min(n,v.value),Infinity);
+  assert(Number.isFinite(receipt.metrics?.minDeterminant)&&Math.abs(minimum-receipt.metrics.minDeterminant)<=1e-9*Math.max(1,Math.abs(minimum)),'Native determinant minimum differs from checkMesh');
+  const bySupport={};for(const cell of low){const n=support[cell].value;bySupport[n]=(bySupport[n]||0)+1}
+  const determinantEvidence={minimum,belowThreshold:low.length,threshold:.001,defectiveCellsBySupportFaceCount:bySupport,metricHashes:Object.fromEntries(Object.entries(nativeMetrics).map(([k,v])=>[k,createHash('sha256').update(v).digest('hex')]))};
   const data=ms.refinementExport(r,d);
   assert.equal(JSON.parse(data[0].data).qualityCertified,false);
   const {sets:derived,...record}=d;
   const meshHashes=Object.fromEntries(Object.entries(files).map(([k,v])=>[k,createHash('sha256').update(v).digest('hex')]));
   const setHashes=Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,createHash('sha256').update(v).digest('hex')]));
-  records.push({name,checkMesh:receipt.status,meshHashes,setHashes,...record});
+  records.push({name,checkMesh:receipt.status,meshHashes,setHashes,determinantEvidence,...record});
+  console.log('ACTUAL_DETERMINANT '+JSON.stringify({name,...determinantEvidence}));
   const out=path.join(dir,name,'refinement-diagnostics');fs.mkdirSync(out,{recursive:true});
   for(const entry of data)fs.writeFileSync(path.join(out,entry.name),entry.data);
   console.log('ACTUAL_REFINEMENT '+JSON.stringify({name,cells:receipt.cells,levels:d.levels,transitionCells:d.transitionCells,defects:d.defects}));
