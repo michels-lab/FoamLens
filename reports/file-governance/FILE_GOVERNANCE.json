@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 600,
-  "classified_files_total": 596,
-  "docs_content_inspected": 171,
+  "tracked_files_total": 606,
+  "classified_files_total": 602,
+  "docs_content_inspected": 173,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,12 +12,12 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 163,
+    "document": 165,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 161,
-    "test": 152,
+    "source": 164,
+    "test": 153,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "b1d5c53e1d5f687f331d9416d61ed943db5c0f39c01e0d254b91b024011d299d",
+  "inventory_fingerprint": "a90fb30d97645e8effd8375a2c058a99072bd4ebe887bdd0bfd27ec7dce6d9e2",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -77,7 +77,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "a0264081b978a103651caf6ad738129957d522c9"
+      "blob": "462a3a6c766f4534ae56096fe987612cfd73d05d"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -350,7 +350,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "362f44a084fee99195992748a271d679825cf990"
+      "blob": "d0d109769f14057cbfbafb5a1b112014e26cdc2e"
     },
     {
       "path": ".github/workflows/granada-g26-pr-integration-map.yml",
@@ -609,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "78ce23607d27733dccc3ff78ea641bfecde8aa75"
+      "blob": "112a6e2d288bc9aaa5f829cd1a976cabebfcffe9"
     },
     {
       "path": ".michelslab/project.yml",
@@ -651,7 +651,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "d69a615dc595557c57e72a57b01e02f763faffaf"
+      "blob": "7db61ef0dceed53a22cdb38dc11a38c8e395e606"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -721,7 +721,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "61e95f2be28984894d9ae3322545262cf00b68c6"
+      "blob": "1f72a922ac18985bd27f1479488f918158bd5783"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -773,6 +773,13 @@
       "blob": "9990024f4e60e6aad0fe28cd5cfc1f42b0d00be0"
     },
     {
+      "path": "desktop/src/FoamLensDesktop/NativeWorkspaceMetadata.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "9fef066080e3d5ea761eb0f36b11e0861d34fab9"
+    },
+    {
       "path": "desktop/src/FoamLensDesktop/OpenFoamBoundarySupport.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -784,7 +791,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d20fa2d63e6646f4fc0098350e22d2cf49d12712"
+      "blob": "c9e0ee960081c222082f60a85d813592872b5fdd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -799,6 +806,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "9932a998764e2ac454a0811d935cce03df9e18d6"
+    },
+    {
+      "path": "desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "5970751b9a0bab2a48f08b08549f08fc2208a465"
     },
     {
       "path": "desktop/src/FoamLensDesktop/app.manifest",
@@ -847,7 +861,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "f312ae1cdf8b5b83b5b7459ba1d406ea96d6b35f"
+      "blob": "5e99366684961f6980c5f283e80056164ebb1de2"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -938,7 +952,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0d8a2148b8fe7f75125dba1593512a1d6a25a9cc"
+      "blob": "224e070a406ab38417158e92fcc6754e5c14cd98"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1050,7 +1064,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9bfb8df3693aef2245baeb0027a869752b6eab01"
+      "blob": "362c2d79ddd5a2bd54776b7dfe560666ff2e1557"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1120,7 +1134,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "60e25928784824c87f80acffc760dd8587045159"
+      "blob": "f2e860cdfad368053ef3744da2d4a8a47da0fca6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js",
@@ -1303,6 +1317,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "8937ac503571390052a9b863503c6786adf5cd92"
+    },
+    {
+      "path": "desktop/src/FoamLensDesktop/frontend/v34-workspace-recovery.js",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "05b6b2a38aeb4e86767e95f884319f1a8f7c6d49"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -1666,7 +1687,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fa53a98bca0419033674b3431a67589736a4e782"
+      "blob": "1cb62e6658680331c3ef8dee87bc9061c940a193"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -1820,7 +1841,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "58cdbfb8a670e8bae592450902c65eb9541e7ae0"
+      "blob": "614950c4879792e32b74c30948fa5fe364dadf86"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2201,6 +2222,13 @@
       "blob": "79bceb5ff2556a56b860c2ec20e6bd57dfb28922"
     },
     {
+      "path": "desktop/tests/workspace-recovery.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "adcce040789ef0dbc8a658af1e97993fd9d6120f"
+    },
+    {
       "path": "desktop/tests/workspace-ux.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
@@ -2317,7 +2345,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "488ef1e3b423aaebf3a9fa50754c1f35d3f2e12d"
+      "blob": "18a1bb5a5cbc23dd2a8d2776bf7a3af4fccdfacf"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2894,6 +2922,13 @@
       "blob": "8bce469fb07fca2957e4079f12b6d879cf6134b2"
     },
     {
+      "path": "docs/GRANADA_NATIVE_HD_FIGURE_GATE_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "2463c0be41acf8b541802bc977de3d3605afb347"
+    },
+    {
       "path": "docs/GRANADA_OFFICIAL_RESIDUE_2026-12-08.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3055,6 +3090,13 @@
       "blob": "d048a7cf4fee6197b2c1036adad317b5c43f9445"
     },
     {
+      "path": "docs/GRANADA_VIDEO_SOURCE_TRANSACTION_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "7f1cf5d801752f6e8ccd2f1eddff9ad8c00c1a00"
+    },
+    {
       "path": "docs/GRANADA_VISIBLE_SERIES_CSV_2026-12-08.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3143,7 +3185,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "07c68f363eb4d362470152d25d5a52513296c7eb"
+      "blob": "3667cdb206c37c262634580ee0325949b4b35b44"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
