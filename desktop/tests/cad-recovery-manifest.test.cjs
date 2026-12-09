@@ -14,5 +14,6 @@ try{for(const version of ['13','14']){
  assert(!/recoveryFixtures\.RootElement\.GetArrayLength\(\)\s*!=\s*8/.test(source),'Stale native manifest count');
  const variant=rows.find(v=>v.changedAbsoluteSizing),baseline=rows.find(v=>v.name.endsWith('-angle100'));
  assert.deepEqual(variant.payload.axes,baseline.payload.axes);assert.deepEqual(variant.payload.snappy.surfaces,baseline.payload.snappy.surfaces);assert.deepEqual(variant.payload.snappy.inside,baseline.payload.snappy.inside);assert.equal(variant.background,baseline.background);
+ const uniform=variant.uniformLayerControl;assert.equal(uniform.background,13824);assert.equal(uniform.expectedRetainedBeforeLayers,12096);assert.equal(uniform.expectedRetainedVolume,.875);assert.equal(uniform.localResolutionEquivalent,false);assert.deepEqual(uniform.payload.snappy,variant.payload.snappy);assert.deepEqual(uniform.payload.axes.map(a=>a.counts),[[24],[24],[24]]);
 }}finally{fs.rmSync(temp,{recursive:true,force:true})}
 console.log('Native recovery manifest identity, producer/consumer agreement and physical variant invariants PASS');

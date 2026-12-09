@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const src=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'),'utf8');
 const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
 assert(a>=0&&b>a);
-const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
+const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
@@ -53,6 +53,15 @@ for(const q of [
  const baseline=recoveryFixtures.find(x=>x.name==='snappy-advanced-same-input-recovery-angle100');
  assert(baseline);const b=baseline.payload;
  recoveryFixtures.push({...baseline,name:'snappy-advanced-same-input-recovery-absolute-small',changedLayerFeatureAngle:100,changedAbsoluteSizing:true,payload:{...b,snappy:{...b.snappy,layerSettings:{...b.snappy.layerSettings,relativeSizes:false,finalLayerThickness:.00390625,minThickness:.0009765625}}}});
+}
+// The successful diagnostic now comes from the actual UI planner.
+{
+ const baseline=recoveryFixtures.find(x=>x.changedAbsoluteSizing),stl=cube(.25,.75);
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const advanced={...adv,snapEnabled:true,boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{...baseline.payload.snappy.layerSettings}};
+ const v=api.uniform(input,stl,cfg,advanced,[24,24,24]);assert(v.nativeEligible);assert.equal(v.plan.cellCount,13824);assert.equal(v.expectedRetainedBeforeLayers,12096);assert.equal(v.expectedRetainedVolume,.875);assert.equal(v.localResolutionEquivalent,false);
+ const payload={...api.native(v.plan,version),snappy:{...v.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};assert.deepEqual(payload.snappy,baseline.payload.snappy);
+ baseline.uniformLayerControl={payload,background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,localResolutionEquivalent:false};
 }
 const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:cube(.25,.75)}],expected:{background:448,insert:64},volumes:{background:.875,insert:.125},faces:{insert:96}},{name:'cuboid-region-multi',solids:[{name:'insertA',bytes:cube(.125,.375)},{name:'insertB',bytes:cube(.625,.875)}],expected:{background:1184,insertA:8,insertB:8},volumes:{background:.96875,insertA:.015625,insertB:.015625},faces:{insertA:24,insertB:24}}].map(f=>{
  const plan=api.regions(input,f.solids,'background',.125);

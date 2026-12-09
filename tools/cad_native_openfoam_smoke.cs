@@ -685,13 +685,9 @@ if(suite!="core"&&args.Length>3){
 if(suite!="core"&&args.Length>3)await Scenario("snappy-advanced-uniform-layer-control",async()=>{
  using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
  ValidateRecoveryManifest(manifest.RootElement);
- var baseline=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small").GetProperty("payload");
- var node=System.Text.Json.Nodes.JsonNode.Parse(baseline.GetRawText())!.AsObject();
- // 24 divisible by 4: CAD planes at 0.25 and 0.75 coincide with cell faces.
- // 0.11 remains strictly inside a cell. This is a diagnostic alternative,
- // not equivalent local refinement or a new application default.
- node["axes"]=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(Enumerable.Range(0,3).Select(_=>Axis(new[]{0.0,1.0},new[]{24})).ToArray()));
- var cfg=JsonSerializer.SerializeToElement(node);
+ var row=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small");
+ var baseline=row.GetProperty("payload");var uniform=row.GetProperty("uniformLayerControl");var cfg=uniform.GetProperty("payload");
+ if(uniform.GetProperty("background").GetInt64()!=13824||uniform.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=12096||uniform.GetProperty("expectedRetainedVolume").GetDouble()!=.875||uniform.GetProperty("localResolutionEquivalent").GetBoolean())throw new InvalidOperationException("Production uniform planner evidence mismatch");
  var background=NativeCartesianMesh.Build(cfg).Cells;
  var (before,source)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
  var (after,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);

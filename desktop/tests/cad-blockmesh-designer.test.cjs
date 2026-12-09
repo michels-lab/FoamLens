@@ -465,3 +465,23 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert.equal(classify({...base,finalSurfaceLayerEvidence:null}).status,'unavailable');
  assert.equal(classify({}).status,'not-requested');
 }
+
+{
+ const api=new Function(src.slice(a,b)+';return {uniform:cmbUniformLayerRecovery,cuboid:cmbClosedCuboid}')();
+ function cube(lo,hi){const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),dv=new DataView(bytes.buffer);dv.setUint32(80,12,true);let i=0;for(const f of faces)for(const ids of [[f[0],f[1],f[2]],[f[0],f[2],f[3]]]){let off=96+i++*50;for(const id of ids)for(const x of v[id]){dv.setFloat32(off,x,true);off+=4}}return bytes}
+ const bg={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:input.patches,zones:''};
+ const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
+ const advanced={boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{expansionRatio:1.2,finalLayerThickness:.00390625,minThickness:.0009765625,relativeSizes:false,featureAngle:100},snapEnabled:true,transitionLayers:2,explicitFeatures:false};
+ const bytes=cube(.25,.75),v=api.uniform(bg,bytes,cfg,advanced,[24,24,24]);
+ assert(v.nativeEligible);assert.equal(v.plan.cellCount,13824);assert.equal(v.expectedRetainedBeforeLayers,12096);assert.equal(v.expectedRetainedVolume,.875);
+ assert.deepEqual(v.settings.layerSettings,advanced.layerSettings);assert.deepEqual(v.settings.inside,cfg.inside);assert.deepEqual(v.settings.boxes,[]);assert.equal(v.settings.surfaceSettings[0].layers,1);assert.equal(v.localResolutionEquivalent,false);assert.equal(v.geometryVerified,false);assert.equal(v.qualityCertified,false);
+ assert(!api.uniform(bg,bytes,cfg,advanced,[23,24,24]).nativeEligible);
+ assert(api.uniform(bg,bytes,{...cfg,inside:[.125,.11,.11]},advanced,[24,24,24]).onGrid.includes('X'));
+ assert(api.uniform(bg,bytes,{...cfg,maxCells:10000},advanced,[24,24,24]).blockers.includes('native-cell-budget'));
+ assert.throws(()=>api.uniform(bg,bytes,{...cfg,inside:[.5,.5,.5]},advanced,[24,24,24]));
+ assert.throws(()=>api.uniform(bg,bytes,cfg,{...advanced,layerSettings:{...advanced.layerSettings,relativeSizes:true}},[24,24,24]));
+ assert.throws(()=>api.uniform(bg,bytes,cfg,advanced,[24,0,24]));
+ assert.throws(()=>api.uniform(bg,bytes.slice(0,634),cfg,advanced,[24,24,24]));
+ assert(src.includes("q.mode==='uniform'?cmbUniformLayerRecovery"));assert(src.includes('local resolution is NOT equivalent'));
+ console.log('Explicit uniform layer recovery: aligned CAD, unchanged absolute layers, preview budget and reject paths PASS')
+}
