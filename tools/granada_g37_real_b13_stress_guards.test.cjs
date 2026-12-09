@@ -302,3 +302,10 @@ test('negative: prior HD omission and every omitted product trigger fail closed'
  for(const file of ["desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js","desktop/tests/multipanel-performance.test.cjs","desktop/src/FoamLensDesktop/frontend/v14-field-view.js","desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js","desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js","desktop/src/FoamLensDesktop/frontend/v14-animation-export.js","desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js","desktop/src/FoamLensDesktop/FoamLensDesktop.csproj","desktop/installer/FoamLens.iss"])assert.throws(()=>integratedReentryGuard(wf.replace("      - '"+file+"'","      # omitted")),/missing native integration trigger/);
  assert.throws(()=>integratedReentryGuard(wf.replace("'refs/heads/fix/granada-g37-hd-integrated-reentry-20261209'","'refs/heads/unrelated'")),/scoped QA branch missing/);
 });
+
+test('G37 progress-lineage QA branch has a native push trigger and explicit source guard',()=>{
+ const branch='fix/granada-g37-progress-lineage-20261209';
+ const push=wf.split('  push:')[1].split('  workflow_dispatch:')[0];
+ assert.ok(push.includes('      - '+branch+'\n')||push.includes('      - '+branch+'\r\n'));
+ assert.ok(wf.includes("'refs/heads/"+branch+"'"));
+});

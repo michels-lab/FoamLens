@@ -19,6 +19,7 @@ on:
       - fix/granada-g42-file-steward-main-drift-20261027
       - fix/granada-g37-artifact-receipt-20261209
       - fix/granada-g37-hd-integrated-reentry-20261209
+      - fix/granada-g37-progress-lineage-20261209
       - test/granada-g14-repeat-physics-evidence-20261022
     # Avoid 400MB original B13 smoke on metadata-only File Steward commits.
     # Automatically verify real, newly merged Play/Field and original G37 QA sources.
@@ -227,6 +228,7 @@ jobs:
                                'refs/heads/fix/granada-g42-file-steward-main-drift-20261027',
                                'refs/heads/fix/granada-g37-artifact-receipt-20261209',
                                'refs/heads/fix/granada-g37-hd-integrated-reentry-20261209',
+                               'refs/heads/fix/granada-g37-progress-lineage-20261209',
                                'refs/heads/test/granada-g14-repeat-physics-evidence-20261022')){
             $branchBase=(git merge-base HEAD origin/main).Trim()
             if($branchBase -notmatch '^[a-f0-9]{40}$'){throw 'G37 cannot identify QA branch merge base'}
