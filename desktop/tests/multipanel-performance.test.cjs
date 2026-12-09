@@ -317,10 +317,32 @@ testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
  assert(multipanel.includes('await meVerifyPngBlob(blob,canvas.width,canvas.height)'));
  console.log('Exact custom 4K/8K resolution, visual viewport order and readable title PASS');
 }
+
+async function testPrintDensity(){
+ const a=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */'),b=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_END */');
+ const api=new Function(multipanel.slice(a,b)+';return {density:mePrintDensity,chunk:mePrintDensityChunk,apply:meApplyPrintDensity,label:mePrintDensityLabel,verify:meVerifyPrintDensity,release:meReleaseRaster}')();
+ const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'),blob=new Blob([bytes],{type:'image/png'});
+ assert.equal(api.density('300').pixelsPerMeter,11811);assert.equal(api.density(600).pixelsPerMeter,23622);
+ assert.equal(api.label(3000,1500,300),' · 25.40 × 12.70 cm @ 300 dpi');assert.throws(()=>api.density('0'),/Unsupported/);
+ assert.strictEqual(await api.apply(blob,'default'),blob);
+ const chunk=Buffer.from(api.chunk(api.density(300)));
+ assert.equal(chunk.readUInt32BE(0),9);assert.equal(chunk.toString('ascii',4,8),'pHYs');assert.equal(chunk.readUInt32BE(8),11811);assert.equal(chunk.readUInt32BE(12),11811);assert.equal(chunk[16],1);assert.equal(chunk.readUInt32BE(17),0x78a53f76);
+ const output=await api.apply(blob,300),out=Buffer.from(await output.arrayBuffer());
+ assert.deepStrictEqual(out.subarray(0,33),bytes.subarray(0,33));
+ assert.deepStrictEqual(out.subarray(33,54),chunk);assert.deepStrictEqual(out.subarray(54),bytes.subarray(33));
+ assert.doesNotThrow(()=>api.verify(out,api.density(300)));assert.throws(()=>api.verify(out,api.density(600)),/differs/);
+ const replaced=Buffer.from(await (await api.apply(output,600)).arrayBuffer());
+ assert.equal(replaced.length,out.length);assert.equal(replaced.readUInt32BE(41),23622);assert.deepStrictEqual(replaced.subarray(54),bytes.subarray(33));
+ await assert.rejects(()=>api.apply(new Blob([out.subarray(0,54),out.subarray(33)],{type:'image/png'}),300),/duplicate/);
+ await assert.rejects(()=>api.apply(new Blob([bytes.subarray(0,bytes.length-4)],{type:'image/png'}),300),/Incomplete|Truncated/);
+ const raster={width:7680,height:4320};api.release(raster);assert.deepStrictEqual(raster,{width:1,height:1});
+}
+testPrintDensity().then(()=>console.log('Print density pHYs and unchanged original image bytes PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
 async function testPngOutputDimensions(){
  const a=multipanel.indexOf('async function meVerifyPngBlob('),b=multipanel.indexOf('function meArchiveEnabled(',a);
  const verify=new Function(multipanel.slice(a,b)+';return meVerifyPngBlob')();
- const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'),blob=new Blob([bytes],{type:'image/png'});
+ const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'),blob=new Blob([bytes],{type:'image/png'});
  assert.strictEqual(await verify(blob,2,2),blob);
  await assert.rejects(()=>verify(blob,3,2),/dimensions/);
  await assert.rejects(()=>verify(new Blob([bytes.subarray(0,bytes.length-4)],{type:'image/png'}),2,2),/terminal/);
