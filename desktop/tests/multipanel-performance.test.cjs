@@ -300,3 +300,30 @@ testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
  for(const [w,h,a] of [[1,100,1],[100,100,0],[100,100,Infinity],[100,100,1000],[NaN,100,1]])assert.throws(()=>fit(w,h,a));
  assert(multipanel.includes('bodyH,{...flags,preserveAspect:true}'));
 }
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),end=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {size:meFigureSize,preset:meFigurePreset,order:meOrderVisibleSources}')();
+ assert.deepStrictEqual(api.preset('4k'),{key:'4k',w:3840,h:2160,label:'4K'});
+ assert.deepStrictEqual(api.preset('8k'),{key:'8k',w:7680,h:4320,label:'8K'});
+ assert.deepStrictEqual(api.preset('custom','5100','3300'),{key:'custom',w:5100,h:3300,label:'Custom'});
+ for(const [w,h] of [[0,100],['',100],['1e3',100],[100.5,100],[32768,2],[10000,10000],[NaN,100]])assert.throws(()=>api.size(w,h));
+ const views=[{key:'A',canvasId:'a',type:'3d'},{key:'B',canvasId:'b',type:'3d'},{key:'C',canvasId:'c',type:'3d'},{key:'plot',canvasId:'p',type:'plot'}],ranks={a:2,b:0,c:1,p:-1};
+ const nodes=Object.fromEntries(Object.keys(ranks).map(id=>[id,{id,compareDocumentPosition(other){return ranks[id]<ranks[other.id]?4:2}}]));
+ assert.deepStrictEqual(api.order(views,id=>nodes[id]).map(x=>x.key),['B','C','A','plot']);
+ assert.deepStrictEqual(views.map(x=>x.key),['A','B','C','plot']);
+ assert(multipanel.includes('mePhotoLegendText(ctx,title,margin,margin+titleH*.42'));
+ assert(multipanel.includes('await meVerifyPngBlob(blob,size.width,size.height)'));
+ assert(multipanel.includes('await meVerifyPngBlob(blob,canvas.width,canvas.height)'));
+ console.log('Exact custom 4K/8K resolution, visual viewport order and readable title PASS');
+}
+async function testPngOutputDimensions(){
+ const a=multipanel.indexOf('async function meVerifyPngBlob('),b=multipanel.indexOf('function meArchiveEnabled(',a);
+ const verify=new Function(multipanel.slice(a,b)+';return meVerifyPngBlob')();
+ const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'),blob=new Blob([bytes],{type:'image/png'});
+ assert.strictEqual(await verify(blob,2,2),blob);
+ await assert.rejects(()=>verify(blob,3,2),/dimensions/);
+ await assert.rejects(()=>verify(new Blob([bytes.subarray(0,bytes.length-4)],{type:'image/png'}),2,2),/terminal/);
+ await assert.rejects(()=>verify(new Blob([bytes],{type:'text/plain'}),2,2),/valid image/);
+}
+testPngOutputDimensions().then(()=>console.log('Actual PNG header, dimensions and terminal validation PASS')).catch(e=>{console.error(e);process.exitCode=1});
