@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "60d1376911e03580198a00e55bda69bfe7bf9fe1d3cc6b9b9d6f380315d54f5c",
-  "evidence_fingerprint": "9249b865dfc47cabb0cf94094e59ac4a458c6d21655f3e36454d60251f187bb3",
+  "inventory_fingerprint": "b44023990e97eb256883cb1096fd2add53653a5b5631f7ccb7453a2b51e6bf35",
+  "evidence_fingerprint": "588899a3fa1b267863fa629ab2d1bdeb503d3c590d05bd06f1f0900cda3e109a",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "06522589b51ec06a9b4dc5f7cfab44d15cfc080b"
+      "blob": "7a3e348295b8752a3750bf0e916670d40414157e"
     },
     {
       "path": ".michelslab/project.yml",
@@ -3144,7 +3144,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5993cf7bddc198a3c3fd2b34da51210fe9f8aa6b"
+      "blob": "680f37846cf4a0da5f3ce41ef2969008e3d5f16b"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4206,11 +4206,11 @@
   ],
   "findings": [
     {
-      "id": "5acd01ebaf46dd60",
+      "id": "ca1d0c5f3e6dcf30",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v20-mesh-quality-audit.js, desktop/tests/mesh-quality-audit.test.cjs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v20-mesh-quality-audit.js, desktop/tests/mesh-quality-audit.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },

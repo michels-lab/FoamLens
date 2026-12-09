@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "60d1376911e03580198a00e55bda69bfe7bf9fe1d3cc6b9b9d6f380315d54f5c",
-  "evidence_fingerprint": "9249b865dfc47cabb0cf94094e59ac4a458c6d21655f3e36454d60251f187bb3",
+  "inventory_fingerprint": "b44023990e97eb256883cb1096fd2add53653a5b5631f7ccb7453a2b51e6bf35",
+  "evidence_fingerprint": "588899a3fa1b267863fa629ab2d1bdeb503d3c590d05bd06f1f0900cda3e109a",
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,
