@@ -72,24 +72,30 @@ function flSessionRestoreFieldSelection(saved){
     try{
       fvRefreshSelectors(false);
       const field=document.getElementById('fvField'),requestedField=String(saved.fieldName||'');
-      if(requestedField&&field&&[...field.options].some(o=>o.value===requestedField))field.value=requestedField;
+      if(!requestedField||!field||![...field.options].some(o=>o.value===requestedField))return false;
+      field.value=requestedField;
       const group=typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null;
       const component=document.getElementById('fvComponent');
       if(component&&group&&typeof fvFieldComponents==='function'){
         const requestedComponent=String(saved.component||'value');
         component.innerHTML=fvFieldComponents(group).map(o=>'<option value="'+o.v+'">'+fvEsc(o.t)+'</option>').join('');
-        if([...component.options].some(o=>o.value===requestedComponent))component.value=requestedComponent
+        if(![...component.options].some(o=>o.value===requestedComponent))return false;
+        component.value=requestedComponent
       }
-      const times=(group?.times||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
+      if(!component||!group||typeof fvFieldComponents!=='function')return false;
+      // Use the same physical-time normalization and sorted indices as fvLoadFrame.
+      const physical=value=>typeof value==='number'?value:typeof value==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())?Number(value):NaN;
+      const normalize=typeof fvRegionPhysicalTime==='function'?fvRegionPhysicalTime:physical;
+      const times=(group?.times||[]).map(normalize).filter(Number.isFinite).sort((a,b)=>a-b);
       if(!times.length)return false;
       const rawTime=saved.time;
-      const requestedTime=typeof rawTime==='number'||(typeof rawTime==='string'&&rawTime.trim()!=='')?Number(rawTime):NaN;let index=0;
+      const requestedTime=physical(rawTime);let index=0;
       // Never substitute a nearby or missing physical time for the saved frame.
       if(!Number.isFinite(requestedTime))return false;
       index=times.indexOf(requestedTime);
       if(index<0)return false;
       await fvLoadFrame(index);
-      return String(fvState?.fieldName||'')===String(field?.value||'')
+      return String(fvState?.fieldName||'')===requestedField&&String(fvState?.component||'')===String(saved.component||'value')&&fvState?.time===requestedTime
     }catch(e){
       console.warn('Session Field selection restore failed',e);return false
     }finally{flSessionFieldRestoring=false}

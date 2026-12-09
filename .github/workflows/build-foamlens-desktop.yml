@@ -1037,12 +1037,19 @@ jobs:
           function Remove-RecoveryProfile {
             $profile=Join-Path $root 'WebView2'
             if(-not(Test-Path -LiteralPath $profile)){throw 'Synthetic WebView2 profile not found'}
-            $removed=$false
-            for($i=0;$i -lt 20;$i++){
-              try{Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop;$removed=$true;break}
-              catch{Start-Sleep -Milliseconds 250}
+            # The exited host may leave a short-lived browser process/file lock.
+            # Wait only for the GUID-owned directory; never kill other WebView2 processes.
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            $lastErrorType='none'
+            while(Test-Path -LiteralPath $profile){
+              try{Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
+              catch{$lastErrorType=$_.Exception.GetType().Name}
+              if(-not(Test-Path -LiteralPath $profile)){break}
+              if($clock.Elapsed.TotalSeconds -ge 30){throw "Synthetic WebView2 profile was not removed after bounded cleanup ($lastErrorType)"}
+              Start-Sleep -Milliseconds 250
             }
-            if(-not $removed -or (Test-Path -LiteralPath $profile)){throw 'Synthetic WebView2 profile was not removed'}
+            if(Test-Path -LiteralPath $profile){throw 'Synthetic WebView2 profile was not removed'}
+            Write-Host "Synthetic recovery profile removal verified in $($clock.ElapsedMilliseconds) ms"
           }
           try {
             if(Test-Path -LiteralPath $root){throw 'Unexpected reused recovery fixture'}

@@ -477,6 +477,14 @@ internal sealed class FoamLensForm : Form
         finally
         {
             _web.CoreWebView2.NavigationCompleted -= Completed;
+            // This path owns ONLY the GUID-scoped recovery fixture WebView2.
+            // Dispose before the host exits; CI waits for actual profile removal.
+            try { _web.Dispose(); }
+            catch (Exception ex)
+            {
+                Log("Synthetic workspace recovery WebView2 disposal failed: " + ex.GetType().Name);
+                SmokeTestExitCode = 1;
+            }
             BeginInvoke(Close);
         }
     }

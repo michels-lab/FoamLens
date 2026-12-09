@@ -117,14 +117,53 @@ const duplicateRoot=new Function('cases',session.slice(fsStart,fsEnd)+';return f
 assert.equal(duplicateRoot({caseRoot:'x'}),null);
 const restoreBegin=session.indexOf('function flSessionRestoreFieldSelection('),restoreEnd=session.indexOf('function flSessionRestoreSnapshot(',restoreBegin);
 async function exactTimeRegression(){
-  for(const [time,expected] of [[null,[]],[undefined,[]],[false,[]],['',[]],[9.81,[]],[0,[0]],[9.8,[1]],['10',[2]]]){
-    const loads=[];const restore=new Function('fvRefreshSelectors','fvLoadFrame','document','fvCurrentFieldGroup','fvState','flSessionFieldRestoring','console',session.slice(restoreBegin,restoreEnd)+';return flSessionRestoreFieldSelection')(()=>{},async i=>loads.push(i),{getElementById:()=>null},()=>({times:[0,9.8,10]}),{},false,console);
-    await restore({time});assert.deepEqual(loads,expected);
+  function fixture({time,fieldName='T',component='value',times=[0,9.8,10],observed={}}){
+    const loads=[],field={value:'T',options:[{value:'T'}]},comp={value:'value',options:[{value:'value'}]},state={};
+    const physical=v=>(typeof v==='number'||typeof v==='string')&&String(v).trim()!==''?Number(v):NaN;
+    const catalog=times.map(physical).filter(Number.isFinite).sort((a,b)=>a-b);
+    const restore=new Function('fvRefreshSelectors','fvLoadFrame','document','fvCurrentFieldGroup','fvFieldComponents','fvEsc','fvRegionPhysicalTime','fvState','flSessionFieldRestoring','console',session.slice(restoreBegin,restoreEnd)+';return flSessionRestoreFieldSelection')(()=>{},async i=>{loads.push(i);Object.assign(state,{fieldName:field.value,component:comp.value,time:catalog[i]},observed)},{getElementById:id=>id==='fvField'?field:id==='fvComponent'?comp:null},()=>({name:field.value,times}),()=>[{v:'value',t:'Value'}],String,physical,state,false,console);
+    return {loads,run:()=>restore({time,fieldName,component})}
   }
-  console.log('Exact saved physical time, unknown time and duplicate case identity PASS');
+  for(const [time,expected] of [[null,[]],[undefined,[]],[false,[]],['',[]],[9.81,[]],[0,[0]],[9.8,[1]],['10',[2]],['0x1',[]]]){
+    const x=fixture({time});assert.equal(await x.run(),expected.length===1);assert.deepEqual(x.loads,expected)
+  }
+  for(const opts of [{time:9.8,fieldName:'U'},{time:9.8,component:'x'}]){const x=fixture(opts);assert.equal(await x.run(),false);assert.deepEqual(x.loads,[])}
+  const shifted=fixture({time:9.8,times:[null,9.8,10]});assert.equal(await shifted.run(),true);assert.deepEqual(shifted.loads,[0]);
+  for(const observed of [{time:10},{component:'x'},{fieldName:'U'}]){const x=fixture({time:9.8,observed});assert.equal(await x.run(),false);assert.deepEqual(x.loads,[1])}
+  console.log('Exact field, component, physical time, unknown time and observed frame identity PASS');
 }
 exactTimeRegression().catch(e=>{console.error(e);process.exitCode=1});
 assert(host.includes('_smokeTest && _workspaceRecoveryFixtureRoot is null'));
 assert(host.includes('Path.Combine(_workspaceBrowserSmokeRoot, "WebView2")'));
 assert(host.includes('Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2")'));
 assert(!host.includes('Directory.Delete(originalWebView2Data'));
+
+const indexHtml=fs.readFileSync(path.join(base,'frontend/index.html'),'utf8');
+const applyBegin=indexHtml.indexOf('function workspaceRestorePlan('),applyEnd=indexHtml.indexOf('async function openFoamLensWorkspaceFile',applyBegin);
+assert(applyBegin>=0&&applyEnd>applyBegin);
+const applySource=indexHtml.slice(applyBegin,applyEnd);
+function workspaceFixture(payload,cases,series){
+  return new Function('pendingWorkspaceRestore','cases','series','hasRealWorkspaceEvidence','normalizeCaseTags','seriesWorkspaceKey','activeContextCaseId','activeContextRegion','refreshGlobalContext','renderCaseManager','refreshDatasetControls','setDataView','renderList','updateMeta','draw',applySource+';return {apply:applyPendingWorkspaceRestore,pending:()=>pendingWorkspaceRestore,context:()=>activeContextCaseId}')(payload,cases,series,()=>true,x=>x,s=>s.key,null,'',()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{})
+}
+const makePartial=()=>({ui:{activeContextCaseRoot:'a'},cases:[{name:'same',rootPath:'a',visible:false},{name:'second',rootPath:'b',visible:false}],seriesState:[{key:'A',color:'red'},{key:'B',color:'blue'}]});
+{
+  const cases=[{id:1,rootPath:'a',name:'same',visible:true}],series=[{key:'A',color:'black'}],payload=makePartial(),x=workspaceFixture(payload,cases,series);
+  assert.equal(x.apply(),false);assert.equal(x.pending(),payload);assert.equal(cases[0].visible,true);assert.equal(series[0].color,'black');
+  cases.push({id:2,rootPath:'b',name:'second',visible:true});assert.equal(x.apply(),false);
+  series.push({key:'B',color:'black'});assert.equal(x.apply(),true);assert.equal(x.pending(),null);assert(cases.every(c=>!c.visible));assert.equal(series[1].color,'blue');assert.equal(x.context(),1)
+}
+for(const [cases,series,payload] of [
+  [[{id:1,rootPath:'a',name:'same'},{id:2,rootPath:'wrong',name:'second'}],[{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'a'},{id:3,rootPath:'b'}],[{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'b'}],[{key:'A'},{key:'A'},{key:'B'}],makePartial()],
+  [[{id:1,rootPath:'a'},{id:2,rootPath:'b'}],[{key:'A'},{key:'B'}],{...makePartial(),seriesState:[{key:'A'},{key:'A'}]}]
+]){
+  const x=workspaceFixture(payload,cases,series);assert.equal(x.apply(),false);assert.equal(x.pending(),payload)
+}
+assert(recovery.includes('!workspaceRestorePlan(saved)'));
+assert(recovery.includes('saved=null;pendingWorkspaceRestore=null;'));
+assert(host.includes('Synthetic workspace recovery WebView2 disposal failed'));
+const workflow=fs.readFileSync(path.join(base,'../../../.github/workflows/build-foamlens-desktop.yml'),'utf8');
+assert(workflow.includes('Synthetic recovery profile removal verified'));
+assert(workflow.includes('if(-not(Test-Path -LiteralPath $profile)){break}'));
+console.log('Incremental explicit workspace restore and bounded synthetic profile removal guards PASS');

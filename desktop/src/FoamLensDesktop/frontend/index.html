@@ -7185,23 +7185,41 @@ function initPhaseMomentumUi(){
 function workspacePayload(){return{format:'FoamLens Workspace',schemaVersion:2,productVersion:'v51',savedAt:new Date().toISOString(),projectName:projectDisplayName(),ui:{language:$('language').value,theme:$('theme').value,activeAppMode,currentDataView,activeContextCaseRoot:caseById(activeContextCaseId)?.rootPath||'',activeContextRegion,visual:currentVisualConfig()},cases:cases.map(c=>({name:c.name,rootPath:c.rootPath,visible:c.visible!==false,dash:c.dash,tags:[...(c.tags||[])]})),seriesState:series.map(s=>({key:seriesWorkspaceKey(s),visible:s.visible!==false,color:s.color,width:s.width,dash:s.dash,opacity:s.opacity,axis:s.axis,customLabel:s.customLabel||''})),findings:{pinned:[...pinnedFindingKeys],dismissed:[...dismissedFindingKeys]},phaseMomentum:pmWorkspaceState()}}
 function saveFoamLensWorkspace(){downloadText(`${projectDisplayName().replace(/[^A-Za-z0-9_-]+/g,'_')||'FoamLens'}.foamlens.json`,JSON.stringify(workspacePayload(),null,2),'application/json')}
 function applyWorkspacePayload(payload){if(!payload||payload.format!=='FoamLens Workspace')throw new Error('Not a FoamLens workspace file.');pendingWorkspaceRestore=payload;if(payload.findings){pinnedFindingKeys=new Set(payload.findings.pinned||[]);dismissedFindingKeys=new Set(payload.findings.dismissed||[])}if(payload.ui?.language)$('language').value=payload.ui.language;if(payload.ui?.theme)$('theme').value=payload.ui.theme;if(payload.ui?.visual)for(const[id,v]of Object.entries(payload.ui.visual))if($(id)&&!['elementOffsets','seriesPanelHidden','sidebarWidth','sidebarCollapsed','sideLegendWidth','workspaceZoom'].includes(id))writeControlValue(id,v);if(payload.phaseMomentum)pmRestoreWorkspaceState(payload.phaseMomentum);applyPendingWorkspaceRestore();applyLanguage();refreshWorkspaceReview();draw()}
+function workspaceRestorePlan(p){
+  // Resolve every saved identity before applying any per-case or series state.
+  // Partial imports cannot consume the pending snapshot or guess same-name cases.
+  if(!p||!hasRealWorkspaceEvidence())return null;
+  const requestedRoot=String(p.ui?.activeContextCaseRoot||'');
+  const contextMatches=requestedRoot?cases.filter(c=>String(c.rootPath||'')===requestedRoot):[];
+  if(requestedRoot&&contextMatches.length!==1)return null;
+  const pairs=[],usedCases=new Set();
+  for(const x of p.cases||[]){
+    if(!x||typeof x!=='object')return null;
+    const root=String(x.rootPath||''),name=String(x.name||'');
+    const matches=cases.filter(c=>root?String(c.rootPath||'')===root:!!name&&String(c.name||'')===name);
+    if(matches.length!==1||usedCases.has(matches[0]))return null;
+    usedCases.add(matches[0]);pairs.push([x,matches[0]])
+  }
+  const savedKeys=new Set(),loadedCounts=new Map();
+  for(const s of series){const key=seriesWorkspaceKey(s);loadedCounts.set(key,(loadedCounts.get(key)||0)+1)}
+  for(const x of p.seriesState||[]){
+    if(!x||typeof x.key!=='string'||!x.key||savedKeys.has(x.key)||loadedCounts.get(x.key)!==1)return null;
+    savedKeys.add(x.key)
+  }
+  return {pairs,context:contextMatches[0]||null}
+}
 function applyPendingWorkspaceRestore(){
   const p=pendingWorkspaceRestore;
   if(!p||!hasRealWorkspaceEvidence())return false;
 
-  // During incremental case import, wait until the saved context case actually exists.
-  const requestedRoot=p.ui?.activeContextCaseRoot||'';
-  if(requestedRoot){
-    const requestedCase=cases.find(c=>c.rootPath===requestedRoot)||cases.find(c=>c.name===requestedRoot);
-    if(!requestedCase)return false
-  }
+  const plan=workspaceRestorePlan(p);
+  if(!plan)return false;
 
-  // Clear the pending pointer only after the required context is available.
+  // Clear pending only once every reference is unique and available.
   pendingWorkspaceRestore=null;
 
-  for(const x of p.cases||[]){
-    const c=cases.find(c=>c.rootPath===x.rootPath)||cases.find(c=>c.name===x.name);
-    if(c){c.visible=x.visible!==false;c.dash=x.dash||c.dash;c.tags=normalizeCaseTags(x.tags||[])}
+  for(const [x,c] of plan.pairs){
+    c.visible=x.visible!==false;c.dash=x.dash||c.dash;c.tags=normalizeCaseTags(x.tags||[])
   }
 
   const by=new Map((p.seriesState||[]).map(x=>[x.key,x]));
@@ -7218,8 +7236,7 @@ function applyPendingWorkspaceRestore(){
     }
   }
 
-  const root=p.ui?.activeContextCaseRoot;
-  const cc=cases.find(c=>c.rootPath===root)||cases.find(c=>c.name===root);
+  const cc=plan.context;
   activeContextCaseId=cc?.id??null;
   activeContextRegion=p.ui?.activeContextRegion||'';
   const savedView=p.ui?.currentDataView;
