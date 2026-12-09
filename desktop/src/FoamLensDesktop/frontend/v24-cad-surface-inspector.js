@@ -729,7 +729,7 @@ async function cgSurfaceInputSha256(bytes,digest=globalThis.crypto?.subtle?.dige
   return [...hash].map(b=>b.toString(16).padStart(2,'0')).join('')
 }
 function cgSurfaceReceiptMatches(report,version,distribution,sha,triangles){
-  return !!report&&report.utility==='surfaceCheck -checkSelfIntersection'&&report.openFoamCaseMutated===false&&
+  return !!report&&report.utility==='surfaceCheck -checkSelfIntersection'&&report.openFoamCaseMutated===false&&report.stagingVerified===true&&report.stagingVerification==='wsl-sha256-before-host-sha256-after'&&
     flWslReceiptMatches(report,version,distribution)&&report.inputSha256===sha&&report.triangleCount===triangles&&
     typeof report.executed==='boolean'&&Number.isInteger(report.exitCode)&&typeof report.outputTruncated==='boolean'&&
     (report.detectedVersion===null||report.detectedVersion===version)&&(!report.executed||report.detectedVersion===version)

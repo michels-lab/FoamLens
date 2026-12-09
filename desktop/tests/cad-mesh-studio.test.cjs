@@ -215,3 +215,42 @@ assert.equal(ms.overlayMatches(overlayInfo,overlayInfo,{sync:{interpolated:true}
 assert.equal(ms.overlayMatches(overlayInfo,overlayInfo,{},false),false);
 assert.throws(()=>ms.overlayPoints([{id:0,x:NaN,y:0,z:0}]));
 console.log('Exact source ROI overlays, camera projection and capped marker sampling PASS');
+
+
+async function stagingAndCancellationRegression(src,assert,digest,encode){
+ const begin=src.indexOf('async function flVerifyMeshStaging('),end=src.indexOf('function flWslPreview(',begin);
+ const verify=new Function(src.slice(begin,end)+';return flVerifyMeshStaging')();
+ const hex=async b=>Array.from(new Uint8Array(await digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+ const make=async (files,other={})=>({stagingIsolated:true,stagingVerified:true,stagingVerification:'wsl-sha256-before-host-sha256-after',stagingControlDict:'control\n',dictionary:'block\n',expectedRegionInput:null,snappyDictionary:null,surfaceFeaturesDictionary:null,...other,
+  stagingInputs:await Promise.all(Object.entries(files).map(async([path,value])=>{const bytes=typeof value==='string'?encode(value):value;return{path,bytes:bytes.byteLength,sha256:await hex(bytes)}}))});
+ const baseFiles={'system/controlDict':'control\n','system/blockMeshDict':'block\n'},base=await make(baseFiles);
+ const run=(r,o={})=>verify(r,o,digest,encode);
+ assert.equal(await run(base),true);
+ for(const change of [{stagingVerified:false},{stagingVerification:'host-only'},{dictionary:'different\n'},{stagingControlDict:'wrong\n'},{expectedRegionInput:'metal\n'},{stagingInputs:base.stagingInputs.slice(1)},{stagingInputs:[...base.stagingInputs,base.stagingInputs[0]]},{stagingInputs:[...base.stagingInputs,{path:'unexpected',bytes:1,sha256:'0'.repeat(64)}]},{stagingInputs:base.stagingInputs.map(e=>({...e,sha256:'f'.repeat(64)}))}]){
+  await assert.rejects(()=>run({...base,...change}));
+ }
+ const stl=Uint8Array.from([1,2,3,4]),file='constant/geometry/surface_001.stl',snappyFiles={...baseFiles,'system/snappyHexMeshDict':'snappy\n',[file]:stl,'system/surfaceFeaturesDict':'features\n'};
+ const snappy=await make(snappyFiles,{snappyDictionary:'snappy\n',surfaceFeaturesDictionary:'features\n'});
+ const opts={surfaces:[{file:'surface_001.stl',bytes:stl}],explicitFeatures:true};
+ assert.equal(await run(snappy,opts),true);
+ await assert.rejects(()=>run(snappy,{...opts,surfaces:[{file:'surface_001.stl',bytes:Uint8Array.from([1,2,3,9])}]}));
+ await assert.rejects(()=>run(snappy,{...opts,explicitFeatures:false}));
+ await assert.rejects(()=>run(snappy,{...opts,surfaces:[{file:'surface_002.stl',bytes:stl}]}));
+ const gmsh=await make({'system/controlDict':'control\n','source.msh':'msh\n','expected-regions.txt':'metal\nmold\n'},{expectedRegionInput:'metal\nmold\n'});
+ assert.equal(await run(gmsh,{msh:'msh\n',split:true}),true);
+ await assert.rejects(()=>run(gmsh,{msh:'different\n',split:true}));
+ await assert.rejects(()=>run(gmsh,{msh:'msh\n',split:false}));
+ const hostOnly=await make({...baseFiles,'native-quality-src/Make/files':'opaque host-attested source'});
+ assert.equal(await run(hostOnly),true);
+ const a=src.indexOf('function flMeshNativeRequest('),b=src.indexOf('function flSetEntries(',a);
+ const listeners=new Set(),sent=[],bridge={postMessage:m=>sent.push(m),addEventListener:(n,f)=>listeners.add(f),removeEventListener:(n,f)=>listeners.delete(f)};
+ const api=new Function('window','setTimeout','clearTimeout',src.slice(a,b)+';return flMeshNativeRequest')({chrome:{webview:bridge}},()=>1,()=>{});
+ const dispatch=(taskId,data)=>{for(const f of [...listeners])f({data:{type:'nativeReply',requestId:taskId,ok:true,data}})};
+ const x=api('runCartesianMesh',{}),xId=sent.at(-1).requestId;assert.equal(x.cancelled(),false);
+ const rejection=assert.rejects(()=>x.promise,/cancelled/);x.cancel();x.cancel();assert.equal(x.cancelled(),true);
+ assert.equal(sent.filter(v=>v.type==='cancelOperation').length,1);dispatch(xId,{ok:true});await rejection;assert.equal(listeners.size,0);
+ const y=api('runCartesianMesh',{}),yId=sent.at(-1).requestId;dispatch(yId,{ok:true});assert.deepEqual(await y.promise,{ok:true});
+ y.cancel();assert.equal(y.cancelled(),true);assert.equal(sent.filter(v=>v.type==='cancelOperation').length,1);
+}
+
+stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.subtle.digest.bind(require('node:crypto').webcrypto.subtle),s=>new TextEncoder().encode(s)).then(()=>console.log('Independent staged bytes and late-success cancellation PASS')).catch(e=>{console.error(e);process.exitCode=1});
