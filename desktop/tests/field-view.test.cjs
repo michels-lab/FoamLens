@@ -776,12 +776,12 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
   assert.equal(list[2].time,0,'Real zero remains valid');
   nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
-  const a=animationSource.indexOf('function vaSelectedFrameIndex('),b=animationSource.indexOf('async function vaExport()',a);
-  const index=new Function(animationSource.slice(a,b)+';return vaSelectedFrameIndex')();
-  assert.equal(index('0',9),0,'Explicit first-frame end must not expand to entire timeline');
-  assert.equal(index('',9),9);assert.equal(index('bad',9),9);assert.equal(index('-1',9),9);
+  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
+  const selection=new Function(animationSource.slice(a,b)+';return vaFrameSelection')();
+  assert.equal(selection([0,1,2],'0','0','1').end,0,'Explicit first-frame end must not expand to entire timeline');
+  assert.throws(()=>selection([0,1,2],'0','bad','1'));assert.throws(()=>selection([0,1,2],'0','-1','1'));
   assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
-  assert(animationSource.includes('sourceTime:Number.isFinite(d.time)?d.time:null'),'Unknown view time cannot be serialized as zero');
+  assert(animationSource.includes('sourceTime:supports[k].sourceTime'),'Unknown or derived view time cannot be serialized as a measured timestamp');
 });
 
 test('Field View exposes explicit 3D navigation presets and an interactive XYZ gizmo',()=>{
@@ -845,7 +845,7 @@ test('video format is verified against non-empty actual media and never guessed'
   assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
   assert(animationSource.includes("if(format!=='auto'&&!mime)"));
-  assert(animationSource.includes('encodedFrameCount:null'));
+  assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
   assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
 test('video compositing never resets the capture canvas on same-size frames',()=>{
@@ -889,9 +889,68 @@ test('video composer includes actual per-region scales and rejects unreadable la
   assert.throws(()=>draw(out,1920,1080,[{...d,legends:Array.from({length:100},()=>legend('metal','turbo'))}]),/Too many visible scales/);
 });
 
+
+test('video export locks original case, region, association, field, component and visible view order while time advances',()=>{
+ const a=animationSource.indexOf('function vaStableIdentity('),b=animationSource.indexOf('function vaCurrentSourcePlan(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaBuildSourcePlan,vaSameSourcePlan}')();
+ const descriptors=[{key:'primary',canvasId:'fvCanvas',caseName:'same name',fieldName:'T',component:'value',dimensions:'K',time:0},{key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',component:'value',dimensions:'K',time:0}];
+ const identities={primary:{caseId:1,region:'metal',association:'volume',time:0,frameSeq:3},view2:{caseId:2,region:'mold',association:'volume',time:0,frameSeq:2}};
+ const plan=api.vaBuildSourcePlan(descriptors,k=>identities[k]);
+ const same=(d=descriptors,i=identities)=>api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(d,k=>i[k]));
+ assert(same(descriptors.map(d=>({...d,time:20})),{...identities,primary:{...identities.primary,time:20,frameSeq:4}}));
+ assert(!same(descriptors.slice().reverse()));assert(!same(descriptors.slice(0,1)));
+ for(const key of ['caseId','region','association'])assert(!same(descriptors,{...identities,primary:{...identities.primary,[key]:'changed'}}));
+ for(const key of ['caseName','fieldName','component','dimensions','canvasId'])assert(!same([{...descriptors[0],[key]:'changed'},descriptors[1]]));
+ assert.throws(()=>api.vaBuildSourcePlan([descriptors[0],descriptors[0]],k=>identities[k]),/duplicate/);
+ assert.throws(()=>api.vaBuildSourcePlan(descriptors,()=>null),/identity unavailable/);
+ const delta=[{key:'difference',canvasId:'delta',fieldName:'T − T',component:'signed difference'}];
+ const d1={primary:identities.primary,comparison:identities.view2,mode:'signed'},d2={...d1,comparison:{...d1.comparison,caseId:3}};
+ assert(!api.vaSameSourcePlan(api.vaBuildSourcePlan(delta,()=>d1),api.vaBuildSourcePlan(delta,()=>d2)));
+ const region=new Map([['metal',{visible:true,field:'T',storage:'volume',component:'value',opacity:1,palette:'viridis'}],['mold',{visible:true,field:'T',storage:'volume',component:'value',opacity:.48,palette:'turbo'}]]);
+ const original=api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>region);
+ assert(api.vaSameSourcePlan(original,api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>new Map([...region].reverse()))));
+ for(const patch of [{visible:false},{field:'U'},{storage:'surface'},{component:'x'},{opacity:.3},{palette:'coolwarm'}]){
+  const changed=new Map(region);changed.set('mold',{...region.get('mold'),...patch});
+  assert(!api.vaSameSourcePlan(original,api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>changed)));
+ }
+});
+test('cancelled video sessions never deliver partial files or restore a different source selection',()=>{
+ const a=animationSource.indexOf('function vaCheckSession('),b=animationSource.indexOf('function vaAccumulateRanges(',a);
+ const state={exporting:true,cancelRequested:false},cancel={disabled:false};
+ const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document',animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
+ state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel});
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
+ assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
+ assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
+ assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaCheckSession(plan)'));
+ assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
+ assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}'));
+ assert(animationSource.includes('id="fvVideoCancel"'));
+});
+
+
+;(async()=>{
+ const a=animationSource.indexOf('async function vaVerifyMediaContainer('),b=animationSource.indexOf('function vaDelay(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaVerifyMediaContainer,vaStopAndWait}')();
+ const mp4=new Blob([new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109])],{type:'video/mp4'});
+ const webm=new Blob([new Uint8Array([26,69,223,163,0,0,0,0,0,0,0,0])],{type:'video/webm'});
+ assert.deepStrictEqual(await api.vaVerifyMediaContainer(mp4,'mp4'),{bytes:12,header:'ftyp'});
+ assert.deepStrictEqual(await api.vaVerifyMediaContainer(webm,'webm'),{bytes:12,header:'EBML'});
+ await assert.rejects(()=>api.vaVerifyMediaContainer(mp4,'webm'),/header/);
+ await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(12)],{type:'video/mp4'}),'mp4'),/header/);
+ await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(8)]),'webm'),/incomplete/);
+ let stopped=0;const recorder={state:'recording',stop(){stopped++;this.state='inactive'}};
+ await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
+ await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
+ await assert.rejects(()=>api.vaStopAndWait(recorder,new Promise(()=>{}),1),/did not finish/);
+ await assert.rejects(()=>api.vaStopAndWait(recorder,Promise.reject(Error('encoder error')),50),/encoder error/);
+ console.log('Video media byte signature and bounded recorder termination PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});
+
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
   const start=animationSource.indexOf('function vaReleaseRecordingSession(');
-  const end=animationSource.indexOf('async function vaExport()',start);
+  const end=animationSource.indexOf('async function vaExport(',start);
   assert(start>=0&&end>start,'Recording resource owner must be a real executable function');
   const release=new Function('console',animationSource.slice(start,end)+';return vaReleaseRecordingSession')({warn:()=>{}});
   const events=[],first={readyState:'live',stop(){events.push('track1');this.readyState='ended'}},
@@ -933,7 +992,7 @@ test('Field and video reject false zero timestamps from empty OpenFOAM metadata'
 });
 
 test('OpenFOAM video frame provenance distinguishes measured, missing, hidden and stale regions',()=>{
-  const start=animationSource.indexOf('function vaFrameEvidence('),end=animationSource.indexOf('function vaDownloadProvenance()',start);
+  const start=animationSource.indexOf('function vaPublicCaseId('),end=animationSource.indexOf('function vaDownloadProvenance()',start);
   assert(start>0&&end>start,'Missing executable per-frame provenance function');
   const capture=new Function(animationSource.slice(start,end)+';return vaFrameEvidence;')();
   const main={time:9.8,fieldName:'T',dimensions:'[0 0 0 1 0 0 0]'};
@@ -962,9 +1021,12 @@ test('OpenFOAM video frame provenance distinguishes measured, missing, hidden an
   scene.layers.set('mold',{...original,sourceTime:7});
   assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(9.8,{...main,time:0},scene,'metal'),/Primary field frame/);
+  assert.throws(()=>capture(9.8,{...main,time:9.8+1e-11},scene,'metal'),/Primary field frame/);
+  scene.layers.set('mold',{...original,sourceTime:9.8+1e-11});
+  assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(null,main,scene,'metal'),/Missing physical time/);
   assert(animationSource.includes('physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map'),
-    'One provenance record per encoded frame is required');
+    'One provenance record per source sample is required');
   assert(animationSource.includes('fvVideoProvenance')&&animationSource.includes('vaDownloadProvenance'),
     'User must be able to download the per-video provenance sidecar');
   assert(source.includes('sourceTime:exact===undefined?null:exact'),
@@ -2907,3 +2969,173 @@ test('large original decomposed scalar field combines without spread and preserv
   assert.equal(apiLoad.fvMeshInflight.size,0);
   console.log('Field decomposed mesh Granada PASS: 7 processors, <=3 concurrent, 4 A–D callers, exact order, retry.');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// Original installed/portable smoke must decode the ordinary video recorder output, then cancel in recording phase.
+test('native video test checks actual media and recording cancellation',()=>{
+ for(const token of ["videoApi.exportVideo({download:false})","decodeScientificVideo(output.blob)","decoded.width===1280","videoApi.getPhase()!=='recording'","cancelled===null","nativeVideoValid,nativeVideoEvidence","!nativeVideoValid.GetBoolean()"])assert(program.includes(token),'missing native video contract '+token);
+});
+
+test('Scientific video selection rejects stale indices and reports the actual sampled end',()=>{
+ const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')();
+ const times=[0,1e-11,1,2,3,4,5];
+ assert.deepStrictEqual(api.vaFrameSelection(times,'0','5','2'),{start:0,end:5,step:2,total:3,last:4,requestedStart:0,requestedEnd:4,lastTime:3});
+ assert.equal(api.vaFrameSelection(times,'1','1','99').lastTime,1e-11);
+ assert.equal(api.vaFrameSelection(times,'0','0','1').total,1);
+ for(const args of [['0','7','1'],['-1','1','1'],['1.5','3','1'],['3','1','1'],['0','1','0'],['0','1','1.5'],['0','1','Infinity']])assert.throws(()=>api.vaFrameSelection(times,...args));
+ assert.equal(api.vaRestoreTimeIndex([0,1,2,3],2),2);
+ assert.equal(api.vaRestoreTimeIndex([0,.5,1,2,3],2),3);
+ assert.equal(api.vaRestoreTimeIndex([0,1,2+1e-11],2),-1);
+ assert.equal(api.vaRestoreTimeIndex([0,1],null),-1);
+ assert(animationSource.includes("String(times[start])+'-'+String(times[last])+'s.'"));
+ assert(animationSource.includes('actualEnd:times[last],sourceSampleCount:total'));
+});
+test('Video range and receipt never turn missing physical values into zero or expose local IDs',()=>{
+ const a=animationSource.indexOf('function vaAccumulateRanges('),b=animationSource.indexOf('function vaApplyRanges(',a);
+ const range=new Function(animationSource.slice(a,b)+';return vaAccumulateRanges')();
+ const target={};range(target,[{key:'primary',range:{valid:true,min:0,max:20}}]);
+ range(target,[{key:'primary',range:{valid:true,min:-3,max:10}},{key:'view2',range:{valid:false,min:null,max:null}}]);
+ assert.deepStrictEqual(target,{primary:{valid:true,min:-3,max:20}});
+ for(const [min,max] of [[null,20],['',20],[false,20],['0',20],[20,10],[NaN,20],[0,Infinity]])assert.throws(()=>range({},[{key:'primary',range:{valid:true,min,max}}]),/Invalid measured/);
+ const c=animationSource.indexOf('function vaPublicCaseId('),d=animationSource.indexOf('function vaDownloadProvenance(',c);
+ const api=new Function(animationSource.slice(c,d)+';return {vaPublicCaseId,vaPublicIdentity,vaFrameEvidence}')();
+ for(const id of ['C:\\private\\case','/home/user/case','foo/bar','https://host/case','a'+String.fromCharCode(10)+'b'])assert.equal(api.vaPublicCaseId(id),null);
+ assert.equal(api.vaPublicCaseId('case-1'),'case-1');assert.equal(api.vaPublicCaseId(0),0);
+ assert.deepStrictEqual(api.vaPublicIdentity({primary:{caseId:'/private/case',region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'}),{primary:{caseId:null,region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'});
+ assert.equal(api.vaFrameEvidence(0,{time:0,fieldName:'T'},{caseId:'/private/case',choices:new Map(),layers:new Map()},'metal').caseId,null);
+});
+
+test('Video time provenance distinguishes original, nearest, interpolated, independent and derived values',()=>{
+ const a=animationSource.indexOf('function vaFrameTimeSupport('),b=animationSource.indexOf('function vaTimeSupports(',a);
+ const support=new Function(animationSource.slice(a,b)+';return vaFrameTimeSupport')();
+ const near={linked:true,mode:'nearest',fixedTime:null},interp={linked:true,mode:'interpolate',fixedTime:null},independent={linked:false,mode:'nearest',fixedTime:4};
+ const native=support('primary',0,0);assert.equal(native.sourceTime,0);assert.equal(native.basis,'native');
+ const n=support('view2',3,4,near,{ok:true,time:3,exact:false});assert.equal(n.basis,'nearest');assert.equal(n.sourceTime,3);assert.equal(n.delta,-1);
+ const i=support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5});assert.equal(i.basis,'interpolated');assert.equal(i.sourceTime,null);assert.deepStrictEqual(i.sourceTimes,[2,6]);assert.equal(i.weight,.5);
+ const fixed=support('view3',4,8,independent,{ok:true,time:4,exact:true});assert.equal(fixed.independent,true);assert.equal(fixed.targetTime,4);assert.equal(fixed.sourceTime,4);
+ const difference=support('difference',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5});assert.equal(difference.basis,'difference');assert.equal(difference.sourceTime,null);assert.equal(difference.operands.primary.sourceTime,4);assert.deepStrictEqual(difference.operands.comparison.sourceTimes,[2,6]);
+ for(const sync of [null,{ok:false,time:4},{ok:true,time:5},{ok:true,time:4,interpolated:true,lowerTime:null,upperTime:6,weight:.5},{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:0},{ok:true,time:4,interpolated:true,lowerTime:4,upperTime:6,weight:.5}])assert.throws(()=>support('view2',4,4,interp,sync));
+ assert.throws(()=>support('primary',0,1));assert.throws(()=>support('view2',4,4,near,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5}));
+ assert(animationSource.includes("fcStopAllIndependentPlayback==='function'"));assert(animationSource.includes('timeSupport:supports[k]'));
+ const c=animationSource.indexOf('function vaStableIdentity('),d=animationSource.indexOf('function vaCurrentSourcePlan(',c);
+ const api=new Function(animationSource.slice(c,d)+';return {vaBuildSourcePlan,vaSameSourcePlan}')();
+ const desc=[{key:'view2',canvasId:'fcCanvas'}],identity=()=>({caseId:2,region:'metal',association:'volume'}),plan=api.vaBuildSourcePlan(desc,identity,()=>null,()=>near);
+ assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>interp)));
+ assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>independent)));
+ const e=animationSource.indexOf('function vaLegendEvidence('),f=animationSource.indexOf('function vaDrawComposite(',e);
+ const legend=new Function(animationSource.slice(e,f)+';return vaLegendEvidence')();
+ const base={region:'metal',time:4,min:300,max:400};assert.equal(legend(base,i,{region:'metal'}).sourceTime,null);assert.equal(legend(base,i,{region:'metal'}).renderedTime,4);assert.equal(legend({...base,region:'mold'},i,{region:'metal'}).sourceTime,4);assert.equal(legend(base,difference).sourceTime,null);
+});
+
+test('Video selectors bind exact source and physical times, not mutable catalog indices',()=>{
+ const a=animationSource.indexOf('function vaOptionTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')();
+ const key='case A|metal|T',other='case B|metal|T',times=[0,1e-11,1,2],option=(value,time,k=key)=>({value:String(value),dataset:{videoSourceKey:k},selectedOptions:[{dataset:{physicalTime:String(time)}}]});
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1,0),2);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1e-11,0),1);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,1e-10,0),-1);
+ assert.equal(api.vaRebindTimeIndex(times,key,other,1,3),3);
+ assert.equal(api.vaRebindTimeIndex([],key,key,1,0),-1);
+ assert.equal(api.vaRebindTimeIndex(times,key,key,NaN,0),-1);
+ assert.equal(api.vaOptionTime(option(0,0)),0);
+ assert(Number.isNaN(api.vaOptionTime({selectedOptions:[{dataset:{physicalTime:''}}]})));
+ assert.doesNotThrow(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(2,1)));
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(1,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0,other),option(2,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option('',0),option(2,1)),/timeline changed/);
+ assert.throws(()=>api.vaValidateTimeSelectors(times,key,option(0,0),option(3,2+1e-11)),/timeline changed/);
+ assert(animationSource.includes('vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl)'));
+});
+async function testDecodedVideoReceipt(){
+ const a=animationSource.indexOf('async function vaVerifyDecodedVideo('),b=animationSource.indexOf('async function vaStopAndWait(',a);
+ const verify=new Function(animationSource.slice(a,b)+';return vaVerifyDecodedVideo')();
+ const make=(opts={})=>{
+  const events=[],video={videoWidth:1280,videoHeight:720,readyState:2,duration:.4,...opts,load(){events.push('load');if(this.src){if(this.fail)this.onerror?.();else if(!this.hang)this.onloadeddata?.()}},removeAttribute(name){events.push(name);delete this.src}};
+  const env={createVideo:()=>video,createUrl:()=>{events.push('url');return 'blob:test'},revokeUrl:url=>{assert.equal(url,'blob:test');events.push('revoke')}};
+  return {env,events,video}
+ };
+ const ok=make();assert.deepStrictEqual(await verify({},1280,720,ok.env),{decodedWidth:1280,decodedHeight:720,firstFrameDecoded:true,durationSeconds:.4});
+ assert.deepStrictEqual(ok.events,['url','load','src','load','revoke']);assert.equal(ok.video.onloadeddata,null);
+ const unknown=make({duration:Infinity});assert.equal((await verify({},1280,720,unknown.env)).durationSeconds,null);
+ for(const [opts,pattern] of [[{videoWidth:1279},/dimensions/],[{readyState:1},/frame availability/],[{fail:true,error:{code:3}},/could not be decoded/],[{hang:true},/timed out/]]){
+   const failed=make(opts);await assert.rejects(()=>verify({},1280,720,failed.env,1),pattern);assert(failed.events.includes('revoke'));assert.equal(failed.video.onerror,null)
+ }
+ assert(animationSource.includes('await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan)'));
+ assert(animationSource.includes('container:ext,...media,...decoded,captureMode:'));
+}
+testDecodedVideoReceipt().then(()=>console.log('Actual video decode receipt, mismatch/error/timeout and URL cleanup PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testMp4SampleEvidence(){
+ const a=animationSource.indexOf('async function vaMp4VideoSampleEvidence('),b=animationSource.indexOf('// Verify the real encoder output',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaMp4VideoSampleEvidence,vaEncodedSampleEvidence,vaFrameHoldMs}')();
+ const bytes=(...values)=>Uint8Array.from(values),str=s=>bytes(...[...s].map(c=>c.charCodeAt(0))),u32=n=>bytes(n>>>24,n>>>16,n>>>8,n);
+ const join=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length}return out};
+ const box=(name,...parts)=>{const payload=join(...parts);return join(u32(8+payload.length),str(name),payload)};
+ const track=(id,kind,n,variable=false)=>box('trak',box('tkhd',u32(0),u32(0),u32(0),u32(id)),box('mdia',box('hdlr',u32(0),u32(0),str(kind)),box('minf',box('stbl',box('stsz',u32(0),u32(variable?0:16),u32(n),...(variable?Array.from({length:n},()=>u32(16)):[]))))));
+ const frag=(id,n,flags=0,payload=bytes())=>box('traf',box('tfhd',u32(0),u32(id)),box('trun',u32(flags),u32(n),payload));
+ const ftyp=box('ftyp',str('isom')),mdat=box('mdat',bytes(1,2,3,4));
+ const mp4=(...parts)=>new Blob([join(...parts)],{type:'video/mp4'});
+ const regular=mp4(ftyp,box('moov',track(9,'soun',50),track(1,'vide',5,true)),mdat);
+ const r=await api.vaEncodedSampleEvidence(regular,'mp4',3);assert.equal(r.encodedFrameCount,5);assert.equal(r.initialSampleCount,5);assert.equal(r.fragmentSampleCount,0);assert.equal(r.videoTrackId,1);assert.equal(r.sourceSampleMappingVerified,false);
+ const fragmented=mp4(ftyp,box('moov',track(1,'vide',0),track(7,'soun',0)),box('moof',frag(1,2,0x200,join(u32(16),u32(16))),frag(7,99)),mdat,box('moof',frag(1,3)),mdat);
+ const fr=await api.vaEncodedSampleEvidence(fragmented,'mp4',5);assert.equal(fr.encodedFrameCount,5);assert.equal(fr.fragmentSampleCount,5);assert.equal(fr.videoFragments,2);
+ assert.equal((await api.vaEncodedSampleEvidence(fragmented,'webm',5)).encodedFrameCount,null);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(fragmented,'mp4',6),/fewer video samples/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),mdat),'mp4',1),/no declared samples/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2),track(2,'vide',2)),mdat),'mp4',1),/Ambiguous MP4 video tracks/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),box('moof',frag(1,3,0x200,u32(16))),mdat),'mp4',1),/inconsistent MP4 video run/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2))),'mp4',1),/Missing MP4/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,join(u32(999),str('moov'))),'mp4',1),/box size/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(regular,'mp4',3,()=>{throw Error('cancelled')}),/cancelled/);
+ assert.equal(api.vaFrameHoldMs(24),43);assert.equal(api.vaFrameHoldMs(60),18);assert.throws(()=>api.vaFrameHoldMs(0),/FPS/);
+ const actual=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('function vaInstallUi('));
+ assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes('observedDwellMs=performance.now()-paintedAt'));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
+ console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
+}
+testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});
+
+
+test('Scientific video rejects contradictory synchronization and interpolation evidence',()=>{
+ const a=animationSource.indexOf('function vaFrameTimeSupport('),b=animationSource.indexOf('function vaTimeSupports(',a);
+ const support=new Function(animationSource.slice(a,b)+';return vaFrameTimeSupport')();
+ const exact={linked:true,mode:'exact'},interp={linked:true,mode:'interpolate'},near={linked:true,mode:'nearest'};
+ assert.throws(()=>support('view2',3,4,exact,{ok:true,time:3,exact:false}));
+ assert.throws(()=>support('view2',3,4,interp,{ok:true,time:3,exact:true}));
+ assert.throws(()=>support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.9}));
+ assert.equal(support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5}).weight,.5);
+ assert.equal(support('view2',3,4,near,{ok:true,time:3,exact:false}).basis,'nearest');
+ assert.equal(support('view2',4+1e-10,4,exact,{ok:true,time:4+1e-10,exact:true}).basis,'tolerance-match');
+ assert.equal(support('view2',0,0,exact,{ok:true,time:0,exact:true}).sourceTime,0);
+ assert.throws(()=>support('view2',1e308,-1e308,near,{ok:true,time:1e308}));
+ assert.throws(()=>support('view2',0,0,interp,{ok:true,time:0,interpolated:true,lowerTime:-1e308,upperTime:1e308,weight:.5}));
+ assert.throws(()=>support('view2',4,4,interp,{ok:true,time:4,interpolated:true,exact:true,lowerTime:2,upperTime:6,weight:.5}));
+ assert(animationSource.includes('vaTimeSupports(descriptors,times[i],plan);vaAccumulateRanges'));
+ assert(animationSource.includes("originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time"));
+});
+
+async function testPlannedVideoTimeAndTolerance(){
+ const extract=(a,b)=>animationSource.slice(animationSource.indexOf(a),animationSource.indexOf(b,animationSource.indexOf(a)));
+ const loadSource=extract('async function vaLoadPlannedTime(','async function vaPreload(');
+ const indexSource=extract('function vaRestoreTimeIndex(','async function vaExport(');
+ const label=new Function('vaUi',extract('function vaTimeSupportLabel(','function vaFrameTimeSupport(')+';return vaTimeSupportLabel')((en,es)=>en);
+ const support={basis:'tolerance-match',delta:1e-10,targetTime:4,sourceTime:4+1e-10,independent:false};
+ assert(label(support).includes('Tolerance match'));assert(label(support).includes('1e-10'));
+ assert(label({basis:'difference',operands:{comparison:support}}).includes('B: Tolerance match'));
+ assert(label({basis:'difference',operands:{comparison:{basis:'nearest',delta:2}}}).includes('B: Nearest'));
+ const legend=new Function(extract('function vaLegendEvidence(','function vaDrawComposite(')+';return vaLegendEvidence')();
+ const receipt=legend({region:'metal',time:4+1e-10},support,{region:'metal'});
+ assert.equal(receipt.sourceTime,4+1e-10);assert.equal(receipt.targetTime,4);assert.equal(receipt.timeBasis,'tolerance-match');
+ assert(!legend({region:'mold',time:4},support,{region:'metal'}).timeBasis);
+ async function trial({time=2,times=[0,1,2],wrong=false,cancel=false,sourceChange=false}={}){
+   let loads=[],guard=0,actual=null;
+   const run=new Function('vaCheckSession','vaTimes','vaUi','fvLoadFrame','vaDescriptorList',indexSource+loadSource+';return vaLoadPlannedTime')((plan,ds)=>{guard++;if(cancel||sourceChange&&guard>1)throw Error('source changed')},()=>times,(en,es)=>en,async i=>{loads.push(i);actual=wrong?1:times[i]},()=>[{key:'primary',time:actual}]);
+   let err=null,out;try{out=await run(time,{})}catch(e){err=e.message}return{loads,guard,err,out}
+ }
+ for(const [opts,index,error] of [[{times:[0,.5,1,2]},3,false],[{times:[0,2]},1,false],[{times:[0,1,3]},null,true],[{wrong:true},2,true],[{cancel:true},null,true],[{sourceChange:true},2,true],[{time:0},0,false],[{time:null},null,true]]){
+   const z=await trial(opts);assert.equal(z.loads[0]??null,index);assert.equal(!!z.err,error)
+ }
+ assert.equal(animationSource.split('vaLoadPlannedTime(times[i],plan)').length,3);
+ assert(animationSource.includes('vaLoadPlannedTime(times[start],plan)'));
+}
+testPlannedVideoTimeAndTolerance().then(()=>console.log('Physical video catalog rebind and explicit tolerance evidence PASS')).catch(e=>{console.error(e);process.exitCode=1});

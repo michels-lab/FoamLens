@@ -35,7 +35,7 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
   for(const token of [
     'Thesis 2400×1600','Thesis Hi-Res 3200×2000','Paper 2400×1800','Presentation 1920×1080',
     '1-up','2-up','2×2','3D + Profile',
-    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meCompose([source]'
+    'Export multi-panel PNG','Export panels separately','meMultiScale','meMultiTime','meMultiAxes','await meComposeTransaction([source]'
   ])assert(multipanel.includes(token),'Missing multi-panel preset token: '+token);
 });
 
@@ -224,11 +224,11 @@ async function testMultipanelCaptureReceipt(){
  const fitStart=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),fitEnd=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
  const fit=new Function(multipanel.slice(fitStart,fitEnd)+';return meFitViewport')();
  native.aspect=16/9;
- const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport',multipanel.slice(a,b)+';return meRender3DCanvas')(
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport','meReleaseRaster',multipanel.slice(a,b)+';return meRender3DCanvas')(
   ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
   flags=>flags,()=>[],()=>({}),()=>'<svg/>',
   (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
-  async()=>{identity=changed},()=>{},meState,fit);
+  async()=>{identity=changed},()=>{},meState,fit,c=>{c.width=c.height=1});
  const descriptor={...native.descriptor,identity:initial};
  const out=await render(descriptor,1800,1200,{axes:true});
  assert.equal(out.meReceipt.identity.time,20);
@@ -313,8 +313,9 @@ testScientificFigureArchive().catch(e=>{console.error(e);process.exitCode=1});
  assert.deepStrictEqual(api.order(views,id=>nodes[id]).map(x=>x.key),['B','C','A','plot']);
  assert.deepStrictEqual(views.map(x=>x.key),['A','B','C','plot']);
  assert(multipanel.includes('mePhotoLegendText(ctx,title,margin,margin+titleH*.42'));
- assert(multipanel.includes('await meVerifyPngBlob(blob,size.width,size.height)'));
- assert(multipanel.includes('await meVerifyPngBlob(blob,canvas.width,canvas.height)'));
+ assert(multipanel.includes('await meEncodeFigurePng(image,options.printDpi)'));
+ assert(multipanel.includes('await meEncodeFigurePng(canvas,printDpi)'));
+ assert(multipanel.includes('await meVerifyPngBlob(blob,width,height)'));
  console.log('Exact custom 4K/8K resolution, visual viewport order and readable title PASS');
 }
 
@@ -349,3 +350,76 @@ async function testPngOutputDimensions(){
  await assert.rejects(()=>verify(new Blob([bytes],{type:'text/plain'}),2,2),/valid image/);
 }
 testPngOutputDimensions().then(()=>console.log('Actual PNG header, dimensions and terminal validation PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+
+{
+ const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
+ for(const token of ["{key:'4k',w:3840,h:2160}","{key:'8k',w:7680,h:4320}","{key:'custom',w:2160,h:3000}","const figure=await multiApi.compose(hdFigureSources","multiApi.encodePng(actual,hdDpi.value)","printDensityValid","hdReadDensity(hdPhoto300.blob)","decoded=await createImageBitmap(blob)","hdFigureOriginal.every","hdFiguresValid,hdFigureEvidence","!hdFiguresValid.GetBoolean()","hdFigureEvidence.GetArrayLength() != 3"])assert(native.includes(token),'Missing real HD figure receipt gate '+token);
+ assert(native.includes('decoded?.close();figure.canvas.width=figure.canvas.height=1'),'Native test must release big raster allocations');
+}
+
+async function testRasterFailureOwnership(){
+ const a=multipanel.indexOf('function mePhotoRaster('),b=multipanel.indexOf('function mePhotoOptions(',a);
+ const raster=new Function(multipanel.slice(a,b)+';return mePhotoRaster')();
+ const src={width:8,height:6},gl={drawingBufferWidth:8,drawingBufferHeight:6};
+ const set=(w,h)=>{src.width=gl.drawingBufferWidth=w;src.height=gl.drawingBufferHeight=h;return src};
+ const out={width:0,height:0,getContext:()=>({drawImage(){throw Error('copy failed')}})};
+ assert.throws(()=>raster({src,gl,render:set,restore:set,create:()=>out},{width:800,height:600},'transparent'),/copy failed/);
+ assert.deepStrictEqual([src.width,src.height,out.width,out.height],[8,6,1,1]);
+ const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
+ const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:1,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{throw Error('panel failed')},c=>{c.width=c.height=1},s=>s,{});
+ await assert.rejects(()=>compose([{key:'primary'}],{preset:{w:800,h:600},layout:{cols:1,rows:1}}),/panel failed/);
+ assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
+ const e=multipanel.indexOf('async function meEncodeFigurePng('),f=multipanel.indexOf('async function meCapturePhoto(',e);
+ const calls=[],encoded={type:'image/png'};
+ const encode=new Function('meVerifyPngBlob','meApplyPrintDensity',multipanel.slice(e,f)+';return meEncodeFigurePng')(
+ async(blob,w,h)=>{calls.push(['verify',w,h]);assert.strictEqual(blob,encoded)},async(blob,dpi)=>{calls.push(['dpi',dpi]);return blob});
+ assert.strictEqual(await encode({width:800,height:600,toBlob:fn=>fn(encoded)},600),encoded);
+ assert.deepStrictEqual(calls,[['verify',800,600],['dpi',600]]);
+}
+testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and shared encoder PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {snapshot:meFigureSnapshot,same:meSameFigureSnapshot}')();
+ const camera={yaw:1,pitch:.4,distance:3,target:[0,1,2]},visual={palette:'viridis',opacity:1},mesh={},values=[1,2];
+ const state={mesh,fieldValues:values,renderer:{photoPaint:{range:{min:1,max:2,valid:true},palette:'viridis'}}};
+ const layer={mesh:{},fieldValues:[3],paintRange:{min:3,max:3,valid:true},sourceTime:20};
+ const scene={choices:new Map([['mold',{visible:true,component:'value'}]]),layers:new Map([['mold',layer]])};
+ const controls=[['fvSlice','x',false]],snap=()=>api.snapshot(camera,1.5,visual,scene,state,controls);
+ const original=snap();assert(api.same(original,snap()));
+ for(const [o,k,v] of [[camera,'yaw',2],[camera.target,0,4],[visual,'opacity',.5],[scene.choices.get('mold'),'visible',false],[layer,'sourceTime',21],[layer.paintRange,'max',4],[state.renderer.photoPaint.range,'max',5],[state,'fieldValues',[1,2]],[layer,'mesh',{}],[controls[0],2,true]]){
+  const old=o[k];o[k]=v;assert(!api.same(original,snap()),'Figure transaction missed '+k);o[k]=old;assert(api.same(original,snap()))
+ }
+ assert(!api.same(original,api.snapshot(camera,2,visual,scene,state,controls)));
+ assert(multipanel.includes('verify();const source=sources[i]'));
+ assert(multipanel.includes('sources.length,flags));verify()'));
+ assert(multipanel.includes('annotations},verifySources)'));
+ console.log('Figure transaction rejects camera, viewport, region, scale, buffer and control drift PASS');
+}
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {snapshot:meFigureSnapshot,same:meSameFigureSnapshot,hash:mePlotValueFingerprint}')();
+ const state={mesh:{},fieldValues:[1,2],renderer:{photoPaint:{range:{min:1,max:2,valid:true},palette:'viridis'}}};
+ const a={mesh:{},fieldValues:[2],sourceTime:20,gpuPayloadBytes:5},b={mesh:{},fieldValues:[3],sourceTime:20};
+ const scene={choices:new Map([['a',{visible:true}],['b',{visible:true}]]),layers:new Map([['a',a],['b',b]])};
+ const snapshot=()=>api.snapshot(null,1,null,scene,state,[]),baseline=snapshot();
+ a.gpuPayloadBytes=900;scene.layers=new Map([['b',b],['a',a]]);assert(api.same(baseline,snapshot()),'Cache diagnostics and Map insertion order are not visual drift');
+ a.sourceTime=21;assert(!api.same(baseline,snapshot()));
+ const v=new Float64Array([0,1,2,3,4]),hash=api.hash(v);v[2]=2.000001;assert.notDeepStrictEqual(api.hash(v),hash);v[2]=2;assert.deepStrictEqual(api.hash(v),hash);
+ assert.notDeepStrictEqual(api.hash([null]),api.hash([0]));assert.notDeepStrictEqual(api.hash([1,2]),api.hash([2,1]));
+ assert.notDeepStrictEqual(api.hash([0]),api.hash([-0]));assert.notDeepStrictEqual(api.hash([NaN]),api.hash([0]));
+}
+async function testFigureDriftCleanup(){
+ const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
+ const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
+ let checks=0,draws=0;
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{checks++;if(draws===1)throw Error('source drift')},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:2,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{draws++;return {}},c=>{c.width=c.height=1},s=>s,{});
+ await assert.rejects(()=>compose([{key:'a'},{key:'b'}],{preset:{w:1200,h:800},layout:{cols:2,rows:1},verifySources:()=>{}}),/source drift/);
+ assert.equal(draws,1);assert.equal(checks,3);assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
+}
+testFigureDriftCleanup().then(()=>console.log('Figure transaction real composition drift rejects and releases raster PASS')).catch(e=>{console.error(e);process.exitCode=1});
