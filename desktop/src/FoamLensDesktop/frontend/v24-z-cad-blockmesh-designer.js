@@ -832,7 +832,7 @@ function cmbMount(){
    if(advanced.surfaceSettings.length&&(!confirmedSurfaces||confirmedSurfaces.length!==selected.length||selected.some((v,i)=>{const q=confirmedSurfaces[i];return q.model!==v.model||q.part!==v.part||q.unit!==v.model.unit||q.triangles!==v.triangles})))throw Error('Show current surface IDs and review overrides first');
    const bounds=selected.map(v=>cmbRecoveryStlBounds(v.bytes)),sources=selected.map(v=>({part:v.part,unit:v.model.unit,sourceName:String(v.model.name||v.model.filename||'CAD'),stlBase64:cgBytesToBase64(v.bytes)}));
    const ratioText=el('cmbRecoveryRatio').value,maxAdjacentRatio=ratioText===''?null:Number(ratioText),avoidRetainedPointPlane=el('cmbRecoveryRetainedPoint').checked;
-   const key=JSON.stringify({originalInput,cfg,advanced,sources,maxAdjacentRatio,avoidRetainedPointPlane,version:el('cmbVersion').value,distribution:el('cmbDistribution').value});
+   const key=JSON.stringify({originalInput,cfg,advanced,sources,avoidRetainedPointPlane,maxAdjacentRatio,version:el('cmbVersion').value,distribution:el('cmbDistribution').value});
    return{key,originalInput,cfg,advanced,bounds,sources,selected,maxAdjacentRatio,avoidRetainedPointPlane}
   }
   function recoveryCurrent(){
