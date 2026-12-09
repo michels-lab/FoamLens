@@ -20,17 +20,22 @@ const MA_KEYS={
   minVolume:{label:'Minimum cell volume',unit:'m³'},
   maxVolume:{label:'Maximum cell volume',unit:'m³'},
   totalVolume:{label:'Total mesh volume',unit:'m³'},
-  minPyramidVolume:{label:'Minimum face pyramid volume',unit:'m³'}
+  minPyramidVolume:{label:'Minimum face pyramid volume',unit:'m³'},
+  minDeterminant:{label:'Minimum cell determinant',unit:'dimensionless'},
+  minFaceWeight:{label:'Minimum face interpolation weight',unit:'dimensionless'},
+  minFaceVolumeRatio:{label:'Minimum face volume ratio',unit:'dimensionless'},
+  concaveCells:{label:'Concave cells',unit:'count'},
+  underdeterminedCells:{label:'Cells with small determinant',unit:'count'}
 };
 const MA_NUM='([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)';
-function maPureCheckMesh(text,sourceName=''){
+function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
   const raw=String(text||'');
   if(raw.length>16*1024*1024)throw Error('checkMesh report is too large (16 MiB maximum).');
   const lines=raw.replace(/\r\n?/g,'\n').split('\n');
   const cleanSource=String(sourceName||'').slice(0,240).replace(/[\u0000-\u001f]/g,' ');
   const records={},warnings=[],failures=[];
   for(const key of Object.keys(MA_KEYS))records[key]={value:null,status:'not-reported',unit:MA_KEYS[key].unit,label:MA_KEYS[key].label,line:null};
-  let recognized=false,meshOk=false,failedChecks=null,errorsCount=null,warningCount=null;
+  let recognized=regionContext,meshOk=false,failedChecks=null,errorsCount=null,warningCount=null;
   let bounds=null,regionsSeen=new Set(),lastRegion=null;
   const number=(line,p)=>{const m=new RegExp(p,'i').exec(line);if(!m)return null;const n=Number(m[1]);return Number.isFinite(n)?n:null};
   const assign=(key,line,value,lineNo)=>{
@@ -42,7 +47,7 @@ function maPureCheckMesh(text,sourceName=''){
     if(list.length<100)list.push({line:lineNumber,message:String(message).trim().slice(0,450)})
   };
   for(let i=0;i<lines.length;i++){
-    const line=lines[i],trim=line.trim(),at=i+1;
+    const line=lines[i],trim=line.trim(),at=i+1+lineOffset;
     if(/\bcheckMesh\b/i.test(line)||/\bChecking (topology|geometry)\b/i.test(line)||/^\s*Mesh stats\s*$/i.test(line))recognized=true;
     if(/^Mesh\s+OK\.\s*$/i.test(trim))meshOk=true;
     if(/^Region\s*:\s*([^\s]+)/i.test(trim)){
@@ -77,25 +82,46 @@ function maPureCheckMesh(text,sourceName=''){
       const m=/\(\s*([+\deE.\-]+)\s+([+\deE.\-]+)\s+([+\deE.\-]+)\s*\)\s*\(\s*([+\deE.\-]+)\s+([+\deE.\-]+)\s+([+\deE.\-]+)\s*\)/.exec(line);
       if(m&&m.slice(1).every(v=>Number.isFinite(Number(v))))bounds={min:m.slice(1,4).map(Number),max:m.slice(4,7).map(Number),line:at,unit:'m (OpenFOAM coordinate convention)'};
     }
-    const fails=/(\d+)\s+mesh\s+checks?\s+failed/i.exec(line);
-    if(fails)failedChecks=Number(fails[1]);
+    const determinant=number(line,'Cell\\s+determinant\\s*(?:\\([^)]*\\))?\\s*:\\s*minimum\\s*:\\s*'+MA_NUM);
+    const weight=number(line,'Face\\s+(?:interpolation\\s+)?weight\\s*(?:\\([^)]*\\))?\\s*:\\s*minimum\\s*:\\s*'+MA_NUM);
+    const volumeRatio=number(line,'Face\\s+volume\\s+ratio\\s*:\\s*minimum\\s*:\\s*'+MA_NUM);
+    assign('minDeterminant',line,determinant,at);
+    assign('minFaceWeight',line,weight,at);
+    assign('minFaceVolumeRatio',line,volumeRatio,at);
+    const concave=number(line,'Concave\\s+cells\\b[^\\n]*number\\s+of\\s+cells\\s*:\\s*(\\d+)(?:\\s|[.,]|$)');
+    const lowDet=number(line,'Cells\\s+with\\s+small\\s+determinant\\b[^\\n]*number\\s+of\\s+cells\\s*:\\s*(\\d+)(?:\\s|[.,]|$)');
+    for(const [key,value] of [['concaveCells',concave],['underdeterminedCells',lowDet]]){
+      if(value!==null&&Number.isSafeInteger(value)&&value>=0){
+        assign(key,line,value,at);
+        if(value>0)addUnique(failures,trim,at);
+      }
+    }
+    // Foundation emits "Failed N mesh checks.", while other reports reverse the order.
+    const fails=/^\s*(?:Failed\s+(\d+)\s+mesh\s+checks?|(\d+)\s+mesh\s+checks?\s+failed)\s*\.?\s*$/i.exec(line);
+    if(fails){
+      const count=Number(fails[1]??fails[2]);
+      if(Number.isSafeInteger(count)){
+        failedChecks=failedChecks===null?count:Math.max(failedChecks,count);
+        if(count>0)addUnique(failures,trim,at);
+      }
+    }
     if(/\b(?:FOAM FATAL ERROR|error in primitiveMesh|Failed\s+mesh\s+checks)\b/i.test(line))addUnique(failures,trim,at);
     else if(/^\s*\*{2,}\s*/.test(line)||/\b(?:severely\s+non.orthogonal|highly\s+skew|incorrect\s+orientation|non-manifold|negative\s+volume)\b/i.test(line)){
       if(/failed|error|illegal|negative|non.manifold/i.test(line))addUnique(failures,trim,at);
       else addUnique(warnings,trim,at)
     }
-    const e=/^\s*Errors?\s*:\s*(\d+)\s*$/i.exec(line);if(e)errorsCount=Number(e[1]);
+    const e=/^\s*Errors?\s*:\s*(\d+)\s*$/i.exec(line);if(e)errorsCount=Math.max(errorsCount??0,Number(e[1]));
     const w=/^\s*Warnings?\s*:\s*(\d+)\s*$/i.exec(line);if(w)warningCount=Number(w[1]);
   }
   // Multiple region reports must not be collapsed into one "mesh". Preserve
   // each region's metrics separately and leave global metrics unknown.
   let regionAudits=[];
-  if(regionsSeen.size>1){
-    const heads=lines.map((line,i)=>({line,i,match:/^Region\s*:\s*([^\s]+)/i.exec(line)})).filter(x=>x.match);
+  const heads=lines.map((line,i)=>({line,i,match:/^\s*Region\s*:\s*([^\s]+)/i.exec(line)})).filter(x=>x.match);
+  if(heads.length>1){
     for(let k=0;k<heads.length;k++){
       const region=heads[k].match[1],chunk=lines.slice(heads[k].i,(heads[k+1]?.i??lines.length)).join('\n');
-      const result=maPureCheckMesh('Exec : checkMesh -region '+region+'\n'+chunk,cleanSource+' # '+region);
-      regionAudits.push({region,metrics:result.metrics,bounds:result.bounds,status:result.status,
+      const result=maPureCheckMesh(chunk,cleanSource+' # '+region,lineOffset+heads[k].i,true);
+      regionAudits.push({region,sourceLine:lineOffset+heads[k].i+1,metrics:result.metrics,bounds:result.bounds,status:result.status,
         reported:result.reported,messages:result.messages})
     }
     for(const key of Object.keys(records)){
@@ -110,10 +136,11 @@ function maPureCheckMesh(text,sourceName=''){
   const indicatesFailure=failures.length>0||(failedChecks!==null&&failedChecks>0)||(errorsCount!==null&&errorsCount>0);
   const hasRegionFailure=regionAudits.some(v=>v.status==='failed');
   const status=!recognized?'unrecognized':indicatesFailure||hasRegionFailure?'failed':
+    regionAudits.length?(regionAudits.every(v=>v.status==='reported-ok')?'reported-ok':'incomplete'):
     meshOk&&failedChecks!==null&&failedChecks===0?'reported-ok':
     meshOk?'reported-ok':failedChecks===0?'no-failed-checks-reported':'incomplete';
   const flags=warnings.length?['Review warnings emitted by checkMesh.']:[];
-  if(regionAudits.length)flags.push('Multiple regions were reported separately; no global mesh metric is fabricated from the last region.');
+  if(regionAudits.length)flags.push('Multiple region sections were reported separately; no global mesh metric is fabricated from the last region. All sections must report Mesh OK for an aggregate reported pass.');
   if(!recognized)flags.push('This input was not recognized as a checkMesh-like report.');
   if(!meshOk&&failedChecks===null)flags.push('No checkMesh pass/fail summary found; status is not a proof of mesh quality.');
   if(!records.maxNonOrthogonality.value&&records.maxNonOrthogonality.status==='not-reported')
@@ -134,17 +161,17 @@ function maPureCheckMesh(text,sourceName=''){
 /* FOAMLENS_CHECKMESH_CORE_END */
 function maUi(en,es){try{return typeof flUi==='function'?flUi(en,es):en}catch{return en}}
 function maEsc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-let maLastReport=null;
+let maLastReport=null,maReadGeneration=0;
 function maRender(report){
   const body=document.getElementById('maBody'),status=document.getElementById('maStatus');
   if(!body||!status)return;
   if(!report){status.textContent=maUi('Select a local checkMesh output (.log/.txt). No case files are modified.','Selecciona un reporte checkMesh local (.log/.txt). No se modifican archivos.');body.textContent='';return}
-  const r=report,colors={failed:'extWarn','reported-ok':'extGood',incomplete:'extWarn',unrecognized:'extWarn','no-failed-checks-reported':'extGood'};
-  status.innerHTML='<strong class="'+(colors[r.status]||'')+'">'+maEsc(r.status)+'</strong> · '+maEsc(r.sourceFile||'file')+' · '+Object.values(r.metrics).filter(m=>m.status!=='not-reported').length+' '+maUi('reported metrics','métricas reportadas');
+  const r=report,colors={failed:'extWarn','reported-ok':'extGood',incomplete:'extWarn',unrecognized:'extWarn','no-failed-checks-reported':'extWarn'};
+  status.innerHTML='<strong class="'+(colors[r.status]||'')+'">'+maEsc(r.status)+'</strong> · '+maEsc(r.sourceFile||'file')+' · '+(r.regionAudits?.length?r.regionAudits.reduce((n,v)=>n+Object.values(v.metrics).filter(m=>m.status==='reported').length,0):Object.values(r.metrics).filter(m=>m.status==='reported').length)+' '+maUi('reported metrics','métricas reportadas');
   const groupRows=(metrics,region)=>Object.values(metrics).map(m=>'<tr><td>'+maEsc(region)+'</td><td>'+maEsc(m.label)+'</td><td>'+maEsc(m.value===null?'—':Number(m.value).toLocaleString('en-US',{maximumSignificantDigits:8}))+'</td><td>'+maEsc(m.unit)+'</td><td>'+maEsc(m.status)+'</td></tr>').join('');
-  const rows=r.regionAudits?.length?r.regionAudits.map(v=>groupRows(v.metrics,v.region)).join(''):groupRows(r.metrics,'—');
+  const rows=r.regionAudits?.length?r.regionAudits.map(v=>groupRows(v.metrics,v.region+' · '+v.status+' · line '+v.sourceLine)).join(''):groupRows(r.metrics,'—');
   const bs=r.regionAudits?.length?
-    r.regionAudits.map(v=>maEsc(v.region)+': '+(v.bounds?v.bounds.min.map((x,i)=>['X','Y','Z'][i]+' '+x+' → '+v.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'))).join(' | '):
+    r.regionAudits.map(v=>v.region+': '+(v.bounds?v.bounds.min.map((x,i)=>['X','Y','Z'][i]+' '+x+' → '+v.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'))).join(' | '):
     (r.bounds?r.bounds.min.map((x,i)=>['X','Y','Z'][i]+': '+x+' → '+r.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'));
   const msg=[...r.messages.failures.map(x=>'ERROR line '+x.line+': '+x.message),...r.messages.warnings.map(x=>'WARNING line '+x.line+': '+x.message),...r.notes].map(x=>'<li>'+maEsc(x)+'</li>').join('');
   body.innerHTML='<div class="extInfo"><b>'+maUi('Domain bounds','Límites del dominio')+':</b> '+maEsc(bs)+'</div>'+
@@ -164,15 +191,21 @@ function maExport(){
 }
 async function maReadSelected(){
   const input=document.getElementById('maFile'),file=input?.files?.[0];
+  const generation=++maReadGeneration;
+  maLastReport=null;
+  document.getElementById('maExport').disabled=true;
+  maRender(null);
   if(!file)return;
   const status=document.getElementById('maStatus');
   if(file.size>12*1024*1024){status.textContent=maUi('Maximum report size: 12 MiB.','Tamaño máximo: 12 MiB.');return}
   try{
     status.textContent=maUi('Reading selected text locally…','Leyendo texto seleccionado localmente…');
-    const content=await file.text(),report=maPureCheckMesh(content,file.name);
+    const content=await file.text();
+    if(generation!==maReadGeneration||input.files?.[0]!==file)return;
+    const report=maPureCheckMesh(content,file.name);
     maLastReport=report;maRender(report);
     document.getElementById('maExport').disabled=false
-  }catch(e){status.textContent=maUi('Cannot inspect this file: ','No se puede inspeccionar el archivo: ')+String(e?.message||e)}
+  }catch(e){if(generation===maReadGeneration&&input.files?.[0]===file)status.textContent=maUi('Cannot inspect this file: ','No se puede inspeccionar el archivo: ')+String(e?.message||e)}
 }
 function maInstall(){
   const parent=document.getElementById('datasetModeBlock');
@@ -186,7 +219,7 @@ function maInstall(){
     '<div id="maStatus" class="extStatus"></div><div id="maBody" class="extSectionBody"></div></div>';
   parent.append(d);
   document.getElementById('maAnalyze').addEventListener('click',maReadSelected);
-  document.getElementById('maFile').addEventListener('change',()=>{maLastReport=null;document.getElementById('maExport').disabled=true;maRender(null)});
+  document.getElementById('maFile').addEventListener('change',()=>{++maReadGeneration;maLastReport=null;document.getElementById('maExport').disabled=true;maRender(null)});
   document.getElementById('maExport').addEventListener('click',maExport);
   try{if(typeof flApplyBilingualText==='function')flApplyBilingualText(d)}catch{}
   maRender(null)
