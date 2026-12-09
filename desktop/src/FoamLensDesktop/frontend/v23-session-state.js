@@ -38,9 +38,9 @@ function flSessionSnapshot(){
   }
 }
 function flSessionSaveNow(){
-  if(flSessionRestoring||flSessionFieldRestoring)return false;
+  if(flSessionRestoring||flSessionFieldRestoring||window.FoamLensMetadataReloading)return false;
   // An empty startup must not replace a saved session while its original cases are absent.
-  if(flSessionPending&&!flSessionHasWorkspaceData())return false;
+  if(flSessionPending)return false;
   try{localStorage.setItem(flSessionKey,JSON.stringify(flSessionSnapshot()));return true}catch{return false}
 }
 function flSessionScheduleSave(){
@@ -50,8 +50,8 @@ function flSessionScheduleSave(){
 function flSessionFindCase(saved){
   if(!saved||!Array.isArray(cases)||!cases.length)return null;
   const root=String(saved.caseRoot||''),name=String(saved.caseName||'');
-  return cases.find(c=>root&&String(c?.rootPath||'')===root)||
-    cases.find(c=>name&&String(c?.name||'')===name)||null
+  if(root)return cases.find(c=>root&&String(c?.rootPath||'')===root)||null;
+  return cases.find(c=>name&&String(c?.name||'')===name)||null
 }
 function flSessionHasWorkspaceData(){
   return !!((Array.isArray(cases)&&cases.length)||(Array.isArray(series)&&series.length)||document.body.classList.contains('hasWorkspaceData'))
@@ -151,6 +151,9 @@ function flSessionRestoreSnapshot(payload,{force=false}={}){
 function flSessionTryRestore(){
   if(!flSessionPending)return false;
   if(!flSessionHasWorkspaceData())return false;
+  // Wait for the exact saved context case, rather than accidentally selecting
+  // a different imported case with the same display name.
+  if(flSessionPending.context?.caseRoot&&!flSessionFindCase(flSessionPending.context))return false;
   const pending=flSessionPending;flSessionPending=null;
   const restored=flSessionRestoreSnapshot(pending);
   if(!restored)flSessionPending=pending;

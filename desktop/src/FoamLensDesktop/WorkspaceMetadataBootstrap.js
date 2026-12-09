@@ -45,7 +45,9 @@
         // A valid newer browser value may have been written before shutdown
         // acknowledgement. Preserve it separately until the user can export it.
         const browser=read.call(storage,key);
-        if(browser!==null&&browser!==e.value&&valid(key,browser))state.browserConflict=browser;
+        if(browser!==null&&browser!==e.value&&valid(key,browser)&&e.value!==null){
+          state.browserConflict=browser;state.blocked=true;failed=true;continue
+        }
         if(e.value===null)remove.call(storage,key);else write.call(storage,key,e.value);
         if(e.status==='recovered')queue(key,e.value);
       }else if(e.status==='missing'){
@@ -55,11 +57,26 @@
     }catch{state.blocked=true;failed=true}
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
-  proto.setItem=function(key,value){write.call(this,key,value);if(this===storage&&states.has(String(key)))queue(String(key),String(value))};
-  proto.removeItem=function(key){remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
+  proto.setItem=function(key,value){if(this===storage&&states.has(String(key))&&win.FoamLensMetadataReloading)return;write.call(this,key,value);if(this===storage&&states.has(String(key)))queue(String(key),String(value))};
+  proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&win.FoamLensMetadataReloading)return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
   win.FoamLensDurableMetadata={
     status:()=>({failed,waiting:requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
     flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},
-    backup:()=>({format:'FoamLens Local Metadata',schemaVersion:1,values:Object.fromEntries(keys.flatMap(key=>{const value=read.call(storage,key);return value!==null&&valid(key,value)?[[key,value]]:[]})),unacknowledgedBrowserValues:Object.fromEntries(keys.filter(k=>states.get(k).browserConflict!==undefined).map(k=>[k,states.get(k).browserConflict]))})
+    // Import only an explicit, fully validated metadata backup. Missing keys are
+    // not deletion requests; corrupt native generations cannot be overwritten.
+    importBackup:async(payload)=>{
+      if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||!object(payload.values))throw Error('Invalid FoamLens metadata backup.');
+      const entries=Object.entries(payload.values);
+      if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))throw Error('Unsupported or invalid metadata backup values.');
+      if(requests.size||entries.some(([k])=>states.get(k).blocked))throw Error('Metadata store is busy or blocked. Export current metadata and reopen before importing.');
+      // Check total browser quota with rollback if a setItem fails, before any
+      // native message is posted. Acknowledgements are per key, not a batch commit.
+      const previous=entries.map(([k])=>[k,read.call(storage,k)]);
+      try{for(const [k,v] of entries)write.call(storage,k,v)}
+      catch(error){for(const [k,v] of previous){try{if(v===null)remove.call(storage,k);else write.call(storage,k,v)}catch{}}throw error}
+      for(const [k,v] of entries)queue(k,v);
+      return win.FoamLensDurableMetadata.flush()
+    },
+    backup:()=>({format:'FoamLens Local Metadata',schemaVersion:1,values:Object.fromEntries(keys.flatMap(key=>{const value=read.call(storage,key);return value!==null&&valid(key,value)?[[key,value]]:[]})),verifiedNativeValues:Object.fromEntries(keys.filter(k=>states.get(k).token&&states.get(k).value!==null).map(k=>[k,states.get(k).value])),unacknowledgedBrowserValues:Object.fromEntries(keys.filter(k=>states.get(k).browserConflict!==undefined).map(k=>[k,states.get(k).browserConflict]))})
   };
 })

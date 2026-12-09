@@ -25,7 +25,7 @@ x=setup({[key]:{status:'missing',token:null,value:null}},{[key]:valid('analysis'
 assert.equal(x.outgoing[0].value,valid('analysis'));
 x=setup({[key]:{status:'current',token:'deleted',value:null}},{[key]:valid('analysis')});
 assert.equal(x.win.localStorage.getItem(key),null);assert.equal(x.outgoing.length,0);
-assert.equal(x.win.FoamLensDurableMetadata.backup().unacknowledgedBrowserValues[key],valid('analysis'));
+assert.equal(x.win.FoamLensDurableMetadata.backup().values[key],undefined);
 x=setup({[key]:{status:'recovered',token:'previous',value:valid('field')}});
 assert.equal(x.outgoing[0].expected,'previous');assert.equal(x.win.localStorage.getItem(key),valid('field'));
 x=setup({[key]:{status:'corrupt',token:null,value:null}},{[key]:valid('review')});
@@ -34,6 +34,38 @@ assert.equal(x.win.FoamLensDurableMetadata.backup().values[key],valid('review'))
 x=setup({[key]:{status:'current',token:'old',value:valid('field')}});
 x.win.localStorage.setItem(key,valid('data'));x.ack(x.outgoing[0],false);
 x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1);assert(x.win.FoamLensDurableMetadata.status().failed);
-assert(session.includes('if(flSessionPending&&!flSessionHasWorkspaceData())return false'));
+assert(session.includes('if(flSessionPending)return false'));
 new Function(session);
 console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
+
+
+const recovery=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
+let mismatch=setup({[key]:{status:'current',token:'native',value:valid('field')}},{[key]:valid('review')});
+assert.equal(mismatch.win.localStorage.getItem(key),valid('review'));
+assert(mismatch.win.FoamLensDurableMetadata.status().failed);
+assert.equal(mismatch.win.FoamLensDurableMetadata.backup().verifiedNativeValues[key],valid('field'));
+assert.equal(mismatch.outgoing.length,0);
+const start=recovery.indexOf('function rootsReady('),end=recovery.indexOf('function snapshot(',start);
+const rootsReady=new Function(recovery.slice(start,end)+';return rootsReady')();
+assert(!rootsReady({cases:[{name:'same',rootPath:'original'}]},[{name:'same',rootPath:'other'}]));
+assert(!rootsReady({cases:[{rootPath:'a'},{rootPath:'b'}]},[{rootPath:'a'}]));
+assert(rootsReady({cases:[{rootPath:'a'},{rootPath:'b'}]},[{rootPath:'a'},{rootPath:'b'}]));
+assert(recovery.includes('saved||pendingWorkspaceRestore||!hasRealWorkspaceEvidence()'));
+assert(!recovery.includes('pickNativeOpenFOAMFolder('));
+new Function(recovery);
+const fsStart=session.indexOf('function flSessionFindCase('),fsEnd=session.indexOf('function flSessionHasWorkspaceData(',fsStart);
+const find=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'same',rootPath:'other'}]);
+assert.equal(find({caseRoot:'original',caseName:'same'}),null);
+assert.equal(find({caseName:'same'}).rootPath,'other');
+async function importRegression(){
+  const x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
+  await assert.rejects(()=>x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review'),unknown:'{}'}}),/Unsupported/);
+  assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
+  await assert.rejects(()=>mismatch.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('data')}}),/blocked/);
+  const pending=x.win.FoamLensDurableMetadata.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('review')}});
+  assert.equal(x.outgoing[0].value,valid('review'));x.ack(x.outgoing[0]);assert.equal(await pending,true);
+  x.win.FoamLensMetadataReloading=true;x.win.localStorage.setItem(key,valid('field'));
+  assert.equal(x.win.localStorage.getItem(key),valid('review'));assert.equal(x.outgoing.length,1);
+  console.log('Workspace backup import, exact case identity, pending state and conflicting generations PASS');
+}
+importRegression().catch(e=>{console.error(e);process.exitCode=1});
