@@ -64,7 +64,7 @@ const create=(mode='success',bridgeEnabled=true)=>{
  const api=new Function('window','document','cgModels','cgUnitScale','cgBinaryStl',
     'cgUi','cgShow','cgDownload','btoa','setTimeout','clearTimeout','globalThis',source+
     ';return {cgNativeCheckAvailable,cgNativeSelectedSurface,cgRefreshNativeCheck,'+
-    'cgNativeSurfaceCheckRequest,cgRunNativeSurfaceCheck,cgExportNativeCheckReport,flWslOptions,flWslSelectionAvailable,flWslReceiptMatches}')(
+    'cgNativeSurfaceCheckRequest,cgRunNativeSurfaceCheck,cgExportNativeCheckReport,flWslOptions,flWslSelectionAvailable,flWslSelectionForRequest,flWslReceiptMatches}')(
     window,mockDocument,models,u=>({mm:.001,m:1,cm:.01,in:.0254})[u]||null,
     binary,(en)=>en,t=>status.push(t),(name,content)=>downloads.push({name,content}),
     text=>Buffer.from(text,'binary').toString('base64'),setTimeout,clearTimeout,{crypto:crypto.webcrypto});
@@ -113,7 +113,21 @@ const create=(mode='success',bridgeEnabled=true)=>{
  await missing.api.cgRunNativeSurfaceCheck();assert.strictEqual(missing.messages.length,0);
  assert.throws(()=>missing.api.flWslOptions(select,{...inventory,distributions:[...inventory.distributions,...inventory.distributions]},x=>x));
  assert.strictEqual(select.value,'Ubuntu-26.04');select.value='';assert(missing.api.flWslSelectionAvailable(select));
- await missing.api.cgRunNativeSurfaceCheck();assert.strictEqual(missing.messages[0].distribution,'');
+ await missing.api.cgRunNativeSurfaceCheck();assert.strictEqual(missing.messages[0].distribution,'Ubuntu-24.04');
+ assert.strictEqual(missing.api.flWslSelectionForRequest(select),'Ubuntu-24.04');
+ assert(!missing.api.flWslReceiptMatches({requestedVersion:'14',distribution:'Other'},'14',missing.api.flWslSelectionForRequest(select)));
+ // A known missing default must not silently fall back to another WSL distribution.
+ missing.api.flWslOptions(select,{...inventory,distributions:[{name:'Ubuntu-24.04',isDefault:false}]},x=>x);
+ assert.strictEqual(select.value,'');assert(!missing.api.flWslSelectionAvailable(select));
+ assert.throws(()=>missing.api.flWslSelectionForRequest(select),/available WSL/);
+ const before=missing.messages.length;await missing.api.cgRunNativeSurfaceCheck();assert.strictEqual(missing.messages.length,before);
+ select.value='Ubuntu-24.04';assert(missing.api.flWslSelectionAvailable(select));assert.strictEqual(missing.api.flWslSelectionForRequest(select),'Ubuntu-24.04');
+ missing.api.flWslOptions(select,{...inventory,distributions:[]},x=>x);assert(!missing.api.flWslSelectionAvailable(select));
+ // A stale default result cannot pass after a concrete identity was displayed.
+ const stale=create('wrong-target'),staleSelect=stale.elements.get('cgNativeDistribution');
+ staleSelect.replaceChildren=function(){this.options=[];this.value=''};staleSelect.append=function(o){this.options.push(o)};
+ stale.api.flWslOptions(staleSelect,inventory,x=>x);
+ await stale.api.cgRunNativeSurfaceCheck();assert.strictEqual(stale.messages[0].distribution,'Ubuntu-24.04');assert.strictEqual(stale.elements.get('cgSurfaceCheckExport').disabled,true);assert.match(stale.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);
  assert(!missing.api.flWslReceiptMatches({requestedVersion:'13',distribution:'Ubuntu-24.04'},'14',''));
  const rejected=create('error');await rejected.api.cgRunNativeSurfaceCheck();
  assert.match(rejected.elements.get('cgSurfaceCheckOutput').textContent,/No WSL default/);

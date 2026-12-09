@@ -734,7 +734,7 @@ function cgSurfaceReceiptMatches(report,version,distribution,sha,triangles){
     typeof report.executed==='boolean'&&Number.isInteger(report.exitCode)&&typeof report.outputTruncated==='boolean'&&
     (report.detectedVersion===null||report.detectedVersion===version)&&(!report.executed||report.detectedVersion===version)
 }
-function cgNativeSurfaceCheckRequest(bytes,version=document.getElementById('cgNativeVersion')?.value||'14',distribution=document.getElementById('cgNativeDistribution')?.value||''){
+function cgNativeSurfaceCheckRequest(bytes,version=document.getElementById('cgNativeVersion')?.value||'14',distribution=flWslSelectionForRequest(document.getElementById('cgNativeDistribution'))){
   if(!cgNativeCheckAvailable())throw Error(
     cgUi('Native Windows WebView2 is required for WSL surfaceCheck.',
       'Se requiere WebView2 nativo de Windows para surfaceCheck en WSL.'));
@@ -807,7 +807,7 @@ async function cgRunNativeSurfaceCheck(){
   if(cgNativeCheckBusy)return;
   const output=document.getElementById('cgSurfaceCheckOutput'),distributionControl=document.getElementById('cgNativeDistribution');
   if(!flWslSelectionAvailable(distributionControl)){if(output)output.textContent=cgUi('Choose an available WSL distribution.','Elige una distribución WSL disponible.');return}
-  const distribution=distributionControl.value,version=document.getElementById('cgNativeVersion').value;
+  const distribution=flWslSelectionForRequest(distributionControl),version=document.getElementById('cgNativeVersion').value;
   let selected;
   try{selected=cgNativeSelectedSurface()}catch(err){
     cgShow(String(err?.message||err));return
