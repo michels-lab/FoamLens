@@ -41,6 +41,7 @@ function mePhotoDimensions(longEdge,aspect,limits){
  const width=aspect>=1?longEdge:Math.round(longEdge*aspect),height=aspect>=1?Math.round(longEdge/aspect):longEdge;
  if(width<2||height<2||!limits||!Number.isFinite(limits.width)||!Number.isFinite(limits.height)||width>limits.width||height>limits.height)
   throw Error('Requested image exceeds GPU viewport capability; select a smaller long edge');
+ meFigureSize(width,height);
  return {width,height}
 }
 // Fit the live viewport inside the figure body, not the other way around.
@@ -311,19 +312,33 @@ function meFigureReceipt(kind,width,height,panels,details={}){
  if(new Set(result.map(v=>v.key)).size!==result.length)throw Error('Duplicate captured panel');
  return{schema:'foamlens/scientific-figure-provenance/1',kind,figure:{width,height,title:String(details.title??''),background:String(details.background??'white'),layout:details.layout?{cols:details.layout.cols,rows:details.layout.rows}:null,...(mePrintDensity(details.printDpi)?{printDensity:mePrintDensity(details.printDpi)}:{})},build:String(details.build??'unknown'),panels:result,sourceEvidence:'capture-time metadata; not hashes of numerical fields',timeSupport:'each panel captured independently; not proof of synchronization',privacy:'absolute paths and path-like IDs omitted; user-visible titles and case names retained'}
 }
+// Verify chunk structure and CRCs, not merely the dimensions of an encoded image.
+const mePngCrcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
+function mePngCrcUpdate(crc,bytes,start=0,end=bytes.length){
+ for(let i=start;i<end;i++)crc=mePngCrcTable[(crc^bytes[i])&255]^(crc>>>8);
+ return crc>>>0
+}
+function mePngChunk(state,type,len,pos,total){
+ const next=pos+12+len;
+ if(next>total)throw Error('Truncated PNG chunk');
+ if(type===0x49484452){if(pos!==8||len!==13)throw Error('Invalid duplicate PNG header')}
+ else if(pos===8)throw Error('Invalid PNG header');
+ if(type===0x49444154){if(state.afterData)throw Error('Nonconsecutive PNG image data');state.data=true;if(len>0)state.nonempty=true}
+ else if(state.data)state.afterData=true;
+ if(type===0x49454e44){if(len!==0||next!==total||!state.nonempty)throw Error('Invalid PNG terminal chunk or missing image data');state.end=true}
+ return next
+}
 function mePngDimensions(bytes){
  if(!(bytes instanceof Uint8Array)||bytes.length<45||![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))throw Error('Invalid PNG signature');
  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  if(d.getUint32(8)!==13||d.getUint32(12)!==0x49484452)throw Error('Invalid PNG header');
- const width=d.getUint32(16),height=d.getUint32(20);let pos=8,idat=false,end=false;
+ const width=d.getUint32(16),height=d.getUint32(20),state={};let pos=8;
  while(pos+12<=bytes.length){
-  const len=d.getUint32(pos),type=d.getUint32(pos+4),next=pos+12+len;
-  if(next>bytes.length)throw Error('Truncated PNG chunk');
-  if(type===0x49444154&&len>0)idat=true;
-  if(type===0x49454e44){if(len!==0||next!==bytes.length)throw Error('Invalid PNG end');end=true;break}
-  pos=next
+  const len=d.getUint32(pos),type=d.getUint32(pos+4),next=mePngChunk(state,type,len,pos,bytes.length);
+  if(((mePngCrcUpdate(0xffffffff,bytes,pos+4,next-4)^0xffffffff)>>>0)!==d.getUint32(next-4))throw Error('PNG chunk CRC mismatch');
+  pos=next;if(state.end)break
  }
- if(!width||!height||!idat||!end)throw Error('Incomplete PNG');
+ if(!width||!height||!state.end)throw Error('Incomplete PNG');
  return{width,height}
 }
 async function meScientificArchiveEntries(blob,receipt,digest){
@@ -352,6 +367,23 @@ async function meVerifyPngBlob(blob,width,height){
  if(head.length!==33||tail.length!==12||![137,80,78,71,13,10,26,10].every((v,i)=>head[i]===v))throw Error('PNG encoder returned an invalid signature');
  const d=new DataView(head.buffer),e=new DataView(tail.buffer);
  if(d.getUint32(8)!==13||d.getUint32(12)!==0x49484452||d.getUint32(16)!==width||d.getUint32(20)!==height||e.getUint32(0)!==0||e.getUint32(4)!==0x49454e44||e.getUint32(8)!==0xae426082)throw Error('Encoded PNG dimensions or terminal chunk do not match the requested image');
+ // Inspect the entire PNG with bounded reads; do not duplicate an 8K raster in memory.
+ const state={};let pos=8;
+ while(pos+12<=blob.size){
+  const header=new Uint8Array(await blob.slice(pos,pos+8).arrayBuffer());
+  if(header.length!==8)throw Error('Truncated PNG chunk header');
+  const d=new DataView(header.buffer),len=d.getUint32(0),type=d.getUint32(4),next=mePngChunk(state,type,len,pos,blob.size);
+  let crc=mePngCrcUpdate(0xffffffff,header,4);
+  for(let offset=pos+8;offset<next-4;){
+   const end=Math.min(offset+1048576,next-4),part=new Uint8Array(await blob.slice(offset,end).arrayBuffer());
+   if(part.length!==end-offset)throw Error('Truncated PNG chunk data');
+   crc=mePngCrcUpdate(crc,part);offset=end
+  }
+  const checksum=new DataView(await blob.slice(next-4,next).arrayBuffer());
+  if(checksum.byteLength!==4||((crc^0xffffffff)>>>0)!==checksum.getUint32(0))throw Error('PNG chunk CRC mismatch');
+  pos=next;if(state.end)break
+ }
+ if(!state.end)throw Error('Incomplete PNG');
  return blob
 }
 function meArchiveEnabled(id){return document.getElementById(id)?.checked===true}
@@ -538,19 +570,20 @@ function meRenderPlotCanvas(w,h){
 async function meRender3DCanvas(source,w,h,options={}){
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const native=mePhotoSource(view),{src,gl}=native;
- const capturedIdentity=meFieldIdentityForKey(source.key);
- if(!meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
+ const capturedIdentity=meFieldIdentityForKey(source.key),descriptor={...native.descriptor},aspect=native.aspect;
+ if(!meSameDescriptor(source,{...descriptor,identity:capturedIdentity}))throw Error(meUi('Selected source changed; refresh panels and try again','La fuente seleccionada cambió; actualiza los paneles e intenta de nuevo'));
  const {width,height}=options.preserveAspect===true?meFitViewport(Number(w),Number(h),native.aspect):{width:Math.round(Number(w)),height:Math.round(Number(h))};
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||width>native.limits.width||height>native.limits.height)throw Error('Requested panel exceeds GPU capability');
- const flags=mePhotoOptions(options),legends=flags.scale?mePhotoLegends(native.key,native.state,native.descriptor):[];
+ meFigureSize(width,height);
+ const flags=mePhotoOptions(options),legends=flags.scale?mePhotoLegends(native.key,native.state,descriptor):[];
  const layout=mePhotoLayout({width,height},legends.length,flags),axes=flags.axes?mePhotoAxesMarkup(native.key,native.state,{width,height},layout):null;
  const oldW=src.width,oldH=src.height;
  // Raster copies the GPU buffer synchronously and verifies restoration; never upscale a stale frame.
  const capturedAt=new Date().toISOString(),out=mePhotoRaster(native,{width,height},'white');
  meState.lastHiRes={key:source.key,width,height,sourceBefore:[oldW,oldH],sourceDuring:[width,height],rerendered:true};
  try{if(axes)await mePhotoDrawAxes(out,axes);
- mePhotoDrawLabels(out,layout,flags,native.descriptor,legends);
- out.meReceipt={key:source.key,capturedAt,identity:capturedIdentity,caseName:native.descriptor.caseName,fieldName:native.descriptor.fieldName,component:native.descriptor.component,time:native.descriptor.time,dimensions:native.descriptor.dimensions,width,height,viewportAspect:options.preserveAspect===true?native.aspect:null,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
+ mePhotoDrawLabels(out,layout,flags,descriptor,legends);
+ out.meReceipt={key:source.key,capturedAt,identity:capturedIdentity,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width,height,viewportAspect:options.preserveAspect===true?aspect:null,annotations:{...flags,scales:legends.map(({stops,uniformRgb,...d})=>d)}};
  return out
  }catch(e){meReleaseRaster(out);throw e}
 }

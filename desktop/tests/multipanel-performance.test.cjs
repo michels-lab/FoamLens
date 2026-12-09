@@ -42,7 +42,7 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
 test('multi-panel export preserves per-panel labels time and scientific ranges',()=>{
   for(const token of [
     "String.fromCharCode(65+index)",'source.caseName','source.fieldName',
-    'mePhotoDrawLabels(out,layout,flags,native.descriptor,legends)','mePhotoLegends(native.key,native.state,native.descriptor)','out.meReceipt'
+    'mePhotoDrawLabels(out,layout,flags,descriptor,legends)','mePhotoLegends(native.key,native.state,descriptor)','out.meReceipt'
   ])assert(multipanel.includes(token),'Missing scientific figure annotation token: '+token);
 });
 
@@ -50,7 +50,7 @@ test('3D multipanel export rerenders WebGL sources at requested pixel dimensions
   for(const token of [
     'meRender3DCanvas','mePhotoSource(view)','mePhotoRaster(native,{width,height}',
     'sourceBefore:[oldW,oldH]','sourceDuring:[width,height]',
-    'rerendered:true','meSameDescriptor(source,{...native.descriptor,identity:capturedIdentity})','await meDrawPanel'
+    'rerendered:true','meSameDescriptor(source,{...descriptor,identity:capturedIdentity})','await meDrawPanel'
   ])assert(multipanel.includes(token),'Missing high-resolution 3D export token: '+token);
   for(const token of [
     'function fvRender(exportSize=null)','forced=exportSize','renderAtSize(width,height)',
@@ -222,18 +222,19 @@ async function testMultipanelCaptureReceipt(){
  const native={key:'primary',state:{},descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},src,gl,limits:{width:4096,height:4096}};
  const meState={};
  const fitStart=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),fitEnd=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
- const fit=new Function(multipanel.slice(fitStart,fitEnd)+';return meFitViewport')();
+ const {fit,size}=new Function(multipanel.slice(fitStart,fitEnd)+';return {fit:meFitViewport,size:meFigureSize}')();
  native.aspect=16/9;
- const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport','meReleaseRaster',multipanel.slice(a,b)+';return meRender3DCanvas')(
+ const render=new Function('mePhotoSource','meFieldIdentityForKey','meSameDescriptor','meUi','mePhotoOptions','mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','mePhotoRaster','mePhotoDrawAxes','mePhotoDrawLabels','meState','meFitViewport','meFigureSize','meReleaseRaster',multipanel.slice(a,b)+';return meRender3DCanvas')(
   ()=>native,()=>identity,(expected,actual)=>expected.identity===actual.identity,(en)=>en,
   flags=>flags,()=>[],()=>({}),()=>'<svg/>',
   (n,size)=>{copies++;restores++;return {width:size.width,height:size.height}},
-  async()=>{identity=changed},()=>{},meState,fit,c=>{c.width=c.height=1});
+  async()=>{identity=changed;native.descriptor.time=21;native.descriptor.caseName='changed';native.aspect=1},()=>{},meState,fit,size,c=>{c.width=c.height=1});
  const descriptor={...native.descriptor,identity:initial};
  const out=await render(descriptor,1800,1200,{axes:true});
  assert.equal(out.meReceipt.identity.time,20);
  assert.equal(out.meReceipt.identity.frameSeq,1);
- assert.equal(out.meReceipt.time,20);assert.equal(copies,1);assert.equal(restores,1);
+ assert.equal(out.meReceipt.time,20);assert.equal(out.meReceipt.caseName,'B13');assert.equal(copies,1);assert.equal(restores,1);
+ native.descriptor.time=20;native.descriptor.caseName='B13';native.aspect=16/9;
  await assert.rejects(()=>render(descriptor,1800,1200,{}),/source changed/i);
  assert.equal(copies,1);identity=initial;
  await assert.rejects(()=>render(descriptor,9000,1200,{}),/GPU capability/);
@@ -342,12 +343,16 @@ testPrintDensity().then(()=>console.log('Print density pHYs and unchanged origin
 
 async function testPngOutputDimensions(){
  const a=multipanel.indexOf('async function meVerifyPngBlob('),b=multipanel.indexOf('function meArchiveEnabled(',a);
- const verify=new Function(multipanel.slice(a,b)+';return meVerifyPngBlob')();
+ const c=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */'),d=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_END */');
+ const {verify,png}=new Function(multipanel.slice(c,d)+multipanel.slice(a,b)+';return {verify:meVerifyPngBlob,png:mePngDimensions}')();
  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'),blob=new Blob([bytes],{type:'image/png'});
  assert.strictEqual(await verify(blob,2,2),blob);
  await assert.rejects(()=>verify(blob,3,2),/dimensions/);
  await assert.rejects(()=>verify(new Blob([bytes.subarray(0,bytes.length-4)],{type:'image/png'}),2,2),/terminal/);
  await assert.rejects(()=>verify(new Blob([bytes],{type:'text/plain'}),2,2),/valid image/);
+ for(const offset of [16,41,55]){const broken=Buffer.from(bytes);broken[offset]^=1;assert.throws(()=>png(broken),/CRC|header|PNG/);await assert.rejects(()=>verify(new Blob([broken],{type:'image/png'}),2,2),/CRC|dimensions|PNG/)}
+ const duplicate=Buffer.concat([bytes.subarray(0,33),bytes.subarray(8,33),bytes.subarray(33)]);assert.throws(()=>png(duplicate),/duplicate/);await assert.rejects(()=>verify(new Blob([duplicate],{type:'image/png'}),2,2),/duplicate/);
+ const noData=Buffer.concat([bytes.subarray(0,33),bytes.subarray(-12)]);assert.throws(()=>png(noData),/missing image data/);await assert.rejects(()=>verify(new Blob([noData],{type:'image/png'}),2,2),/missing image data/);
 }
 testPngOutputDimensions().then(()=>console.log('Actual PNG header, dimensions and terminal validation PASS')).catch(e=>{console.error(e);process.exitCode=1});
 
@@ -423,3 +428,13 @@ async function testFigureDriftCleanup(){
  assert.equal(draws,1);assert.equal(checks,3);assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
 }
 testFigureDriftCleanup().then(()=>console.log('Figure transaction real composition drift rejects and releases raster PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const a=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_START */'),b=multipanel.indexOf('/* FOAMLENS_HD_PHOTO_CORE_END */');
+ const size=new Function(multipanel.slice(a,b)+';return mePhotoDimensions')(),gpu={width:16384,height:16384};
+ assert.deepStrictEqual(size(7680,1,gpu),{width:7680,height:7680});
+ assert.deepStrictEqual(size(8192,1,gpu),{width:8192,height:8192});
+ assert.throws(()=>size(8193,1,gpu),/raster allocation safety budget/);
+ assert.throws(()=>size(16384,1,gpu),/raster allocation safety budget/);
+ assert.deepStrictEqual(size(16384,4,gpu),{width:16384,height:4096});
+}
