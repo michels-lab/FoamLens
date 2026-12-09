@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "f29777261457787100124f45ab0e7047206174339e6b461df1e79a503ec35348",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "b832306bcfe0e68a32e2db5d641116ddc92fed1d779bf81f551e15c3311888c7",
+  "evidence_fingerprint": "c0a38499059d93f858599ce9f7056845adace58a64b38553aaa5689a6b63c238",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -406,7 +407,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "bbb968fba7879451a993d32b231a946493e719ba"
+      "blob": "831de39253a3308b259bc93f089d96d90868a6db"
     },
     {
       "path": ".github/workflows/granada-g38-scientific-export.yml",
@@ -3941,7 +3942,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d96cd5104432efa514736e3421db33f0c445bf90"
+      "blob": "39ea57612f448954345121db7be77bb42e19b828"
     },
     {
       "path": "tools/granada_g41_native_play_diagnostics.test.cjs",
@@ -4260,6 +4261,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "bb1c3d9dd7abe214",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, tools/granada_g37_real_b13_stress_guards.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
