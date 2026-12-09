@@ -29,7 +29,39 @@ const MA_KEYS={
   lowWeightFaces:{label:'Faces with small interpolation weight',unit:'count'}
 };
 const MA_NUM='([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)';
-function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
+// Preserve separate explicitly labeled region/time observations. Consecutive
+// different headers belong to one section until actual mesh evidence. A new
+// checkMesh invocation resets inherited labels, even in concatenated reports.
+function maSectionSpans(lines){
+  const spans=[];
+  let active=null,region=null,timeLabel=null,preEvidence=false,invocationSeen=false,invocationStart=0;
+  const evidence=/^\s*(?:Mesh\s+stats\b|Checking\s+(?:topology|geometry)\b|(?:points|faces|internal\s+faces|cells|boundary\s+patches|cell\s+zones|face\s+zones|regions)\s*:|(?:Min(?:imum)?|Max(?:imum)?|Total)\s+|Overall\s+domain\s+bounding\s+box\b|Cell\s+determinant\b|Face\s+(?:interpolation\s+weight|volume\s+ratio)\b|Mesh\s+non-orthogonality\b|Mesh\s+OK\.|Failed\s+\d+\s+mesh\s+checks?|\d+\s+mesh\s+checks?\s+failed|\*{2,}|(?:Errors?|Warnings?)\s*:|FOAM\s+FATAL\s+ERROR|End\s*$)/i;
+  const finish=end=>{if(active)spans.push({start:active.start,end,region:active.region,timeLabel:active.timeLabel})};
+  const preamble=end=>spans.push({start:invocationStart,end,region:null,timeLabel:null});
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(/^\s*Exec\s*:\s*(?:\S*\/)?checkMesh(?:\s|$)/i.test(line)){
+      if(invocationSeen||active||preEvidence){if(active)finish(i);else preamble(i)}
+      active=null;region=null;timeLabel=null;preEvidence=false;invocationStart=i;invocationSeen=true;
+      continue;
+    }
+    const rh=/^\s*Region\s*:\s*(\S+)/i.exec(line),th=/^\s*Time\s*=\s*(\S+)\s*$/i.exec(line);
+    if(!rh&&!th){if(evidence.test(line)){if(active)active.payload=true;else preEvidence=true}continue}
+    const kind=rh?'region':'time';
+    if(!active){
+      if(preEvidence)preamble(i);
+      active={start:i,region,timeLabel,seen:new Set(),payload:false};
+    }else if(active.payload||active.seen.has(kind)){
+      finish(i);active={start:i,region,timeLabel,seen:new Set(),payload:false};
+    }
+    if(rh){region=rh[1];active.region=region}else{timeLabel=th[1];active.timeLabel=timeLabel}
+    active.seen.add(kind);
+  }
+  if(active)finish(lines.length);
+  else if(spans.length&&(invocationSeen||preEvidence))preamble(lines.length);
+  return spans;
+}
+function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false,partition=true){
   const raw=String(text||'');
   if(raw.length>16*1024*1024)throw Error('checkMesh report is too large (16 MiB maximum).');
   const lines=raw.replace(/\r\n?/g,'\n').split('\n');
@@ -115,44 +147,47 @@ function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
     const e=/^\s*Errors?\s*:\s*(\d+)\s*$/i.exec(line);if(e)errorsCount=Math.max(errorsCount??0,Number(e[1]));
     const w=/^\s*Warnings?\s*:\s*(\d+)\s*$/i.exec(line);if(w)warningCount=Number(w[1]);
   }
-  // Multiple region reports must not be collapsed into one "mesh". Preserve
-  // each region's metrics separately and leave global metrics unknown.
-  let regionAudits=[];
-  const heads=lines.map((line,i)=>({line,i,match:/^\s*Region\s*:\s*([^\s]+)/i.exec(line)})).filter(x=>x.match);
-  if(heads.length>1){
-    for(let k=0;k<heads.length;k++){
-      const region=heads[k].match[1],chunk=lines.slice(heads[k].i,(heads[k+1]?.i??lines.length)).join('\n');
-      const result=maPureCheckMesh(chunk,cleanSource+' # '+region,lineOffset+heads[k].i,true);
-      regionAudits.push({region,sourceLine:lineOffset+heads[k].i+1,metrics:result.metrics,bounds:result.bounds,status:result.status,
-        reported:result.reported,messages:result.messages})
+  // Never overwrite one region/time observation with another. The source
+  // label (including "constant") is retained verbatim, not converted to seconds.
+  const spans=partition?maSectionSpans(lines):[];
+  const regionAudits=[],timeAudits=[];
+  if(spans.length>1){
+    for(const span of spans){
+      const chunk=lines.slice(span.start,span.end).join('\n');
+      const result=maPureCheckMesh(chunk,cleanSource,lineOffset+span.start,true,false);
+      const item={region:span.region,timeLabel:span.timeLabel,sourceLine:lineOffset+span.start+1,metrics:result.metrics,bounds:result.bounds,status:result.status,reported:result.reported,messages:result.messages};
+      (span.region===null?timeAudits:regionAudits).push(item);
     }
     for(const key of Object.keys(records)){
       records[key]={...records[key],value:null,status:'not-reported',line:null}
     }
   }
+  const audits=[...regionAudits,...timeAudits];
+  const singleTime=/^\s*Time\s*=\s*(\S+)\s*$/im.exec(raw)?.[1]??null;
+  const timeLabel=spans.length>1?null:(spans[0]?.timeLabel??singleTime);
   const metricCount=Object.values(records).filter(v=>v.status==='reported').length;
   // Numeric reports without a checkMesh marker must not be certified checkMesh.
   if(metricCount>=3&&/^\s*(?:points|faces|cells)\s*:/im.test(raw))recognized=true;
   if(regionsSeen.size&&!Number.isFinite(records.regions.value))
     records.regions={...records.regions,value:regionsSeen.size,status:'observed-labels-only',line:null};
   const indicatesFailure=failures.length>0||(failedChecks!==null&&failedChecks>0)||(errorsCount!==null&&errorsCount>0);
-  const hasRegionFailure=regionAudits.some(v=>v.status==='failed');
+  const hasRegionFailure=audits.some(v=>v.status==='failed');
   const status=!recognized?'unrecognized':indicatesFailure||hasRegionFailure?'failed':
-    regionAudits.length?(regionAudits.every(v=>v.status==='reported-ok')?'reported-ok':'incomplete'):
+    audits.length?(audits.every(v=>v.status==='reported-ok')?'reported-ok':'incomplete'):
     meshOk&&failedChecks!==null&&failedChecks===0?'reported-ok':
     meshOk?'reported-ok':failedChecks===0?'no-failed-checks-reported':'incomplete';
   const flags=warnings.length?['Review warnings emitted by checkMesh.']:[];
-  if(regionAudits.length)flags.push('Multiple region sections were reported separately; no global mesh metric is fabricated from the last region. All sections must report Mesh OK for an aggregate reported pass.');
+  if(audits.length)flags.push('Multiple region/time/invocation sections were reported separately; no global mesh metric is fabricated from the last section. All sections must report Mesh OK for an aggregate reported pass.');
   if(!recognized)flags.push('This input was not recognized as a checkMesh-like report.');
   if(!meshOk&&failedChecks===null)flags.push('No checkMesh pass/fail summary found; status is not a proof of mesh quality.');
   if(meshOk&&indicatesFailure)flags.push('Conflicting pass and failure evidence: rejection takes precedence.');
-  if(failedChecks!==null&&regionAudits.length)flags.push('Reported failed-check count is the maximum observed summary, not a sum across regions.');
+  if(failedChecks!==null&&audits.length)flags.push('Reported failed-check count is the maximum observed summary, not a sum across sections.');
   if(!records.maxNonOrthogonality.value&&records.maxNonOrthogonality.status==='not-reported')
     flags.push('Non-orthogonality was not reported; do not assume it was zero.');
   return{
     schema:'foamlens/checkmesh-audit/1',sourceFile:cleanSource,sourceKind:'user-selected-checkMesh-text',
     recognized,status,regionLabel:lastRegion,regionLabels:[...regionsSeen],metrics:records,
-    bounds:regionAudits.length?null:bounds,regionAudits,reported:{meshOk,failedChecks,errorsCount,warningCount},
+    bounds:audits.length?null:bounds,timeLabel,regionAudits,timeAudits,reported:{meshOk,failedChecks,errorsCount,warningCount},
     messages:{warnings,failures},notes:flags,
     limitations:[
       'Values are transcribed from a selected checkMesh text report, not independently computed from polyMesh.',
@@ -170,16 +205,16 @@ function maRender(report){
   const body=document.getElementById('maBody'),status=document.getElementById('maStatus');
   if(!body||!status)return;
   if(!report){status.textContent=maUi('Select a local checkMesh output (.log/.txt). No case files are modified.','Selecciona un reporte checkMesh local (.log/.txt). No se modifican archivos.');body.textContent='';return}
-  const r=report,colors={failed:'extWarn','reported-ok':'extGood',incomplete:'extWarn',unrecognized:'extWarn','no-failed-checks-reported':'extWarn'};
-  status.innerHTML='<strong class="'+(colors[r.status]||'')+'">'+maEsc(r.status)+'</strong> · '+maEsc(r.sourceFile||'file')+' · '+(r.regionAudits?.length?r.regionAudits.reduce((n,v)=>n+Object.values(v.metrics).filter(m=>m.status==='reported').length,0):Object.values(r.metrics).filter(m=>m.status==='reported').length)+' '+maUi('reported metrics','métricas reportadas');
+  const r=report,sections=[...(r.regionAudits||[]),...(r.timeAudits||[])].sort((a,b)=>a.sourceLine-b.sourceLine),sectionName=v=>[v.region??maUi('Unspecified region','Región no especificada'),v.timeLabel===null||v.timeLabel===undefined?null:'Time = '+v.timeLabel].filter(Boolean).join(' · '),colors={failed:'extWarn','reported-ok':'extGood',incomplete:'extWarn',unrecognized:'extWarn','no-failed-checks-reported':'extWarn'};
+  status.innerHTML='<strong class="'+(colors[r.status]||'')+'">'+maEsc(r.status)+'</strong> · '+maEsc(r.sourceFile||'file')+' · '+(sections.length?sections.reduce((n,v)=>n+Object.values(v.metrics).filter(m=>m.status==='reported').length,0):Object.values(r.metrics).filter(m=>m.status==='reported').length)+' '+maUi('reported metrics','métricas reportadas');
   const groupRows=(metrics,region)=>Object.values(metrics).map(m=>'<tr><td>'+maEsc(region)+'</td><td>'+maEsc(m.label)+'</td><td>'+maEsc(m.value===null?'—':Number(m.value).toLocaleString('en-US',{maximumSignificantDigits:8}))+'</td><td>'+maEsc(m.unit)+'</td><td>'+maEsc(m.status)+'</td></tr>').join('');
-  const rows=r.regionAudits?.length?r.regionAudits.map(v=>groupRows(v.metrics,v.region+' · '+v.status+' · line '+v.sourceLine)).join(''):groupRows(r.metrics,'—');
-  const bs=r.regionAudits?.length?
-    r.regionAudits.map(v=>v.region+': '+(v.bounds?v.bounds.min.map((x,i)=>['X','Y','Z'][i]+' '+x+' → '+v.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'))).join(' | '):
+  const rows=sections.length?sections.map(v=>groupRows(v.metrics,sectionName(v)+' · '+v.status+' · line '+v.sourceLine)).join(''):groupRows(r.metrics,sectionName({region:r.regionLabel,timeLabel:r.timeLabel}));
+  const bs=sections.length?
+    sections.map(v=>sectionName(v)+': '+(v.bounds?v.bounds.min.map((x,i)=>['X','Y','Z'][i]+' '+x+' → '+v.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'))).join(' | '):
     (r.bounds?r.bounds.min.map((x,i)=>['X','Y','Z'][i]+': '+x+' → '+r.bounds.max[i]+' m').join(' · '):maUi('Not reported','No reportadas'));
   const msg=[...r.messages.failures.map(x=>'ERROR line '+x.line+': '+x.message),...r.messages.warnings.map(x=>'WARNING line '+x.line+': '+x.message),...r.notes].map(x=>'<li>'+maEsc(x)+'</li>').join('');
   body.innerHTML='<div class="extInfo"><b>'+maUi('Domain bounds','Límites del dominio')+':</b> '+maEsc(bs)+'</div>'+
-    '<div class="extTableWrap"><table><thead><tr><th>'+maUi('Region','Región')+'</th><th>'+maUi('Measured quantity','Magnitud reportada')+'</th><th>'+maUi('Value','Valor')+'</th><th>'+maUi('Units','Unidades')+'</th><th>'+maUi('Evidence','Evidencia')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<div class="extTableWrap"><table><thead><tr><th>'+maUi('Region / time','Región / tiempo')+'</th><th>'+maUi('Measured quantity','Magnitud reportada')+'</th><th>'+maUi('Value','Valor')+'</th><th>'+maUi('Units','Unidades')+'</th><th>'+maUi('Evidence','Evidencia')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     (msg?'<ul class="smallnote">'+msg+'</ul>':'')+
     '<p class="smallnote">'+maEsc(r.limitations[0])+'</p>';
 }
