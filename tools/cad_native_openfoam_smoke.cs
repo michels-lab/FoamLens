@@ -665,9 +665,11 @@ if(suite!="core"&&args.Length>3){
     if(Math.Abs(sum-expectedArea.GetDouble())>1e-8)throw new InvalidOperationException("Recovered CAD surface area mismatch "+patch);
    }
    var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
-   var layers=NativeCartesianMesh.FinalLayerEvidence(0,File.ReadAllText(Path.Combine(dir,"generation.log")),requested);
+   var generationLog=File.ReadAllText(Path.Combine(dir,"generation.log"));
+   var layers=NativeCartesianMesh.FinalLayerEvidence(0,generationLog,requested);
+   var peakLowWeightFaces=NativeCartesianMesh.LayerPeakLowWeightFaces(0,generationLog);
    var layerStatus=requested.Count==0?"not-requested":layers is null?"unavailable":layers.Any(x=>x.Value.AverageLayers<=0||x.Value.ThicknessM<=0)?"zero-extrusion":"positive-extrusion";
-   var evidence=new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,layerFeatureAngle=changedAngle?100:60,relativeLayerSizing=!absolute,absoluteSizingM=absolute?(double?)0.00390625:null,volume,patchAreas,layers,layerStatus,qualityCertified=false,physicalOwnerAcceptance=false};
+   var evidence=new{original,cells=cellCount,backgroundCells=cells1,sourceBytesIdentical=true,retainedPointIdentical=true,strictQualityUnchanged=true,layerFeatureAngle=changedAngle?100:60,relativeLayerSizing=!absolute,absoluteSizingM=absolute?(double?)0.00390625:null,volume,patchAreas,layers,layerStatus,peakLowWeightFaces,qualityCertified=false,physicalOwnerAcceptance=false};
    string json=JsonSerializer.Serialize(evidence);
    File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),json);
    Console.WriteLine("SAME_INPUT_RECOVERY "+name+" "+json);
@@ -676,6 +678,61 @@ if(suite!="core"&&args.Length>3){
   });
  }
 }
+// Discriminate nonuniform-background effects from layer controls. Unlike
+// another thickness sweep, change ONLY the background axes. The cube and
+// retained point are identical to the failed advanced case, the 20k budget
+// stays, and all original strict cases above remain mandatory.
+if(suite!="core"&&args.Length>3)await Scenario("snappy-advanced-uniform-layer-control",async()=>{
+ using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
+ ValidateRecoveryManifest(manifest.RootElement);
+ var baseline=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small").GetProperty("payload");
+ var node=System.Text.Json.Nodes.JsonNode.Parse(baseline.GetRawText())!.AsObject();
+ // 24 divisible by 4: CAD planes at 0.25 and 0.75 coincide with cell faces.
+ // 0.11 remains strictly inside a cell. This is a diagnostic alternative,
+ // not equivalent local refinement or a new application default.
+ node["axes"]=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(Enumerable.Range(0,3).Select(_=>Axis(new[]{0.0,1.0},new[]{24})).ToArray()));
+ var cfg=JsonSerializer.SerializeToElement(node);
+ var background=NativeCartesianMesh.Build(cfg).Cells;
+ var (before,source)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
+ var (after,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);
+ if(background!=13824||before!=after||source.Count!=surfaces.Count||source.Any(v=>!surfaces.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
+    cfg.GetProperty("snappy").GetRawText()!=baseline.GetProperty("snappy").GetRawText()&&
+    !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(cfg.GetProperty("snappy").GetRawText()),System.Text.Json.Nodes.JsonNode.Parse(baseline.GetProperty("snappy").GetRawText())))
+  throw new InvalidOperationException("Uniform layer diagnostic changed more than background axes");
+ var dir=await Run("snappy-advanced-uniform-layer-control","snappyHexMesh",false,cfg);
+ int cells=Cells(dir);
+ string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log")),generation=File.ReadAllText(Path.Combine(dir,"generation.log"));
+ string quality=NativeCartesianMesh.QualityStatus(0,log);
+ if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Uniform control quality/topology evidence missing");
+ var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
+ var layers=NativeCartesianMesh.FinalLayerEvidence(0,generation,requested);
+ var peakLowWeightFaces=NativeCartesianMesh.LayerPeakLowWeightFaces(0,generation);
+ if(layers is null||requested.Count!=1)throw new InvalidOperationException("Uniform control layer table missing");
+ var q=Path.Combine(dir,"nativeQuality");
+ if(File.ReadAllText(q+".exit").Trim()!="0")throw new InvalidOperationException("Uniform control metric extraction failed");
+ double[] ReadMetric(string metric)=>File.ReadLines(Path.Combine(q,metric+".csv")).Skip(1).Select((row,j)=>{
+  var parts=row.Split(',');if(parts.Length!=2||int.Parse(parts[0],CultureInfo.InvariantCulture)!=j)throw new InvalidOperationException("Uniform control metric ID mismatch");
+  double value=double.Parse(parts[1],CultureInfo.InvariantCulture);if(!double.IsFinite(value)||value<=0)throw new InvalidOperationException("Uniform control nonpositive metric");return value;
+ }).ToArray();
+ var volumes=ReadMetric("cellVolume");var areas=ReadMetric("faceArea");
+ var boundary=File.ReadAllText(Path.Combine(dir,"constant","polyMesh","boundary"));
+ var matches=Regex.Matches(boundary,@"(?m)^\s*flSurface_001\s*\{([^}]+)\}");
+ if(matches.Count!=1)throw new InvalidOperationException("Uniform control missing or duplicate surface patch");
+ var body=matches[0].Groups[1].Value;
+ var facesMatch=Regex.Match(body,@"\bnFaces\s+(\d+)\s*;");var startMatch=Regex.Match(body,@"\bstartFace\s+(\d+)\s*;");
+ if(!facesMatch.Success||!startMatch.Success)throw new InvalidOperationException("Uniform control patch range missing");
+ int faceCount=int.Parse(facesMatch.Groups[1].Value,CultureInfo.InvariantCulture),start=int.Parse(startMatch.Groups[1].Value,CultureInfo.InvariantCulture);
+ if(faceCount<=0||start<0||start>areas.Length-faceCount||volumes.Length!=cells)throw new InvalidOperationException("Uniform control topology mismatch");
+ double volume=volumes.Sum(),patchArea=areas.Skip(start).Take(faceCount).Sum();
+ bool geometryPreserved=Math.Abs(volume-.875)<=1e-8&&Math.Abs(patchArea-1.5)<=1e-8;
+ bool positive=layers.Values.All(v=>v.AverageLayers>0&&v.ThicknessM>0);
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=true,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ Console.WriteLine("UNIFORM_LAYER_CONTROL "+JsonSerializer.Serialize(evidence));
+ File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
+ // Diagnostic negative is useful; never turns the original strict gate green.
+ if(!geometryPreserved)throw new InvalidOperationException("Uniform control changed analytic retained geometry");
+ return evidence;
+});
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));
 var failed=outcomes.Where(x=>!(bool)x.Value.GetType().GetProperty("passed")!.GetValue(x.Value)!).Select(x=>x.Key).ToArray();
 if(failed.Length>0)throw new InvalidOperationException("Actual Foundation "+version+" failed scenarios: "+string.Join(", ",failed));
