@@ -71,3 +71,80 @@ assert.throws(()=>parse('x'.repeat(16*1024*1024+1)),/too large/);
 for(const item of ['document.getElementById(\'datasetModeBlock\')','type="file" id="maFile"','maPureCheckMesh(content,file.name)','maExport','sourceKind','not-reported'])
   assert(source.includes(item),'Required UI/source audit gate missing: '+item);
 console.log('checkMesh audit PASS: topology, geometry, explicit missing values, regions, caution, rejection, local source and export.');
+
+
+const foundation='Exec : checkMesh\nMesh stats\n cells: 1512\nCell determinant (wellposedness) : minimum: 0.998785375022 average: 8.01446941215\n***Concave cells (using face planes) found, number of cells: 144\nFace interpolation weight : minimum: 0.331981403353 average: 0.7\nFace volume ratio : minimum: 0.125551236247 average: 0.792837224285\nFailed 1 mesh checks.\nEnd';
+const realFailure=parse(foundation);
+assert.strictEqual(realFailure.status,'failed');
+assert.strictEqual(realFailure.reported.failedChecks,1);
+assert.strictEqual(realFailure.metrics.concaveCells.value,144);
+assert.strictEqual(realFailure.metrics.minDeterminant.value,0.998785375022);
+assert.strictEqual(realFailure.metrics.minFaceWeight.value,0.331981403353);
+assert.strictEqual(realFailure.metrics.minFaceVolumeRatio.value,0.125551236247);
+assert.strictEqual(realFailure.metrics.underdeterminedCells.value,null);
+const low=parse('Exec : checkMesh\n***Cells with small determinant (< 0.001) found, number of cells: 96\nCell determinant (wellposedness) : minimum: 0 average: 1\nFailed 1 mesh checks.');
+assert.strictEqual(low.status,'failed');
+assert.strictEqual(low.metrics.minDeterminant.value,0);
+assert.strictEqual(low.metrics.underdeterminedCells.value,96);
+assert.strictEqual(parse(foundation.replace('Failed 1 mesh checks.','')).status,'failed');
+assert.strictEqual(parse('Exec : checkMesh\nFailed 2 mesh checks.\n0 mesh checks failed.\nMesh OK.').status,'failed');
+assert.strictEqual(parse('Exec : checkMesh\nFailed 2 mesh checks.\n0 mesh checks failed.').reported.failedChecks,2);
+assert.strictEqual(parse('Exec : checkMesh\nFailed 0 mesh checks.').status,'no-failed-checks-reported');
+const mixed=parse('Exec : checkMesh\n Region: fluid\n cells: 20\nMesh OK.\n Region: solid\n cells: 10');
+assert.strictEqual(mixed.status,'incomplete');
+assert.strictEqual(mixed.regionAudits[1].metrics.cells.line,6);
+assert.strictEqual(mixed.regionAudits[0].sourceLine,2);
+assert.strictEqual(mixed.metrics.cells.value,null);
+const allGood=parse('Exec : checkMesh\nRegion: fluid\nMesh OK.\nRegion: solid\nMesh OK.');
+assert.strictEqual(allGood.status,'reported-ok');
+const sameRegion=parse('Exec : checkMesh\nRegion: fluid\n cells: 20\nMesh OK.\nRegion: fluid\n cells: 10');
+assert.strictEqual(sameRegion.status,'incomplete');
+assert.strictEqual(sameRegion.regionAudits.length,2);
+const regionFailed=parse('Exec : checkMesh\nRegion: fluid\nMesh OK.\nRegion: solid\nFailed 1 mesh checks.');
+assert.strictEqual(regionFailed.status,'failed');
+assert.strictEqual(regionFailed.regionAudits[1].messages.failures[0].line,5);
+console.log('Foundation native-format regression PASS: failures, exact metrics, unknowns, repeated regions and original line references.');
+
+
+const weightOnly=parse('Exec : checkMesh\n***Faces with small interpolation weight (< 0.05) found, number of faces: 24');
+assert.strictEqual(weightOnly.status,'failed');
+assert.strictEqual(weightOnly.metrics.lowWeightFaces.value,24);
+assert.strictEqual(weightOnly.metrics.concaveCells.value,null);
+assert.strictEqual(parse('Exec : checkMesh\nMesh OK.\nFailed 2 mesh checks.').status,'failed');
+assert(parse('Exec : checkMesh\nMesh OK.\nFailed 2 mesh checks.').notes.some(n=>n.includes('Conflicting')));
+
+async function testImportRace(){
+  const nodes={maFile:{files:[]},maStatus:{},maBody:{},maExport:{disabled:true}};
+  const fakeDocument={getElementById:id=>nodes[id],readyState:'loading',addEventListener(){}};
+  const ui=new Function('document','window',source+';return {read:maReadSelected,report:()=>maLastReport};')(fakeDocument,{});
+  let resolveOld,rejectOld;
+  const old={name:'old.log',size:10,text:()=>new Promise((r,j)=>{resolveOld=r;rejectOld=j})};
+  const newer={name:'new.log',size:10,text:async()=> 'Exec : checkMesh\nMesh OK.'};
+  nodes.maFile.files=[old];
+  const first=ui.read();
+  nodes.maFile.files=[newer];
+  await ui.read();
+  resolveOld('Exec : checkMesh\nFailed 1 mesh checks.');
+  await first;
+  assert.strictEqual(ui.report().sourceFile,'new.log');
+  assert.strictEqual(nodes.maExport.disabled,false);
+  nodes.maFile.files=[old];
+  const second=ui.read();
+  nodes.maFile.files=[newer];
+  await ui.read();
+  rejectOld(new Error('late read failure'));
+  await second;
+  assert.strictEqual(ui.report().sourceFile,'new.log');
+  assert(!String(nodes.maStatus.textContent).includes('late read failure'));
+  nodes.maFile.files=[{name:'too-big.log',size:13*1024*1024}];
+  await ui.read();
+  assert.strictEqual(ui.report(),null);
+  assert.strictEqual(nodes.maExport.disabled,true);
+  nodes.maFile.files=[{name:'bad.log',size:10,text:async()=>{throw Error('read failure')}}];
+  await ui.read();
+  assert.strictEqual(ui.report(),null);
+  assert.strictEqual(nodes.maExport.disabled,true);
+  assert(String(nodes.maStatus.textContent).includes('read failure'));
+  console.log('checkMesh import transaction PASS: stale success/error, oversized and unreadable replacements.');
+}
+testImportRace().catch(e=>{console.error(e);process.exitCode=1;});
