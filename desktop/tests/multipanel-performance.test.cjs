@@ -380,3 +380,22 @@ async function testRasterFailureOwnership(){
  assert.deepStrictEqual(calls,[['verify',800,600],['dpi',600]]);
 }
 testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and shared encoder PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const begin=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_START */'),end=multipanel.indexOf('/* FOAMLENS_MULTIPANEL_CONTRACT_END */');
+ const api=new Function(multipanel.slice(begin,end)+';return {snapshot:meFigureSnapshot,same:meSameFigureSnapshot}')();
+ const camera={yaw:1,pitch:.4,distance:3,target:[0,1,2]},visual={palette:'viridis',opacity:1},mesh={},values=[1,2];
+ const state={mesh,fieldValues:values,renderer:{photoPaint:{range:{min:1,max:2,valid:true},palette:'viridis'}}};
+ const layer={mesh:{},fieldValues:[3],paintRange:{min:3,max:3,valid:true},sourceTime:20};
+ const scene={choices:new Map([['mold',{visible:true,component:'value'}]]),layers:new Map([['mold',layer]])};
+ const controls=[['fvSlice','x',false]],snap=()=>api.snapshot(camera,1.5,visual,scene,state,controls);
+ const original=snap();assert(api.same(original,snap()));
+ for(const [o,k,v] of [[camera,'yaw',2],[camera.target,0,4],[visual,'opacity',.5],[scene.choices.get('mold'),'visible',false],[layer,'sourceTime',21],[layer.paintRange,'max',4],[state.renderer.photoPaint.range,'max',5],[state,'fieldValues',[1,2]],[layer,'mesh',{}],[controls[0],2,true]]){
+  const old=o[k];o[k]=v;assert(!api.same(original,snap()),'Figure transaction missed '+k);o[k]=old;assert(api.same(original,snap()))
+ }
+ assert(!api.same(original,api.snapshot(camera,2,visual,scene,state,controls)));
+ assert(multipanel.includes('verify();const source=sources[i]'));
+ assert(multipanel.includes('sources.length,flags));verify()'));
+ assert(multipanel.includes('annotations,verifySources}'));
+ console.log('Figure transaction rejects camera, viewport, region, scale, buffer and control drift PASS');
+}
