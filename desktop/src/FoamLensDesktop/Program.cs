@@ -2958,6 +2958,135 @@ internal sealed class FoamLensForm : Form
                         const multiPanelHeight=Number(multiResult?.canvas?.height||0);
                         const multiPanelPixels=multiPanelWidth*multiPanelHeight;
 
+                        // Native exact-pixel export proof: invoke the ordinary figure UI and
+                        // production compositor, encode each real figure, then decode its PNG.
+                        // Downsample ONLY the verification image; never the exported raster.
+                        const hdFigureSources=multiApi.getSources().filter(x=>x.key==='primary'||x.key==='view2');
+                        if(hdFigureSources.length!==2)throw new Error('Exact HD test requires two real 3D sources.');
+                        const hdFigureOriginal=hdFigureSources.map(d=>{const c=document.getElementById(d.canvasId);return {key:d.key,canvasId:d.canvasId,width:c.width,height:c.height}});
+                        const hdFigureEvidence=[];
+                        multiApi.open();
+                        const hdPreset=document.getElementById('mePreset'),hdCustomWidth=document.getElementById('meCustomWidth'),hdCustomHeight=document.getElementById('meCustomHeight');
+                        if(!hdPreset||!hdCustomWidth||!hdCustomHeight)throw new Error('Custom figure controls unavailable.');
+                        const hdDpi=document.getElementById('meMultiPrintDpi');
+                        if(!hdDpi||typeof multiApi.encodePng!=='function')throw new Error('Print density controls or shared PNG encoder unavailable.');
+                        const hdOriginalControls=[hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value];
+                        // Independently inspect actual encoded pHYs; do not use the encoder's own verifier.
+                        const hdReadDensity=async blob=>{
+                          let pos=8,count=0,ppm=null;
+                          while(pos+12<=blob.size){
+                            const d=new DataView(await blob.slice(pos,pos+8).arrayBuffer()),len=d.getUint32(0),type=d.getUint32(4);
+                            if(pos+12+len>blob.size)throw new Error('Truncated PNG chunk');
+                            if(type===0x49444154)break;
+                            if(type===0x70485973){
+                              if(len!==9)throw new Error('Invalid native pHYs length');
+                              const b=new DataView(await blob.slice(pos+8,pos+17).arrayBuffer());
+                              if(b.getUint32(0)!==b.getUint32(4)||b.getUint8(8)!==1)throw new Error('Invalid native pHYs unit or axes');
+                              count++;ppm=b.getUint32(0);
+                            }
+                            pos+=12+len;
+                          }
+                          if(count!==1)throw new Error('Expected one native print-density chunk');
+                          return ppm
+                        };
+                        const hdPhoto300=await multiApi.capturePhoto('A',640,'white',{scale:true,time:true,axes:true,printDpi:300});
+                        if(await hdReadDensity(hdPhoto300.blob)!==11811)throw new Error('Actual individual PNG print density mismatch');
+                        try{
+                          for(const spec of [{key:'4k',w:3840,h:2160},{key:'8k',w:7680,h:4320},{key:'custom',w:2160,h:3000}]){
+                            hdPreset.value=spec.key;hdCustomWidth.value=String(spec.w);hdCustomHeight.value=String(spec.h);const dpi=spec.key==='8k'?600:300;hdDpi.value=String(dpi);hdDpi.dispatchEvent(new Event('input',{bubbles:true}));
+                            hdPreset.dispatchEvent(new Event('input',{bubbles:true}));hdCustomWidth.dispatchEvent(new Event('input',{bubbles:true}));hdCustomHeight.dispatchEvent(new Event('input',{bubbles:true}));
+                            const sizeText=document.getElementById('meSizeNote')?.textContent||'';
+                            const figure=await multiApi.compose(hdFigureSources,{layout:{cols:2,rows:1},annotations:{scale:true,time:true,axes:true}});
+                            let decoded=null;
+                            try{
+                              const actual=figure.canvas;
+                              const exact=actual.width===spec.w&&actual.height===spec.h&&sizeText.includes(spec.w+' × '+spec.h+' px');
+                              const panelEvidence=figure.receipts?.length===2&&figure.receipts.every((r,i)=>{
+                                const d=hdFigureSources[i];
+                                return r.key===d.key&&r.caseName===d.caseName&&r.fieldName===d.fieldName&&r.time===d.time&&
+                                  r.width>0&&r.height>0&&Number.isFinite(r.viewportAspect)&&r.viewportAspect>0&&
+                                  Math.abs(r.width-r.height*r.viewportAspect)<=Math.max(1,r.viewportAspect)+1e-8&&
+                                  r.annotations?.scale===true&&r.annotations?.time===true&&r.annotations?.axes===true&&r.annotations.scales?.length>0;
+                              });
+                              const blob=await multiApi.encodePng(actual,hdDpi.value);
+                              const printDensityPpm=await hdReadDensity(blob),printDensityValid=printDensityPpm===Math.round(dpi/0.0254)&&sizeText.includes(dpi+' dpi');
+                              const header=new DataView(await blob.slice(0,24).arrayBuffer());
+                              decoded=await createImageBitmap(blob);
+                              const decodedExact=header.getUint32(0)===0x89504e47&&header.getUint32(4)===0x0d0a1a0a&&header.getUint32(12)===0x49484452&&header.getUint32(16)===spec.w&&header.getUint32(20)===spec.h&&decoded.width===spec.w&&decoded.height===spec.h;
+                              const check=document.createElement('canvas');check.width=320;check.height=240;
+                              const ctx=check.getContext('2d');ctx.drawImage(decoded,0,0,320,240);
+                              const rgba=ctx.getImageData(0,0,320,240).data;
+                              let left=0,right=0,opaque=0;
+                              for(let y=30;y<210;y++)for(let x=0;x<320;x++){
+                                const at=(y*320+x)*4;
+                                if(rgba[at+3]===255)opaque++;
+                                if(Math.min(rgba[at],rgba[at+1],rgba[at+2])<225){if(x<160)left++;else right++}
+                              }
+                              const restored=hdFigureOriginal.every(d=>{const c=document.getElementById(d.canvasId);return c.width===d.width&&c.height===d.height});
+                              const valid=!!(exact&&panelEvidence&&decodedExact&&printDensityValid&&left>100&&right>100&&opaque===320*180&&restored&&blob.size>100);
+                              hdFigureEvidence.push({key:spec.key,width:decoded.width,height:decoded.height,bytes:blob.size,printDpi:dpi,printDensityPpm,printDensityValid,leftNonWhite:left,rightNonWhite:right,opaque,restored,panelEvidence:!!panelEvidence,valid});
+                              check.width=check.height=1;
+                              if(!valid)throw new Error('Actual HD figure verification failed: '+JSON.stringify(hdFigureEvidence.at(-1)));
+                            }finally{decoded?.close();figure.canvas.width=figure.canvas.height=1}
+                            await new Promise(resolve=>requestAnimationFrame(resolve));
+                          }
+                        }finally{
+                          [hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value]=hdOriginalControls;
+                          hdPreset.dispatchEvent(new Event('input',{bubbles:true}));multiApi.close();
+                        }
+                        const hdFiguresValid=hdFigureEvidence.length===3&&hdFigureEvidence.every(r=>r.valid);
+
+                        const videoApi=window.FoamLensAnimationExport;
+                        if(typeof videoApi?.exportVideo!=='function'||typeof videoApi?.getPhase!=='function')throw Error('Scientific video runtime unavailable');
+                        videoApi.refresh();
+                        const videoControls=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat'].map(id=>document.getElementById(id));
+                        if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
+                        const videoOriginal=videoControls.map(x=>x.value),videoFrameBefore=String(document.getElementById('fvTimeSlider')?.value||'');
+                        let nativeVideoEvidence=null;
+                        const decodeScientificVideo=async blob=>{
+                          const url=URL.createObjectURL(blob),video=document.createElement('video');
+                          video.muted=true;video.preload='auto';let timer;
+                          try{
+                            await new Promise((resolve,reject)=>{
+                              timer=setTimeout(()=>reject(Error('Native video decoding timeout')),12000);
+                              video.onloadeddata=resolve;video.onerror=()=>reject(Error('Native video decode failed: '+(video.error?.message||video.error?.code)));
+                              video.src=url;video.load();
+                            });
+                            const c=document.createElement('canvas');c.width=160;c.height=90;
+                            try{
+                              const ctx=c.getContext('2d');ctx.drawImage(video,0,0,c.width,c.height);
+                              const data=ctx.getImageData(0,0,c.width,c.height).data;let varied=0;
+                              for(let i=0;i<data.length;i+=4)if(Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])>15)varied++;
+                              return {width:video.videoWidth,height:video.videoHeight,varied};
+                            }finally{c.width=c.height=1}
+                          }finally{clearTimeout(timer);video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
+                        };
+                        try{
+                          const count=videoControls[0].options.length;
+                          if(count<2)throw Error('Native scientific video test requires two real field times');
+                          videoControls[0].value='0';videoControls[1].value='1';videoControls[2].value='1';
+                          videoControls[3].value='24';videoControls[4].value='1280x720';videoControls[5].value='auto';
+                          const output=await videoApi.exportVideo({download:false});
+                          if(!output?.blob||!output?.provenance)throw Error('Native scientific video export failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const decoded=await decodeScientificVideo(output.blob),receipt=output.provenance;
+                          const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
+                            receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
+                            receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
+                            (receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===false&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0)&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
+                          const pending=videoApi.exportVideo({download:false});
+                          const until=performance.now()+12000;
+                          while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
+                          const recording=videoApi.getPhase()==='recording',requested=videoApi.cancel();
+                          const cancelled=await pending;
+                          const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
+                            !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!clean)throw Error('Actual recording cancellation or source restoration failed');
+                          nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};
+                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
+                        const nativeVideoValid=nativeVideoEvidence?.valid===true;
+
+
                         const canvas=document.getElementById('fcCanvas');
                         if(!canvas)throw new Error('View 2 canvas is unavailable.');
                         const linkCameras=document.getElementById('fcLinkCameras');
@@ -3061,6 +3190,7 @@ internal sealed class FoamLensForm : Form
                           multiPanelWidth,
                           multiPanelHeight,
                           multiPanelPixels,
+                          hdFiguresValid,hdFigureEvidence,nativeVideoValid,nativeVideoEvidence,
                           independentCameraChanged,
                           primaryCameraUnaffected,
                           independentVisualApplied,
@@ -3084,7 +3214,7 @@ internal sealed class FoamLensForm : Form
 
                 string secondaryVisualJson = "null";
                 var secondaryVisualDeadline = Stopwatch.StartNew();
-                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(60))
+                while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(120))
                 {
                     await Task.Delay(120);
                     secondaryVisualJson = await _web.CoreWebView2.ExecuteScriptAsync(
@@ -3122,6 +3252,9 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||
                         !root.TryGetProperty("multiPanelPixels", out var multiPanelPixels) || multiPanelPixels.GetInt64() != 3_840_000 ||
+                        !root.TryGetProperty("hdFiguresValid", out var hdFiguresValid) || !hdFiguresValid.GetBoolean() ||
+                        !root.TryGetProperty("hdFigureEvidence", out var hdFigureEvidence) || hdFigureEvidence.GetArrayLength() != 3 ||
+                        !root.TryGetProperty("nativeVideoValid", out var nativeVideoValid) || !nativeVideoValid.GetBoolean() ||
                         !root.TryGetProperty("independentCameraChanged", out var independentCameraChanged) || !independentCameraChanged.GetBoolean() ||
                         !root.TryGetProperty("primaryCameraUnaffected", out var primaryCameraUnaffected) || !primaryCameraUnaffected.GetBoolean() ||
                         !root.TryGetProperty("independentVisualApplied", out var independentVisualApplied) || !independentVisualApplied.GetBoolean() ||

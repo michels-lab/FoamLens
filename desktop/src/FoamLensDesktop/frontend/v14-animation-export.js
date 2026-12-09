@@ -1,6 +1,6 @@
 /* FoamLens Desktop v1.4.3 — synchronized scientific 3D animation/video export. */
 
-const vaState={exporting:false,ranges:null,lastExportProvenance:null};
+const vaState={exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle'};
 function vaUi(en,es){try{return flUi(en,es)}catch{return en}}
 function vaEsc(v){try{return fvEsc(v)}catch{return String(v??'')}}
 function vaFmt(v){try{return fvFmt(v)}catch{return Number.isFinite(Number(v))?String(v):'—'}}
@@ -13,11 +13,32 @@ function vaPrimaryGroup(){
 function vaTimes(){
   const g=vaPrimaryGroup();return (g?.times||[]).map(raw=>{const resolve=window.FoamLensRegionScene?.physicalTime;if(typeof resolve==='function')return resolve(raw);return (typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''?Number(raw):NaN}).filter(Number.isFinite).sort((a,b)=>a-b)
 }
+function vaTimeSourceKey(){
+  const group=vaPrimaryGroup();if(!group)return '';
+  return JSON.stringify(['fvCase','fvRegion','fvField','fvComponent'].map(id=>document.getElementById(id)?.value??'').concat(String(group.storage??'')))
+}
+function vaOptionTime(selector){
+  const raw=selector?.selectedOptions?.[0]?.dataset?.physicalTime;
+  return typeof raw==='string'&&raw.trim()!==''&&Number.isFinite(Number(raw))?Number(raw):NaN
+}
+function vaRebindTimeIndex(times,previousKey,key,previousTime,fallback){
+  if(!times.length)return -1;
+  return previousKey!==key?fallback:Number.isFinite(previousTime)?times.indexOf(previousTime):-1
+}
+function vaValidateTimeSelectors(times,key,start,end){
+  if(!key)throw Error('Scientific video source unavailable.');
+  for(const selector of [start,end]){
+    if(!selector||selector.dataset?.videoSourceKey!==key||selector.value===''||selector.value==null)throw Error('Video timeline changed; refresh and select the physical time range.');
+    const i=Number(selector.value),time=vaOptionTime(selector);
+    if(!Number.isSafeInteger(i)||i<0||i>=times.length||!Number.isFinite(time)||times[i]!==time)throw Error('Video timeline changed; refresh and select the physical time range.')
+  }
+}
 function vaRefreshTimeSelectors(){
-  const times=vaTimes(),start=document.getElementById('fvVideoStart'),end=document.getElementById('fvVideoEnd');if(!start||!end)return;
-  const oldStart=start.value,oldEnd=end.value,opts=times.map((t,i)=>'<option value="'+i+'">'+vaFmt(t)+' s</option>').join('');start.innerHTML=opts;end.innerHTML=opts;
-  if(oldStart&&Number(oldStart)<times.length)start.value=oldStart;else start.value='0';
-  if(oldEnd&&Number(oldEnd)<times.length)end.value=oldEnd;else end.value=String(Math.max(0,times.length-1))
+  const times=vaTimes(),key=vaTimeSourceKey(),start=document.getElementById('fvVideoStart'),end=document.getElementById('fvVideoEnd');if(!start||!end)return;
+  const first=vaRebindTimeIndex(times,start.dataset.videoSourceKey,key,vaOptionTime(start),0),last=vaRebindTimeIndex(times,end.dataset.videoSourceKey,key,vaOptionTime(end),times.length-1);
+  const opts=times.map((t,i)=>'<option value="'+i+'" data-physical-time="'+String(t)+'">'+String(t)+' s</option>').join('');
+  for(const [selector,index] of [[start,first],[end,last]]){selector.innerHTML=opts;selector.dataset.videoSourceKey=key;selector.selectedIndex=index}
+  if(times.length&&(first<0||last<0))vaSetStatus(vaUi('A selected physical time is no longer available; select the video range again.','Un tiempo físico seleccionado ya no está disponible; elige de nuevo el intervalo de video.'),true)
 }
 function vaDescriptorList(){
   const list=[];try{const p=window.FoamLensFieldView?.getVideoDescriptor?.();if(p)list.push(p)}catch{}
@@ -32,8 +53,59 @@ function vaDescriptorList(){
       return relation&4?-1:relation&2?1:0;
     }).map(({d})=>d)
 }
+// Snapshot scientific identity independently of the time/frame counter.
+function vaStableIdentity(identity){
+  if(!identity)return null;
+  if(identity.primary||identity.comparison)return {primary:vaStableIdentity(identity.primary),comparison:vaStableIdentity(identity.comparison),mode:identity.mode??null};
+  return {caseId:identity.caseId??null,region:identity.region??'',association:identity.association??''}
+}
+function vaStableRegionChoices(choices){
+  if(!choices||typeof choices.entries!=='function')return null;
+  return [...choices.entries()].map(([region,c])=>({region:String(region),visible:c?.visible!==false,field:c?.field??'',storage:c?.storage??'',component:c?.component??'',opacity:c?.opacity??null,palette:c?.palette??''})).sort((a,b)=>a.region<b.region?-1:a.region>b.region?1:0)
+}
+function vaRegionChoicesForKey(key){
+  if(key==='difference')return null;
+  if(key==='primary')return fvRegionScene?.choices;
+  const state=key==='view2'?fcState:fcExtraViews.find(v=>'view'+v.id===key);
+  return state?fcPhysicalFor(state).choices:null
+}
+function vaComparisonState(key){return key==='view2'||key==='difference'?fcState:fcExtraViews.find(v=>'view'+v.id===key)}
+function vaTimePolicyForKey(key){
+  if(key==='primary')return null;
+  const state=vaComparisonState(key);if(!state)throw Error('Missing comparison time source: '+key);
+  const linked=fcTimesLinked(),mode=fcMode(),fixedTime=linked?null:state.timeTarget;
+  if(!linked&&!Number.isFinite(fixedTime))throw Error('Missing independent video time: '+key);
+  return {linked,mode,fixedTime}
+}
+function vaBuildSourcePlan(descriptors,identityForKey,choicesForKey=()=>null,timePolicyForKey=()=>null){
+  const keys=new Set();
+  return descriptors.map(d=>{
+    if(!d?.key||keys.has(d.key))throw Error('Invalid or duplicate video source');
+    keys.add(d.key);
+    const identity=vaStableIdentity(identityForKey(d.key));
+    if(!identity||(!identity.primary&&identity.caseId==null)||identity.primary&&(!identity.comparison||identity.primary.caseId==null||identity.comparison.caseId==null))throw Error('Video source identity unavailable: '+d.key);
+    return {key:d.key,canvasId:d.canvasId,caseName:d.caseName,fieldName:d.fieldName,component:d.component,dimensions:d.dimensions,identity,regionChoices:vaStableRegionChoices(choicesForKey(d.key)),timePolicy:timePolicyForKey(d.key)}
+  })
+}
+function vaSameSourcePlan(expected,actual){
+  return JSON.stringify(expected)===JSON.stringify(actual)
+}
+function vaCurrentSourcePlan(descriptors=vaDescriptorList()){
+  return vaBuildSourcePlan(descriptors,meFieldIdentityForKey,vaRegionChoicesForKey,vaTimePolicyForKey)
+}
+function vaCheckSession(expected,descriptors=vaDescriptorList()){
+  if(vaState.cancelRequested)throw Error(vaUi('Video export cancelled. No partial file was downloaded.','Exportación de video cancelada. No se descargó un archivo parcial.'));
+  if(!vaSameSourcePlan(expected,vaCurrentSourcePlan(descriptors)))throw Error(vaUi('Video source selection or panel order changed. No partial file was downloaded.','Cambió la fuente o el orden de paneles. No se descargó un archivo parcial.'));
+}
+function vaRequestCancel(){
+  if(!vaState.exporting||vaState.cancelRequested)return false;
+  vaState.cancelRequested=true;
+  vaSetStatus(vaUi('Cancellation requested; finishing the current frame…','Cancelación solicitada; terminando el frame actual…'));
+  const cancel=document.getElementById('fvVideoCancel');if(cancel)cancel.disabled=true;
+  return true
+}
 function vaAccumulateRanges(target,descriptors){
-  for(const d of descriptors||[]){const r=d?.range;if(!r?.valid||!Number.isFinite(Number(r.min))||!Number.isFinite(Number(r.max)))continue;const key=String(d.key||d.canvasId||'view'),prev=target[key];target[key]=prev?{valid:true,min:Math.min(prev.min,Number(r.min)),max:Math.max(prev.max,Number(r.max))}:{valid:true,min:Number(r.min),max:Number(r.max)}}
+  for(const d of descriptors||[]){const r=d?.range;if(!r?.valid)continue;if(!Number.isFinite(r.min)||!Number.isFinite(r.max)||r.min>r.max)throw Error('Invalid measured video range: '+String(d.key||d.canvasId||'view'));const key=String(d.key||d.canvasId||'view'),prev=target[key];target[key]=prev?{valid:true,min:Math.min(prev.min,r.min),max:Math.max(prev.max,r.max)}:{valid:true,min:r.min,max:r.max}}
   return target
 }
 function vaApplyRanges(ranges){
@@ -54,10 +126,13 @@ function vaDrawGradient(ctx,x,y,w,h,legend){
   else{const g=ctx.createLinearGradient(x,y,x+w,y);for(const [at,color] of legend.stops)g.addColorStop(at,rgb(color));ctx.fillStyle=g}
   ctx.fillRect(x,y,w,h)
 }
-function vaLegendEvidence(legend){
-  return {region:legend.region,field:legend.field,component:legend.component,unit:legend.unit,sourceTime:legend.time,min:legend.min,max:legend.max,palette:legend.palette}
+function vaLegendEvidence(legend,support=null,identity=null){
+  const receipt={region:legend.region,field:legend.field,component:legend.component,unit:legend.unit,sourceTime:legend.time,min:legend.min,max:legend.max,palette:legend.palette};
+  if(support?.basis==='difference'||support?.basis==='interpolated'&&legend.region===identity?.region){receipt.sourceTime=null;receipt.renderedTime=legend.time;receipt.timeBasis=support.basis}
+  if(support?.basis==='tolerance-match'&&legend.region===identity?.region){receipt.timeBasis=support.basis;receipt.targetTime=support.targetTime;receipt.delta=support.delta}
+  return receipt
 }
-function vaDrawComposite(out,width,height,descriptors){
+function vaDrawComposite(out,width,height,descriptors,supports=[],plan=[]){
   if(out.width!==width)out.width=width;if(out.height!==height)out.height=height;const ctx=out.getContext('2d');ctx.fillStyle='#08111c';ctx.fillRect(0,0,width,height);
   const n=Math.max(1,descriptors.length),cols=n===1?1:2,rows=Math.ceil(n/cols),gap=Math.max(8,Math.round(width*.008)),header=Math.max(42,Math.round(height*.055)),cellW=(width-gap*(cols+1))/cols,cellH=(height-header-gap*(rows+1))/rows;
   ctx.fillStyle='#f5f7fa';ctx.font='600 '+Math.max(16,Math.round(height*.022))+'px system-ui, sans-serif';ctx.textBaseline='middle';const primaryTime=descriptors.find(d=>d.key==='primary')?.time;ctx.fillText('FoamLens · '+(Number.isFinite(primaryTime)?'t = '+vaFmt(primaryTime)+' s':'3D animation'),gap,header*.52);
@@ -70,7 +145,8 @@ function vaDrawComposite(out,width,height,descriptors){
     ctx.fillStyle='#0d1825';ctx.fillRect(x,y,cellW,cellH);
     const scale=Math.min(cellW/canvas.width,availH/canvas.height),dw=canvas.width*scale,dh=canvas.height*scale,dx=x+(cellW-dw)/2,dy=y+(availH-dh)/2;ctx.drawImage(canvas,dx,dy,dw,dh);
     ctx.fillStyle='rgba(4,10,17,.88)';ctx.fillRect(x,y+availH,cellW,labelH);ctx.fillStyle='#f5f7fa';ctx.font='600 '+titleFont+'px system-ui, sans-serif';ctx.textBaseline='top';ctx.textAlign='left';
-    const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(Number.isFinite(d.time)?' · t='+String(d.time)+' s':'');
+    const support=supports[i],qualifier=support?vaTimeSupportLabel(support):'';
+    const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(Number.isFinite(d.time)?' · t='+String(d.time)+' s':'')+(qualifier?' · '+qualifier:'');
     mePhotoLegendText(ctx,title,x+pad,y+availH+pad,cellW-2*pad);
     ctx.font='500 '+font+'px system-ui, sans-serif';
     legends.forEach((legend,k)=>{
@@ -80,9 +156,50 @@ function vaDrawComposite(out,width,height,descriptors){
       vaDrawGradient(ctx,x+pad,lineY+lineH+2,gw,gh,legend);ctx.fillStyle='#cbd5df';
       mePhotoLegendText(ctx,legend.min===legend.max?'= '+String(legend.min):String(legend.min)+' → '+String(legend.max),x+pad+gw+8,lineY+lineH,cellW-2*pad-gw-8)
     });
-    painted.push({key:d.key,legends:legends.map(vaLegendEvidence)})
+    painted.push({key:d.key,legends:legends.map(legend=>vaLegendEvidence(legend,support,plan[i]?.identity))})
   });
   return painted
+}
+function vaTimeSupportLabel(support){
+  if(support.basis==='interpolated')return vaUi('Interpolated','Interpolado')+' ['+support.sourceTimes.join(' → ')+'] s';
+  if(support.basis==='nearest')return vaUi('Nearest','Más cercano')+' (Δt='+String(support.delta)+' s)';
+  if(support.basis==='tolerance-match')return vaUi('Tolerance match','Coincidencia por tolerancia')+' (Δt='+String(support.delta)+' s)';
+  if(support.basis==='difference'){const qualifier=vaTimeSupportLabel(support.operands.comparison);return vaUi('Derived difference','Diferencia derivada')+(qualifier?' · B: '+qualifier:'')}
+  return support.independent?vaUi('Independent time','Tiempo independiente'):''
+}
+function vaFrameTimeSupport(key,renderedTime,primaryTime,policy=null,sync=null){
+  if(!Number.isFinite(renderedTime)||!Number.isFinite(primaryTime))throw Error('Missing rendered scientific video time: '+key);
+  if(key==='primary'){
+    if(renderedTime!==primaryTime)throw Error('Primary video timestamp mismatch');
+    return {basis:'native',sourceTime:renderedTime,renderedTime,sourceTimes:[renderedTime],targetTime:primaryTime,delta:0,independent:false}
+  }
+  if(!policy||!['nearest','exact','interpolate'].includes(policy.mode)||!sync?.ok||!Number.isFinite(sync.time))throw Error('Missing comparison time provenance: '+key);
+  const target=policy.linked?primaryTime:policy.fixedTime;
+  if(!Number.isFinite(target))throw Error('Missing comparison target time: '+key);
+  const comparison=()=>{
+    const time=sync.time,base={renderedTime:time,targetTime:target,delta:time-target,independent:!policy.linked};
+    if(!Number.isFinite(base.delta))throw Error('Invalid comparison time delta: '+key);
+    if(sync.interpolated){
+      const lower=sync.lowerTime,upper=sync.upperTime,weight=sync.weight;
+      if(policy.mode!=='interpolate'||time!==target||!Number.isFinite(lower)||!Number.isFinite(upper)||!(lower<time&&time<upper)||!Number.isFinite(weight)||weight<=0||weight>=1)throw Error('Invalid interpolated video time support: '+key);
+      const expected=(time-lower)/(upper-lower);
+      if(!Number.isFinite(upper-lower)||!Number.isFinite(expected)||Math.abs(weight-expected)>8*Number.EPSILON||sync.exact===true)throw Error('Inconsistent interpolation weight: '+key);
+      return {...base,basis:'interpolated',sourceTime:null,sourceTimes:[lower,upper],weight}
+    }
+    const same=time===target,close=Math.abs(base.delta)<=Math.max(1e-10,Math.max(Math.abs(time),Math.abs(target),1)*1e-9);
+    if(!same&&policy.mode!=='nearest'&&(!close||sync.exact!==true))throw Error('Comparison time violates selected policy: '+key);
+    return {...base,basis:same?'native':policy.mode==='nearest'?'nearest':'tolerance-match',sourceTime:time,sourceTimes:[time]}
+  };
+  const comp=comparison();
+  if(key==='difference'){
+    if(renderedTime!==primaryTime)throw Error('Difference video timestamp mismatch');
+    return {basis:'difference',sourceTime:null,renderedTime,targetTime:primaryTime,delta:null,independent:!policy.linked,operands:{primary:vaFrameTimeSupport('primary',primaryTime,primaryTime),comparison:comp}}
+  }
+  if(renderedTime!==sync.time)throw Error('Comparison video timestamp mismatch: '+key);
+  return comp
+}
+function vaTimeSupports(descriptors,primaryTime,plan){
+  return descriptors.map((d,i)=>vaFrameTimeSupport(d.key,d.time,primaryTime,plan[i].timePolicy,d.key==='primary'?null:vaComparisonState(d.key)?.sync))
 }
 function vaMime(format){
   if(typeof MediaRecorder==='undefined')return null;const candidates=format==='mp4'?['video/mp4;codecs=avc1','video/mp4']:format==='webm'?['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']:['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -99,22 +216,183 @@ function vaRecordingResult(recorder,chunks,requested){
   if(requested!=='auto'&&requested!==ext)throw new Error('Video encoder returned '+ext+' instead of requested '+requested+'.');
   return {type:declared[0],ext};
 }
+async function vaVerifyMediaContainer(blob,extension){
+  if(!blob||!Number.isSafeInteger(blob.size)||blob.size<12)throw Error('Video encoder produced incomplete media.');
+  const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  if(bytes.length!==12)throw Error('Incomplete video header.');
+  const webm=bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3;
+  const mp4=bytes[4]===0x66&&bytes[5]===0x74&&bytes[6]===0x79&&bytes[7]===0x70;
+  if((extension==='webm'&&!webm)||(extension==='mp4'&&!mp4)||!['webm','mp4'].includes(extension))throw Error('Encoded video header does not match the selected container.');
+  return {bytes:blob.size,header:extension==='webm'?'EBML':'ftyp'}
+}
+// Count container-declared video samples without reading/copying encoded mdat.
+// Supports normal and fragmented MP4 emitted by browser MediaRecorder.
+// This is sample-table evidence, NOT a decoded frame count or source mapping.
+async function vaMp4VideoSampleEvidence(blob,guard=()=>{}){
+  if(!Number.isSafeInteger(blob?.size)||blob.size<12)throw Error('Incomplete MP4 sample evidence.');
+  let inspected=0,trackId=null,initial=null,fragmentSamples=0,fragments=0,mediaData=false,moovSeen=false;
+  const check=()=>{guard();if(++inspected>200000)throw Error('MP4 metadata inspection exceeds this operational box budget; export a shorter interval.')};
+  const read=async(at,n,end=blob.size)=>{
+    if(!Number.isSafeInteger(at)||at<0||at+n>end)throw Error('Truncated MP4 metadata.');
+    const bytes=await blob.slice(at,at+n).arrayBuffer();
+    if(bytes.byteLength!==n)throw Error('Truncated MP4 metadata.');
+    return new DataView(bytes)
+  };
+  const type=(v,at)=>String.fromCharCode(v.getUint8(at),v.getUint8(at+1),v.getUint8(at+2),v.getUint8(at+3));
+  async function* boxes(start,end){
+    for(let at=start;at<end;){
+      check();const h=await read(at,8,end);let size=h.getUint32(0),header=8;
+      const name=type(h,4);
+      if(size===1){const x=await read(at+8,8,end);size=Number(x.getBigUint64(0));header=16}
+      else if(size===0)size=end-at;
+      if(!Number.isSafeInteger(size)||size<header||size>end-at)throw Error('Invalid MP4 box size: '+name);
+      yield {name,start:at+header,end:at+size};
+      at+=size
+    }
+  }
+  async function child(parent,name,required=true){
+    let found=null;
+    for await(const box of boxes(parent.start,parent.end))if(box.name===name){
+      if(found)throw Error('Ambiguous MP4 '+name+' box.');
+      found=box
+    }
+    if(!found&&required)throw Error('Missing MP4 '+name+' box.');
+    return found
+  }
+  function add(a,b){const value=a+b;if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid MP4 sample count.');return value}
+  for await(const box of boxes(0,blob.size)){
+    if(box.name==='mdat'&&box.end>box.start)mediaData=true;
+    if(box.name==='moov'){
+      if(moovSeen)throw Error('Ambiguous MP4 movie metadata.');
+      moovSeen=true;const trackIds=new Set();
+      for await(const trak of boxes(box.start,box.end)){
+        if(trak.name!=='trak')continue;
+        const tkhd=await child(trak,'tkhd'),version=(await read(tkhd.start,1,tkhd.end)).getUint8(0);
+        if(version!==0&&version!==1)throw Error('Unsupported MP4 track header version.');
+        const id=(await read(tkhd.start+(version===1?20:12),4,tkhd.end)).getUint32(0);
+        if(!id||trackIds.has(id))throw Error('Invalid or duplicate MP4 track ID.');
+        trackIds.add(id);
+        const mdia=await child(trak,'mdia'),hdlr=await child(mdia,'hdlr');
+        if(type(await read(hdlr.start+8,4,hdlr.end),0)!=='vide')continue;
+        if(trackId!==null)throw Error('Ambiguous MP4 video tracks.');
+        trackId=id;
+        const stbl=await child(await child(mdia,'minf'),'stbl'),stsz=await child(stbl,'stsz',false);
+        if(!stsz)throw Error('Unsupported MP4 video sample table (stsz required).');
+        const v=await read(stsz.start,12,stsz.end),sampleSize=v.getUint32(4),count=v.getUint32(8);
+        if(v.getUint8(0)!==0||stsz.end-stsz.start!==12+(sampleSize===0?4*count:0))throw Error('Invalid MP4 video sample table.');
+        initial=count
+      }
+      if(trackId===null)throw Error('MP4 contains no video track.')
+    }
+    if(box.name==='moof'){
+      if(!moovSeen||trackId===null)throw Error('MP4 fragment has no preceding video track metadata.');
+      for await(const traf of boxes(box.start,box.end)){
+        if(traf.name!=='traf')continue;
+        const tfhd=await child(traf,'tfhd'),v=await read(tfhd.start,8,tfhd.end);
+        if(v.getUint8(0)!==0)throw Error('Unsupported MP4 fragment track header.');
+        if(v.getUint32(4)!==trackId)continue;
+        let runs=0;
+        for await(const trun of boxes(traf.start,traf.end)){
+          if(trun.name!=='trun')continue;
+          const h=await read(trun.start,8,trun.end),version=h.getUint8(0),flags=h.getUint32(0)&0xffffff,count=h.getUint32(4);
+          if(version>1||(flags&~0x000f05)!==0)throw Error('Unsupported MP4 video run flags.');
+          const prefix=8+((flags&1)?4:0)+((flags&4)?4:0);
+          const stride=[0x100,0x200,0x400,0x800].reduce((n,flag)=>n+((flags&flag)?4:0),0);
+          if(trun.end-trun.start!==prefix+stride*count)throw Error('Truncated or inconsistent MP4 video run.');
+          fragmentSamples=add(fragmentSamples,count);runs++
+        }
+        if(!runs)throw Error('MP4 video fragment has no sample run.');
+        fragments++
+      }
+    }
+  }
+  guard();
+  if(!moovSeen||trackId===null||initial===null||!mediaData)throw Error('Missing MP4 video sample or media evidence.');
+  const count=add(initial,fragmentSamples);
+  if(!count)throw Error('MP4 video contains no declared samples.');
+  return {encodedFrameCount:count,encodedFrameCountBasis:'mp4-video-sample-table',videoTrackId:trackId,initialSampleCount:initial,fragmentSampleCount:fragmentSamples,videoFragments:fragments,sourceSampleMappingVerified:false}
+}
+async function vaEncodedSampleEvidence(blob,ext,sourceCount,guard=()=>{}){
+  if(!Number.isSafeInteger(sourceCount)||sourceCount<1)throw Error('Invalid scientific source sample count.');
+  if(ext==='webm')return {encodedFrameCount:null,encodedFrameCountBasis:'not-measured-webm',sourceSampleMappingVerified:false};
+  if(ext!=='mp4')throw Error('Unsupported video sample evidence container.');
+  const receipt=await vaMp4VideoSampleEvidence(blob,guard);
+  if(receipt.encodedFrameCount<sourceCount)throw Error('Encoded MP4 contains fewer video samples than the selected scientific times. No partial file was downloaded.');
+  return receipt
+}
+// Scientific sample dwell starts AFTER painting, not before disk/mesh loading.
+// Real-time capture may still encode duplicates; receipt never claims 1:1 mapping.
+function vaFrameHoldMs(fps){
+  if(!Number.isFinite(fps)||fps<1||fps>60)throw Error('Invalid requested video FPS.');
+  return Math.ceil(1000/fps)+1
+}
+// Verify the real encoder output through the ordinary browser decoder before
+// offering a file. One decoded frame does not certify every encoded sample.
+async function vaVerifyDecodedVideo(blob,width,height,env={},timeoutMs=15000){
+  const create=env.createVideo||(()=>document.createElement('video')),makeUrl=env.createUrl||((value)=>URL.createObjectURL(value)),revoke=env.revokeUrl||((value)=>URL.revokeObjectURL(value));
+  const video=create();let url=null,timer;
+  try{
+    url=makeUrl(blob);video.muted=true;video.preload='auto';
+    await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error('Video decoder timed out; no partial file was downloaded.')),timeoutMs);
+      video.onloadeddata=resolve;video.onerror=()=>reject(Error('Encoded video could not be decoded: '+(video.error?.message||video.error?.code||'unknown media error')));
+      video.src=url;video.load()
+    });
+    if(video.videoWidth!==width||video.videoHeight!==height||video.readyState<2)throw Error('Decoded video dimensions or frame availability do not match the requested output.');
+    const duration=video.duration;
+    return {decodedWidth:video.videoWidth,decodedHeight:video.videoHeight,firstFrameDecoded:true,durationSeconds:Number.isFinite(duration)&&duration>0?duration:null}
+  }finally{
+    clearTimeout(timer);video.onloadeddata=null;video.onerror=null;
+    try{video.removeAttribute('src');video.load()}catch{}
+    if(url!==null)revoke(url)
+  }
+}
+async function vaStopAndWait(recorder,stopped,timeoutMs=15000){
+  let timeout;
+  try{
+    const deadline=new Promise((resolve,reject)=>{timeout=setTimeout(()=>reject(Error('Video encoder did not finish; no partial file was downloaded.')),timeoutMs)});
+    if(recorder.state!=='inactive')recorder.stop();
+    await Promise.race([stopped,deadline])
+  }finally{clearTimeout(timeout)}
+}
 function vaDelay(ms){return new Promise(r=>setTimeout(r,ms))}
-async function vaPreload(start,end,step,times){
+// Resolve the frozen physical timestamp against the LIVE field catalog.
+async function vaLoadPlannedTime(time,plan){
+  vaCheckSession(plan);
+  const index=vaRestoreTimeIndex(vaTimes(),time);
+  if(index<0)throw Error(vaUi('Selected physical video time is no longer available.','El tiempo físico de video seleccionado ya no está disponible.'));
+  await fvLoadFrame(index);
+  const descriptors=vaDescriptorList();
+  vaCheckSession(plan,descriptors);
+  if(descriptors.find(d=>d.key==='primary')?.time!==time)throw Error(vaUi('Rendered frame does not match selected physical video time.','El frame renderizado no corresponde al tiempo físico de video seleccionado.'));
+  return descriptors
+}
+async function vaPreload(start,end,step,times,plan){
   const ranges={};let count=0,total=Math.floor((end-start)/step)+1;
   vaApplyRanges(null);window.FoamLensRegionScene?.beginVideoRangeScan?.();let finished=false;
   try{
-    for(let i=start;i<=end;i+=step){await fvLoadFrame(i);const descriptors=vaDescriptorList();vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaAccumulateRanges(ranges,descriptors);count++;vaSetStatus(vaUi('Preparing frames','Preparando frames')+' · '+count+'/'+total+' · '+vaUi('global ranges','rangos globales'));await vaDelay(0)}
+    for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaTimeSupports(descriptors,times[i],plan);vaAccumulateRanges(ranges,descriptors);count++;vaSetStatus(vaUi('Preparing frames','Preparando frames')+' · '+count+'/'+total+' · '+vaUi('global ranges','rangos globales'));await vaDelay(0)}
     ranges.regions=window.FoamLensRegionScene?.endVideoRangeScan?.()||{};finished=true;return ranges
   }finally{if(!finished)window.FoamLensRegionScene?.endVideoRangeScan?.()}
 }
 // Per-frame provenance separates measured fields from neutral geometry-only
 // regions; no nearest-time interpolation is fabricated for a missing field.
+function vaPublicCaseId(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  if(typeof value!=='string'||!value||value.length>512||/[\\/\x00-\x1f\x7f]/.test(value)||/^[a-z][a-z0-9+.-]*:/i.test(value))return null;
+  return value
+}
+function vaPublicIdentity(identity){
+  if(!identity)return null;
+  if(identity.primary||identity.comparison)return {primary:vaPublicIdentity(identity.primary),comparison:vaPublicIdentity(identity.comparison),mode:identity.mode??null};
+  return {caseId:vaPublicCaseId(identity.caseId),region:identity.region??'',association:identity.association??''}
+}
 function vaFrameEvidence(physicalTime,primary,scene,primaryRegion=''){
   if((typeof physicalTime!=='number'&&typeof physicalTime!=='string')||String(physicalTime).trim()==='')throw new Error('Missing physical time for scientific frame provenance.');
   const requested=Number(physicalTime);
   if(!Number.isFinite(requested))throw new Error('Missing physical time for scientific frame provenance.');
-  const equal=t=>typeof t==='number'&&Number.isFinite(t)&&Math.abs(t-requested)<=Math.max(1e-10,Math.max(Math.abs(t),Math.abs(requested),1)*1e-10);
+  // Native frame provenance must not collapse distinct physical timestamps.
+  const equal=t=>typeof t==='number'&&Number.isFinite(t)&&t===requested;
   if(!primary||!equal(primary.time))throw new Error('Primary field frame does not match requested physical time.');
   if(!scene?.choices||!scene?.layers)throw new Error('Physical-region scene unavailable for scientific video provenance.');
   const regions=[];
@@ -138,7 +416,7 @@ function vaFrameEvidence(physicalTime,primary,scene,primaryRegion=''){
       opacity:choice?.opacity??null})
   }
   if(!regions.some(r=>r.region===primaryRegion))throw new Error('Primary OpenFOAM region missing from scientific video provenance.');
-  return {physicalTime:requested,caseId:scene.caseId??null,regions}
+  return {physicalTime:requested,caseId:vaPublicCaseId(scene.caseId),regions}
 }
 function vaDownloadProvenance(){
   const report=vaState.lastExportProvenance;if(!report)return false;
@@ -157,23 +435,43 @@ function vaReleaseRecordingSession(session){
     try{if(track&&track.readyState!=='ended')track.stop()}catch(error){console.warn('FoamLens video track cleanup:',error)}
   }
 }
-function vaSelectedFrameIndex(raw,fallback){
-  if(raw==null||String(raw).trim()==='')return fallback;
-  const value=Number(raw);return Number.isInteger(value)&&value>=0?value:fallback
+function vaFrameSelection(times,rawStart,rawEnd,rawStep){
+  if(!Array.isArray(times)||!times.length)throw Error('No valid scientific video timeline.');
+  const index=(raw,fallback)=>{if(raw==null||String(raw).trim()==='')return fallback;const n=Number(raw);if(!Number.isSafeInteger(n)||n<0||n>=times.length)throw Error('Video time selection is no longer available; refresh the time range.');return n};
+  const start=index(rawStart,0),end=index(rawEnd,times.length-1),step=rawStep==null||String(rawStep).trim()===''?1:Number(rawStep);
+  if(end<start||!Number.isSafeInteger(step)||step<1)throw Error('Invalid video time interval or frame step.');
+  const total=Math.floor((end-start)/step)+1,last=start+(total-1)*step;
+  if(!Number.isFinite(times[start])||!Number.isFinite(times[end])||!Number.isFinite(times[last]))throw Error('Invalid physical video time.');
+  return {start,end,step,total,last,requestedStart:times[start],requestedEnd:times[end],lastTime:times[last]}
 }
-async function vaExport(){
+function vaRestoreTimeIndex(times,physicalTime){
+  if(!Number.isFinite(physicalTime))return -1;
+  return times.indexOf(physicalTime)
+}
+async function vaExport(options={}){
   if(vaState.exporting)return;const times=vaTimes();if(!times.length){vaSetStatus(vaUi('No Field View timeline is available.','No hay una línea temporal disponible en Vista 3D.'),true);return}
-  const start=Math.max(0,Math.min(times.length-1,Number(document.getElementById('fvVideoStart')?.value)||0)),end=Math.max(start,Math.min(times.length-1,vaSelectedFrameIndex(document.getElementById('fvVideoEnd')?.value,times.length-1))),step=Math.max(1,Math.round(Number(document.getElementById('fvVideoStep')?.value)||1)),fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
+  let selection;try{const startControl=document.getElementById('fvVideoStart'),endControl=document.getElementById('fvVideoEnd');vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)}catch(e){vaSetStatus(String(e?.message||e),true);return}
+  const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
   if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.captureStream||typeof MediaRecorder==='undefined'||mime===null){vaSetStatus(vaUi('Video encoding is unavailable in this WebView runtime.','La codificación de video no está disponible en este runtime de WebView.'),true);return}
   if(format!=='auto'&&!mime){vaSetStatus(vaUi('The requested video format is not supported by this encoder. Choose Auto or another format.','El codificador no admite el formato seleccionado. Elige Auto u otro formato.'),true);return}
-  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),originalIndex=Number(document.getElementById('fvTimeSlider')?.value)||0;let recording=null;vaState.exporting=true;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;try{
-    if(typeof fvStopPlayback==='function')fvStopPlayback();const ranges=await vaPreload(start,end,step,times);vaApplyRanges(ranges);await fvLoadFrame(start);
-    const composite=document.createElement('canvas'),initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaDrawComposite(composite,width,height,initial);
+  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
+    if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
+    composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
-    recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);await vaDelay(100);
-    let frame=0,total=Math.floor((end-start)/step)+1;const physicalFrames=[];for(let i=start;i<=end;i+=step){const begun=performance.now();await fvLoadFrame(i);const descriptors=vaDescriptorList();const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const painted=vaDrawComposite(composite,width,height,descriptors);physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,sourceTime:Number.isFinite(d.time)?d.time:null,paintedLegends:painted[k].legends}))});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);const spent=performance.now()-begun;await vaDelay(Math.max(1,1000/fps-spent))}
-    await vaDelay(Math.max(80,1000/fps));recorder.stop();await stopped;const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob),a=document.createElement('a'),caseName=(typeof fvCase==='function'?fvCase()?.name:'FoamLens')||'FoamLens',field=(typeof fvState!=='undefined'?fvState.fieldName:'field')||'field';a.href=url;a.download=(caseName+'_'+field+'_'+vaFmt(times[start])+'-'+vaFmt(times[end])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);vaState.lastExportProvenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName:a.download,caseName,field,fps,resolution:{width,height},step,media:{mimeType:type,container:ext,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,encodedFrameCount:null},frames:physicalFrames};if(reportButton)reportButton.disabled=false;vaSetStatus(vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.')+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples (encoded frame count not measured)','muestras de origen (frames codificados no medidos)'))
-  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);vaApplyRanges(null);try{await fvLoadFrame(originalIndex)}catch{}vaState.exporting=false;if(button)button.disabled=false}
+    recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);vaState.phase='recording';await vaDelay(100);
+    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);const painted=vaDrawComposite(composite,width,height,descriptors,supports,plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends})),paintedAtElapsedMs:paintedAt-captureStarted});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
+    await vaDelay(Math.max(80,1000/fps));vaCheckSession(plan);vaState.phase='finalizing';await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
+    const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);const encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan);
+    const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
+    if(options?.download!==false){
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
+      try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+    }
+    vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
+    vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)')))
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true}
+  return result
 }
 function vaInstallUi(){
   if(document.getElementById('fvAnimationPanel'))return true;const controls=document.getElementById('fieldViewControls'),status=document.getElementById('fvStatus');if(!controls||!status)return false;const box=document.createElement('details');box.id='fvAnimationPanel';box.className='analysisExt';box.innerHTML='<summary class="analysisExtHead"><strong data-fl-en="Animation / Video" data-fl-es="Animación / Video">Animation / Video</strong><span class="badge">3D</span></summary><div class="extSectionBody">'+
@@ -181,8 +479,8 @@ function vaInstallUi(){
   '<div class="row2"><div class="field"><label data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" max="100" step="1" value="1"></div><div class="field"><label>FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
   '<div class="row2"><div class="field"><label data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field"><label data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4 if supported" data-fl-es="Auto · MP4 si está disponible">Auto · MP4 if supported</option><option value="mp4">MP4</option><option value="webm">WebM</option></select></div></div>'+
   '<div class="smallnote" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+
-  '<div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaRefreshTimeSelectors();return true
+  '<div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaRefreshTimeSelectors();return true
 }
 function vaInstall(){if(vaInstallUi())return;const retry=()=>{if(vaInstallUi())return;requestAnimationFrame(retry)};requestAnimationFrame(retry)}
 vaInstall();
-window.FoamLensAnimationExport={exportVideo:vaExport,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting};
+window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase};
