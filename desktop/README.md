@@ -1,6 +1,6 @@
-# FoamLens Desktop v1.8.26
+# FoamLens Desktop v1.8.27
 
-**FoamLens Desktop v1.8.26 with frontend v51** is the [published stable Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.26), exact source `da7141383a485910f64f52cfa3c610b2d35cf867`. [Windows/QuickCup, 36-slot G5, publisher and actual downloaded public executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/48159792509) SUCCESS. Adds independent optional actual color scales, physical time and projected XYZ axes to HD PNGs and adaptive numerical corrections. Owner physical acceptance remains pending. Strict snappy diagnostic-only; #386, #400 and #401 features excluded.
+**FoamLens Desktop v1.8.27 with frontend v51** is the [official verified Windows stable release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27), exact tag `8114f8786109e3954f64524fa180d993b908597d`. [Protected Windows/QuickCup, G5 and public binary audit](https://github.com/michels-lab/FoamLens/actions/runs/48175729561) succeeded. Setup and Portable have exact SHA-256 sidecars; unsigned binaries may show SmartScreen. Includes #400/#402/#403/#404. #407 optional figure provenance integrated after the release source, not included in v1.8.27; #386/#405/#408 excluded. No physical or experimental acceptance implied.
 
 ## Previous published stable: v1.8.25
 

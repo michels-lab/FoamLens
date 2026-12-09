@@ -1,0 +1,3 @@
+# Granada — actual scientific video legend evidence
+
+Previous video composition used A's palette for every view, and requested/global range instead of actual painted range (notably delta). Reuse the same HD photo source and rendered color receipts per viewport and visible measured region. Retain exact physical times, field identities, units and per-region painted ranges/palettes in each source-sample receipt. Uniform values use an actual solid swatch; fail instead of hiding scales when the selected video size cannot show them legibly. No original data or field renderer changed. 11 direct V8 assertions including reproduction of old wrong-palette behavior and source/test syntax PASS. Native real-time recording/codec and visual proof pending. No release.

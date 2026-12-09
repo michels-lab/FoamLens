@@ -1,3 +1,12 @@
+## Desktop v1.8.27 — Exact multipanel thesis export and source-native scientific workflows (2026-12-08)
+
+- Multipanel export (#404): complete selected A–D, Delta and plot layout without silently dropping panels, exact GPU PNG raster, restoration and per-view independent scientific color scale, physical time and projected XYZ axes. Per-panel source metadata and explicit invalid/partial export reporting.
+- Phase/Momentum (#400): exact native-time adaptive field reads, field mapping, source-aligned derivatives and integration, complete exports and cancellation/integrity checks; no interpolation or missing-value substitution presented as observed data.
+- Solidification front and experimental thermocouples (#402): connected front components and reconstructed surface proxy, arrival/residence per cell, spatial slabs, exact physical-time errors and incremental UTF-8 experimental import.
+- Independent Case Builder (#403): draft case dictionaries, explicit materials/BC/numerics, isolated Foundation 13/14 preflight and solver-log comparison. Native dictionary/mesh preflight verified; actual CFD or owner acceptance not implied.
+- All four source packages integrated after exact-head Windows/QuickCup and applicable scientific/Granada CI. Fresh protected exact-main Windows Setup/Portable build, G5 full native screenshot matrix, official SHA-256 sidecars and post-publication public download audit required.
+- Strict refined snappyHexMesh remains diagnostic-only. Open experimental CAD/WSL #386 and independent WSL #405 are excluded. Actual B14/C14, experimental and physical display acceptance remain separate.
+
 ## Desktop v1.8.26 — Scientific HD photography and adaptive numerical integrity (2026-12-08)
 
 - HD Photo: independent optional color scale, physical simulation time and projected XYZ axes. Default scale/time on, axes off. Real GPU rendering, eight combinations including clean scene, exact PNG, white/black/transparent backgrounds, 1920/3840/7680/custom long edge and viewport restoration.

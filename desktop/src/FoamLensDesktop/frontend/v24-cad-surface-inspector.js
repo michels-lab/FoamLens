@@ -722,19 +722,32 @@ function cgBytesToBase64(bytes){
     text+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text)
 }
-function cgNativeSurfaceCheckRequest(bytes){
+async function cgSurfaceInputSha256(bytes,digest=globalThis.crypto?.subtle?.digest?.bind(globalThis.crypto.subtle)){
+  if(typeof digest!=='function')throw Error('Secure SHA-256 unavailable for native surface provenance');
+  const hash=new Uint8Array(await digest('SHA-256',bytes));
+  if(hash.length!==32)throw Error('Invalid SHA-256 receipt');
+  return [...hash].map(b=>b.toString(16).padStart(2,'0')).join('')
+}
+function cgSurfaceReceiptMatches(report,version,distribution,sha,triangles){
+  return !!report&&report.utility==='surfaceCheck -checkSelfIntersection'&&report.openFoamCaseMutated===false&&
+    flWslReceiptMatches(report,version,distribution)&&report.inputSha256===sha&&report.triangleCount===triangles&&
+    typeof report.executed==='boolean'&&Number.isInteger(report.exitCode)&&typeof report.outputTruncated==='boolean'&&
+    (report.detectedVersion===null||report.detectedVersion===version)&&(!report.executed||report.detectedVersion===version)
+}
+function cgNativeSurfaceCheckRequest(bytes,version=document.getElementById('cgNativeVersion')?.value||'14',distribution=document.getElementById('cgNativeDistribution')?.value||''){
   if(!cgNativeCheckAvailable())throw Error(
     cgUi('Native Windows WebView2 is required for WSL surfaceCheck.',
       'Se requiere WebView2 nativo de Windows para surfaceCheck en WSL.'));
   const webview=window.chrome.webview,requestId='cad_check_'+Date.now()+'_'+(++cgNativeSeq);
-  let listener=null,timer=null,settled=false;
-  const cancel=()=>{
+  let listener=null,timer=null,settled=false,finish=null;
+  const cancel=(message='Native surfaceCheck cancelled.')=>{
     if(settled)return;
-    webview.postMessage({type:'cancelOperation',requestId:requestId+'_cancel',
-      targetRequestId:requestId})
+    finish(new Error(message));
+    try{webview.postMessage({type:'cancelOperation',requestId:requestId+'_cancel',
+      targetRequestId:requestId})}catch{}
   };
   const promise=new Promise((resolve,reject)=>{
-    const finish=(error,result)=>{
+    finish=(error,result)=>{
       if(settled)return;settled=true;
       if(timer!==null)clearTimeout(timer);
       if(listener)webview.removeEventListener('message',listener);
@@ -748,12 +761,11 @@ function cgNativeSurfaceCheckRequest(bytes){
     };
     webview.addEventListener('message',listener);
     timer=setTimeout(()=>{
-      cancel();
-      finish(new Error('Native surfaceCheck did not respond before timeout.'));
+      cancel('Native surfaceCheck did not respond before timeout.');
     },150000);
     try{
       webview.postMessage({
-        type:'runCadSurfaceCheck',requestId,stlBase64:cgBytesToBase64(bytes),version:document.getElementById('cgNativeVersion')?.value||'14',distribution:document.getElementById('cgNativeDistribution')?.value||''
+        type:'runCadSurfaceCheck',requestId,stlBase64:cgBytesToBase64(bytes),version,distribution
       })
     }catch(error){finish(error)}
   });
@@ -800,22 +812,27 @@ async function cgRunNativeSurfaceCheck(){
   try{selected=cgNativeSelectedSurface()}catch(err){
     cgShow(String(err?.message||err));return
   }
+  const source={name:selected.model.name,part:selected.part,unit:selected.model.unit,scale:selected.scale,triangles:selected.triangles};
   cgNativeCheckBusy=true;cgLastNativeCheck=null;
+  let cancelled=false;
+  cgNativeCheckCancel=()=>{cancelled=true};
   cgRefreshNativeCheck();
   if(output)output.textContent=cgUi(
     'Running selected Foundation surfaceCheck in WSL on a temporary STL. The original OpenFOAM case is not written.',
     'Ejecutando surfaceCheck Foundation seleccionado en WSL sobre un STL temporal. No se escribe en el caso OpenFOAM.');
   try{
-    const task=cgNativeSurfaceCheckRequest(selected.bytes);
-    cgNativeCheckCancel=task.cancel;
+    const sha=await cgSurfaceInputSha256(selected.bytes);
+    if(cancelled)throw Error('Native surfaceCheck cancelled.');
+    const task=cgNativeSurfaceCheckRequest(selected.bytes,version,distribution);
+    cgNativeCheckCancel=()=>{cancelled=true;task.cancel()};
     const report=await task.promise;
-    if(!report||report.utility!=='surfaceCheck -checkSelfIntersection'||report.openFoamCaseMutated!==false||!flWslReceiptMatches(report,version,distribution))
-      throw Error('Unrecognized native surfaceCheck report');
+    if(cancelled||!cgSurfaceReceiptMatches(report,version,distribution,sha,source.triangles))
+      throw Error('Unrecognized native surfaceCheck report or source digest mismatch');
     cgLastNativeCheck={
       schema:'foamlens/cad-native-surfacecheck/1',
-      sourceFile:selected.model.name,part:selected.part,
-      sourceUnitConfirmedByUser:selected.model.unit,
-      sourceToMeterScale:selected.scale,triangleCount:selected.triangles,
+      sourceFile:source.name,part:source.part,
+      sourceUnitConfirmedByUser:source.unit,
+      sourceToMeterScale:source.scale,triangleCount:source.triangles,inputSha256:sha,
       openFoamCaseMutated:false,checkedAt:new Date().toISOString(),
       native:report
     };
@@ -825,10 +842,11 @@ async function cgRunNativeSurfaceCheck(){
              'Se ejecutó surfaceCheck; revisa el resultado (NO es certificación CFD).'):
         cgUi('OpenFOAM surfaceCheck was NOT executed in the selected WSL distribution.',
              'NO se ejecutó surfaceCheck en la distribución WSL seleccionada.'),
-      'Foundation: '+(report.requestedVersion||'—')+' · WSL: '+(report.distribution||'—'),
+      'Foundation requested / detected: '+report.requestedVersion+' / '+(report.detectedVersion||'—')+' · WSL: '+report.distribution,
+      'SHA-256: '+sha,
       'Exit code: '+report.exitCode,
-      'Surface: '+selected.model.name+' / '+selected.part+' · '+selected.triangles+' triangles',
-      'Original units: '+selected.model.unit+' → meters',
+      'Surface: '+source.name+' / '+source.part+' · '+source.triangles+' triangles',
+      'Original units: '+source.unit+' → meters',
       report.outputTruncated?'Output truncated to a safe limit.':'',
       '--- stdout ---',String(report.stdout||''),
       '--- stderr ---',String(report.stderr||'')

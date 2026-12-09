@@ -4574,10 +4574,10 @@ async function pmLoadDerivedRateSet(caseId,role,time,region=''){
   }
   return out
 }
-async function pmLoadRecord(record){
+async function pmLoadRecord(record,{fresh=false}={}){
   if(!record?.file)return{supported:false,reason:'missing-file'};
   const key=[record.sourcePath,record.file.size||record.size||0,record.file.lastModified||0].join('|');
-  const cached=pmFieldCacheGet(key);if(cached)return cached;
+  const cached=fresh?null:pmFieldCacheGet(key);if(cached)return cached;
   let parsed;
   try{
     const sourceSize=Number(record.file.size||record.size||0),nativeReadable=!!(FOAMLENS_NATIVE&&record.file?._nativeToken);
@@ -4592,7 +4592,7 @@ async function pmLoadRecord(record){
     else parsed=pmParseOpenFOAMFieldText(await record.file.text(),record.sourcePath);
   }catch(err){if(/cancel/i.test(String(err?.message||err)))throw err;parsed={supported:false,reason:String(err),sourcePath:record.sourcePath}}
   parsed={...parsed,record,partition:record.partition||'',region:record.region||'',time:record.time,sourcePath:record.sourcePath};
-  return pmFieldCachePut(key,parsed)
+  return fresh?parsed:pmFieldCachePut(key,parsed)
 }
 async function pmLoadFieldSet(caseId,fieldName,time,region=''){
   const role=pmVirtualFieldRole(fieldName);
@@ -5964,7 +5964,7 @@ function uniqueLogFiles(){return new Set(logContextOptionsBase().map(s=>s.source
 
 function diagEs(){return $('language')?.value==='es'}
 function flUi(en,es){return diagEs()?es:en}
-function flDesktopVersion(){return document.documentElement.dataset.foamLensDesktopVersion||'1.8.26'}
+function flDesktopVersion(){return document.documentElement.dataset.foamLensDesktopVersion||'1.8.27'}
 function flBuildIdentity(){return 'FoamLens v51 / Desktop v'+flDesktopVersion()}
 function flSyncVersionLabels(){
   const label='Desktop v'+flDesktopVersion();
@@ -9041,34 +9041,89 @@ function exportSVG(){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 
-function exportCSV(){
-  const vis=visibleCurrentSeries();if(!vis.length){flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'CSV export'});return}flClearIssue('status');
-  let rows;
-  if(currentDataView==='profile'){
-    rows=[['case','profile_type','profile_line','profile_time_s','field','display_unit','spatial_axis','coordinate_unit','coordinate','display_value','raw_value','source']];
-    for(const s of vis){
-      const unit=s.field.quantity==='temperature'?($('tempUnit').value==='C'?'°C':'K'):s.field.unit;
-      for(let i=0;i<s.t.length;i++)rows.push([s.caseName,profileOrientationLabel(s.profileAxis),s.profileLine,s.profileTime,s.field.canonical,unit,s.profileAxis,s.profileCoordUnit,s.t[i],displayValue(s.y[i],s.field),s.y[i],s.fileName])
-    }
-  }else if(currentDataView==='log'){
-    if(logEvolutionActive||vis.some(s=>s.derivedKind==='log_evolution')){
-      rows=[['case','log_family','physical_time_s','sub_iteration','value','source']];
-      for(const s of vis)for(let i=0;i<s.t.length;i++)rows.push([s.caseName,s.logFamily,s.logPhysicalTime,s.t[i],s.y[i],s.fileName])
-    }else{
-      rows=[['case','log_family','sub_iteration','time_s','value','source']];
-      for(const s of vis)for(let i=0;i<s.t.length;i++)rows.push([s.caseName,s.logFamily,s.logSubIter,s.t[i],s.y[i],s.fileName])
-    }
-  }else{
-    rows=[['case','field','display_unit','probe','probe_coordinates','time_s','display_value','raw_value','source']];
-    for(const s of vis){
-      const unit=s.field.quantity==='temperature'?($('tempUnit').value==='C'?'°C':'K'):s.field.unit;
-      for(let i=0;i<s.t.length;i++)rows.push([s.caseName,s.field.canonical,unit,s.probe,s.location,s.t[i],displayValue(s.y[i],s.field),s.y[i],s.fileName])
+/* FOAMLENS_VISIBLE_CSV_CORE_START */
+function flBulkCsvNumber(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  if(typeof value!=='string'||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return null;
+  const n=Number(value);return Number.isFinite(n)?n:null
+}
+function flBulkCsvSequence(value){return Array.isArray(value)||(ArrayBuffer.isView(value)&&typeof value.length==='number')?value:[]}
+function flBulkCsvText(value,stats){
+  if(value==null)return '';
+  let s=String(value);
+  // The spreadsheet-safe CSV is not an executable document. Make control
+  // characters visible and neutralize formula-like *metadata*, never numbers.
+  const original=s;
+  s=s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,ch=>ch==='\n'?'\\n':ch==='\r'?'\\r':ch==='\t'?'\\t':'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+  if(/^[\s\u0000-\u001f\u007f-\u009f]*[=+\-@]/.test(original)||/^[\t\r\n]/.test(original))s="'"+s;
+  if(s!==original)stats.escapedMetadataCells++;
+  return s
+}
+function flBulkCsvQuote(value){return '"'+String(value??'').replaceAll('"','""')+'"'}
+function flBulkCsvDisplay(value,field,tempUnit){
+  const raw=String(field?.unit??''),c=/^(?:°C|C|degC|celsius)$/i.test(raw.trim()),k=/^(?:K|kelvin)$/i.test(raw.trim());
+  if(field?.quantity!=='temperature'||(!c&&!k))return {unit:raw,value};
+  const targetC=tempUnit==='C',unit=targetC?'°C':'K';
+  if(value===null||field?.isDelta)return {unit,value};
+  const converted=c?(targetC?value:value+273.15):(targetC?value-273.15:value);
+  return {unit,value:Number.isFinite(converted)?converted:null}
+}
+function flBulkCsvBuild(seriesList,mode,tempUnit,regionFor=s=>s?.region||s?.regionName||s?.field?.region||'',orientation=String){
+  if(!['timeseries','profile','log'].includes(mode))throw Error('Unsupported scientific CSV view');
+  const series=[...(seriesList||[])];if(!series.length)throw Error('No visible scientific series');
+  const evolution=mode==='log'&&series.every(s=>s?.derivedKind==='log_evolution');
+  if(mode==='log'&&!evolution&&series.some(s=>s?.derivedKind==='log_evolution'))throw Error('Mixed log axes: export physical-time and sub-iteration curves separately');
+  const headers=mode==='profile'?['case','profile_type','profile_line','profile_time_s','field','display_unit','spatial_axis','coordinate_unit','coordinate','display_value','raw_value','source']:
+    mode==='log'?(evolution?['case','log_family','physical_time_s','sub_iteration','value','source']:['case','log_family','sub_iteration','time_s','value','source']):
+    ['case','field','display_unit','probe','probe_coordinates','time_s','display_value','raw_value','source'];
+  headers.push('sample_index','sample_state','case_id','region','association','raw_unit','source_kind');
+  const stats={rowCount:0,incompleteRows:0,escapedMetadataCells:0,seriesCount:series.length},parts=[];
+  let chunk=headers.map(flBulkCsvQuote).join(',');
+  const text=v=>flBulkCsvQuote(flBulkCsvText(v,stats)),num=v=>flBulkCsvQuote(v===null?'':v);
+  const iteration=v=>{const n=flBulkCsvNumber(v);return n!==null&&Number.isSafeInteger(n)&&n>=0?n:null};
+  for(const s of series){
+    const t=flBulkCsvSequence(s?.t),y=flBulkCsvSequence(s?.y),count=Math.max(t.length,y.length),field=s?.field||{};
+    const unit=flBulkCsvDisplay(null,field,tempUnit).unit,caseName=text(s?.caseName),source=text(s?.fileName),canonical=text(field.canonical??field.name),displayUnit=text(unit),rawUnit=text(field.unit);
+    const context=[text(s?.caseId),text(regionFor(s)),text(s?.association??field.association),rawUnit,text(s?.derivedKind?'derived':s?.sourceKind??'')];
+    const physical=flBulkCsvNumber(mode==='profile'?s?.profileTime:s?.logPhysicalTime),member=iteration(s?.logSubIter);
+    const profileMeta=mode==='profile'?[text(orientation(s?.profileAxis)),text(s?.profileLine),num(physical),canonical,displayUnit,text(s?.profileAxis),text(s?.profileCoordUnit)]:null;
+    const probeMeta=mode==='timeseries'?[canonical,displayUnit,text(s?.probe),text(s?.location)]:null;
+    const logFamily=mode==='log'?text(s?.logFamily):null;
+    for(let i=0;i<count;i++){
+      const x=evolution?iteration(t[i]):flBulkCsvNumber(t[i]),v=flBulkCsvNumber(y[i]),display=flBulkCsvDisplay(v,field,tempUnit).value,missing=[];
+      if(x===null)missing.push(evolution?'missing-sub-iteration':'missing-x');
+      if(v===null)missing.push('missing-value');
+      if((mode==='profile'||evolution)&&physical===null)missing.push('missing-physical-time');
+      if(mode==='log'&&!evolution&&member===null)missing.push('missing-sub-iteration');
+      if(mode!=='log'&&v!==null&&display===null)missing.push('invalid-display-value');
+      const row=mode==='profile'?[caseName,...profileMeta,num(x),num(display),num(v),source]:
+        mode==='log'?(evolution?[caseName,logFamily,num(physical),num(x),num(v),source]:[caseName,logFamily,num(member),num(x),num(v),source]):
+        [caseName,...probeMeta,num(x),num(display),num(v),source];
+      row.push(num(i),text(missing.length?missing.join(';'):'complete'),...context);
+      const line='\n'+row.join(',');
+      if(chunk.length+line.length>262144&&chunk.length){parts.push(chunk);chunk=''}
+      chunk+=line;stats.rowCount++;if(missing.length)stats.incompleteRows++;
     }
   }
-  const txt=rows.map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n');
-  const blob=new Blob([txt],{type:'text/csv'}),a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download=currentDataView==='profile'?'FoamLens_spatial_profile_data_by_Michel_Duarte.csv':currentDataView==='log'?'FoamLens_solver_logs_by_Michel_Duarte.csv':'FoamLens_data_by_Michel_Duarte.csv';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  if(chunk)parts.push(chunk);
+  return {parts,stats,evolution}
+}
+/* FOAMLENS_VISIBLE_CSV_CORE_END */
+function exportCSV(){
+  const vis=visibleCurrentSeries();
+  if(!vis.length){if(typeof flSetIssue==='function')flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'CSV export'});return}
+  const lang=(en,es)=>typeof flUi==='function'?flUi(en,es):en,status=$('status');
+  try{
+    const result=flBulkCsvBuild(vis,currentDataView,$('tempUnit')?.value,
+      s=>typeof seriesRegion==='function'?seriesRegion(s):s?.region||s?.regionName||s?.field?.region||'',profileOrientationLabel);
+    if(!result.stats.rowCount)throw Error(lang('No samples to export','No hay muestras para exportar'));
+    const blob=new Blob(result.parts,{type:'text/csv;charset=utf-8'}),a=document.createElement('a'),url=URL.createObjectURL(blob);
+    a.href=url;a.download=currentDataView==='profile'?'FoamLens_spatial_profile_data_by_Michel_Duarte.csv':currentDataView==='log'?'FoamLens_solver_logs_by_Michel_Duarte.csv':'FoamLens_data_by_Michel_Duarte.csv';
+    try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+    if(typeof flClearIssue==='function')flClearIssue('status');
+    if(status)status.textContent=lang('CSV rows / incomplete rows: ','Filas CSV / filas incompletas: ')+result.stats.rowCount+' / '+result.stats.incompleteRows+
+      (result.stats.escapedMetadataCells?' · '+lang('Spreadsheet-safe metadata escaping applied','Metadatos protegidos para hojas de cálculo'):'')
+  }catch(e){if(status)status.textContent=lang('CSV export failed: ','Falló la exportación CSV: ')+String(e?.message||e)}
 }
 
 

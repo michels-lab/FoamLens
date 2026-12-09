@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 569; classified: 565; readable documents: 141; above read cap: 1; findings: 2.
+Tracked: 600; classified: 596; readable documents: 171; above read cap: 1; findings: 2.
 
 ## File roles
 
@@ -15,9 +15,9 @@ Tracked: 569; classified: 565; readable documents: 141; above read cap: 1; findi
 | asset | 6 |
 | bitacora | 2 |
 | build_script | 10 |
-| config | 8 |
-| document | 134 |
-| index | 6 |
+| config | 10 |
+| document | 163 |
+| index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
 | source | 161 |
@@ -25,7 +25,7 @@ Tracked: 569; classified: 565; readable documents: 141; above read cap: 1; findi
 | text_metadata | 1 |
 | unknown | 2 |
 | web_ui | 2 |
-| workflow | 70 |
+| workflow | 69 |
 
 ## Findings (human review required)
 

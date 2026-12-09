@@ -20,14 +20,16 @@ internal static class NativeCadSurfaceCheck
     private static string WslScript => NativeCartesianMesh.FoundationLoader()+"""
         command -v surfaceCheck >/dev/null || exit 127
         cd "$(dirname "$1")"
+        printf 'foamlens-surfacecheck-foundation=%s\n' "$WM_PROJECT_VERSION"
         timeout --kill-after=5s 65s surfaceCheck -checkSelfIntersection "$1"
-        """;
+        """.ReplaceLineEndings("\n");
 
     internal sealed record Report(
         string Utility,
         string Runner,
         string Distribution,
         string RequestedVersion,
+        string? DetectedVersion,
         string InputSha256,
         bool Executed,
         int ExitCode,
@@ -79,6 +81,11 @@ internal static class NativeCadSurfaceCheck
         try { ValidateBinaryStl(data); } catch (ArgumentException) { rejected = true; }
         if (!rejected) throw new InvalidOperationException("CAD binary STL gate accepted NaN.");
 
+        foreach(var example in new[]{new ProcessOutput(0,"foamlens-surfacecheck-foundation=14\nEnd\n","",false),new ProcessOutput(1,"foamlens-surfacecheck-foundation=14\nfailed\n","",false)})
+            if(DetectExecutedFoundation(example,"14")!="14")throw new InvalidOperationException("Actual surface environment receipt lost.");
+        foreach(var example in new[]{new ProcessOutput(1,"failed before start\n","",false),new ProcessOutput(0,"foamlens-surfacecheck-foundation=13\n","",false),new ProcessOutput(0,"foamlens-surfacecheck-foundation=14\nfoamlens-surfacecheck-foundation=14\n","",false)})
+            if(DetectExecutedFoundation(example,"14") is not null)throw new InvalidOperationException("Unverified surface environment accepted.");
+        if (WslScript.Contains('\r'))throw new InvalidOperationException("SurfaceCheck script must use Unix line endings.");
         if (!WslScript.Contains("surfaceCheck -checkSelfIntersection \"$1\"",
                 StringComparison.Ordinal) ||
             WslScript.Contains("eval ", StringComparison.Ordinal) ||
@@ -117,11 +124,7 @@ internal static class NativeCadSurfaceCheck
             var translation = await RunProcessAsync(wsl, directory,
                 NativeCartesianMesh.WslArgs(distribution,"wslpath","-a",file), TimeSpan.FromSeconds(15),
                 cancellationToken);
-            var linuxPath = translation.Stdout.Trim();
-            if (translation.ExitCode != 0 || !linuxPath.StartsWith("/", StringComparison.Ordinal) ||
-                linuxPath.Contains('\n') || linuxPath.Contains('\r'))
-                throw new NotSupportedException(
-                    "Selected WSL distribution or Windows-to-WSL file mapping is unavailable.");
+            var linuxPath = NativeCartesianMesh.RequireTranslatedPath(translation);
 
             var result = await RunProcessAsync(wsl, directory,
                 NativeCartesianMesh.WslArgs(distribution,"/bin/bash","-lc",WslScript,
@@ -133,13 +136,15 @@ internal static class NativeCadSurfaceCheck
                     .Replace(file, "<temporary FoamLens STL>", StringComparison.OrdinalIgnoreCase)
                     .Replace(directory, "<temporary FoamLens directory>", StringComparison.OrdinalIgnoreCase);
 
+            var detected = DetectExecutedFoundation(result,version);
             return new Report(
                 Utility: "surfaceCheck -checkSelfIntersection",
                 Runner: "Selected WSL distribution (Foundation OpenFOAM)",
                 Distribution: distribution,
                 RequestedVersion: version,
+                DetectedVersion: detected,
                 InputSha256: Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant(),
-                Executed: result.ExitCode != 127,
+                Executed: detected is not null && result.ExitCode is not (126 or 127),
                 ExitCode: result.ExitCode,
                 TriangleCount: triangleCount,
                 Stdout: Clean(result.Stdout),
@@ -155,6 +160,13 @@ internal static class NativeCadSurfaceCheck
             try { Directory.Delete(directory, recursive: true); } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    internal static string? DetectExecutedFoundation(ProcessOutput output,string expected)
+    {
+        const string prefix="foamlens-surfacecheck-foundation=";
+        var lines=output.Stdout.Split('\n').Select(s=>s.TrimEnd('\r')).Where(s=>s.StartsWith(prefix,StringComparison.Ordinal)).ToArray();
+        return lines.Length==1&&lines[0]==prefix+expected?expected:null;
     }
 
     internal static async Task<ProcessOutput> RunProcessAsync(

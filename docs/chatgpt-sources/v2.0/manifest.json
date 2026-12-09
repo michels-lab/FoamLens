@@ -1,0 +1,58 @@
+{
+  "schema": "michels-lab-chatgpt-sources-v1",
+  "project": "FoamLens",
+  "repository": "michels-lab/FoamLens",
+  "sources_version": "2.0",
+  "date": "2026-12-08",
+  "reference_commit": "d034c4a37d8db78f5e7079a7ce7c1b5b129315b2",
+  "files": [
+    {
+      "name": "00_MASTER_CONTEXT.md",
+      "bytes": 5934,
+      "sha256": "6b5d5407b062793a8bfd7784f0456502552f8f87d1a95e1a2a40329bdd66f7e9",
+      "git_blob_sha": "151e08733c033e8aced018656767512ac59504e3"
+    },
+    {
+      "name": "01_ARCHITECTURE.md",
+      "bytes": 7978,
+      "sha256": "a9eef29d886369f6f148f2a5c29a4de122c5ac1ed111682276a974ba8c732400",
+      "git_blob_sha": "e41a3612f0a853a362882fcac4549a2c3627c04e"
+    },
+    {
+      "name": "02_OWNER_REQUIREMENTS.md",
+      "bytes": 6645,
+      "sha256": "d0c349657298e8dbef611c869bba9337a471894eeeacee0fd99817fb7742eabe",
+      "git_blob_sha": "dcad6c1f17e5d2e4b5fa99aff0d40b9595c7e90a"
+    },
+    {
+      "name": "03_GRANADA_PROTOCOL.md",
+      "bytes": 8974,
+      "sha256": "86b1e504d28ee2f40651c12d1d02571fb11df458b4be78afe24980fa2bf602b0",
+      "git_blob_sha": "9a2b9531c4da28808b646cd27f811e58fd603a98"
+    },
+    {
+      "name": "04_AGENT_COORDINATION.md",
+      "bytes": 7214,
+      "sha256": "63894c236a7f07b6386d19cbba65109217b28d89d09d430877b7ca35393447be",
+      "git_blob_sha": "8f1c412e792d34a1d9b4138903b5c553a9c80e03"
+    },
+    {
+      "name": "05_QA_AND_RELEASES.md",
+      "bytes": 9860,
+      "sha256": "1ac9e51b9f3a2453b4de29b53adaa0a41f7cb48fc8e774bcf99d49d052a841fb",
+      "git_blob_sha": "473675ed425fb2bd428579f5da25b9f7fc9006ff"
+    },
+    {
+      "name": "06_HISTORICAL_LESSONS.md",
+      "bytes": 6533,
+      "sha256": "cee0a822667fa16a7058cf872db11169dd41ad66a309289fd351c72044230ef3",
+      "git_blob_sha": "e55e5aebb5efdbd380f40b03b6278976385419c4"
+    },
+    {
+      "name": "07_GITHUB_NAVIGATION.md",
+      "bytes": 6590,
+      "sha256": "b5d9761218605ec76f442a37a2937a4cba1ebea13206770c168101fe0b1e5610",
+      "git_blob_sha": "58b1852158d5cee50111471815e75d90aa96b169"
+    }
+  ]
+}

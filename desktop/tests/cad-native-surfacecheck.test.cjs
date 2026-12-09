@@ -1,7 +1,7 @@
 'use strict';
 // Runtime contract for the native CAD -> WSL surfaceCheck action. The test
 // exercises the production request/response UI (never a fake scientific run).
-const fs=require('fs'),path=require('path'),assert=require('assert');
+const fs=require('fs'),path=require('path'),assert=require('assert'),crypto=require('crypto');
 const dir=path.join(__dirname,'..','src','FoamLensDesktop');
 const cad=fs.readFileSync(path.join(dir,'frontend','v24-cad-surface-inspector.js'),'utf8');
 const native=fs.readFileSync(path.join(dir,'NativeCadSurfaceCheck.cs'),'utf8');
@@ -38,7 +38,8 @@ const create=(mode='success',bridgeEnabled=true)=>{
       {type:'nativeReply',requestId:message.requestId,ok:false,error:'No WSL default distribution'}:
       {type:'nativeReply',requestId:message.requestId,ok:true,data:{
         utility:'surfaceCheck -checkSelfIntersection',runner:'Default WSL distribution',
-        executed:true,exitCode:0,triangleCount:1,requestedVersion:message.version,distribution:mode==='wrong-target'?'Other':(message.distribution||'Ubuntu-24.04'),
+        executed:true,exitCode:0,triangleCount:mode==='wrong-count'?2:1,requestedVersion:message.version,detectedVersion:mode==='wrong-version'?'13':message.version,distribution:mode==='wrong-target'?'Other':(message.distribution||'Ubuntu-24.04'),
+        inputSha256:mode==='wrong-hash'?'0'.repeat(64):crypto.createHash('sha256').update(Buffer.from(message.stlBase64,'base64')).digest('hex'),
         stdout:'Statistics: 1 triangle\nSurface does not have any illegal triangles',
         stderr:'',outputTruncated:false,openFoamCaseMutated:false
       }};
@@ -61,12 +62,12 @@ const create=(mode='success',bridgeEnabled=true)=>{
  const window={chrome:bridgeEnabled?{webview}:undefined};
  const mockDocument={getElementById:id=>elements.get(id)||null,createElement:()=>({value:'',textContent:'',disabled:false})};
  const api=new Function('window','document','cgModels','cgUnitScale','cgBinaryStl',
-    'cgUi','cgShow','cgDownload','btoa','setTimeout','clearTimeout',source+
+    'cgUi','cgShow','cgDownload','btoa','setTimeout','clearTimeout','globalThis',source+
     ';return {cgNativeCheckAvailable,cgNativeSelectedSurface,cgRefreshNativeCheck,'+
     'cgNativeSurfaceCheckRequest,cgRunNativeSurfaceCheck,cgExportNativeCheckReport,flWslOptions,flWslSelectionAvailable,flWslReceiptMatches}')(
     window,mockDocument,models,u=>({mm:.001,m:1,cm:.01,in:.0254})[u]||null,
     binary,(en)=>en,t=>status.push(t),(name,content)=>downloads.push({name,content}),
-    text=>Buffer.from(text,'binary').toString('base64'),setTimeout,clearTimeout);
+    text=>Buffer.from(text,'binary').toString('base64'),setTimeout,clearTimeout,{crypto:crypto.webcrypto});
  return {api,elements,models,messages,status,downloads,listeners}
 };
 (async()=>{
@@ -94,6 +95,8 @@ const create=(mode='success',bridgeEnabled=true)=>{
  assert.strictEqual(exported.sourceFile,'metal.obj');
  assert.strictEqual(exported.sourceUnitConfirmedByUser,'mm');
  assert.strictEqual(exported.native.exitCode,0);
+ assert.strictEqual(exported.inputSha256,crypto.createHash('sha256').update(data).digest('hex'));
+ assert.strictEqual(exported.native.detectedVersion,'14');
  assert.strictEqual(exported.openFoamCaseMutated,false);
  assert.strictEqual(a.listeners.size,0,'native response listener must be cleaned up');
  assert.strictEqual(a.models[0].unit,'mm','native check never mutates CAD source units');
@@ -101,6 +104,7 @@ const create=(mode='success',bridgeEnabled=true)=>{
  const wrong=create('wrong-target');wrong.elements.get('cgNativeDistribution').value='Ubuntu-26.04';await wrong.api.cgRunNativeSurfaceCheck();
  assert.match(wrong.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);
  assert.strictEqual(wrong.elements.get('cgSurfaceCheckExport').disabled,true);
+ for(const mode of ['wrong-count','wrong-version','wrong-hash']){const x=create(mode);await x.api.cgRunNativeSurfaceCheck();assert.match(x.elements.get('cgSurfaceCheckOutput').textContent,/Unrecognized native/);assert.strictEqual(x.elements.get('cgSurfaceCheckExport').disabled,true)}
  const missing=create();const select=missing.elements.get('cgNativeDistribution');select.value='Ubuntu-26.04';select.replaceChildren=function(){this.options=[];this.value=''};select.append=function(o){this.options.push(o)};
  const inventory={schema:'foamlens/wsl-distributions/1',distributions:[{name:'Ubuntu-24.04',isDefault:true}]};
  missing.api.flWslOptions(select,inventory,x=>x);
@@ -133,6 +137,7 @@ const create=(mode='success',bridgeEnabled=true)=>{
 
  const cancel=create('silent');
  const deferred=cancel.api.cgNativeSurfaceCheckRequest(binary(obj.triangles,.001,'metal'));
+ const cancelled=assert.rejects(deferred.promise,/cancelled/);
  deferred.cancel();
  assert(cancel.messages.some(m=>m.type==='cancelOperation'&&
    m.targetRequestId===cancel.messages.find(x=>x.type==='runCadSurfaceCheck').requestId));
@@ -140,8 +145,11 @@ const create=(mode='success',bridgeEnabled=true)=>{
  for(const listener of [...cancel.listeners])
    listener({data:{type:'nativeReply',requestId:nativeMessage.requestId,ok:false,
      error:'CAD surfaceCheck cancelled.'}});
- await assert.rejects(deferred.promise,/cancelled/);
+ await cancelled;
  assert.strictEqual(cancel.listeners.size,0);
+ const mutable=create();const pending=mutable.api.cgRunNativeSurfaceCheck();mutable.models[0].unit='m';await pending;mutable.api.cgExportNativeCheckReport();assert.strictEqual(JSON.parse(mutable.downloads[0].content).sourceUnitConfirmedByUser,'mm');
+ assert(native.includes('DetectExecutedFoundation(result,version)'));
+ assert(native.includes('NativeCartesianMesh.RequireTranslatedPath(translation)'));
 
  assert(host.includes('case "runCadSurfaceCheck":'));
  assert(host.includes('NativeCadSurfaceCheck.RunAsync(data, operation.Token,RequiredString(root,"version"),NativeCartesianMesh.RequestedDistribution(root))'));

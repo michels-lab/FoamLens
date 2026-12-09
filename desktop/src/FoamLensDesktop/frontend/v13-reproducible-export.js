@@ -10,13 +10,26 @@ function rxScientificNumber(value){
   const n=Number(text);
   return Number.isFinite(n)?n:null
 }
+function rxNumericSequence(value){
+  return Array.isArray(value)||(ArrayBuffer.isView(value)&&typeof value.length==='number')?value:[]
+}
+function rxLogEvolution(s){return s?.derivedKind==='log_evolution'}
+function rxFinitePoint(s,t,y,i){
+  const x=rxScientificNumber(t[i]),v=rxScientificNumber(y[i]);
+  if(x===null||v===null||(rxLogEvolution(s)&&(!Number.isSafeInteger(x)||x<0)))return null;
+  return {index:i,x,value:v}
+}
 function rxFinitePoints(s){
-  const t=Array.isArray(s?.t)?s.t:[],y=Array.isArray(s?.y)?s.y:[],out=[];
+  const t=rxNumericSequence(s?.t),y=rxNumericSequence(s?.y),out=[];
   for(let i=0;i<Math.min(t.length,y.length);i++){
-    const x=rxScientificNumber(t[i]),v=rxScientificNumber(y[i]);
-    if(x!==null&&v!==null)out.push({index:i,x,value:v})
+    const p=rxFinitePoint(s,t,y,i);if(p)out.push(p)
   }
   return out
+}
+function rxCoverage(s,exportedCount){
+  const t=rxNumericSequence(s?.t),y=rxNumericSequence(s?.y),sourceXCount=t.length,sourceYCount=y.length,pairedCount=Math.min(sourceXCount,sourceYCount);
+  if(exportedCount===undefined){exportedCount=0;for(let i=0;i<pairedCount;i++)if(rxFinitePoint(s,t,y,i))exportedCount++}
+  return {sourceXCount,sourceYCount,pairedCount,exportedCount,invalidPairedCount:pairedCount-exportedCount,unpairedXCount:sourceXCount-pairedCount,unpairedYCount:sourceYCount-pairedCount,complete:sourceXCount===sourceYCount&&exportedCount===pairedCount}
 }
 function rxStats(points){
   const p=(points||[]).filter(q=>Number.isFinite(q?.value));if(!p.length)return{count:0,min:NaN,max:NaN,mean:NaN,rms:NaN,minX:NaN,maxX:NaN};
@@ -40,7 +53,7 @@ function rxProvenance(s){
   return{
     sourcePath:s?.sourcePath||'',
     fileName:s?.fileName||'',
-    sourceKind:s?.sourceKind||'native',
+    sourceKind:rxLogEvolution(s)?'derived':(s?.sourceKind||'native'),
     derived:!!s?.derived||!!s?.derivedKind||s?.sourceKind==='derived',
     derivedKind:s?.derivedKind||'',
     temporalAlignment:rxSafeObject(s?.temporalAlignment),
@@ -49,12 +62,19 @@ function rxProvenance(s){
     playbackMeta:rxSafeObject(s?.playbackMeta),
     differenceKey:s?.differenceKey||'',
     numericalRunSummary:rxSafeObject(s?.numericalRunSummary),
-    postProcessing:rxSafeObject(s?.postProcessing)
+    postProcessing:rxSafeObject(s?.postProcessing),
+    ...(rxLogEvolution(s)?{logEvolution:{physicalTime:rxScientificNumber(s.logPhysicalTime),method:'exact-or-linear-within-source-support',pointwiseInterpolationStatus:'not-recorded'}}:{})
   }
 }
 /* FOAMLENS_REPRODUCIBLE_EXPORT_CORE_END */
 
-function rxSelectedSeries(){return (typeof series!=='undefined'&&Array.isArray(series))?series.find(s=>String(s.id)===String(activeId)):null}
+function rxSelectedSeries(){
+  if(typeof activeId==='undefined'||activeId==null)return null;
+  // Use the same context as the rendered list, including transient playback
+  // curves. Never fall back to hidden raw data when the active view excludes it.
+  const candidates=typeof currentViewSeries==='function'?currentViewSeries():(typeof series!=='undefined'?series:[]);
+  return Array.isArray(candidates)?candidates.find(s=>String(s.id)===String(activeId))||null:null
+}
 function rxCase(s){return typeof caseById==='function'?caseById(s?.caseId):null}
 function rxRegion(s){try{return seriesRegion(s)||''}catch{return String(s?.region||s?.regionName||s?.field?.region||'')}}
 function rxDatasetType(s){try{return datasetTypeOf(s)}catch{return s?.profileTime!=null?'profile':s?.logFamily?'log':'timeseries'}}
@@ -63,16 +83,18 @@ function rxDimensions(s){return String(s?.field?.dimensions||s?.dimensions||'')}
 function rxField(s){return String(s?.field?.canonical||s?.field?.raw||s?.field?.name||s?.name||'')}
 function rxPayload(s){
   if(!s)return null;
-  const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=Number(s?.profileTime);
-  const axis=dtype==='profile'?'spatial-coordinate':dtype==='log'?'physical-time / timestep-index':'physical-time';
+  const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=rxScientificNumber(s?.profileTime),logSubIteration=rxScientificNumber(s?.logSubIter);
+  const coverage=rxCoverage(s,points.length),logEvolution=dtype==='log'&&rxLogEvolution(s),logPhysicalTime=rxScientificNumber(s.logPhysicalTime);
+  const axis=dtype==='profile'?'spatial-coordinate':logEvolution?'solver-sub-iteration':dtype==='log'?'physical-time / timestep-index':'physical-time';
   const rows=points.map((p,i)=>{
     if(dtype==='profile')return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:Number.isFinite(profileTime)?profileTime:null};
-    if(dtype==='log')return{sampleIndex:p.index,timestepIndex:i,physicalTime:p.x,value:p.value};
+    if(logEvolution)return{sampleIndex:p.index,subIteration:p.x,physicalTime:logPhysicalTime,value:p.value};
+    if(dtype==='log')return{sampleIndex:p.index,timestepIndex:p.index,physicalTime:p.x,value:p.value};
     return{sampleIndex:p.index,physicalTime:p.x,value:p.value}
   });
   return{
     format:'FoamLens Series Export',
-    schemaVersion:1,
+    schemaVersion:logEvolution?2:1,
     generatedBy:flBuildIdentity(),
     dataset:{
       id:s.id??null,
@@ -86,13 +108,17 @@ function rxPayload(s){
       fieldDisplay:s?.field?.displayName||s?.field?.display||s?.label||s?.name||'',
       component:s?.component||s?.field?.component||'',
       quantity:s?.field?.quantity||'',
+      association:s?.association||s?.field?.association||'',
+      probe:s?.probe??null,
+      probeLocation:rxSafeObject(s?.location),
       dimensions,
       unit,
       xSemantic:axis,
       profile:{time:Number.isFinite(profileTime)?profileTime:null,line:s?.profileLine||'',lineKey:s?.profileLineKey||'',axis:s?.profileAxis||'',coordinateUnit:s?.profileCoordUnit||''},
-      log:{family:s?.logFamily||'',root:s?.logRoot||'',metric:s?.logMetric||'',subIteration:Number.isFinite(Number(s?.logSubIter))?Number(s.logSubIter):null},
+      log:{family:s?.logFamily||'',root:s?.logRoot||'',metric:s?.logMetric||'',subIteration:logEvolution?null:logSubIteration,...(logEvolution?{physicalTime:logPhysicalTime,axis:'sub-iteration'}:dtype==='log'?{timestepIndexSemantic:'source-series-ordinal-not-global-solver-step'}:{})},
       provenance:rxProvenance(s)
     },
+    coverage,
     statistics:rxStats(points),
     points:rows
   }
@@ -127,36 +153,41 @@ function rxCsv(payload){
     '# sourcePath='+(d.provenance?.sourcePath||''),
     '# derivedKind='+(d.provenance?.derivedKind||''),
     '# provenance='+JSON.stringify(d.provenance||{}),
+    ...(payload.coverage?['# coverage='+JSON.stringify(payload.coverage)]:[]),
     '# statistics='+JSON.stringify(payload.statistics||{})
   ];
   let header;
   if(d.datasetType==='profile')header=['sample_index','coordinate','value','physical_time_s'];
+  else if(d.datasetType==='log'&&d.log?.axis==='sub-iteration')header=['sample_index','sub_iteration','physical_time_s','value'];
   else if(d.datasetType==='log')header=['sample_index','timestep_index','physical_time_s','value'];
   else header=['sample_index','physical_time_s','value'];
   const rows=[header];
   for(const p of payload.points){
     if(d.datasetType==='profile')rows.push([p.sampleIndex,p.coordinate,p.value,p.physicalTime]);
+    else if(d.datasetType==='log'&&d.log?.axis==='sub-iteration')rows.push([p.sampleIndex,p.subIteration,p.physicalTime,p.value]);
     else if(d.datasetType==='log')rows.push([p.sampleIndex,p.timestepIndex,p.physicalTime,p.value]);
     else rows.push([p.sampleIndex,p.physicalTime,p.value])
   }
-  return meta.map(safeMetadataLine).join('\n')+'\n'+rows.map((r,i)=>r.map((v,k)=>i===0?escCsv(v):numericCell(v,d.datasetType==='profile'&&k===3)).join(',')).join('\n')
+  if(d.log?.axis==='sub-iteration')meta.push('# xSemantic='+d.xSemantic,'# log='+JSON.stringify(d.log));
+  if(d.datasetType==='log'&&d.log?.timestepIndexSemantic)meta.push('# timestepIndexSemantic='+d.log.timestepIndexSemantic);
+  return meta.map(safeMetadataLine).join('\n')+'\n'+rows.map((r,i)=>r.map((v,k)=>i===0?escCsv(v):numericCell(v,(d.datasetType==='profile'&&k===3)||(d.log?.axis==='sub-iteration'&&k===2))).join(',')).join('\n')
 }
 function rxFileStem(s){
   const raw=[s?.caseName||rxCase(s)?.name||'case',rxField(s),s?.derivedKind||rxDatasetType(s)].filter(Boolean).join('_');
   return raw.replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,120)||'FoamLens_series'
 }
 function rxDownload(format){
-  const s=rxSelectedSeries(),p=rxPayload(s);if(!p||!rxFinitePoints(s).length){flSetIssue('rxExportNote','export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});return}flClearIssue('rxExportNote');
+  const s=rxSelectedSeries(),p=rxPayload(s);if(!p||!p.points.length){flSetIssue('rxExportNote','export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});return}flClearIssue('rxExportNote');
   const stem=rxFileStem(s);
   if(format==='csv')downloadText(stem+'.csv',rxCsv(p),'text/csv');
   else downloadText(stem+'.json',JSON.stringify(p,null,2),'application/json')
 }
 function rxRefresh(){
   const s=rxSelectedSeries(),wrap=document.getElementById('rxExportWrap');if(!wrap)return;wrap.style.display='';
-  const points=s?rxFinitePoints(s):[],ready=!!(s&&points.length),note=document.getElementById('rxExportNote');
+  const coverage=s?rxCoverage(s):null,ready=!!(coverage?.exportedCount),note=document.getElementById('rxExportNote');
   const j=document.getElementById('rxExportJson'),c=document.getElementById('rxExportCsv');if(j)j.disabled=!ready;if(c)c.disabled=!ready;
   if(!ready){flSetIssue(note,'export-source-missing',{view:'Series Export',expected:'Select a series with finite data points'});}
-  else{flClearIssue(note);if(note)note.textContent=(typeof diagEs==='function'&&diagEs())?'Incluye datos, unidades, estadísticas, caso/región y procedencia de la transformación.':'Includes data, units, statistics, case/region, and transformation provenance.'}
+  else{flClearIssue(note);if(note){const es=typeof diagEs==='function'&&diagEs(),sourceX=coverage.sourceXCount,sourceY=coverage.sourceYCount,omitted=Math.max(sourceX,sourceY)-coverage.exportedCount;note.textContent=(es?'Incluye datos, unidades, estadísticas, caso/región y procedencia de la transformación.':'Includes data, units, statistics, case/region, and transformation provenance.')+' '+(es?'Muestras válidas: ':'Valid samples: ')+coverage.exportedCount+'/'+Math.max(sourceX,sourceY)+(omitted?' · '+(es?'Omitidas (inválidas o sin pareja): ':'Omitted (invalid or unpaired): ')+omitted:'')}}
   if(j)j.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (JSON)':'Export series + metadata (JSON)';
   if(c)c.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (CSV)':'Export series + metadata (CSV)'
 }
@@ -173,6 +204,7 @@ function rxBuildUi(){
 function rxInit(){
   rxBuildUi();
   try{const previous=updateMeta;updateMeta=function(...args){const x=previous.apply(this,args);setTimeout(rxRefresh,0);return x}}catch{}
+  try{const previousList=renderList;renderList=function(...args){const x=previousList.apply(this,args);rxRefresh();return x}}catch{}
   try{const previousLanguage=applyLanguage;applyLanguage=function(...args){const x=previousLanguage.apply(this,args);setTimeout(rxRefresh,0);return x}}catch{}
   window.FoamLensReproducibleExport={rxFinitePoints,rxStats,rxProvenance,rxPayload,rxCsv}
 }

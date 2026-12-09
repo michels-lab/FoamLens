@@ -97,6 +97,10 @@ internal static class NativeCartesianMesh
         bool splitDenied=false;try{RequireTools(probe,"blockMesh",true);}catch(NotSupportedException){splitDenied=true;}if(!splitDenied)throw new InvalidOperationException("Missing splitMeshRegions accepted.");
         var hashDir=Path.Combine(Path.GetTempPath(),"foamlens-input-test-"+Guid.NewGuid().ToString("N"));
         try{Directory.CreateDirectory(hashDir);File.WriteAllText(Path.Combine(hashDir,"source.msh"),"abc");var h=HashStagingInputs(hashDir,CancellationToken.None).GetAwaiter().GetResult();if(h.Length!=1||h[0].Path!="source.msh"||h[0].Bytes!=3||h[0].Sha256!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")throw new InvalidOperationException("Staging SHA256 mismatch.");}finally{Directory.Delete(hashDir,true);}
+        var translationFixture=new NativeCadSurfaceCheck.ProcessOutput(0,"/mnt/c/path with spaces\r\n","",false);
+        if(RequireTranslatedPath(translationFixture)!="/mnt/c/path with spaces")throw new InvalidOperationException("WSL path translation changed path bytes.");
+        foreach(var badPath in new[]{translationFixture with {Truncated=true},translationFixture with {ExitCode=1},translationFixture with {Stdout="/a\n/b\n"},translationFixture with {Stdout="/a/../b\n"},translationFixture with {Stdout=" /a\n"},translationFixture with {Stdout="/a\n\n"},translationFixture with {Stdout="/a\0b\n"}})
+        {bool denied=false;try{RequireTranslatedPath(badPath);}catch(NotSupportedException){denied=true;}if(!denied)throw new InvalidOperationException("Ambiguous WSL path accepted.");}
         var installed=new[]{new WslDistribution("Ubuntu 24.04",true),new WslDistribution("Ubuntu-26.04",false)};
         if(ResolveDistribution(null,installed)!="Ubuntu 24.04"||ResolveDistribution("Ubuntu-26.04",installed)!="Ubuntu-26.04")throw new InvalidOperationException("WSL selection failed.");
         if(!WslArgs("Ubuntu 24.04","wslpath","-a","a b").SequenceEqual(new[]{"--distribution","Ubuntu 24.04","--exec","wslpath","-a","a b"}))throw new InvalidOperationException("WSL argument boundary failed.");
@@ -576,17 +580,32 @@ internal static class NativeCartesianMesh
         return ParsePreflight(output,version);
     }
     internal sealed record StagedInput(string Path,long Bytes,string Sha256);
+    internal static string RequireTranslatedPath(NativeCadSurfaceCheck.ProcessOutput output)
+    {
+        var path=output.Stdout;
+        if(path.EndsWith("\r\n",StringComparison.Ordinal))path=path[..^2];
+        else if(path.EndsWith('\n'))path=path[..^1];
+        if(output.ExitCode!=0||output.Truncated||!path.StartsWith("/",StringComparison.Ordinal)||path.Any(char.IsControl)||path.Split('/').Any(s=>s is "." or ".."))
+            throw new NotSupportedException("Selected WSL distribution or Windows-to-WSL file mapping is unavailable.");
+        return path;
+    }
     internal static async Task<StagedInput[]> HashStagingInputs(string dir,CancellationToken token)
     {
-        var entries=new List<StagedInput>();
-        foreach(string file in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).OrderBy(x=>x,StringComparer.Ordinal))
+        var entries=new List<StagedInput>();var pending=new Stack<string>();pending.Push(dir);
+        while(pending.TryPop(out var directory))
         {
             token.ThrowIfCancellationRequested();
-            var info=new FileInfo(file);if((info.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked staging input rejected.");
-            using var stream=File.OpenRead(file);
-            entries.Add(new StagedInput(Path.GetRelativePath(dir,file).Replace('\\','/'),stream.Length,Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream,token)).ToLowerInvariant()));
+            if((File.GetAttributes(directory)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked staging directory rejected.");
+            foreach(string file in Directory.EnumerateFileSystemEntries(directory))
+            {
+                token.ThrowIfCancellationRequested();
+                var attrs=File.GetAttributes(file);if((attrs&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked staging input rejected.");
+                if((attrs&FileAttributes.Directory)!=0){pending.Push(file);continue;}
+                using var stream=File.OpenRead(file);
+                entries.Add(new StagedInput(Path.GetRelativePath(dir,file).Replace('\\','/'),stream.Length,Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream,token)).ToLowerInvariant()));
+            }
         }
-        return entries.ToArray();
+        return entries.OrderBy(x=>x.Path,StringComparer.Ordinal).ToArray();
     }
     internal static async Task<object> ProbeAsync(string version, CancellationToken token,string? requestedDistribution=null)
     {
@@ -644,8 +663,7 @@ internal static class NativeCartesianMesh
             var stagingControlDict=await File.ReadAllTextAsync(Path.Combine(dir,"system","controlDict"),token);
             var expectedRegionInput=split?await File.ReadAllTextAsync(Path.Combine(dir,"expected-regions.txt"),token):null;
             var translated=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"wslpath","-a",dir),TimeSpan.FromSeconds(15),token);
-            var linux=translated.Stdout.Trim();
-            if(translated.ExitCode!=0 || !linux.StartsWith("/") || linux.Contains('\n') || linux.Contains('\r'))throw new NotSupportedException("WSL path mapping failed.");
+            var linux=RequireTranslatedPath(translated);
             var run=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"/bin/bash","-lc",Script,"foamlens-blockmesh",linux,version,utility,split?"split":"single"),TimeSpan.FromSeconds(split?2600:snappy?1040:520),token);
             string Clean(string s)=>s.Replace(linux,"<temporary case>",StringComparison.Ordinal).Replace(dir,"<temporary case>",StringComparison.OrdinalIgnoreCase);
             async Task<string?> Small(string file,int limit)
