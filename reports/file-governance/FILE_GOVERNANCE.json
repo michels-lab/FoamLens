@@ -24,12 +24,11 @@
     "workflow": 69
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "382fe2638fb4187556af5c54a044646560e66bad1fc45b45a0f8a3067bbcec98",
-  "evidence_fingerprint": "b28d8c83144a0ecd0a9706f6923b417f46ab2f0a02aacc2fa635df6a30460ba6",
+  "finding_total": 2,
+  "inventory_fingerprint": "bcd5495070d746de8f41ffa8562e15d614080ba7b527bf0acfb646d36dba5a59",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9512c16fbaf99ad3a108d85e20493592d3e12399"
+      "blob": "d34b07d13e8ae62fcc68c59c4fd0f503249c083f"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2346,7 +2345,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "9f774eface17ba9cbf79c2d5286fd004f3717927"
+      "blob": "ee7c263d919b7e634073b349b0d28a8284a9266c"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3186,7 +3185,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c9d118e4578ac80e9029c92b6d514a34b0e13b3f"
+      "blob": "72c9a4bc7e923bdf3f35a8328df57a1934d019c1"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4261,15 +4260,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "da605e5b97b3269e",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g37-real-b13-play-stress.yml, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/multipanel-performance.test.cjs, tools/granada_g37_real_b13_stress_guards.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
