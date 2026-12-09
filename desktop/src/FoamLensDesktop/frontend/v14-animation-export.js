@@ -218,6 +218,107 @@ async function vaVerifyMediaContainer(blob,extension){
   if((extension==='webm'&&!webm)||(extension==='mp4'&&!mp4)||!['webm','mp4'].includes(extension))throw Error('Encoded video header does not match the selected container.');
   return {bytes:blob.size,header:extension==='webm'?'EBML':'ftyp'}
 }
+// Count container-declared video samples without reading/copying encoded mdat.
+// Supports normal and fragmented MP4 emitted by browser MediaRecorder.
+// This is sample-table evidence, NOT a decoded frame count or source mapping.
+async function vaMp4VideoSampleEvidence(blob,guard=()=>{}){
+  if(!Number.isSafeInteger(blob?.size)||blob.size<12)throw Error('Incomplete MP4 sample evidence.');
+  let inspected=0,trackId=null,initial=null,fragmentSamples=0,fragments=0,mediaData=false,moovSeen=false;
+  const check=()=>{guard();if(++inspected>200000)throw Error('MP4 metadata inspection exceeds this operational box budget; export a shorter interval.')};
+  const read=async(at,n,end=blob.size)=>{
+    if(!Number.isSafeInteger(at)||at<0||at+n>end)throw Error('Truncated MP4 metadata.');
+    const bytes=await blob.slice(at,at+n).arrayBuffer();
+    if(bytes.byteLength!==n)throw Error('Truncated MP4 metadata.');
+    return new DataView(bytes)
+  };
+  const type=(v,at)=>String.fromCharCode(v.getUint8(at),v.getUint8(at+1),v.getUint8(at+2),v.getUint8(at+3));
+  async function* boxes(start,end){
+    for(let at=start;at<end;){
+      check();const h=await read(at,8,end);let size=h.getUint32(0),header=8;
+      const name=type(h,4);
+      if(size===1){const x=await read(at+8,8,end);size=Number(x.getBigUint64(0));header=16}
+      else if(size===0)size=end-at;
+      if(!Number.isSafeInteger(size)||size<header||size>end-at)throw Error('Invalid MP4 box size: '+name);
+      yield {name,start:at+header,end:at+size};
+      at+=size
+    }
+  }
+  async function child(parent,name,required=true){
+    let found=null;
+    for await(const box of boxes(parent.start,parent.end))if(box.name===name){
+      if(found)throw Error('Ambiguous MP4 '+name+' box.');
+      found=box
+    }
+    if(!found&&required)throw Error('Missing MP4 '+name+' box.');
+    return found
+  }
+  function add(a,b){const value=a+b;if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid MP4 sample count.');return value}
+  for await(const box of boxes(0,blob.size)){
+    if(box.name==='mdat'&&box.end>box.start)mediaData=true;
+    if(box.name==='moov'){
+      if(moovSeen)throw Error('Ambiguous MP4 movie metadata.');
+      moovSeen=true;const trackIds=new Set();
+      for await(const trak of boxes(box.start,box.end)){
+        if(trak.name!=='trak')continue;
+        const tkhd=await child(trak,'tkhd'),version=(await read(tkhd.start,1,tkhd.end)).getUint8(0);
+        if(version!==0&&version!==1)throw Error('Unsupported MP4 track header version.');
+        const id=(await read(tkhd.start+(version===1?20:12),4,tkhd.end)).getUint32(0);
+        if(!id||trackIds.has(id))throw Error('Invalid or duplicate MP4 track ID.');
+        trackIds.add(id);
+        const mdia=await child(trak,'mdia'),hdlr=await child(mdia,'hdlr');
+        if(type(await read(hdlr.start+8,4,hdlr.end),0)!=='vide')continue;
+        if(trackId!==null)throw Error('Ambiguous MP4 video tracks.');
+        trackId=id;
+        const stbl=await child(await child(mdia,'minf'),'stbl'),stsz=await child(stbl,'stsz',false);
+        if(!stsz)throw Error('Unsupported MP4 video sample table (stsz required).');
+        const v=await read(stsz.start,12,stsz.end),sampleSize=v.getUint32(4),count=v.getUint32(8);
+        if(v.getUint8(0)!==0||stsz.end-stsz.start!==12+(sampleSize===0?4*count:0))throw Error('Invalid MP4 video sample table.');
+        initial=count
+      }
+      if(trackId===null)throw Error('MP4 contains no video track.')
+    }
+    if(box.name==='moof'){
+      if(!moovSeen||trackId===null)throw Error('MP4 fragment has no preceding video track metadata.');
+      for await(const traf of boxes(box.start,box.end)){
+        if(traf.name!=='traf')continue;
+        const tfhd=await child(traf,'tfhd'),v=await read(tfhd.start,8,tfhd.end);
+        if(v.getUint8(0)!==0)throw Error('Unsupported MP4 fragment track header.');
+        if(v.getUint32(4)!==trackId)continue;
+        let runs=0;
+        for await(const trun of boxes(traf.start,traf.end)){
+          if(trun.name!=='trun')continue;
+          const h=await read(trun.start,8,trun.end),version=h.getUint8(0),flags=h.getUint32(0)&0xffffff,count=h.getUint32(4);
+          if(version>1||(flags&~0x000f05)!==0)throw Error('Unsupported MP4 video run flags.');
+          const prefix=8+((flags&1)?4:0)+((flags&4)?4:0);
+          const stride=[0x100,0x200,0x400,0x800].reduce((n,flag)=>n+((flags&flag)?4:0),0);
+          if(trun.end-trun.start!==prefix+stride*count)throw Error('Truncated or inconsistent MP4 video run.');
+          fragmentSamples=add(fragmentSamples,count);runs++
+        }
+        if(!runs)throw Error('MP4 video fragment has no sample run.');
+        fragments++
+      }
+    }
+  }
+  guard();
+  if(!moovSeen||trackId===null||initial===null||!mediaData)throw Error('Missing MP4 video sample or media evidence.');
+  const count=add(initial,fragmentSamples);
+  if(!count)throw Error('MP4 video contains no declared samples.');
+  return {encodedFrameCount:count,encodedFrameCountBasis:'mp4-video-sample-table',videoTrackId:trackId,initialSampleCount:initial,fragmentSampleCount:fragmentSamples,videoFragments:fragments,sourceSampleMappingVerified:false}
+}
+async function vaEncodedSampleEvidence(blob,ext,sourceCount,guard=()=>{}){
+  if(!Number.isSafeInteger(sourceCount)||sourceCount<1)throw Error('Invalid scientific source sample count.');
+  if(ext==='webm')return {encodedFrameCount:null,encodedFrameCountBasis:'not-measured-webm',sourceSampleMappingVerified:false};
+  if(ext!=='mp4')throw Error('Unsupported video sample evidence container.');
+  const receipt=await vaMp4VideoSampleEvidence(blob,guard);
+  if(receipt.encodedFrameCount<sourceCount)throw Error('Encoded MP4 contains fewer video samples than the selected scientific times. No partial file was downloaded.');
+  return receipt
+}
+// Scientific sample dwell starts AFTER painting, not before disk/mesh loading.
+// Real-time capture may still encode duplicates; receipt never claims 1:1 mapping.
+function vaFrameHoldMs(fps){
+  if(!Number.isFinite(fps)||fps<1||fps>60)throw Error('Invalid requested video FPS.');
+  return Math.ceil(1000/fps)+1
+}
 // Verify the real encoder output through the ordinary browser decoder before
 // offering a file. One decoded frame does not certify every encoded sample.
 async function vaVerifyDecodedVideo(blob,width,height,env={},timeoutMs=15000){
@@ -340,17 +441,17 @@ async function vaExport(options={}){
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
     recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);vaState.phase='recording';await vaDelay(100);
-    let frame=0;const physicalFrames=[];for(let i=start;i<=end;i+=step){vaCheckSession(plan);const begun=performance.now();await fvLoadFrame(i);const descriptors=vaDescriptorList();vaCheckSession(plan,descriptors);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);const painted=vaDrawComposite(composite,width,height,descriptors,supports,plan);physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends}))});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);const spent=performance.now()-begun;await vaDelay(Math.max(1,1000/fps-spent))}
+    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){vaCheckSession(plan);await fvLoadFrame(i);const descriptors=vaDescriptorList();vaCheckSession(plan,descriptors);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);const painted=vaDrawComposite(composite,width,height,descriptors,supports,plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,paintedAtElapsedMs:paintedAt-captureStarted,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends}))});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
     await vaDelay(Math.max(80,1000/fps));vaCheckSession(plan);vaState.phase='finalizing';await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
-    const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);
+    const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);const encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan);
     const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
-    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,encodedFrameCount:null},frames:physicalFrames};
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
     if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
-    vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples (encoded frame count not measured)','muestras de origen (frames codificados no medidos)'))
+    vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)')))
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true}
   return result
 }

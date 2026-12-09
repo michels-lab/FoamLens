@@ -845,7 +845,7 @@ test('video format is verified against non-empty actual media and never guessed'
   assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
   assert(animationSource.includes("if(format!=='auto'&&!mime)"));
-  assert(animationSource.includes('encodedFrameCount:null'));
+  assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
   assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
 test('video compositing never resets the capture canvas on same-size frames',()=>{
@@ -3064,3 +3064,33 @@ async function testDecodedVideoReceipt(){
  assert(animationSource.includes('container:ext,...media,...decoded,captureMode:'));
 }
 testDecodedVideoReceipt().then(()=>console.log('Actual video decode receipt, mismatch/error/timeout and URL cleanup PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testMp4SampleEvidence(){
+ const a=animationSource.indexOf('async function vaMp4VideoSampleEvidence('),b=animationSource.indexOf('// Verify the real encoder output',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaMp4VideoSampleEvidence,vaEncodedSampleEvidence,vaFrameHoldMs}')();
+ const bytes=(...values)=>Uint8Array.from(values),str=s=>bytes(...[...s].map(c=>c.charCodeAt(0))),u32=n=>bytes(n>>>24,n>>>16,n>>>8,n);
+ const join=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length}return out};
+ const box=(name,...parts)=>{const payload=join(...parts);return join(u32(8+payload.length),str(name),payload)};
+ const track=(id,kind,n,variable=false)=>box('trak',box('tkhd',u32(0),u32(0),u32(0),u32(id)),box('mdia',box('hdlr',u32(0),u32(0),str(kind)),box('minf',box('stbl',box('stsz',u32(0),u32(variable?0:16),u32(n),...(variable?Array.from({length:n},()=>u32(16)):[]))))));
+ const frag=(id,n,flags=0,payload=bytes())=>box('traf',box('tfhd',u32(0),u32(id)),box('trun',u32(flags),u32(n),payload));
+ const ftyp=box('ftyp',str('isom')),mdat=box('mdat',bytes(1,2,3,4));
+ const mp4=(...parts)=>new Blob([join(...parts)],{type:'video/mp4'});
+ const regular=mp4(ftyp,box('moov',track(9,'soun',50),track(1,'vide',5,true)),mdat);
+ const r=await api.vaEncodedSampleEvidence(regular,'mp4',3);assert.equal(r.encodedFrameCount,5);assert.equal(r.initialSampleCount,5);assert.equal(r.fragmentSampleCount,0);assert.equal(r.videoTrackId,1);assert.equal(r.sourceSampleMappingVerified,false);
+ const fragmented=mp4(ftyp,box('moov',track(1,'vide',0),track(7,'soun',0)),box('moof',frag(1,2,0x200,join(u32(16),u32(16))),frag(7,99)),mdat,box('moof',frag(1,3)),mdat);
+ const fr=await api.vaEncodedSampleEvidence(fragmented,'mp4',5);assert.equal(fr.encodedFrameCount,5);assert.equal(fr.fragmentSampleCount,5);assert.equal(fr.videoFragments,2);
+ assert.equal((await api.vaEncodedSampleEvidence(fragmented,'webm',5)).encodedFrameCount,null);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(fragmented,'mp4',6),/fewer video samples/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),mdat),'mp4',1),/no declared samples/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2),track(2,'vide',2)),mdat),'mp4',1),/Ambiguous MP4 video tracks/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),box('moof',frag(1,3,0x200,u32(16))),mdat),'mp4',1),/inconsistent MP4 video run/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2))),'mp4',1),/Missing MP4/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,join(u32(999),str('moov'))),'mp4',1),/box size/);
+ await assert.rejects(()=>api.vaEncodedSampleEvidence(regular,'mp4',3,()=>{throw Error('cancelled')}),/cancelled/);
+ assert.equal(api.vaFrameHoldMs(24),43);assert.equal(api.vaFrameHoldMs(60),18);assert.throws(()=>api.vaFrameHoldMs(0),/FPS/);
+ const actual=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('function vaInstallUi('));
+ assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes('observedDwellMs=performance.now()-paintedAt'));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
+ console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
+}
+testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});

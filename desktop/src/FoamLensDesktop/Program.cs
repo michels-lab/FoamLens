@@ -2872,7 +2872,7 @@ internal sealed class FoamLensForm : Form
                           const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
                             receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
                             receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
-                            receipt.media.encodedFrameCount===null&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                            (receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===false&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0)&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
                           const pending=videoApi.exportVideo({download:false});
                           const until=performance.now()+12000;
@@ -2882,7 +2882,7 @@ internal sealed class FoamLensForm : Form
                           const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
                             !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!clean)throw Error('Actual recording cancellation or source restoration failed');
-                          nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:null,cancelled:true,restored:true,valid:true};
+                          nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};
                         }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
