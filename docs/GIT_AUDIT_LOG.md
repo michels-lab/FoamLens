@@ -1,3 +1,7 @@
+## 2026-12-09 — G37 native closure
+
+G37 closure: exact #431 42356f8139ac0148b8bf4523ea52f92c480486b6 push native 48377542847 SUCCESS, actual job 148566696231 logs six per-start original B13 SHA + two Field PNG CRC witnesses, genuine 3 Installed + 3 Portable, 1140/640 Play metal+mold. Normal merge 27d9823893545f2ed7e92c1e13f774cc5461732c after disjoint administrative base delta. Exact merged main rerun 48380908245 in progress; not yet counted. 8/15 unchanged, no release. #386/#405 strict gates remain red/pending. Central #193 already merged and canonical pass; final native closure is recorded here and master handoff.
+
 ## 2026-12-09 — Central progress reconciliation verified
 
 MASTER_SYNC_RESOLVED 2026-12-09: prospective FoamLens-only master PR #193 exact 5eb5e84f21838a40b3a619cc953e6ef35e8b76f2 canonical Python CI 48379918155 SUCCESS (26 actual tests, structural validation of eight governed entries); normal merge b78dc3825ef2a2ca125d4b4dbda65637b2e7f445, postmerge canonical 48380127787 SUCCESS, live central row verified against child checkpoint 99cae56ac85f4d0c4d8cee0973156fbf80cba448. No other project row changed; local DNS unavailable but canonical validator executed in actual GitHub CI before authoritative master merge. No milestone/QA/release claim changed.
