@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "b44023990e97eb256883cb1096fd2add53653a5b5631f7ccb7453a2b51e6bf35",
-  "evidence_fingerprint": "588899a3fa1b267863fa629ab2d1bdeb503d3c590d05bd06f1f0900cda3e109a",
+  "inventory_fingerprint": "3434698b5368e3baf8a4240e410c544a9f46b063719dbb4de9bf30c5f1805ff3",
+  "evidence_fingerprint": "463d28fc192ed1073fba5c1de66b4cf7c6333c06b23ee38d0f2e13edba9a5ef8",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1100,7 +1100,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "920b41c0f71df2a81958060804914d176585b58c"
+      "blob": "138d6056c981641733f7304931608bc162a91dfe"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v21-analysis-scope.js",
@@ -1205,7 +1205,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bb5dd683eaeb446cbd3f6ac929c73e96e93220fa"
+      "blob": "9e67c73c6fd4523514a2a374e7bab41ca93e1e2f"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -1807,7 +1807,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fbcae8afad866652c802401f81c8c27e32a84757"
+      "blob": "711fb9f9fed9f2314c68f4d1f95c706bed326374"
     },
     {
       "path": "desktop/tests/momentum-mechanisms.test.cjs",
@@ -1982,7 +1982,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b10814169a5c19f53cdbef55cf43f42e054dc1a0"
+      "blob": "62963fd4395d2c2ccd864198dab6b54519bb642e"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -4206,11 +4206,11 @@
   ],
   "findings": [
     {
-      "id": "ca1d0c5f3e6dcf30",
+      "id": "c78a95a858cfc698",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v20-mesh-quality-audit.js, desktop/tests/mesh-quality-audit.test.cjs",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v20-mesh-quality-audit.js, desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/mesh-quality-audit.test.cjs, desktop/tests/scientific-case-health.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
