@@ -86,6 +86,7 @@ internal sealed class FoamLensForm : Form
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
     private NativeWorkspaceMetadata? _workspaceMetadata;
     private string? _workspaceMetadataSmokeRoot;
+    private string? _workspaceBrowserSmokeRoot;
     private readonly string? _workspaceRecoverySmoke;
     private string? _workspaceRecoveryFixtureRoot;
     private string? _metadataBootstrapId;
@@ -215,9 +216,14 @@ internal sealed class FoamLensForm : Form
             var isolatedG56Smoke = _smokeTest && string.Equals(
                 Environment.GetEnvironmentVariable("FOAMLENS_SMOKE_TIMESERIES_B13"),
                 "1", StringComparison.Ordinal);
+            // Standard portable/installed acceptance must start independently.
+            // The explicit recovery fixture is the ONLY shared smoke root.
+            _workspaceBrowserSmokeRoot = _smokeTest && _workspaceRecoveryFixtureRoot is null
+                ? Path.Combine(Path.GetTempPath(), "FoamLens-Browser-Smoke-" + Guid.NewGuid().ToString("N")) : null;
             var userData = isolatedG56Smoke
                 ? Path.Combine(originalWebView2Data, "G56-PrivateNumericSmoke")
                 : originalWebView2Data;
+            if (_workspaceBrowserSmokeRoot is not null) userData = Path.Combine(_workspaceBrowserSmokeRoot, "WebView2");
             if (_workspaceRecoveryFixtureRoot is not null) userData = Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2");
             Directory.CreateDirectory(userData);
 
@@ -254,7 +260,15 @@ internal sealed class FoamLensForm : Form
                 _metadataBootstrapSource = await reader.ReadToEndAsync();
                 await RegisterWorkspaceMetadataBootstrapAsync();
             }
-            FormClosed += (_, _) => { if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } } };
+            FormClosed += (_, _) =>
+            {
+                if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } }
+                if (_workspaceBrowserSmokeRoot is not null)
+                {
+                    // Release our own handles; never delete originalWebView2Data.
+                    try { _web.Dispose(); Directory.Delete(_workspaceBrowserSmokeRoot, true); } catch { }
+                }
+            };
             _web.CoreWebView2.ContainsFullScreenElementChanged += (_, _) => SetViewFullscreen(_web.CoreWebView2.ContainsFullScreenElement);
 #if FOAMLENS_DEVELOPER
             // Inject the developer-only auditor at document creation.

@@ -19,7 +19,8 @@ function flSessionContextSnapshot(){
 }
 function flSessionFieldSelectionSnapshot(){
   const field=document.getElementById('fvField'),component=document.getElementById('fvComponent');
-  const time=Number(fvState?.time);
+  const rawTime=fvState?.time;
+  const time=typeof rawTime==='number'||(typeof rawTime==='string'&&rawTime.trim()!=='')?Number(rawTime):NaN;
   return{
     fieldName:String(field?.value||fvState?.fieldName||''),
     component:String(component?.value||fvState?.component||'value'),
@@ -50,8 +51,8 @@ function flSessionScheduleSave(){
 function flSessionFindCase(saved){
   if(!saved||!Array.isArray(cases)||!cases.length)return null;
   const root=String(saved.caseRoot||''),name=String(saved.caseName||'');
-  if(root)return cases.find(c=>root&&String(c?.rootPath||'')===root)||null;
-  return cases.find(c=>name&&String(c?.name||'')===name)||null
+  const matches=cases.filter(c=>root?String(c?.rootPath||'')===root:name&&String(c?.name||'')===name);
+  return matches.length===1?matches[0]:null
 }
 function flSessionHasWorkspaceData(){
   return !!((Array.isArray(cases)&&cases.length)||(Array.isArray(series)&&series.length)||document.body.classList.contains('hasWorkspaceData'))
@@ -81,11 +82,12 @@ function flSessionRestoreFieldSelection(saved){
       }
       const times=(group?.times||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
       if(!times.length)return false;
-      const requestedTime=Number(saved.time);let index=0;
-      if(Number.isFinite(requestedTime)){
-        let distance=Infinity;
-        for(let i=0;i<times.length;i++){const d=Math.abs(times[i]-requestedTime);if(d<distance){distance=d;index=i}}
-      }
+      const rawTime=saved.time;
+      const requestedTime=typeof rawTime==='number'||(typeof rawTime==='string'&&rawTime.trim()!=='')?Number(rawTime):NaN;let index=0;
+      // Never substitute a nearby or missing physical time for the saved frame.
+      if(!Number.isFinite(requestedTime))return false;
+      index=times.indexOf(requestedTime);
+      if(index<0)return false;
       await fvLoadFrame(index);
       return String(fvState?.fieldName||'')===String(field?.value||'')
     }catch(e){
@@ -153,7 +155,7 @@ function flSessionTryRestore(){
   if(!flSessionHasWorkspaceData())return false;
   // Wait for the exact saved context case, rather than accidentally selecting
   // a different imported case with the same display name.
-  if(flSessionPending.context?.caseRoot&&!flSessionFindCase(flSessionPending.context))return false;
+  if((flSessionPending.context?.caseRoot||flSessionPending.context?.caseName)&&!flSessionFindCase(flSessionPending.context))return false;
   const pending=flSessionPending;flSessionPending=null;
   const restored=flSessionRestoreSnapshot(pending);
   if(!restored)flSessionPending=pending;

@@ -105,3 +105,26 @@ console.log('Explicit backup repair, nested metadata validation and workspace ov
 assert(recovery.includes('applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer)'));
 assert(recovery.includes('catch(e){window.FoamLensMetadataReloading=false;'));
 console.log('Recovery import quiescence and verified no-op conflict resolution PASS');
+
+// #422: exact context and time are metadata, not permission to substitute another source.
+const fieldSelectionStart=session.indexOf('function flSessionFieldSelectionSnapshot('),fieldSelectionEnd=session.indexOf('function flSessionSnapshot(',fieldSelectionStart);
+const selection=(time)=>new Function('document','fvState',session.slice(fieldSelectionStart,fieldSelectionEnd)+';return flSessionFieldSelectionSnapshot')({getElementById:()=>null},{time})();
+for(const missing of [null,undefined,false,'',' '])assert.equal(selection(missing).time,null);
+assert.equal(selection(0).time,0);assert.equal(selection('9.8').time,9.8);
+const duplicateName=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'same',rootPath:'a'},{name:'same',rootPath:'b'}]);
+assert.equal(duplicateName({caseName:'same'}),null);assert.equal(duplicateName({caseRoot:'b',caseName:'same'}).rootPath,'b');
+const duplicateRoot=new Function('cases',session.slice(fsStart,fsEnd)+';return flSessionFindCase')([{name:'a',rootPath:'x'},{name:'b',rootPath:'x'}]);
+assert.equal(duplicateRoot({caseRoot:'x'}),null);
+const restoreBegin=session.indexOf('function flSessionRestoreFieldSelection('),restoreEnd=session.indexOf('function flSessionRestoreSnapshot(',restoreBegin);
+async function exactTimeRegression(){
+  for(const [time,expected] of [[null,[]],[undefined,[]],[false,[]],['',[]],[9.81,[]],[0,[0]],[9.8,[1]],['10',[2]]]){
+    const loads=[];const restore=new Function('fvRefreshSelectors','fvLoadFrame','document','fvCurrentFieldGroup','fvState','flSessionFieldRestoring','console',session.slice(restoreBegin,restoreEnd)+';return flSessionRestoreFieldSelection')(()=>{},async i=>loads.push(i),{getElementById:()=>null},()=>({times:[0,9.8,10]}),{},false,console);
+    await restore({time});assert.deepEqual(loads,expected);
+  }
+  console.log('Exact saved physical time, unknown time and duplicate case identity PASS');
+}
+exactTimeRegression().catch(e=>{console.error(e);process.exitCode=1});
+assert(host.includes('_smokeTest && _workspaceRecoveryFixtureRoot is null'));
+assert(host.includes('Path.Combine(_workspaceBrowserSmokeRoot, "WebView2")'));
+assert(host.includes('Path.Combine(_workspaceRecoveryFixtureRoot, "WebView2")'));
+assert(!host.includes('Directory.Delete(originalWebView2Data'));
