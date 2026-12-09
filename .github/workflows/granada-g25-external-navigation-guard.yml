@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: foamlens-g25-external-scheme-guard
+  group: foamlens-g25-external-scheme-guard-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   browser-uri-allowlist:

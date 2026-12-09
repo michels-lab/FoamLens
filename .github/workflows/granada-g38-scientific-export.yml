@@ -8,6 +8,9 @@ on:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js'
       - 'desktop/tests/reproducible-export.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
+      - 'index.html'
+      - 'desktop/tests/scientific-series-list-viewport.test.cjs'
       - '.github/workflows/granada-g38-scientific-export.yml'
   workflow_dispatch:
 permissions:
@@ -35,5 +38,7 @@ jobs:
           node --check desktop/tests/reproducible-export.test.cjs
       - name: Actual original scientific export functions and negative fixtures
         run: node desktop/tests/reproducible-export.test.cjs
+      - name: All visible scientific series, both platform CSV cores and negative fixtures
+        run: node desktop/tests/scientific-series-list-viewport.test.cjs
       - name: Windows scientific test manifest remains complete
         run: node desktop/tests/test-suite-manifest.test.cjs

@@ -166,3 +166,11 @@ console.log('Real Foundation sigFpe startup is not fatal; actual exception/abort
  const noRegions=mkCase();noRegions.discoveryModel.regions=[];noRegions.discovery.regions=[];assert.equal(by(api.audit({case:noRegions}),'interfaces').status,'insufficient-information');
  console.log('Rank-aware restart/termination, sourced endTime mismatch and bounded scientific log reductions PASS');
 }
+
+const transientMesh=parsedMesh('Exec : checkMesh\nTime = 0\n cells: 5\nMesh OK.\nTime = 1\n cells: 8');
+const transientHealth=by(api.audit({case:mkCase(),logs:allLogs(),meshReport:transientMesh}),'mesh');
+assert.equal(transientHealth.status,'warning');
+assert(transientHealth.details.includes('2 time-labeled section(s)'));
+const rejectedTransient=parsedMesh('Exec : checkMesh\nTime = 0\nMesh OK.\nTime = 1\nFailed 1 mesh checks.');
+assert.equal(by(api.audit({case:mkCase(),logs:allLogs(),meshReport:rejectedTransient}),'mesh').status,'error');
+console.log('Case Health preserves time-separated checkMesh status and source counts PASS');
