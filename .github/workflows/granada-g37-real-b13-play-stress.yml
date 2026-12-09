@@ -314,6 +314,7 @@ jobs:
         with:
           run-id: ${{ env.G37_B13_FIXTURE_RUN_ID }}
           artifact-ids: ${{ env.G37_B13_FIXTURE_ARTIFACT_ID }}
+          merge-multiple: true
           path: quickcup-runtime-fixture
           github-token: ${{ secrets.GITHUB_TOKEN }}
 

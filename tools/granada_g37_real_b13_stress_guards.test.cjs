@@ -279,3 +279,10 @@ test('final native acceptance requires six distinct case-sensitive mode/cycle pa
  ])assert.throws(()=>guard(broken));
  assert.match(wf,/malformed native cycle receipt accepted/);
 });
+
+// Download-by-ID otherwise nests even one archive under its artifact name.
+test('G37 exact-ID extraction keeps the verified fixture at the runtime root',()=>{
+ const retrieve=wf.split('name: Retrieve provenance-checked REAL original B13 metal and mold fixture')[1].split('name: Fail closed')[0];
+ const guard=w=>{assert.match(w,/artifact-ids: \$\{\{ env\.G37_B13_FIXTURE_ARTIFACT_ID \}\}/);assert.match(w,/merge-multiple: true/);assert.match(w,/path: quickcup-runtime-fixture/)};
+ guard(retrieve);assert.throws(()=>guard(retrieve.replace('merge-multiple: true','merge-multiple: false')));
+});
