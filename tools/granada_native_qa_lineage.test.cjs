@@ -1,0 +1,53 @@
+'use strict';
+const assert=require('node:assert/strict'),{test}=require('node:test');
+const {checkChain,verify,STEWARD_SUBJECT}=require('./granada_native_qa_lineage.cjs');
+const sha=n=>String(n).padStart(40,'0'),blob=n=>'100644 blob '+sha(n);
+const a=sha(1),b=sha(2),c=sha(3);
+const base=new Map([['README.md',blob(1)],['docs/GIT_AUDIT_LOG.md',blob(1)],['reports/file-governance/SUMMARY.json',blob(1)],['desktop/src/FoamLensDesktop/Program.cs',blob(1)],['tools/native-quality/foamlensMeshQuality.C',blob(1)]]);
+const mutate=(t,p,v)=>{const next=new Map(t);if(v==null)next.delete(p);else next.set(p,v);return next};
+const rec=(s,p,subject,tree)=>({sha:s,parents:[p],subject,tree});
+const progress=mutate(base,'docs/GIT_AUDIT_LOG.md',blob(2)),steward=mutate(progress,'reports/file-governance/SUMMARY.json',blob(2));
+const rows=[rec(b,a,'docs(granada): checkpoint',progress),rec(c,b,STEWARD_SUBJECT,steward)];
+test('exact and real observed administrative sequence retain original SHA, no release',()=>{
+ assert.equal(checkChain(a,a,base,base,[]).exactSha,true);
+ const r=checkChain(a,c,base,steward,rows);assert.equal(r.exactSha,false);assert.equal(r.testedSha,a);assert.equal(r.observedSha,c);assert.equal(r.commits.length,2);assert.equal(r.releaseReady,false)
+});
+test('reject product, hidden revert, unrelated parent, forged scope, unknown subject, unsafe modes',()=>{
+ for(const [p,value] of [['desktop/src/FoamLensDesktop/Program.cs',blob(2)],['tools/native-quality/foamlensMeshQuality.C',blob(2)],['README.md','120000 blob '+sha(2)],['README.md',null],['docs/PROJECT_PROGRESS.md',blob(2)]]){
+  const t=mutate(base,p,value);assert.throws(()=>checkChain(a,b,base,t,[rec(b,a,'docs(granada): spoof',t)]))
+ }
+ const p=mutate(base,'desktop/src/FoamLensDesktop/Program.cs',blob(2));
+ assert.throws(()=>checkChain(a,c,base,base,[rec(b,a,'docs(granada): spoof',p),rec(c,b,'docs(granada): revert',base)]));
+ assert.throws(()=>checkChain(a,b,base,progress,[rec(b,c,'docs(granada): checkpoint',progress)]));
+ assert.throws(()=>checkChain(a,b,base,progress,[rec(b,a,STEWARD_SUBJECT,progress)]));
+ assert.throws(()=>checkChain(a,b,base,progress,[rec(b,a,'unknown',progress)]));
+ assert.throws(()=>checkChain(a,b,base,progress,[]));
+ assert.throws(()=>checkChain(a,b,base,progress,[{...rec(b,a,'docs(granada): merge',progress),parents:[a,c]}]));
+ assert.throws(()=>checkChain('HEAD',b,base,progress,rows));
+});
+test('fixture-only comparison permits explicit QA and managed instruction delta but no product/build changes',()=>{
+ let t=mutate(base,'tools/granada_native_qa_lineage.cjs',blob(2));
+ const r=[{...rec(b,a,'Merge QA',t),parents:[a,c]}];
+ assert.equal(checkChain(a,b,base,t,r,'fixture').mode,'fixture');
+ assert.throws(()=>checkChain(a,b,base,t,r,'live'));
+ t=mutate(base,'.github/workflows/build-foamlens-desktop.yml',blob(2));
+ assert.throws(()=>checkChain(a,b,base,t,[rec(b,a,'QA',t)],'fixture'));
+ const p=mutate(base,'desktop/src/FoamLensDesktop/Program.cs',blob(2));
+ assert.throws(()=>checkChain(a,c,base,base,[rec(b,a,'QA',p),rec(c,b,'QA revert',base)],'fixture'));
+});
+test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
+ const repo=fs.mkdtempSync(path.join(os.tmpdir(),'foamlens-qa-lineage-'));
+ const g=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+ const put=(p,s)=>{const file=path.join(repo,p);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,s)};
+ const commit=m=>{g('add','-A');g('commit','-qm',m);return g('rev-parse','HEAD')};
+ try{
+  g('init','-q');g('config','user.email','synthetic@example.invalid');g('config','user.name','Synthetic QA');g('config','core.autocrlf','false');
+  put('README.md','base');put('docs/GIT_AUDIT_LOG.md','base');put('desktop/src/FoamLensDesktop/Program.cs','original');const first=commit('fixture');
+  put('docs/GIT_AUDIT_LOG.md','next');const second=commit('docs(granada): checkpoint');
+  assert.equal(verify(repo,first,second,'live').commits.length,1);
+  put('desktop/src/FoamLensDesktop/Program.cs','mutated');commit('docs(granada): spoof');
+  put('desktop/src/FoamLensDesktop/Program.cs','original');const last=commit('docs(granada): revert');
+  assert.throws(()=>verify(repo,first,last,'live'));assert.throws(()=>verify(repo,first,last,'fixture'));
+ }finally{fs.rmSync(repo,{recursive:true,force:true})}
+});

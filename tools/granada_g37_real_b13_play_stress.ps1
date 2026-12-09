@@ -4,17 +4,26 @@ param([Parameter(Mandatory)][string]$Portable,
       [Parameter(Mandatory)][string]$Installer,
       [Parameter(Mandatory)][string]$CaseRoot,
       [Parameter(Mandatory)][string]$SourceSha,
+      [Parameter(Mandatory)][string]$SourceVersion,
       [Parameter(Mandatory)][string]$Report)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 function Need([bool]$ok,[string]$reason){if(-not $ok){throw "G37 $reason"}}
 Need (($env:GITHUB_ACTIONS -eq 'true') -and ($env:RUNNER_OS -eq 'Windows') -and ($env:RUNNER_ENVIRONMENT -eq 'github-hosted')) 'refuses user machines'
 Need ($SourceSha -match '^[a-f0-9]{40}$') 'exact original Git source SHA required'
+Need ($env:G37_B13_FIXTURE_SOURCE_SHA -cmatch '^[a-f0-9]{40}$') 'independent fixture source SHA required'
+Need ($env:G37_B13_FIXTURE_RUN_ID -cmatch '^[1-9][0-9]*$') 'independent fixture run ID required'
+Need ($env:G37_B13_FIXTURE_ARTIFACT_ID -cmatch '^[1-9][0-9]*$') 'independent fixture artifact ID required'
+Need ($env:G37_B13_FIXTURE_DIGEST -cmatch '^sha256:[a-f0-9]{64}$') 'independent fixture advertised digest required'
 $exe=(Resolve-Path -LiteralPath $Portable).Path
 $installerExe=(Resolve-Path -LiteralPath $Installer).Path
 $fixture=(Resolve-Path -LiteralPath $CaseRoot).Path
 Need ((Split-Path -Leaf $exe) -ceq 'FoamLens.exe') 'actual original Portable EXE required'
-Need ((Split-Path -Leaf $installerExe) -ceq 'FoamLens-Setup-v1.8.10.exe') 'actual Inno original Setup required'
+Need ($SourceVersion -cmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') 'exact stable source version required'
+Need ((Split-Path -Leaf $installerExe) -ceq "FoamLens-Setup-v$SourceVersion.exe") 'actual source-version-bound Inno Setup required'
+$actualFileVersion=(Get-Item -LiteralPath $exe).VersionInfo
+$numericFileVersion="$($actualFileVersion.FileMajorPart).$($actualFileVersion.FileMinorPart).$($actualFileVersion.FileBuildPart).$($actualFileVersion.FilePrivatePart)"
+Need ($numericFileVersion -ceq "$SourceVersion.0") 'compiled Portable file version differs from exact source version'
 $workspace=[IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\')
 $reportPath=[IO.Path]::GetFullPath($Report)
 Need ($reportPath.StartsWith($workspace+'\', [StringComparison]::OrdinalIgnoreCase)) 'private evidence must remain hosted'
@@ -217,6 +226,13 @@ try{
  @{
   schema='foamlens/granada-g37-actual-b13-stress/1'
   sourceSha=$SourceSha.ToLowerInvariant()
+  sourceVersion=$SourceVersion
+  portableFileVersionVerified=$true
+  fixtureSourceSha=$env:G37_B13_FIXTURE_SOURCE_SHA
+  fixtureRunId=$env:G37_B13_FIXTURE_RUN_ID
+  fixtureArtifactId=$env:G37_B13_FIXTURE_ARTIFACT_ID
+  # Metadata advertised by GitHub, not a claim of independently hashing the ZIP.
+  fixtureAdvertisedDigest=$env:G37_B13_FIXTURE_DIGEST
   originalProductSourceUntouched=$true
   expectedPortableStarts=3
   expectedInstalledStarts=3

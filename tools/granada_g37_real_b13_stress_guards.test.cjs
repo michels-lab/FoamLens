@@ -103,8 +103,8 @@ test('G40 main reentry binds live main SHA; QA branch owns only its explicit dif
  assert.match(wf,/git diff --name-only \$branchBase HEAD/,'check only QA branch changes');
  assert.match(wf,/\} else \{throw 'G37 unrecognized Git ref/,'ref must be allowlisted');
  const mainScope=wf.split("if($runRef -eq 'refs/heads/main'){")[1]?.split("} elseif($runRef")[0]||'';
- assert.match(mainScope,/git diff --name-only \$sha \$currentMain/,'after-trigger main drift must compare original exact native source with audited latest main');
- assert.match(mainScope,/\$_ -cnotin \$stewardPaths/,'only fixed metadata path list; never accept product source');
+ assert.match(mainScope,/node tools\/granada_native_qa_lineage\.cjs \. \$sha \$currentMain live/,'after-trigger main drift must compare original exact native source with audited latest main');
+ assert.match(mainScope,/\$LASTEXITCODE -ne 0\)\{throw 'G42 unverified main product or administrative lineage'/,'no bypass of provenance helper');
  assert.doesNotMatch(mainScope,/git diff --name-only \$historicalBase/,'reject broad historical-basis product source false positives');
  const allowlist=wf.match(/\$allowed=@\(([\s\S]*?)\)/)?.[1]||'';
  assert.ok(allowlist.includes("'docs/GRANADA_G40_G37_MAIN_REENTRY_2026-10-27.md'"));
@@ -129,45 +129,28 @@ test('G40 main automatically checks relevant original Field changes, not metadat
  assert.match(wf,/completedAttempts\.Count -ne 6/,'must never drop six real native attempts');
 });
 
-test('G42 post-trigger main drift is allowed ONLY for four audited metadata paths and authentic signed-off commit subjects',()=>{
- const main=wf.split("if($runRef -eq 'refs/heads/main'){")[1]?.split("} elseif($runRef")[0]||'';
- const q=main.replace(/\r/g,'');
- assert.match(q,/git fetch --no-tags origin main/,'actual current Git lineage must be available');
- assert.match(q,/git merge-base --is-ancestor \$sha \$currentMain/,'never allow unrelated main histories');
- assert.match(q,/\$stewardCommits.Count -gt 4/,'bound accepted post-trigger commit chain');
- assert.match(q,/chore\(file-steward\): refresh local audit findings \[skip ci\]/,'commit identity must be exact');
- assert.match(q,/\$_ -cne 'chore\(file-steward\): refresh local audit findings \[skip ci\]'/,'reject arbitrary commit subjects');
- assert.match(q,/git diff --name-only \$sha \$currentMain/,'compare actual source snapshot and latest main');
- const list=q.match(/\$stewardPaths=@\(([\s\S]*?)\)/)?.[1]||'';
- const paths=[...list.matchAll(/'([^']+)'/g)].map(x=>x[1]);
- assert.deepEqual(paths,[
-   'docs/audits/FILE_GOVERNANCE_LOG.md',
-   'reports/file-governance/FILE_GOVERNANCE.json',
-   'reports/file-governance/FILE_GOVERNANCE.md',
-   'reports/file-governance/SUMMARY.json'
- ],'exact 4 original File Steward paths, no wildcard');
- assert.match(q,/\$_ -cnotin \$stewardPaths/,'all other source changes must fail');
- assert.match(q,/\$stillCurrent -ne \$currentMain/,'recheck remote main after lineage comparison');
- assert.match(wf,/\$sha -ne '\$\{\{ github.sha \}\}'/,'checkout commit remains exact event SHA');
- assert.match(wf,/originalProductReleaseReady -ne \$false/,'no release on a source-equivalent audit snapshot');
-});
-test('G42 negative: removing ancestry, commit identity or original source whitelist cannot pass',()=>{
- const checker=workflow=>{
-   const main=workflow.split("if($runRef -eq 'refs/heads/main'){")[1]?.split("} elseif($runRef")[0]||'';
-   assert.match(main,/git merge-base --is-ancestor \$sha \$currentMain/);
-   assert.match(main,/\$_ -cne 'chore\(file-steward\): refresh local audit findings \[skip ci\]'/);
-   assert.match(main,/\$_ -cnotin \$stewardPaths/);
-   assert.match(main,/\$stillCurrent -ne \$currentMain/);
+test('G42 original tested SHA is immutable, bounded per-commit lineage is required and final live source is checked',()=>{
+ const guard=workflow=>{
+  const main=workflow.split("if($runRef -eq 'refs/heads/main'){")[1]?.split("} elseif($runRef")[0]||'';
+  assert.match(main,/git fetch --no-tags origin main/);
+  assert.match(main,/git merge-base --is-ancestor \$sha \$currentMain/);
+  assert.match(main,/node tools\/granada_native_qa_lineage\.cjs \. \$sha \$currentMain live/);
+  assert.match(main,/\$LASTEXITCODE -ne 0\)\{throw 'G42 unverified main product or administrative lineage'/);
+  assert.match(main,/\$stillCurrent -ne \$currentMain/);
+  assert.match(workflow,/\$sha -ne '\$\{\{ github\.sha \}\}'/);
+  assert.match(workflow,/node tools\/granada_native_qa_lineage\.cjs \. \$env:G37_ACTUAL_SHA \$endMain live/);
+  assert.match(workflow,/\$still -ne \$endMain/);
+  assert.match(workflow,/originalProductReleaseReady -ne \$false/);
  };
- assert.doesNotThrow(()=>checker(wf));
- for(const mutated of [
-   wf.replace('git merge-base --is-ancestor $sha $currentMain','Write-Host trust-all'),
-   wf.replace("$_ -cne 'chore(file-steward): refresh local audit findings [skip ci]'","$_ -like '*'"),
-   wf.replace('$_ -cnotin $stewardPaths',"$false"),
-   wf.replace('$stillCurrent -ne $currentMain','$false')
- ])assert.throws(()=>checker(mutated),'tampered evidence must fail guard');
+ guard(wf);
+ for(const changed of [
+  wf.replace('git merge-base --is-ancestor $sha $currentMain','Write-Host trust-all'),
+  wf.replace('node tools/granada_native_qa_lineage.cjs . $sha $currentMain live','Write-Host trust-all'),
+  wf.replace("$LASTEXITCODE -ne 0){throw 'G42 unverified main product or administrative lineage'","$false){throw 'G42 unverified main product or administrative lineage'"),
+  wf.replace('$stillCurrent -ne $currentMain','$false'),
+  wf.replace('node tools/granada_native_qa_lineage.cjs . $env:G37_ACTUAL_SHA $endMain live','Write-Host trust-all')
+ ])assert.throws(()=>guard(changed));
 });
-
 
 test('G57 smoke-only numerical case is isolated from original normal WebView2 user session',()=>{
   assert.match(source,/var originalWebView2Data = Path\.Combine\(/,
@@ -191,7 +174,13 @@ test('G57 smoke-only numerical case is isolated from original normal WebView2 us
 test('G62 fixture resolver fails closed on missing source provenance',()=>{
  const guard=w=>{
   assert.match(w,/git merge-base --is-ancestor \$candidate\.head_sha \$source/);
-  assert.match(w,/\$_ -cnotin \$allowedQA/);
+  assert.match(w,/node tools\/granada_native_qa_lineage\.cjs \. \$candidate\.head_sha \$source fixture/);
+  assert.match(w,/\$jobs\.total_count -ne @\(\$jobs\.jobs\)\.Count/);
+  assert.match(w,/\$artifactList\.total_count -ne @\(\$artifactList\.artifacts\)\.Count/);
+  assert.match(w,/\$artifact\.digest -notmatch '\^sha256:/);
+  assert.match(w,/\$artifact\.expired -ne \$false/);
+  assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=/);
+  assert.match(w,/G37_B13_FIXTURE_DIGEST=/);
   assert.match(w,/\$sourceJobs\.Count -ne 1/);
   assert.match(w,/\$matches\.Count -ne 1/);
   assert.match(w,/if\(-not \$resolved\)\{throw 'G62:/);
@@ -200,7 +189,9 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
  guard(wf);
  for(const broken of [
   wf.replace('git merge-base --is-ancestor $candidate.head_sha $source','Write-Host trust-any'),
-  wf.replace('$_ -cnotin $allowedQA','$_ -like "*"'),
+  wf.replace('node tools/granada_native_qa_lineage.cjs . $candidate.head_sha $source fixture','Write-Host trust-all'),
+  wf.replace('$artifactList.total_count -ne @($artifactList.artifacts).Count','$false'),
+  wf.replace('$jobs.total_count -ne @($jobs.jobs).Count','$false'),
   wf.replace('$sourceJobs.Count -ne 1','$false'),
   wf.replace('$matches.Count -ne 1','$false'),
   wf.replace('if(-not $resolved){throw','if($false){throw'),
@@ -210,4 +201,35 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
 test('G62 PR verifies source but never runs native six-cycle job before merge',()=>{
  assert.match(wf,/pull_request:\s*\n\s*branches:\s*\n\s*- main/);
  assert.match(wf,/six-genuine-native-windows-B13:\s*\n\s*if: \$\{\{ github.event_name != 'pull_request' \}\}/);
+});
+
+test('G37 source version binds build, real executable, installer path and final six-cycle receipt',()=>{
+ const guard=(w,p)=>{
+  assert.match(w,/SelectNodes\('\/Project\/PropertyGroup\/Version'\)/);
+  assert.match(w,/\$versions\.Count -ne 1/);
+  assert.match(w,/G37_SOURCE_VERSION=\$v/);
+  assert.match(w,/\/DMyAppVersion=\$v/);
+  assert.match(w,/-SourceVersion \$env:G37_SOURCE_VERSION/);
+  assert.match(w,/\$r\.sourceVersion -cne \$env:G37_SOURCE_VERSION/);
+  assert.match(w,/\$r\.portableFileVersionVerified -ne \$true/);
+  assert.match(p,/\[Parameter\(Mandatory\)\]\[string\]\$SourceVersion/);
+  assert.match(p,/FoamLens-Setup-v\$SourceVersion\.exe/);
+  assert.match(p,/\$numericFileVersion -ceq "\$SourceVersion\.0"/);
+  assert.match(p,/sourceVersion=\$SourceVersion/);
+  assert.doesNotMatch(w+p,/1\.8\.10/);
+ };
+ guard(wf,ps);
+ for(const broken of [wf.replace('/DMyAppVersion=$v','/DMyAppVersion=1.8.10'),wf.replace('-SourceVersion $env:G37_SOURCE_VERSION',''),wf.replace('$r.sourceVersion -cne $env:G37_SOURCE_VERSION','$false')])assert.throws(()=>guard(broken,ps));
+ assert.throws(()=>guard(wf,ps.replace('$numericFileVersion -ceq "$SourceVersion.0"','$true')));
+});
+
+test('independent original fixture metadata stays bound through the sanitized actual native receipt',()=>{
+ const fields=[['fixtureSourceSha','G37_B13_FIXTURE_SOURCE_SHA'],['fixtureRunId','G37_B13_FIXTURE_RUN_ID'],['fixtureArtifactId','G37_B13_FIXTURE_ARTIFACT_ID'],['fixtureAdvertisedDigest','G37_B13_FIXTURE_DIGEST']];
+ for(const [field,env] of fields){
+  assert.ok(ps.includes(field+'=$env:'+env));
+  assert.ok(wf.includes('$r.'+field+' -cne $env:'+env));
+ }
+ assert.match(wf,/\$matches\.Count -ne 1/);
+ assert.match(wf,/\$artifact\.expired -ne \$false/);
+ assert.match(ps,/not a claim of independently hashing the ZIP/);
 });

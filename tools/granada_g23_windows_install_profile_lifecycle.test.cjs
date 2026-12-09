@@ -68,3 +68,35 @@ test('current main automatically retains native reinstall/Unicode protection for
  ])assert(trigger.includes("'"+file+"'"),'relevant original product change does not retrigger G23: '+file);
  assert(trigger.includes('workflow_dispatch:'),'manual original main QA must remain available');
 });
+
+test('G23 preserves tested SHA and admits only verified administrative lineage; PR never runs a main-only installer as candidate proof',()=>{
+ assert(workflow.includes("if($sha -ne $env:G23_MAIN_SHA)"));
+ assert(workflow.includes("node ../qa/tools/granada_native_qa_lineage.cjs . $sha $remote live"));
+ assert(workflow.includes("if($LASTEXITCODE -ne 0){throw 'Main product or unverified source changed during native profile lifecycle'}"));
+ assert(workflow.includes("if($still -ne $remote)"));
+ assert(workflow.includes("if: ${{ github.event_name != 'pull_request' }}".replace('\\$','$')));
+ assert(workflow.includes("$report.originalMainSha -ne $sha"));
+ assert(workflow.includes("$report.innoInstall -ne 2"));
+ assert(workflow.includes("$report.innoUninstall -ne 1"));
+});
+
+test('G23 initial and final main drift checks are independently fail closed',()=>{
+ assert(workflow.includes('node qa/tools/granada_native_qa_lineage.cjs product $sha $remote live'));
+ assert(workflow.includes('node ../qa/tools/granada_native_qa_lineage.cjs . $sha $remote live'));
+ assert(workflow.includes('G23 live main changed after initial lineage verification'));
+ assert(workflow.includes('G23 live main changed after lineage verification'));
+});
+
+test('G23 workflow final provenance block is unique, complete and followed by one metadata-only artifact step',()=>{
+ const guard=w=>{
+  assert.equal(w.split('      - name: Upload hashes and synthetic-test result ONLY').length,2);
+  assert.equal(w.split('      - name: Check source still exact original official main after native install/uninstall').length,2);
+  assert(w.includes("if($remote -notmatch '^[a-f0-9]{40}$'){throw 'G23 live main SHA unavailable'}"));
+  assert(!w.split('\n').some(l=>l.startsWith('){throw')));
+  assert.equal(w.split('path: g23-evidence/report.json').length,2);
+ };
+ guard(workflow);
+ const duplicate=workflow+workflow.slice(workflow.indexOf('      - name: Upload hashes and synthetic-test result ONLY'));
+ assert.throws(()=>guard(duplicate));
+ assert.throws(()=>guard(workflow.replace("^[a-f0-9]{40}$'){throw 'G23 live main SHA unavailable'}","^[a-f0-9]{40}\n){throw 'G23 live main SHA unavailable'}")));
+});
