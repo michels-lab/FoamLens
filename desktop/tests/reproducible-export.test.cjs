@@ -65,7 +65,7 @@ test('JSON payload records case region field units and dimensions',()=>{
 });
 
 test('solver-log export keeps physical time and timestep index separate',()=>{
-  assert(js.includes("return{sampleIndex:p.index,timestepIndex:i,physicalTime:p.x,value:p.value}"));
+  assert(js.includes("return{sampleIndex:p.index,timestepIndex:p.index,physicalTime:p.x,value:p.value}"));
   assert(js.includes("['sample_index','timestep_index','physical_time_s','value']"));
 });
 
@@ -192,6 +192,58 @@ test('partial measurement coverage is explicit in JSON and CSV, preserving origi
   assert.deepStrictEqual(JSON.parse(line.slice('# coverage='.length)),p.coverage);
   assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0]}).coverage.complete,true);
   assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0,1]}).coverage.unpairedYCount,1);
+});
+test('foamLog evolution exports sub-iteration, one physical time, and explicit derived support',()=>{
+  const p=payloadApi.rxPayload({datasetType:'log',derivedKind:'log_evolution',sourceKind:'native',logPhysicalTime:20,logSubIter:1,t:[0,1,4,2.5,-1,null],y:[.1,null,.01,8,9,10]});
+  assert.strictEqual(p.dataset.xSemantic,'solver-sub-iteration');
+  assert.strictEqual(p.dataset.log.subIteration,null);
+  assert.strictEqual(p.dataset.log.physicalTime,20);
+  assert.strictEqual(p.dataset.provenance.sourceKind,'derived');
+  assert.strictEqual(p.dataset.provenance.logEvolution.method,'exact-or-linear-within-source-support');
+  assert.strictEqual(p.dataset.provenance.logEvolution.pointwiseInterpolationStatus,'not-recorded');
+  assert.deepStrictEqual(p.points,[{sampleIndex:0,subIteration:0,physicalTime:20,value:.1},{sampleIndex:2,subIteration:4,physicalTime:20,value:.01}]);
+  assert.strictEqual(p.coverage.invalidPairedCount,4);
+  const csv=payloadApi.rxCsv(p);
+  assert(csv.includes('"sample_index","sub_iteration","physical_time_s","value"'));
+  assert(csv.endsWith('"2","4","20","0.01"'));
+});
+test('missing log-evolution physical time remains missing, never becomes an iteration count or zero',()=>{
+  for(const v of [null,undefined,false,'',NaN]){
+    const p=payloadApi.rxPayload({datasetType:'log',derivedKind:'log_evolution',logPhysicalTime:v,t:[3],y:[.01]});
+    assert.strictEqual(p.points[0].physicalTime,null);
+    assert(payloadApi.rxCsv(p).endsWith('"0","3","","0.01"'));
+  }
+});
+test('ordinary solver log keeps source ordinal across invalid samples and declares its meaning',()=>{
+  const p=payloadApi.rxPayload({datasetType:'log',t:[0,1,2],y:[0,null,3]});
+  assert.deepStrictEqual(p.points.map(q=>q.timestepIndex),[0,2]);
+  assert.strictEqual(p.dataset.log.timestepIndexSemantic,'source-series-ordinal-not-global-solver-step');
+  assert(payloadApi.rxCsv(p).includes('# timestepIndexSemantic=source-series-ordinal-not-global-solver-step'));
+});
+test('compact typed arrays retain complete coverage and original measurements',()=>{
+  const p=payloadApi.rxPayload({datasetType:'timeseries',t:new Float64Array([0,.25,.5]),y:new Float32Array([0,NaN,4]),probe:0,location:[1,2,3],association:'cell'});
+  assert.strictEqual(p.coverage.sourceXCount,3);
+  assert.strictEqual(p.coverage.invalidPairedCount,1);
+  assert.deepStrictEqual(p.points.map(q=>q.sampleIndex),[0,2]);
+  assert.strictEqual(p.dataset.probe,0);
+  assert.deepStrictEqual(p.dataset.probeLocation,[1,2,3]);
+  assert.strictEqual(p.dataset.association,'cell');
+});
+test('selection follows the current rendered view including transient curves and refuses hidden stale selections',()=>{
+  const a=js.indexOf('function rxSelectedSeries(){'),b=js.indexOf('function rxCase(',a);
+  const select=new Function('currentViewSeries','series','activeId',js.slice(a,b)+'\nreturn rxSelectedSeries()');
+  const raw={id:1},transient={id:-100000,derivedKind:'log_evolution'};
+  assert.strictEqual(select(()=>[transient],[raw],-100000),transient);
+  assert.strictEqual(select(()=>[transient],[raw],1),null);
+  assert.strictEqual(select(()=>[transient],[raw],null),null);
+  assert.strictEqual(select(undefined,[raw],1),raw);
+});
+test('rendered list updates export selection without an unrelated metadata click',()=>{
+  const a=js.indexOf('function rxInit(){'),b=js.indexOf('\nrxInit();',a);
+  const exercise=new Function('rxBuildUi','rxRefresh','renderList','window','rxFinitePoints','rxStats','rxProvenance','rxPayload','rxCsv',js.slice(a,b)+'\nrxInit();return renderList()');
+  let refreshed=0,rendered=0;
+  assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
+  assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
 });
 delete global.flBuildIdentity;
 delete global.datasetTypeOf;
