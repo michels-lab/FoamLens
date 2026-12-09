@@ -207,9 +207,11 @@ jobs:
               if($LASTEXITCODE -ne 0){throw 'G62 unable to verify original B13 artifact metadata'}
               if($artifactList.total_count -ne @($artifactList.artifacts).Count){throw 'G62 incomplete original artifact inventory'}
               $matches=@($artifactList.artifacts | Where-Object {
-                $_.name -ceq 'QuickCup-MultiCase-Windows-runtime' -and $_.expired -eq $false -and $_.size_in_bytes -gt 100000000 -and $_.digest -match '^sha256:[a-f0-9]{64}$'
+                $_.name -ceq 'QuickCup-MultiCase-Windows-runtime'
               })
               if($matches.Count -ne 1){continue}
+              $artifact=$matches[0]
+              if($artifact.expired -ne $false -or $artifact.size_in_bytes -le 100000000 -or $artifact.id -notmatch '^[1-9][0-9]*$' -or $artifact.digest -notmatch '^sha256:[a-f0-9]{64}$'){continue}
               "G37_B13_FIXTURE_RUN_ID=$($candidate.id)" | Out-File -FilePath $env:GITHUB_ENV -Append
               "G37_B13_FIXTURE_SOURCE_SHA=$($candidate.head_sha)" | Out-File -FilePath $env:GITHUB_ENV -Append
               "G37_B13_FIXTURE_ARTIFACT_ID=$($matches[0].id)" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -288,6 +290,10 @@ jobs:
              $r.sourceSha -ne $env:G37_ACTUAL_SHA -or
              $r.sourceVersion -cne $env:G37_SOURCE_VERSION -or
              $r.portableFileVersionVerified -ne $true -or
+             $r.fixtureSourceSha -cne $env:G37_B13_FIXTURE_SOURCE_SHA -or
+             [string]$r.fixtureRunId -cne $env:G37_B13_FIXTURE_RUN_ID -or
+             [string]$r.fixtureArtifactId -cne $env:G37_B13_FIXTURE_ARTIFACT_ID -or
+             $r.fixtureAdvertisedDigest -cne $env:G37_B13_FIXTURE_DIGEST -or
              $r.originalProductSourceUntouched -ne $true -or
              $r.completedAttempts.Count -ne 6 -or
              $r.realNativeB13SixCycleGatePassed -ne $true -or

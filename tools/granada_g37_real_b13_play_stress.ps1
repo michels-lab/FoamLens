@@ -11,6 +11,10 @@ $ErrorActionPreference='Stop'
 function Need([bool]$ok,[string]$reason){if(-not $ok){throw "G37 $reason"}}
 Need (($env:GITHUB_ACTIONS -eq 'true') -and ($env:RUNNER_OS -eq 'Windows') -and ($env:RUNNER_ENVIRONMENT -eq 'github-hosted')) 'refuses user machines'
 Need ($SourceSha -match '^[a-f0-9]{40}$') 'exact original Git source SHA required'
+Need ($env:G37_B13_FIXTURE_SOURCE_SHA -cmatch '^[a-f0-9]{40}$') 'independent fixture source SHA required'
+Need ($env:G37_B13_FIXTURE_RUN_ID -cmatch '^[1-9][0-9]*$') 'independent fixture run ID required'
+Need ($env:G37_B13_FIXTURE_ARTIFACT_ID -cmatch '^[1-9][0-9]*$') 'independent fixture artifact ID required'
+Need ($env:G37_B13_FIXTURE_DIGEST -cmatch '^sha256:[a-f0-9]{64}$') 'independent fixture advertised digest required'
 $exe=(Resolve-Path -LiteralPath $Portable).Path
 $installerExe=(Resolve-Path -LiteralPath $Installer).Path
 $fixture=(Resolve-Path -LiteralPath $CaseRoot).Path
@@ -224,6 +228,11 @@ try{
   sourceSha=$SourceSha.ToLowerInvariant()
   sourceVersion=$SourceVersion
   portableFileVersionVerified=$true
+  fixtureSourceSha=$env:G37_B13_FIXTURE_SOURCE_SHA
+  fixtureRunId=$env:G37_B13_FIXTURE_RUN_ID
+  fixtureArtifactId=$env:G37_B13_FIXTURE_ARTIFACT_ID
+  # Metadata advertised by GitHub, not a claim of independently hashing the ZIP.
+  fixtureAdvertisedDigest=$env:G37_B13_FIXTURE_DIGEST
   originalProductSourceUntouched=$true
   expectedPortableStarts=3
   expectedInstalledStarts=3

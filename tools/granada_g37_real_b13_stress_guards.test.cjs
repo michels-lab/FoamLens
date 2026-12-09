@@ -177,7 +177,8 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
   assert.match(w,/node tools\/granada_native_qa_lineage\.cjs \. \$candidate\.head_sha \$source fixture/);
   assert.match(w,/\$jobs\.total_count -ne @\(\$jobs\.jobs\)\.Count/);
   assert.match(w,/\$artifactList\.total_count -ne @\(\$artifactList\.artifacts\)\.Count/);
-  assert.match(w,/\$_\.digest -match '\^sha256:/);
+  assert.match(w,/\$artifact\.digest -notmatch '\^sha256:/);
+  assert.match(w,/\$artifact\.expired -ne \$false/);
   assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=/);
   assert.match(w,/G37_B13_FIXTURE_DIGEST=/);
   assert.match(w,/\$sourceJobs\.Count -ne 1/);
@@ -220,4 +221,15 @@ test('G37 source version binds build, real executable, installer path and final 
  guard(wf,ps);
  for(const broken of [wf.replace('/DMyAppVersion=$v','/DMyAppVersion=1.8.10'),wf.replace('-SourceVersion $env:G37_SOURCE_VERSION',''),wf.replace('$r.sourceVersion -cne $env:G37_SOURCE_VERSION','$false')])assert.throws(()=>guard(broken,ps));
  assert.throws(()=>guard(wf,ps.replace('$numericFileVersion -ceq "$SourceVersion.0"','$true')));
+});
+
+test('independent original fixture metadata stays bound through the sanitized actual native receipt',()=>{
+ const fields=[['fixtureSourceSha','G37_B13_FIXTURE_SOURCE_SHA'],['fixtureRunId','G37_B13_FIXTURE_RUN_ID'],['fixtureArtifactId','G37_B13_FIXTURE_ARTIFACT_ID'],['fixtureAdvertisedDigest','G37_B13_FIXTURE_DIGEST']];
+ for(const [field,env] of fields){
+  assert.ok(ps.includes(field+'=$env:'+env));
+  assert.ok(wf.includes('$r.'+field+' -cne $env:'+env));
+ }
+ assert.match(wf,/\$matches\.Count -ne 1/);
+ assert.match(wf,/\$artifact\.expired -ne \$false/);
+ assert.match(ps,/not a claim of independently hashing the ZIP/);
 });

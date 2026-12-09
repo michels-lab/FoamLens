@@ -79,3 +79,10 @@ test('G23 preserves tested SHA and admits only verified administrative lineage; 
  assert(workflow.includes("$report.innoInstall -ne 2"));
  assert(workflow.includes("$report.innoUninstall -ne 1"));
 });
+
+test('G23 initial and final main drift checks are independently fail closed',()=>{
+ assert(workflow.includes('node qa/tools/granada_native_qa_lineage.cjs product $sha $remote live'));
+ assert(workflow.includes('node ../qa/tools/granada_native_qa_lineage.cjs . $sha $remote live'));
+ assert(workflow.includes('G23 live main changed after initial lineage verification'));
+ assert(workflow.includes('G23 live main changed after lineage verification'));
+});
