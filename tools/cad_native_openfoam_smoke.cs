@@ -69,22 +69,59 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
     if(split)ExitOk("splitMeshRegions.exit");
     return dir;
 }
+// Owner-only counting loses the highest-numbered internal cell when it
+// is a neighbour of every incident face. Use both topology lists, not
+// checkMesh's own report, for the independent count.
+int[] ReadCellLabels(string source,string name)
+{
+    string s=Regex.Replace(source,@"/\*[\s\S]*?\*/|//[^\r\n]*","");
+    int header=s.IndexOf('}');if(header<0)throw new InvalidOperationException("Missing "+name+" header");
+    var metadata=s[..header];
+    if(!Regex.IsMatch(metadata,@"\bformat\s+ascii\s*;")||!Regex.IsMatch(metadata,@"\bclass\s+labelList\s*;")||!Regex.IsMatch(metadata,@"\bobject\s+"+Regex.Escape(name)+@"\s*;"))throw new InvalidOperationException("Invalid native "+name+" identity");
+    string body=s[(header+1)..];
+    var regular=Regex.Match(body,@"^\s*(\d+)\s*\(([\s\S]*?)\)\s*;?\s*$");
+    if(regular.Success){
+        int count=int.Parse(regular.Groups[1].Value,CultureInfo.InvariantCulture);
+        if(count>5000000)throw new InvalidOperationException("Fixture label list exceeds bounded test allocation");
+        string[] tokens=regular.Groups[2].Value.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+        if(tokens.Length!=count||tokens.Any(v=>!Regex.IsMatch(v,@"\A[0-9]+\z")))throw new InvalidOperationException("Invalid "+name+" count or labels");
+        return tokens.Select(x=>int.Parse(x,CultureInfo.InvariantCulture)).ToArray();
+    }
+    var uniform=Regex.Match(body,@"^\s*(\d+)\s*\{\s*(\d+)\s*\}\s*;?\s*$");
+    if(!uniform.Success)throw new InvalidOperationException("Unexpected native "+name+" list");
+    int size=int.Parse(uniform.Groups[1].Value,CultureInfo.InvariantCulture);
+    if(size<=0||size>5000000)throw new InvalidOperationException("Invalid uniform "+name+" count");
+    return Enumerable.Repeat(int.Parse(uniform.Groups[2].Value,CultureInfo.InvariantCulture),size).ToArray();
+}
+int TopologyCellCount(int[] owner,int[] neighbour)
+{
+    if(owner.Length==0||neighbour.Length>owner.Length)throw new InvalidOperationException("Invalid owner/neighbour lengths");
+    for(int i=0;i<neighbour.Length;i++)if(owner[i]==neighbour[i])throw new InvalidOperationException("Identical owner/neighbour");
+    var ids=new HashSet<int>(owner);ids.UnionWith(neighbour);
+    if(ids.Min()!=0||ids.Max()!=ids.Count-1)throw new InvalidOperationException("Noncontiguous cell labels");
+    return ids.Count;
+}
+string LabelFixture(string name,string body)=>"FoamFile { format ascii; class labelList; object "+name+"; }\n"+body;
+var testOwners=ReadCellLabels(LabelFixture("owner","4(0 1 0 1)"),"owner");
+var testNeighbours=ReadCellLabels(LabelFixture("neighbour","2{2}"),"neighbour");
+if(testOwners.Max()+1!=2||TopologyCellCount(testOwners,testNeighbours)!=3)throw new InvalidOperationException("Neighbour-only final cell regression failed");
+if(TopologyCellCount(ReadCellLabels(LabelFixture("owner","2{0}"),"owner"),ReadCellLabels(LabelFixture("neighbour","0()"),"neighbour"))!=1)throw new InvalidOperationException("Uniform owner / empty neighbour regression failed");
+foreach(var bad in new[]{LabelFixture("owner","2(0 -1)"),LabelFixture("owner","3(0 1)"),LabelFixture("wrong","2(0 1)"),LabelFixture("owner","2(0 1) trailing")}){
+    bool denied=false;try{_=ReadCellLabels(bad,"owner");}catch(InvalidOperationException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid topology list accepted");
+}
+foreach(var bad in new[]{(new[]{0,2},Array.Empty<int>()),(new[]{0},new[]{0}),(new[]{0},new[]{1,2})}){
+    bool denied=false;try{_=TopologyCellCount(bad.Item1,bad.Item2);}catch(InvalidOperationException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid cell topology accepted");
+}
+Console.WriteLine("PASS independent owner+neighbour cell counting, including neighbour-only highest ID");
 int Cells(string dir,string? region=null)
 {
     var path=region is null?Path.Combine(dir,"constant","polyMesh"):Path.Combine(dir,"constant",region,"polyMesh");
     foreach(var file in new[]{"points","faces","owner","neighbour","boundary"})if(!File.Exists(Path.Combine(path,file)))throw new InvalidOperationException("Missing native "+path+"/"+file);
-    string s=File.ReadAllText(Path.Combine(path,"owner"));
-    s=Regex.Replace(s,@"/\*[\s\S]*?\*/|//[^\r\n]*","");
-    int header=s.IndexOf('}');if(header<0)throw new InvalidOperationException("Missing owner header");
-    var m=Regex.Match(s[(header+1)..],@"^\s*(\d+)\s*\(([\s\S]*?)\)\s*;?\s*$");
-    if(!m.Success){
-        var uniform=Regex.Match(s[(header+1)..],@"^\s*(\d+)\s*\{\s*(\d+)\s*\}\s*;?\s*$");
-        if(!uniform.Success||int.Parse(uniform.Groups[1].Value,CultureInfo.InvariantCulture)<=0)throw new InvalidOperationException("Unexpected owner list: "+s[(header+1)..].Trim()[..Math.Min(120,s[(header+1)..].Trim().Length)]);
-        return checked(int.Parse(uniform.Groups[2].Value,CultureInfo.InvariantCulture)+1);
-    }
-    var ids=Regex.Matches(m.Groups[2].Value,@"\d+").Cast<Match>().Select(x=>int.Parse(x.Value,CultureInfo.InvariantCulture)).ToArray();
-    if(ids.Length!=int.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture)||ids.Length==0)throw new InvalidOperationException("Owner count mismatch");
-    return ids.Max()+1;
+    var owner=ReadCellLabels(File.ReadAllText(Path.Combine(path,"owner")),"owner");
+    var neighbour=ReadCellLabels(File.ReadAllText(Path.Combine(path,"neighbour")),"neighbour");
+    int count=TopologyCellCount(owner,neighbour);
+    if(owner.Max()+1!=count)Console.WriteLine("Native topology "+Path.GetFileName(dir)+": owner-only count "+(owner.Max()+1)+" vs owner+neighbour "+count);
+    return count;
 }
 // Summarize exact receipts without inferring missing values as zero. Keep
 // full logs in the artifact; a diagnostic PASS is not a Mesh OK certificate.
@@ -504,7 +541,7 @@ if(suite!="core"){
     var cells=Cells(dir);
     var log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));
     var quality=NativeCartesianMesh.QualityStatus(0,log);
-    if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Prefix checkMesh evidence missing or cell count mismatch");
+    if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Prefix checkMesh evidence missing or cell count mismatch: topology="+cells+", checkMesh="+NativeCartesianMesh.FinalMeshCellCount(0,log)+", quality="+quality);
     return new{original,stage,cells,quality,qualityCertified=false,identicalInputsExceptStageSwitches=true};
    });
   }
