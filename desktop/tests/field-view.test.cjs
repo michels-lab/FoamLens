@@ -889,6 +889,38 @@ test('video composer includes actual per-region scales and rejects unreadable la
   assert.throws(()=>draw(out,1920,1080,[{...d,legends:Array.from({length:100},()=>legend('metal','turbo'))}]),/Too many visible scales/);
 });
 
+
+test('video export locks original case, region, association, field, component and visible view order while time advances',()=>{
+ const a=animationSource.indexOf('function vaStableIdentity('),b=animationSource.indexOf('function vaCurrentSourcePlan(',a);
+ const api=new Function(animationSource.slice(a,b)+';return {vaBuildSourcePlan,vaSameSourcePlan}')();
+ const descriptors=[{key:'primary',canvasId:'fvCanvas',caseName:'same name',fieldName:'T',component:'value',dimensions:'K',time:0},{key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',component:'value',dimensions:'K',time:0}];
+ const identities={primary:{caseId:1,region:'metal',association:'volume',time:0,frameSeq:3},view2:{caseId:2,region:'mold',association:'volume',time:0,frameSeq:2}};
+ const plan=api.vaBuildSourcePlan(descriptors,k=>identities[k]);
+ const same=(d=descriptors,i=identities)=>api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(d,k=>i[k]));
+ assert(same(descriptors.map(d=>({...d,time:20})),{...identities,primary:{...identities.primary,time:20,frameSeq:4}}));
+ assert(!same(descriptors.slice().reverse()));assert(!same(descriptors.slice(0,1)));
+ for(const key of ['caseId','region','association'])assert(!same(descriptors,{...identities,primary:{...identities.primary,[key]:'changed'}}));
+ for(const key of ['caseName','fieldName','component','dimensions','canvasId'])assert(!same([{...descriptors[0],[key]:'changed'},descriptors[1]]));
+ assert.throws(()=>api.vaBuildSourcePlan([descriptors[0],descriptors[0]],k=>identities[k]),/duplicate/);
+ assert.throws(()=>api.vaBuildSourcePlan(descriptors,()=>null),/identity unavailable/);
+ const delta=[{key:'difference',canvasId:'delta',fieldName:'T − T',component:'signed difference'}];
+ const d1={primary:identities.primary,comparison:identities.view2,mode:'signed'},d2={...d1,comparison:{...d1.comparison,caseId:3}};
+ assert(!api.vaSameSourcePlan(api.vaBuildSourcePlan(delta,()=>d1),api.vaBuildSourcePlan(delta,()=>d2)));
+});
+test('cancelled video sessions never deliver partial files or restore a different source selection',()=>{
+ const a=animationSource.indexOf('function vaCheckSession('),b=animationSource.indexOf('function vaAccumulateRanges(',a);
+ const state={exporting:true,cancelRequested:false},cancel={disabled:false};
+ const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document',animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
+ state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel});
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
+ assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
+ assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
+ assert(animationSource.includes('await stopped;vaCheckSession(plan);const {type,ext}'));
+ assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan()))await fvLoadFrame(originalIndex)'));
+ assert(animationSource.includes('id="fvVideoCancel"'));
+});
+
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
   const start=animationSource.indexOf('function vaReleaseRecordingSession(');
   const end=animationSource.indexOf('async function vaExport()',start);
