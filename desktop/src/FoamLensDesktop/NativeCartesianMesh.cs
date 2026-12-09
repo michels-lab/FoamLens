@@ -100,8 +100,8 @@ internal static class NativeCartesianMesh
             var stage=Directory.CreateDirectory(Path.Combine(outputFixture,"stage")).FullName;
             var outside=Directory.CreateDirectory(Path.Combine(outputFixture,"outside")).FullName;
             var target=Path.Combine(outside,"points");File.WriteAllText(target,"outside");
-            var valid=Path.Combine(stage,"constant","polyMesh","points");Directory.CreateDirectory(Path.GetDirectoryName(valid)!);File.WriteAllText(valid,"staged");
-            if(RequireStagedOutputPath(stage,valid)!=valid||RequireStagedOutputPath(stage,Path.Combine(stage,"missing.log"))!=Path.Combine(stage,"missing.log"))
+            var stagedPoints=Path.Combine(stage,"constant","polyMesh","points");Directory.CreateDirectory(Path.GetDirectoryName(stagedPoints)!);File.WriteAllText(stagedPoints,"staged");
+            if(RequireStagedOutputPath(stage,stagedPoints)!=stagedPoints||RequireStagedOutputPath(stage,Path.Combine(stage,"missing.log"))!=Path.Combine(stage,"missing.log"))
                 throw new InvalidOperationException("Valid or absent output path rejected.");
             void RejectOutput(string candidate){bool rejected=false;try{RequireStagedOutputPath(stage,candidate);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidOperationException("Untrusted output path accepted.");}
             RejectOutput(target);RejectOutput(stage);
