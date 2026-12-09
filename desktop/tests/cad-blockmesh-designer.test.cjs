@@ -395,3 +395,40 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  for(const patch of [{relativeSizes:true},{featureAngle:60},{finalLayerThickness:.08},{minThickness:.001}])assert(!match(payload,{...receipt,requestedLayerSettings:{...receipt.requestedLayerSettings,...patch}}));
  console.log('Explicit physical layer sizing receipt and mismatches PASS');
 }
+
+
+{
+ const core=src.slice(a,b),extra=src.slice(src.indexOf('function cmbUniformBackgroundPreview('),src.indexOf('function cmbMount()'));
+ const q=new Function(core+'\n'+extra+';return {stage:cmbStagePlan,match:cmbStageReceiptMatches,compare:cmbCompareExperiments,snapshot:cmbExperimentSnapshot,imp:cmbImportExperiment,changes:cmbExperimentChanges}')();
+ const config={snapEnabled:true,explicitFeatures:true,surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],diagnosticStage:'configured'};
+ assert.deepEqual(q.stage(config),{diagnosticStage:'configured',plannedSnappyStage:'layers',snapStageEnabled:true,layerStageEnabled:true});
+ const prefix={...config,diagnosticStage:'castellated'},snapped={...config,diagnosticStage:'snapped'};
+ assert.deepEqual(q.stage(prefix),{diagnosticStage:'castellated',plannedSnappyStage:'castellated',snapStageEnabled:false,layerStageEnabled:false});
+ assert.deepEqual(q.stage(snapped),{diagnosticStage:'snapped',plannedSnappyStage:'snapped',snapStageEnabled:true,layerStageEnabled:false});
+ assert.equal(q.stage({...config,surfaceSettings:[]}).plannedSnappyStage,'snapped');
+ for(const diagnosticStage of [null,false,'','layers','background'])assert.throws(()=>q.stage({...config,diagnosticStage}));
+ assert.throws(()=>q.stage({...snapped,snapEnabled:false,surfaceSettings:[]}));
+ assert.equal(q.match(prefix,q.stage(prefix)),true);
+ for(const bad of [{plannedSnappyStage:'layers'},{layerStageEnabled:true},{snapStageEnabled:true},{diagnosticStage:'configured'},{finalSurfaceLayerEvidence:{}},{layerPeakLowWeightFaces:0}])assert.equal(q.match(prefix,{...q.stage(prefix),...bad}),false);
+ assert.equal(q.match(prefix,{}),false);
+ assert.equal(q.match({},{}),true);
+ const axes=Array(3).fill({points:[0,1],counts:[8],grading:[1]});
+ const record={source:[{path:'constant/geometry/surface_001.stl',bytes:684,sha256:'a'.repeat(64)}],version:'14',distribution:'Ubuntu',axes,domain:Array(3).fill([0,1]),patches:input.patches,settings:{inside:[.1,.1,.1],minLevel:1,maxLevel:2,maxCells:20000,boxes:[],layerSettings:{expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1},transitionLayers:2,uniformBackground:false,...config},generationExit:0,checkMeshExit:0,quality:'checks-failed'};
+ const A={...record,settings:{...record.settings,diagnosticStage:'castellated'}};
+ const B={...record,settings:{...record.settings,diagnosticStage:'snapped'}};
+ assert.equal(q.compare(A,B).stageComparison.isolatedPrefixComparison,true);
+ assert.equal(q.compare(A,{...B,settings:{...B.settings,maxCells:20001}}).stageComparison.isolatedPrefixComparison,false);
+ assert.equal(q.compare(A,{...B,quality:'undetermined'}).stageComparison.isolatedPrefixComparison,false);
+ assert.equal(q.compare(A,{...B,generationExit:1}).stageComparison.isolatedPrefixComparison,false);
+ assert.equal(q.compare(A,A).stageComparison.isolatedPrefixComparison,false);
+ assert.deepEqual(q.changes(A,B).map(v=>v.parameter),['diagnosticStage']);
+ const saved={...A,schema:'foamlens/snappy-experiment/1',qualityCertified:false,diagnosticOnly:true,plannedCells:512,finalCells:200,concaveCells:10,qualitySummary:{concaveCells:10},layers:null};
+ const reimport=q.imp(saved);assert.equal(reimport.settings.diagnosticStage,'castellated');
+ assert.throws(()=>q.imp({...saved,layers:[{name:'flSurface_001',target:1,faces:4,averageLayers:1,thicknessM:.1,thicknessPercent:100}]}));
+ assert(q.compare(reimport,B).stageComparison.isolatedPrefixComparison);
+ const payload={axes,patches:input.patches,snappy:{...A.settings,surfaces:[{stlBase64:'data'}]}};
+ const receipt={schema:'foamlens/native-snappy-mesh/1',stagingIsolated:true,originalCaseModified:false,version:'14',distribution:'Ubuntu',plannedCells:512,nativeFinalCells:200,qualityStatus:'checks-failed',stagingInputs:record.source,...q.stage(A.settings)};
+ assert.equal(q.snapshot(receipt,payload).settings.diagnosticStage,'castellated');
+ assert.equal(q.snapshot({...receipt,plannedSnappyStage:'layers'},payload),null);
+ console.log('Exact stage prefix controls, native receipt and isolated A/B comparison PASS');
+}
