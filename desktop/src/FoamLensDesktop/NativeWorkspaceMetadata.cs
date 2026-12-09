@@ -30,7 +30,12 @@ internal sealed class NativeWorkspaceMetadata
     internal sealed record Entry(string Status, string? Token, string? Value);
     private sealed record Envelope(int Schema, string Key, string Token, string? Value, string Sha256);
     private readonly string _root;
-    internal NativeWorkspaceMetadata(string root) => _root = root;
+    private readonly Action? _beforePrimaryPublish;
+    internal NativeWorkspaceMetadata(string root, Action? beforePrimaryPublish = null)
+    {
+        _root = root;
+        _beforePrimaryPublish = beforePrimaryPublish;
+    }
 
     private static bool ObjectProperty(JsonElement root, string name) =>
         root.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Object;
@@ -133,13 +138,71 @@ internal sealed class NativeWorkspaceMetadata
         try
         {
             using var held = Lock();
-            return Kinds.Keys.ToDictionary(k => k, ReadLocked, StringComparer.Ordinal);
+            return Kinds.Keys.ToDictionary(k => k, ReadAndEnsureBackup, StringComparer.Ordinal);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Kinds.Keys.ToDictionary(k => k, _ => new Entry("unavailable", null, null), StringComparer.Ordinal);
         }
     }
+    private static Envelope EnvelopeFor(string key, string token, string? value) =>
+        new(1, key, token, value, Hash(key, token, value));
+
+    private static void PublishVerified(string path, string key, Envelope entry)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(output, entry, Json);
+                output.Flush(flushToDisk: true);
+            }
+            var staged = ReadEnvelope(temporary, key);
+            if (staged?.Token != entry.Token || staged.Value != entry.Value)
+                throw new InvalidDataException("Workspace metadata write verification failed.");
+            // Same-directory publication, never truncate an existing generation.
+            File.Move(temporary, path, overwrite: true);
+            var published = ReadEnvelope(path, key);
+            if (published?.Token != entry.Token || published.Value != entry.Value)
+                throw new InvalidDataException("Workspace metadata publication verification failed.");
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private static void PreserveDamaged(string path, string key)
+    {
+        if (ExistsForRecovery(path) && ReadEnvelope(path, key) is null)
+            File.Copy(path, path + ".damaged-" + Guid.NewGuid().ToString("N"), overwrite: false);
+    }
+
+    private void EnsureBackup(string key, Entry current)
+    {
+        var previousPath = FileFor(key) + ".previous";
+        var previous = ReadEnvelope(previousPath, key);
+        // A durable explicit deletion must not resurrect earlier data if the
+        // primary becomes corrupt. Seed legacy single-copy stores on startup.
+        if (previous is not null && (current.Value is not null || previous.Value is null)) return;
+        PreserveDamaged(previousPath, key);
+        PublishVerified(previousPath, key, EnvelopeFor(key, current.Token!, current.Value));
+    }
+
+    private Entry ReadAndEnsureBackup(string key)
+    {
+        var current = ReadLocked(key);
+        if (current.Status == "current")
+        {
+            try { EnsureBackup(key, current); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Preserve the verified primary, but do not acknowledge a
+                // durable two-copy store when the backup cannot be repaired.
+                return new("unavailable", null, null);
+            }
+        }
+        return current;
+    }
+
     internal Entry Write(string key, string? expected, string? value, bool repair = false)
     {
         if (!Valid(key, value)) throw new InvalidDataException("Unsupported or invalid workspace metadata.");
@@ -151,33 +214,32 @@ internal sealed class NativeWorkspaceMetadata
             throw new InvalidDataException("Workspace metadata has no verified generation.");
         if (!string.Equals(old.Token, expected, StringComparison.Ordinal))
             throw new InvalidOperationException("Workspace metadata changed in another window.");
-        if (old.Status == "current" && old.Value == value) return old;
-        var token = Guid.NewGuid().ToString("N");
-        var e = new Envelope(1, key, token, value, Hash(key, token, value));
-        var path = FileFor(key);
-        var temporary = path + "." + token + ".tmp";
-        try
+        if (old.Status == "current" && old.Value == value)
         {
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(output, e, Json);
-                output.Flush(flushToDisk: true);
-            }
-            if (ReadEnvelope(temporary, key)?.Token != token) throw new InvalidDataException("Workspace metadata write verification failed.");
-            // Explicit repair retains both damaged files before publishing a new
-            // validated generation. Never overwrite them in place or remove them.
-            if (repair)
-            {
-                foreach (var damaged in new[] { path, path + ".previous" })
-                    if (File.Exists(damaged)) File.Copy(damaged, damaged + ".damaged-" + token, overwrite: false);
-            }
-            // Never overwrite the valid previous generation with corrupt current bytes.
-            if (old.Status == "current") File.Replace(temporary, path, path + ".previous");
-            else File.Move(temporary, path, overwrite: true);
-            return new("current", token, value);
+            EnsureBackup(key, old);
+            return old;
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        var token = Guid.NewGuid().ToString("N");
+        var next = EnvelopeFor(key, token, value);
+        var path = FileFor(key);
+        var previousPath = path + ".previous";
+        // Preserve invalid originals before modifying either slot. For a
+        // normal update, reconstruct the last verified generation, rather
+        // than rotating unverified primary bytes into the backup.
+        if (repair || old.Status == "recovered") PreserveDamaged(path, key);
+        PreserveDamaged(previousPath, key);
+        if (value is null || old.Status is "missing" or "corrupt")
+            PublishVerified(previousPath, key, next);
+        else if (old.Status == "current")
+            PublishVerified(previousPath, key, EnvelopeFor(key, old.Token!, old.Value));
+        // A recovered previous generation is already verified and retained.
+        // If publication is interrupted here the old primary or its verified
+        // backup is still present; initial writes recover the staged backup.
+        _beforePrimaryPublish?.Invoke();
+        PublishVerified(path, key, next);
+        return new("current", token, value);
     }
+
     internal static void SelfTest()
     {
         var root = Path.Combine(Path.GetTempPath(), "FoamLens-metadata-test-" + Guid.NewGuid().ToString("N"));
@@ -189,6 +251,25 @@ internal sealed class NativeWorkspaceMetadata
             const string second = "{\"schema\":1,\"activeMode\":\"data\"}";
             if (store.ReadAll()[key].Status != "missing") throw new Exception("Fresh metadata not missing");
             var a = store.Write(key, null, first);
+            var primary = store.FileFor(key);
+            var previous = primary + ".previous";
+            if (ReadEnvelope(previous, key)?.Token != a.Token)
+                throw new Exception("Initial write has no independently verified backup");
+            File.WriteAllText(primary, "corrupt first generation");
+            if (store.ReadAll()[key] is not { Status: "recovered", Value: first })
+                throw new Exception("First generation did not survive primary corruption");
+            a = store.Write(key, a.Token, first);
+            File.Delete(previous);
+            if (store.ReadAll()[key].Value != first || ReadEnvelope(previous, key)?.Token != a.Token)
+                throw new Exception("Legacy single-copy store did not seed a backup");
+            // Interrupted normal promotion must not rotate damaged bytes or
+            // lose the last acknowledged value.
+            var interrupted = new NativeWorkspaceMetadata(Path.Combine(root, "WorkspaceMetadata"),
+                () => throw new IOException("synthetic interrupted publication"));
+            try { interrupted.Write(key, a.Token, second); throw new Exception("Interrupted publication acknowledged"); }
+            catch (IOException) { }
+            if (store.ReadAll()[key].Value != first || ReadEnvelope(previous, key)?.Value != first)
+                throw new Exception("Interrupted normal publication lost last-good metadata");
             var b = store.Write(key, a.Token, second);
             if (store.ReadAll()[key].Value != second || b.Token == a.Token) throw new Exception("Latest generation missing");
             try { store.Write(key, a.Token, first); throw new Exception("Stale write accepted"); } catch (InvalidOperationException) { }
@@ -205,18 +286,36 @@ internal sealed class NativeWorkspaceMetadata
             if (store.ReadAll()[key].Status != "current") throw new Exception("Recovered generation not repaired");
             var removed = store.Write(key, fixedEntry.Token, null);
             if (store.ReadAll()[key].Value is not null || store.ReadAll()[key].Token != removed.Token) throw new Exception("Removal not durable");
+            File.WriteAllText(primary, "corrupt tombstone");
+            if (store.ReadAll()[key] is not { Status: "recovered", Value: null })
+                throw new Exception("Corrupt primary resurrected explicitly removed metadata");
+            removed = store.Write(key, removed.Token, null);
             File.WriteAllText(store.FileFor(key), "corrupt");
             File.WriteAllText(store.FileFor(key) + ".previous", "corrupt");
             if (store.ReadAll()[key].Status != "corrupt") throw new Exception("Double corruption hidden");
             try { store.Write(key, null, first); throw new Exception("Corrupt metadata overwritten"); } catch (InvalidDataException) { }
             var repaired = store.Write(key, null, second, repair: true);
             if (store.ReadAll()[key].Value != second || repaired.Status != "current" ||
-                Directory.EnumerateFiles(Path.GetDirectoryName(store.FileFor(key))!, "*.damaged-*").Count() != 2)
+                ReadEnvelope(previous, key)?.Token != repaired.Token ||
+                Directory.EnumerateFiles(Path.GetDirectoryName(store.FileFor(key))!, "*.damaged-*").Count() < 2)
                 throw new Exception("Explicit repair failed to preserve damaged generations");
             try { store.Write(key, repaired.Token, first, repair: true); throw new Exception("Repair replaced verified data"); } catch (InvalidOperationException) { }
             if (Valid(WorkspaceKey, "{\"format\":\"FoamLens Workspace\",\"schemaVersion\":2,\"ui\":{},\"cases\":[null],\"seriesState\":[],\"findings\":{\"pinned\":[],\"dismissed\":[]},\"phaseMomentum\":{}}"))
                 throw new Exception("Invalid nested workspace accepted");
-            Console.WriteLine("Workspace metadata native self-test PASS (generations, CAS, profile deletion, corruption, tombstone).");
+            // Failure before first primary publish leaves a verified recovery
+            // copy; failure to publish a backup cannot acknowledge a write.
+            const string freshKey = "foamlens.fieldWorkspace.ux.v2";
+            try { interrupted.Write(freshKey, null, "{}"); throw new Exception("Interrupted seed acknowledged"); }
+            catch (IOException) { }
+            if (store.ReadAll()[freshKey] is not { Status: "recovered", Value: "{}" })
+                throw new Exception("Interrupted first publication lost staged backup");
+            var deniedPath = store.FileFor("foamlens.sidebar.sections.v1") + ".previous";
+            Directory.CreateDirectory(deniedPath);
+            try { store.Write("foamlens.sidebar.sections.v1", null, "{}", repair: true); throw new Exception("Backup publication failure acknowledged"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (File.Exists(store.FileFor("foamlens.sidebar.sections.v1")))
+                throw new Exception("Primary published without a verified backup");
+            Console.WriteLine("Workspace metadata native self-test PASS (generations, CAS, profile deletion, corruption, tombstone, first-write recovery, legacy seed, interrupted promotion).");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

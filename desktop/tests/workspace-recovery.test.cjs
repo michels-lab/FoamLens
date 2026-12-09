@@ -311,3 +311,26 @@ async function testFourDistinctRecoveryGenerations(){
  console.log('Four distinct recovery generations survive rollback failure PASS')
 }
 testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});
+
+// Native invariant decimal widths and Unicode Cc controls: reject browser
+// values before mutating the native write queue, not after a rejected CAS.
+{
+  const width='foamlens.granada.analysis-results-width.v1';
+  const category='foamlens.analysis.category.v1';
+  for(const invalid of ['0x20','0b10','0o10','Infinity','1,000','\u00a020','-1','100001','']){
+    const a=setup({[width]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(width,invalid);
+    assert.equal(a.outgoing.length,0);assert(a.win.FoamLensDurableMetadata.status().failed);
+  }
+  for(const valid of ['0',' 125.5 ','1e2','+.5','100000']){
+    const a=setup({[width]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(width,valid);assert.equal(a.outgoing[0].value,valid);
+  }
+  for(const invalid of ['x\u0085','x\u009f','x\u007f','x\n']){
+    const a=setup({[category]:{status:'missing',token:null,value:null}});
+    a.win.localStorage.setItem(category,invalid);assert.equal(a.outgoing.length,0);
+  }
+  const a=setup({[category]:{status:'missing',token:null,value:null}});
+  a.win.localStorage.setItem(category,'Térmico');assert.equal(a.outgoing[0].value,'Térmico');
+  console.log('Native/browser metadata lexical parity PASS');
+}

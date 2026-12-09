@@ -14,8 +14,8 @@
     (!Object.hasOwn(v.phaseMomentum,'userObservations')||Array.isArray(v.phaseMomentum.userObservations)&&v.phaseMomentum.userObservations.every(object));
   const valid=(key,value)=>{
     if(value===null)return true;if(typeof value!=='string'||value.length>4*1024*1024)return false;
-    if(['foamlens.granada.g23.analysis-focus.v1','foamlens.analysis.category.v1'].includes(key))return value.length>0&&value.length<=256&&!/[\x00-\x1f\x7f]/.test(value);
-    if(key==='foamlens.granada.analysis-results-width.v1')return value.trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=100000;
+    if(['foamlens.granada.g23.analysis-focus.v1','foamlens.analysis.category.v1'].includes(key))return value.length>0&&value.length<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(value);
+    if(key==='foamlens.granada.analysis-results-width.v1')return /^[\x09-\x0d ]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[\x09-\x0d ]*$/.test(value)&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=100000;
     try{const v=JSON.parse(value);if(['foamlens.field.viewport.order.v1','foamlens.material.library.v1'].includes(key))return Array.isArray(v);
       if(!object(v))return false;
       if(key==='foamlens.session.v1')return v.schema===1;
