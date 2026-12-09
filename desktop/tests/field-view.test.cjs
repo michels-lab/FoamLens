@@ -776,7 +776,7 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
   assert.equal(list[2].time,0,'Real zero remains valid');
   nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
-  const a=animationSource.indexOf('function vaSelectedFrameIndex('),b=animationSource.indexOf('async function vaExport()',a);
+  const a=animationSource.indexOf('function vaSelectedFrameIndex('),b=animationSource.indexOf('async function vaExport(',a);
   const index=new Function(animationSource.slice(a,b)+';return vaSelectedFrameIndex')();
   assert.equal(index('0',9),0,'Explicit first-frame end must not expand to entire timeline');
   assert.equal(index('',9),9);assert.equal(index('bad',9),9);assert.equal(index('-1',9),9);
@@ -930,7 +930,7 @@ test('cancelled video sessions never deliver partial files or restore a differen
 });
 
 
-test('video bytes must carry the encoder-declared container and termination must be bounded',async()=>{
+;(async()=>{
  const a=animationSource.indexOf('async function vaVerifyMediaContainer('),b=animationSource.indexOf('function vaDelay(',a);
  const api=new Function(animationSource.slice(a,b)+';return {vaVerifyMediaContainer,vaStopAndWait}')();
  const mp4=new Blob([new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109])],{type:'video/mp4'});
@@ -945,11 +945,12 @@ test('video bytes must carry the encoder-declared container and termination must
  await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
  await assert.rejects(()=>api.vaStopAndWait(recorder,new Promise(()=>{}),1),/did not finish/);
  await assert.rejects(()=>api.vaStopAndWait(recorder,Promise.reject(Error('encoder error')),50),/encoder error/);
-});
+ console.log('Video media byte signature and bounded recorder termination PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});
 
 test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
   const start=animationSource.indexOf('function vaReleaseRecordingSession(');
-  const end=animationSource.indexOf('async function vaExport()',start);
+  const end=animationSource.indexOf('async function vaExport(',start);
   assert(start>=0&&end>start,'Recording resource owner must be a real executable function');
   const release=new Function('console',animationSource.slice(start,end)+';return vaReleaseRecordingSession')({warn:()=>{}});
   const events=[],first={readyState:'live',stop(){events.push('track1');this.readyState='ended'}},
