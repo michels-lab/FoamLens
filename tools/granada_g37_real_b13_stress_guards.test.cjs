@@ -211,3 +211,23 @@ test('G62 PR verifies source but never runs native six-cycle job before merge',(
  assert.match(wf,/pull_request:\s*\n\s*branches:\s*\n\s*- main/);
  assert.match(wf,/six-genuine-native-windows-B13:\s*\n\s*if: \$\{\{ github.event_name != 'pull_request' \}\}/);
 });
+
+test('G37 source version binds build, real executable, installer path and final six-cycle receipt',()=>{
+ const guard=(w,p)=>{
+  assert.match(w,/SelectNodes\('\/Project\/PropertyGroup\/Version'\)/);
+  assert.match(w,/\$versions\.Count -ne 1/);
+  assert.match(w,/G37_SOURCE_VERSION=\$v/);
+  assert.match(w,/\/DMyAppVersion=\$v/);
+  assert.match(w,/-SourceVersion \$env:G37_SOURCE_VERSION/);
+  assert.match(w,/\$r\.sourceVersion -cne \$env:G37_SOURCE_VERSION/);
+  assert.match(w,/\$r\.portableFileVersionVerified -ne \$true/);
+  assert.match(p,/\[Parameter\(Mandatory\)\]\[string\]\$SourceVersion/);
+  assert.match(p,/FoamLens-Setup-v\$SourceVersion\.exe/);
+  assert.match(p,/\$numericFileVersion -ceq "\$SourceVersion\.0"/);
+  assert.match(p,/sourceVersion=\$SourceVersion/);
+  assert.doesNotMatch(w+p,/1\.8\.10/);
+ };
+ guard(wf,ps);
+ for(const broken of [wf.replace('/DMyAppVersion=$v','/DMyAppVersion=1.8.10'),wf.replace('-SourceVersion $env:G37_SOURCE_VERSION',''),wf.replace('$r.sourceVersion -cne $env:G37_SOURCE_VERSION','$false')])assert.throws(()=>guard(broken,ps));
+ assert.throws(()=>guard(wf,ps.replace('$numericFileVersion -ceq "$SourceVersion.0"','$true')));
+});
