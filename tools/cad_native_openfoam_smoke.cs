@@ -522,6 +522,18 @@ if(suite!="core"){
   var settings=initial.GetProperty("snappy");
   bool snap=!settings.TryGetProperty("snapEnabled",out var snapFlag)||snapFlag.GetBoolean();
   bool layers=NativeCartesianMesh.RequestedSurfaceLayers(prepared.Input).Count>0;
+  // Test the unmodified prepared background independently of surface
+  // removal, including the determinant-zero conformal-bands scenario.
+  string backgroundName=original+"-prefix-background";
+  await Scenario(backgroundName,async()=>{
+   var dir=await Run(backgroundName,"blockMesh",false,prepared.Input);
+   if(File.ReadAllText(Path.Combine(dir,"system","blockMeshDict"))!=NativeCartesianMesh.Build(prepared.Input).Dictionary)throw new InvalidOperationException("Background dictionary drift");
+   int count=Cells(dir);
+   var log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));
+   string quality=NativeCartesianMesh.QualityStatus(0,log);
+   if(count!=backgroundCells||NativeCartesianMesh.FinalMeshCellCount(0,log)!=count||quality is not ("mesh-ok-reported" or "checks-failed"))throw new InvalidOperationException("Background topology or quality evidence missing");
+   return new{original,stage="background",cells=count,quality,qualityCertified=false,identicalBackgroundDictionary=true};
+  });
   var stages=layers?new[]{"castellated","snapped"}:snap?new[]{"castellated"}:Array.Empty<string>();
   foreach(string stage in stages){
    string name=original+"-prefix-"+stage;

@@ -10,6 +10,7 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -36,6 +37,7 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -177,6 +179,12 @@ jobs:
             node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture" core
             dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
           fi
+      - name: Inspect actual native snappy defect sets with production Mesh Studio parser
+        if: always() && matrix.suite == 'snappy'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: node tools/cad_native_refinement_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
