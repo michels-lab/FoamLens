@@ -289,3 +289,25 @@ async function testBrowserRollbackFailure(){
  console.log('Failed browser rollback preserves original generation, freezes saves and posts no native writes PASS')
 }
 testBrowserRollbackFailure().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testFourDistinctRecoveryGenerations(){
+ const other='foamlens.analysis.category.v1',seed={[key]:{status:'current',token:'a',value:valid('field')},[other]:{status:'current',token:'b',value:'thermal'}};
+ class Storage{constructor(){this.values=new Map([[key,valid('review')],[other,'thermal']])}getItem(k){return this.values.get(k)??null}setItem(k,v){if(this.fail&&(k===other||k===key&&v===valid('data')))throw Error('quota/rollback failure');this.values.set(k,v)}removeItem(k){this.values.delete(k)}}
+ const outgoing=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener(){}}},CustomEvent:class{},dispatchEvent(){},setTimeout};win.top=win;install(seed,win);
+ const api=win.FoamLensDurableMetadata;
+ win.localStorage.setItem(key,valid('data'));assert.equal(outgoing.length,0);
+ win.localStorage.fail=true;
+ const chosen=valid('analysis');
+ assert.equal(await api.importBackup({format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:chosen,[other]:'flow'}}),false);
+ const backup=api.backup();
+ assert.equal(backup.verifiedNativeValues[key],valid('field'));
+ assert.equal(backup.unacknowledgedBrowserValues[key],valid('review'));
+ assert.equal(backup.preImportBrowserValues[key],valid('data'));
+ assert.equal(backup.values[key],chosen);
+ assert.equal(new Set([backup.verifiedNativeValues[key],backup.unacknowledgedBrowserValues[key],backup.preImportBrowserValues[key],backup.values[key]]).size,4);
+ assert.deepEqual(api.previewBackup(backup,'preImportBrowserValues').map(v=>v.key),[key,other]);
+ assert.equal(outgoing.length,0);
+ assert(recovery.includes('preImportBrowserValues'));
+ console.log('Four distinct recovery generations survive rollback failure PASS')
+}
+testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCode=1});

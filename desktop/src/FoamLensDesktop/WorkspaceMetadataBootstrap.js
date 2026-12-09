@@ -77,7 +77,7 @@
     // deletion from a missing key or silently prefer browser over native.
     previewBackup:(payload,generation='values')=>{
       if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||
-        !['values','verifiedNativeValues','unacknowledgedBrowserValues'].includes(generation)||!object(payload[generation]))
+        !['values','verifiedNativeValues','unacknowledgedBrowserValues','preImportBrowserValues'].includes(generation)||!object(payload[generation]))
         throw Error('Invalid FoamLens metadata backup generation.');
       const entries=Object.entries(payload[generation]);
       if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))
@@ -130,9 +130,13 @@
         const s=states.get(key),browser=read.call(storage,key);
         // Keep the original conflicting generation even if later local UI
         // writes changed the browser value. The live copy is in values.
-        const value=s.rollbackOriginal!==undefined?s.rollbackOriginal:s.browserConflict!==undefined?s.browserConflict:browser!==s.value?browser:null;
+        const value=s.browserConflict!==undefined?s.browserConflict:s.rollbackOriginal!==undefined?s.rollbackOriginal:browser!==s.value?browser:null;
         return value!==null&&valid(key,value)?[[key,value]]:[]
-      }))
+      })),
+      // A failed rollback can have FOUR distinct generations. Preserve the
+      // pre-import browser value separately; absence is audit evidence only.
+      preImportBrowserValues:Object.fromEntries(keys.flatMap(key=>{const value=states.get(key).rollbackOriginal;return typeof value==='string'&&valid(key,value)?[[key,value]]:[]})),
+      preImportBrowserMissingKeys:keys.filter(key=>states.get(key).rollbackOriginal===null)
     })
   };
 })
