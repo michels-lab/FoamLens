@@ -39,6 +39,8 @@ function flSessionSnapshot(){
 }
 function flSessionSaveNow(){
   if(flSessionRestoring||flSessionFieldRestoring)return false;
+  // An empty startup must not replace a saved session while its original cases are absent.
+  if(flSessionPending&&!flSessionHasWorkspaceData())return false;
   try{localStorage.setItem(flSessionKey,JSON.stringify(flSessionSnapshot()));return true}catch{return false}
 }
 function flSessionScheduleSave(){

@@ -753,6 +753,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/session-persistence.test.cjs
 
+      - name: Test durable workspace metadata bridge and recovery
+        shell: pwsh
+        run: node desktop/tests/workspace-recovery.test.cjs
+
       - name: Test contextual help and resizable workspace
         shell: pwsh
         run: node desktop/tests/context-help-resize.test.cjs
@@ -821,6 +825,13 @@ jobs:
           dotnet restore desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           dotnet publish desktop/src/FoamLensDesktop/FoamLensDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o artifacts/publish
           Copy-Item artifacts/publish/FoamLens.exe "artifacts/FoamLens-Portable-v$v.exe"
+
+      - name: Run actual packaged native workspace metadata self-test
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path "artifacts/publish/FoamLens.exe").Path
+          $p=Start-Process -FilePath $exe -ArgumentList "--workspace-metadata-self-test" -PassThru -Wait
+          if($p.ExitCode -ne 0){throw "Native durable workspace metadata self-test failed"}
 
       - name: Smoke-test packaged FoamLens executable
         shell: pwsh

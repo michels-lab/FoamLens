@@ -18,6 +18,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--workspace-metadata-self-test", StringComparer.Ordinal))
+        {
+            NativeWorkspaceMetadata.SelfTest();
+            return;
+        }
         if (args.Any(arg => string.Equals(arg, "--temporal-cache-self-test", StringComparison.OrdinalIgnoreCase)))
         {
             NativeTemporalCache.RunSelfTestAsync().GetAwaiter().GetResult();
@@ -78,6 +83,8 @@ internal sealed class FoamLensForm : Form
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _operations = new(StringComparer.Ordinal);
     private long _tokenSequence;
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+    private NativeWorkspaceMetadata? _workspaceMetadata;
+    private string? _workspaceMetadataSmokeRoot;
     private static readonly Uri LatestReleaseApi = new("https://api.github.com/repos/michels-lab/FoamLens/releases/latest");
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private int _updateCheckInProgress;
@@ -218,6 +225,18 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            // Durable metadata lives outside Desktop/WebView2, caches and versioned AppRoot.
+            _workspaceMetadataSmokeRoot = _smokeTest ? Path.Combine(Path.GetTempPath(), "FoamLens-Workspace-Smoke-" + Guid.NewGuid().ToString("N")) : null;
+            var metadataRoot = _workspaceMetadataSmokeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductDataFolder, "WorkspaceMetadata", "v1");
+            _workspaceMetadata = new NativeWorkspaceMetadata(metadataRoot);
+            using (var metadataScript = Assembly.GetExecutingAssembly().GetManifestResourceStream("FoamLens.WorkspaceMetadataBootstrap.js") ?? throw new InvalidOperationException("Embedded workspace metadata bootstrap missing"))
+            using (var reader = new StreamReader(metadataScript))
+            {
+                var bootstrap = await reader.ReadToEndAsync();
+                var seed = JsonSerializer.Serialize(_workspaceMetadata.ReadAll(), _json);
+                await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap + "(" + seed + ",window);");
+            }
+            FormClosed += (_, _) => { if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } } };
             _web.CoreWebView2.ContainsFullScreenElementChanged += (_, _) => SetViewFullscreen(_web.CoreWebView2.ContainsFullScreenElement);
 #if FOAMLENS_DEVELOPER
             // Inject the developer-only auditor at document creation.
@@ -4278,6 +4297,17 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
             requestId = root.TryGetProperty("requestId", out var idNode) ? idNode.GetString() ?? "" : "";
             switch (type)
             {
+                case "workspaceMetadataWrite":
+                    if (!ExternalNavigationPolicy.IsInternalNavigation(e.Source) || !Uri.TryCreate(e.Source, UriKind.Absolute, out var metadataOrigin) || metadataOrigin.AbsolutePath != "/index.html")
+                    { Reply(requestId, false, null, "Untrusted workspace metadata origin."); break; }
+                    try
+                    {
+                        var entry = (_workspaceMetadata ?? throw new InvalidOperationException()).Write(
+                            RequiredString(root, "key"), root.GetProperty("expected").GetString(), root.GetProperty("value").GetString());
+                        Reply(requestId, true, new { entry.Status, entry.Token }, null);
+                    }
+                    catch (Exception) { Reply(requestId, false, null, "Workspace metadata unavailable, invalid, or changed elsewhere. Export a backup before closing."); }
+                    break;
                 case "pickFolder":
                     await PickAndEnumerateFolderAsync(requestId);
                     break;
