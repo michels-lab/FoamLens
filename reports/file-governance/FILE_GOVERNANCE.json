@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 599,
-  "classified_files_total": 595,
-  "docs_content_inspected": 170,
+  "tracked_files_total": 600,
+  "classified_files_total": 596,
+  "docs_content_inspected": 171,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 162,
+    "document": 163,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "d05360d7fca56a1a24bd745b7792010640a071d81b51ab6672afa251a519ddd2",
+  "inventory_fingerprint": "0090c85753f6314d8bd0684e5ff8931b66aee18402d5977ead9d86f7d8072f3b",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -413,7 +413,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "d97e2695526913518c22cf83f6b1e0687ab8cc17"
+      "blob": "f769830bc247d354a8038350bba6f94630eaeb0b"
     },
     {
       "path": ".github/workflows/granada-g39-findings-integrity.yml",
@@ -609,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "00e978760784cf186b9761cf2be2be57b2247538"
+      "blob": "151fcb77084b9ab2be7c40706a8bfdc57422742c"
     },
     {
       "path": ".michelslab/project.yml",
@@ -651,7 +651,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "9d64f94674e95b82ff7902a8833737aa17c71f6b"
+      "blob": "d69a615dc595557c57e72a57b01e02f763faffaf"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -847,7 +847,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "1c2e4467c303ccbc1d8e4b1b701fe38cd5e4e7ca"
+      "blob": "f312ae1cdf8b5b83b5b7459ba1d406ea96d6b35f"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -2009,7 +2009,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "61078d4d404a5faf6baed704ea0a6236895ea417"
+      "blob": "ac95acb49a41dc0cd72db5f05632fce17e80d183"
     },
     {
       "path": "desktop/tests/section-ownership.test.cjs",
@@ -2317,7 +2317,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "68b021e5fdc7667109fc476afbef813c0337288b"
+      "blob": "208fd2937015b91142f5c2011b82989047243406"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3055,6 +3055,13 @@
       "blob": "d048a7cf4fee6197b2c1036adad317b5c43f9445"
     },
     {
+      "path": "docs/GRANADA_VISIBLE_SERIES_CSV_2026-12-08.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "04bbb91b5e3f2a829f3d2430448ed2da43a98450"
+    },
+    {
       "path": "docs/GRANADA_VOLUME_RESAMPLE_2026-11-27.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -3136,7 +3143,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a3c829df93a56fd099cd9a718bf20ce329d1b99b"
+      "blob": "8faa8d7159d4e0f5c479d4d24e1272510116657b"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3367,7 +3374,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "1090ebd553e53137724a5986ac58cf9cc5cf0f64"
+      "blob": "986a4e77649df13276c1db623c5a335ae442aff0"
     },
     {
       "path": "store/AppxManifest.template.xml",
