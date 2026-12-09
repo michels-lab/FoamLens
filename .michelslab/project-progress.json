@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Actual Windows Setup/Portable 4K/8K/custom PNG output PASS in #417; combined #415/#416 Windows PASS; inherited strict CAD red blocks #417 merge; #418 print density and temporary HD raster lifetime in QA",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/418",
-  "source_head_sha": "0732e7d985c9c90c37377b142209390882293ae7",
+  "phase": "Selected-series reproducible foamLog axis/source fidelity #419 implemented, 22 direct V8 checks PASS, exact CI pending; #418 3/4 workflows PASS, Windows pending; #417 native HD PASS but strict CAD red",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/419",
+  "source_head_sha": "ad2899b592d3af2d7c0bfa3e5770c7420963cd0d",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,16 +161,16 @@
       ]
     }
   ],
-  "next_step": "Complete exact #418 CI; combined #415/#416 Windows is PASS; preserve #417 actual HD evidence but resolve inherited strict CAD gate before merge, coordinate overlapping test hunks. Pursue a genuinely different meshing strategy rather than repeating equivalent native runs. Refresh master audit when actual workflow dispatch available. Official stable only after applicable gates; human visual review post-release, original B14/C14 and physical acceptance separate. Store paused.",
-  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. #417 exact Windows 48193349767 SUCCESS; job 147928020317 logs both actual Setup and Portable 3840x2160 (3897765 bytes), 7680x4320 (9251391 bytes), 2160x3000 (1769523 bytes) with valid=true, panelEvidence=true, restored=true and 57600 opaque sampled pixels per image. 6 native rendered/decoded PNGs, not actual owner data or human visual review. #417 all workflows 12/13 PASS, 1 failed, 0 pending; CAD 48193349872 native Foundation 13/14 strict snappy failure inherited from baseline, core PASS, no relaxed gates or merge. #416 combined 48192577233 PASS; #415/#416 combined 48192671928 completed/success. #418 17 direct V8 byte-slice Blob adapter assertions and syntax PASS, actual CI 2/4 PASS, 0 failed, 2 pending; no measured memory improvement or native print acceptance yet. Prior 2x2 malformed test fixture replaced with independently encoded valid PNG. Live master report stale 23:48:05Z; #129 merged but no report refresh. No new release or owner CFD/physical acceptance.",
+  "next_step": "Complete exact #418 Windows and #419 G38/Windows/other CI, reconcile against main and merge only after applicable gates. #417 actual native HD PNG evidence retained; strict native Foundation 13/14 CAD failure remains unresolved, coordinate #417/#418 test hunks and #386/#405 CAD ownership. No new release, no original case or owner physical acceptance. Store paused.",
+  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. #417 exact Windows 48193349767 SUCCESS; job 147928020317 logs both actual Setup and Portable 3840x2160 (3897765 bytes), 7680x4320 (9251391 bytes), 2160x3000 (1769523 bytes) with valid=true, panelEvidence=true, restored=true and 57600 opaque sampled pixels per image. 6 native rendered/decoded PNGs, not actual owner data or human visual review. #417 all workflows 12/13 PASS, 1 failed, 0 pending; CAD 48193349872 native Foundation 13/14 strict snappy failure inherited from baseline, core PASS, no relaxed gates or merge. #416 combined 48192577233 PASS; #415/#416 combined 48192671928 completed/success. #418 17 direct V8 byte-slice Blob adapter assertions and syntax PASS, actual CI 2/4 PASS, 0 failed, 2 pending; no measured memory improvement or native print acceptance yet. Prior 2x2 malformed test fixture replaced with independently encoded valid PNG. Live master report stale 23:48:05Z; #129 merged but no report refresh. No new release or owner CFD/physical acceptance.\n8/15 unchanged (53% rounded, 53.3% exact). #419 actual previous source mislabels subiteration 3 as physical time 3 s when selected physical time is 20 s; current-view selection, explicit log evolution time/subiteration schema, source ordinal and typed-array coverage/probe provenance fixed; 22 direct V8 checks PASS (six new), syntax PASS, exact CI pending. #418 3/4 CI PASS, Windows running, QuickCup job PASS. #417 12/13 CI PASS, strict CAD red; #386/#405 remain open. 4→5 open PRs, 1 new scoped export candidate, 0 merged/closed, 1 draft, 0 stacked; no active FoamLens claim observed, no overlapping source/test files; no claim fabricated. No release or original data mutation.",
   "last_granada": {
     "as_of": "2026-12-08",
     "progress_before": 53,
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "source_code_sha": "4fa72ba427d71b20003267e4804ade76ad39229c",
-    "scope": "Actual high-resolution Windows figure acceptance, print density metadata and temporary raster lifecycle",
+    "source_code_sha": "410eb2cb0aa177cd5a47baaf9ad48dae85988f9a",
+    "scope": "Selected-series scientific export source and axis fidelity; HD/CAD convergence",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -331,9 +331,16 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48195035512",
       "https://github.com/michels-lab/FoamLens/actions/runs/48195035558",
       "https://github.com/michels-lab/FoamLens/actions/runs/48195035551",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48195035523"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48195035523",
+      "https://github.com/michels-lab/FoamLens/pull/419",
+      "https://github.com/michels-lab/FoamLens/commit/ad2899b592d3af2d7c0bfa3e5770c7420963cd0d",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48196310846",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48196310925",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48196310973",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48196310987",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48196311091"
     ],
-    "pending": "Complete exact #418 CI; combined #415/#416 Windows is PASS; preserve #417 actual HD evidence but resolve inherited strict CAD gate before merge, coordinate overlapping test hunks. Pursue a genuinely different meshing strategy rather than repeating equivalent native runs. Refresh master audit when actual workflow dispatch available. Official stable only after applicable gates; human visual review post-release, original B14/C14 and physical acceptance separate. Store paused."
+    "pending": "Complete exact #418 Windows and #419 G38/Windows/other CI, reconcile against main and merge only after applicable gates. #417 actual native HD PNG evidence retained; strict native Foundation 13/14 CAD failure remains unresolved, coordinate #417/#418 test hunks and #386/#405 CAD ownership. No new release, no original case or owner physical acceptance. Store paused."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
