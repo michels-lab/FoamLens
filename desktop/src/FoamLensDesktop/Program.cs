@@ -2768,10 +2768,32 @@ internal sealed class FoamLensForm : Form
                         multiApi.open();
                         const hdPreset=document.getElementById('mePreset'),hdCustomWidth=document.getElementById('meCustomWidth'),hdCustomHeight=document.getElementById('meCustomHeight');
                         if(!hdPreset||!hdCustomWidth||!hdCustomHeight)throw new Error('Custom figure controls unavailable.');
-                        const hdOriginalControls=[hdPreset.value,hdCustomWidth.value,hdCustomHeight.value];
+                        const hdDpi=document.getElementById('meMultiPrintDpi');
+                        if(!hdDpi||typeof multiApi.encodePng!=='function')throw new Error('Print density controls or shared PNG encoder unavailable.');
+                        const hdOriginalControls=[hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value];
+                        // Independently inspect actual encoded pHYs; do not use the encoder's own verifier.
+                        const hdReadDensity=async blob=>{
+                          let pos=8,count=0,ppm=null;
+                          while(pos+12<=blob.size){
+                            const d=new DataView(await blob.slice(pos,pos+8).arrayBuffer()),len=d.getUint32(0),type=d.getUint32(4);
+                            if(pos+12+len>blob.size)throw new Error('Truncated PNG chunk');
+                            if(type===0x49444154)break;
+                            if(type===0x70485973){
+                              if(len!==9)throw new Error('Invalid native pHYs length');
+                              const b=new DataView(await blob.slice(pos+8,pos+17).arrayBuffer());
+                              if(b.getUint32(0)!==b.getUint32(4)||b.getUint8(8)!==1)throw new Error('Invalid native pHYs unit or axes');
+                              count++;ppm=b.getUint32(0);
+                            }
+                            pos+=12+len;
+                          }
+                          if(count!==1)throw new Error('Expected one native print-density chunk');
+                          return ppm
+                        };
+                        const hdPhoto300=await multiApi.capturePhoto('A',640,'white',{scale:true,time:true,axes:true,printDpi:300});
+                        if(await hdReadDensity(hdPhoto300.blob)!==11811)throw new Error('Actual individual PNG print density mismatch');
                         try{
                           for(const spec of [{key:'4k',w:3840,h:2160},{key:'8k',w:7680,h:4320},{key:'custom',w:2160,h:3000}]){
-                            hdPreset.value=spec.key;hdCustomWidth.value=String(spec.w);hdCustomHeight.value=String(spec.h);
+                            hdPreset.value=spec.key;hdCustomWidth.value=String(spec.w);hdCustomHeight.value=String(spec.h);const dpi=spec.key==='8k'?600:300;hdDpi.value=String(dpi);hdDpi.dispatchEvent(new Event('input',{bubbles:true}));
                             hdPreset.dispatchEvent(new Event('input',{bubbles:true}));hdCustomWidth.dispatchEvent(new Event('input',{bubbles:true}));hdCustomHeight.dispatchEvent(new Event('input',{bubbles:true}));
                             const sizeText=document.getElementById('meSizeNote')?.textContent||'';
                             const figure=await multiApi.compose(hdFigureSources,{layout:{cols:2,rows:1},annotations:{scale:true,time:true,axes:true}});
@@ -2786,7 +2808,8 @@ internal sealed class FoamLensForm : Form
                                   Math.abs(r.width-r.height*r.viewportAspect)<=Math.max(1,r.viewportAspect)+1e-8&&
                                   r.annotations?.scale===true&&r.annotations?.time===true&&r.annotations?.axes===true&&r.annotations.scales?.length>0;
                               });
-                              const blob=await new Promise((resolve,reject)=>actual.toBlob(b=>b?resolve(b):reject(new Error('HD PNG encoding failed')),'image/png'));
+                              const blob=await multiApi.encodePng(actual,hdDpi.value);
+                              const printDensityPpm=await hdReadDensity(blob),printDensityValid=printDensityPpm===Math.round(dpi/0.0254)&&sizeText.includes(dpi+' dpi');
                               const header=new DataView(await blob.slice(0,24).arrayBuffer());
                               decoded=await createImageBitmap(blob);
                               const decodedExact=header.getUint32(0)===0x89504e47&&header.getUint32(4)===0x0d0a1a0a&&header.getUint32(12)===0x49484452&&header.getUint32(16)===spec.w&&header.getUint32(20)===spec.h&&decoded.width===spec.w&&decoded.height===spec.h;
@@ -2800,15 +2823,15 @@ internal sealed class FoamLensForm : Form
                                 if(Math.min(rgba[at],rgba[at+1],rgba[at+2])<225){if(x<160)left++;else right++}
                               }
                               const restored=hdFigureOriginal.every(d=>{const c=document.getElementById(d.canvasId);return c.width===d.width&&c.height===d.height});
-                              const valid=!!(exact&&panelEvidence&&decodedExact&&left>100&&right>100&&opaque===320*180&&restored&&blob.size>100);
-                              hdFigureEvidence.push({key:spec.key,width:decoded.width,height:decoded.height,bytes:blob.size,leftNonWhite:left,rightNonWhite:right,opaque,restored,panelEvidence:!!panelEvidence,valid});
+                              const valid=!!(exact&&panelEvidence&&decodedExact&&printDensityValid&&left>100&&right>100&&opaque===320*180&&restored&&blob.size>100);
+                              hdFigureEvidence.push({key:spec.key,width:decoded.width,height:decoded.height,bytes:blob.size,printDpi:dpi,printDensityPpm,printDensityValid,leftNonWhite:left,rightNonWhite:right,opaque,restored,panelEvidence:!!panelEvidence,valid});
                               check.width=check.height=1;
                               if(!valid)throw new Error('Actual HD figure verification failed: '+JSON.stringify(hdFigureEvidence.at(-1)));
                             }finally{decoded?.close();figure.canvas.width=figure.canvas.height=1}
                             await new Promise(resolve=>requestAnimationFrame(resolve));
                           }
                         }finally{
-                          [hdPreset.value,hdCustomWidth.value,hdCustomHeight.value]=hdOriginalControls;
+                          [hdPreset.value,hdCustomWidth.value,hdCustomHeight.value,hdDpi.value]=hdOriginalControls;
                           hdPreset.dispatchEvent(new Event('input',{bubbles:true}));multiApi.close();
                         }
                         const hdFiguresValid=hdFigureEvidence.length===3&&hdFigureEvidence.every(r=>r.valid);

@@ -906,6 +906,13 @@ test('video export locks original case, region, association, field, component an
  const delta=[{key:'difference',canvasId:'delta',fieldName:'T − T',component:'signed difference'}];
  const d1={primary:identities.primary,comparison:identities.view2,mode:'signed'},d2={...d1,comparison:{...d1.comparison,caseId:3}};
  assert(!api.vaSameSourcePlan(api.vaBuildSourcePlan(delta,()=>d1),api.vaBuildSourcePlan(delta,()=>d2)));
+ const region=new Map([['metal',{visible:true,field:'T',storage:'volume',component:'value',opacity:1,palette:'viridis'}],['mold',{visible:true,field:'T',storage:'volume',component:'value',opacity:.48,palette:'turbo'}]]);
+ const original=api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>region);
+ assert(api.vaSameSourcePlan(original,api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>new Map([...region].reverse()))));
+ for(const patch of [{visible:false},{field:'U'},{storage:'surface'},{component:'x'},{opacity:.3},{palette:'coolwarm'}]){
+  const changed=new Map(region);changed.set('mold',{...region.get('mold'),...patch});
+  assert(!api.vaSameSourcePlan(original,api.vaBuildSourcePlan(descriptors,k=>identities[k],()=>changed)));
+ }
 });
 test('cancelled video sessions never deliver partial files or restore a different source selection',()=>{
  const a=animationSource.indexOf('function vaCheckSession('),b=animationSource.indexOf('function vaAccumulateRanges(',a);
@@ -994,6 +1001,9 @@ test('OpenFOAM video frame provenance distinguishes measured, missing, hidden an
   scene.layers.set('mold',{...original,sourceTime:7});
   assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(9.8,{...main,time:0},scene,'metal'),/Primary field frame/);
+  assert.throws(()=>capture(9.8,{...main,time:9.8+1e-11},scene,'metal'),/Primary field frame/);
+  scene.layers.set('mold',{...original,sourceTime:9.8+1e-11});
+  assert.throws(()=>capture(9.8,main,scene,'metal'),/time mismatch/);
   assert.throws(()=>capture(null,main,scene,'metal'),/Missing physical time/);
   assert(animationSource.includes('physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map'),
     'One provenance record per encoded frame is required');
