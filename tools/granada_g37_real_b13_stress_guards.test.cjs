@@ -29,7 +29,7 @@ function guarded(p,c,w){
  assert.match(p,/originalProductReleaseReady=\$false/,'no false stable release');
  assert.match(w,/run-id: \$\{\{ env\.G37_B13_FIXTURE_RUN_ID \}\}/,'must download independently produced source-verified B13 artifact');
  assert.match(w,/\$sourceJobs\.Count -ne 1/,'original QuickCup builder must complete successfully');
- assert.match(w,/\$matches\.Count -ne 1/,'artifact must be unique, real and unexpired');
+ assert.match(w,/\$fixtureArtifacts\.Count -ne 1/,'artifact must be unique, real and unexpired');
  assert.doesNotMatch(w,/run-id:\s*\d+/,'no permanently pinned expiring artifact run id');
  assert.match(w,/QuickCup-MultiCase-Windows-runtime/,'real 407 MB original B13 fixture');
  assert.match(w,/actions: read/,'read-only artifact permission');
@@ -182,7 +182,7 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
   assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=/);
   assert.match(w,/G37_B13_FIXTURE_DIGEST=/);
   assert.match(w,/\$sourceJobs\.Count -ne 1/);
-  assert.match(w,/\$matches\.Count -ne 1/);
+  assert.match(w,/\$fixtureArtifacts\.Count -ne 1/);
   assert.match(w,/if\(-not \$resolved\)\{throw 'G62:/);
   assert.doesNotMatch(w,/run-id:\s*\d+/);
  };
@@ -193,7 +193,7 @@ test('G62 fixture resolver fails closed on missing source provenance',()=>{
   wf.replace('$artifactList.total_count -ne @($artifactList.artifacts).Count','$false'),
   wf.replace('$jobs.total_count -ne @($jobs.jobs).Count','$false'),
   wf.replace('$sourceJobs.Count -ne 1','$false'),
-  wf.replace('$matches.Count -ne 1','$false'),
+  wf.replace('$fixtureArtifacts.Count -ne 1','$false'),
   wf.replace('if(-not $resolved){throw','if($false){throw'),
   wf.replace('run-id: $'+'{{ env.G37_B13_FIXTURE_RUN_ID }}','run-id: 40439636990')
  ])assert.throws(()=>guard(broken));
@@ -229,7 +229,60 @@ test('independent original fixture metadata stays bound through the sanitized ac
   assert.ok(ps.includes(field+'=$env:'+env));
   assert.ok(wf.includes('$r.'+field+' -cne $env:'+env));
  }
- assert.match(wf,/\$matches\.Count -ne 1/);
+ assert.match(wf,/\$fixtureArtifacts\.Count -ne 1/);
  assert.match(wf,/\$artifact\.expired -ne \$false/);
  assert.match(ps,/not a claim of independently hashing the ZIP/);
+});
+
+test('G37 artifact receipt uses the selected record, never PowerShell automatic Matches, and downloads by exact artifact ID',()=>{
+ const guard=w=>{
+  assert.doesNotMatch(w,/\$matches\b/i);
+  assert.match(w,/\$artifact=\$fixtureArtifacts\[0\]/);
+  assert.match(w,/G37_B13_FIXTURE_ARTIFACT_ID=\$\(\$artifact\.id\)/);
+  assert.match(w,/G37_B13_FIXTURE_DIGEST=\$\(\$artifact\.digest\)/);
+  const retrieve=w.split('name: Retrieve provenance-checked REAL original B13 metal and mold fixture')[1].split('name: Fail closed')[0];
+  assert.match(retrieve,/artifact-ids: \$\{\{ env\.G37_B13_FIXTURE_ARTIFACT_ID \}\}/);
+  assert.doesNotMatch(retrieve,/\n\s+name: QuickCup-MultiCase-Windows-runtime/);
+ };
+ const resolver=wf.slice(wf.indexOf('      - name: Resolve independently generated'));
+ guard(resolver);
+ for(const broken of [
+  resolver.replaceAll('$fixtureArtifacts','$matches'),
+  resolver.replace('$($artifact.id)','$($fixtureArtifacts[0].id)'),
+  resolver.replace('$($artifact.digest)','$($fixtureArtifacts[0].digest)'),
+  resolver.replace('artifact-ids: $'+'{{ env.G37_B13_FIXTURE_ARTIFACT_ID }}','name: QuickCup-MultiCase-Windows-runtime')
+ ])assert.throws(()=>guard(broken));
+ assert.match(wf,/ScriptBlock|scriptblock/);
+ assert.match(wf,/regression did not reproduce the old Matches collision/);
+});
+
+test('final native acceptance requires six distinct case-sensitive mode/cycle pairs with real booleans and exact numerical witness',()=>{
+ const guard=w=>{
+  const block=w.split('# BEGIN G37 exact cycle receipt block (executed by PowerShell regression)')[1]?.split('# END G37 exact cycle receipt block')[0]||'';
+  assert.match(block,/foreach\(\$mode in @\('portable','installed'\)\)/);
+  assert.match(block,/foreach\(\$cycle in 1\.\.3\)/);
+  assert.match(block,/\$_.mode -ceq \$mode -and \(\$_.cycle -is \[int\] -or \$_.cycle -is \[long\]\) -and \$_.cycle -eq \$cycle/);
+  assert.match(block,/\$cycleRecords.Count -ne 1/);
+  assert.match(block,/\$record\.\$flag -isnot \[bool\] -or -not \$record\.\$flag/);
+  for(const flag of ['originalProductNativeExit','measuredB13MetalAndMoldOriginalSource','originalTimeSeriesWideAndCompactScreenshots','realFieldPlayWide1140AndCompact640','bothOriginalWebView2FieldPng','sourceAndPngEvidencePassed','originalMetalMoldShaUnchangedPerStart','originalFieldWideAndCompactPngCrcDecoded'])assert.ok(block.includes("'"+flag+"'"));
+  assert.match(block,/\$expectedNumeric=\(\$mode -ceq 'portable' -and \$cycle -eq 1\)/);
+  assert.match(block,/\$record.originalB13TwoRegionTimeSeriesNumbersVerified -isnot \[bool\] -or \$record.originalB13TwoRegionTimeSeriesNumbersVerified -ne \$expectedNumeric/);
+ };
+ guard(wf);
+ for(const broken of [
+  wf.replace('$cycleRecords.Count -ne 1','$false'),
+  wf.replace('$_.mode -ceq $mode','$_.mode -eq $mode'),
+  wf.replace('($_.cycle -is [int] -or $_.cycle -is [long]) -and ',''),
+  wf.replace('$record.$flag -isnot [bool] -or ',''),
+  wf.replace("$expectedNumeric=($mode -ceq 'portable' -and $cycle -eq 1)","$expectedNumeric=$true"),
+  wf.replace("'realFieldPlayWide1140AndCompact640',","")
+ ])assert.throws(()=>guard(broken));
+ assert.match(wf,/malformed native cycle receipt accepted/);
+});
+
+// Download-by-ID otherwise nests even one archive under its artifact name.
+test('G37 exact-ID extraction keeps the verified fixture at the runtime root',()=>{
+ const retrieve=wf.split('name: Retrieve provenance-checked REAL original B13 metal and mold fixture')[1].split('name: Fail closed')[0];
+ const guard=w=>{assert.match(w,/artifact-ids: \$\{\{ env\.G37_B13_FIXTURE_ARTIFACT_ID \}\}/);assert.match(w,/merge-multiple: true/);assert.match(w,/path: quickcup-runtime-fixture/)};
+ guard(retrieve);assert.throws(()=>guard(retrieve.replace('merge-multiple: true','merge-multiple: false')));
 });
