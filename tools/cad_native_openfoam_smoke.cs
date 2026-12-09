@@ -682,20 +682,29 @@ if(suite!="core"&&args.Length>3){
 // another thickness sweep, change ONLY the background axes. The cube and
 // retained point are identical to the failed advanced case, the 20k budget
 // stays, and all original strict cases above remain mandatory.
-if(suite!="core"&&args.Length>3)await Scenario("snappy-advanced-uniform-layer-control",async()=>{
+if(suite!="core"&&args.Length>3)foreach(bool targetControl in new[]{false,true}){
+ string scenario=targetControl?"snappy-advanced-uniform-target-control":"snappy-advanced-uniform-layer-control";
+ await Scenario(scenario,async()=>{
  using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
  ValidateRecoveryManifest(manifest.RootElement);
  var row=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small");
- var baseline=row.GetProperty("payload");var uniform=row.GetProperty("uniformLayerControl");var cfg=uniform.GetProperty("payload");
- if(uniform.GetProperty("background").GetInt64()!=13824||uniform.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=12096||uniform.GetProperty("expectedRetainedVolume").GetDouble()!=.875||uniform.GetProperty("localResolutionEquivalent").GetBoolean())throw new InvalidOperationException("Production uniform planner evidence mismatch");
+ var baseline=row.GetProperty("payload");var uniform=row.GetProperty(targetControl?"uniformTargetControl":"uniformLayerControl");var cfg=uniform.GetProperty("payload");
+ long expectedBackground=targetControl?32768:13824,expectedRetained=targetControl?28672:12096;
+ if(uniform.GetProperty("background").GetInt64()!=expectedBackground||uniform.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=expectedRetained||uniform.GetProperty("expectedRetainedVolume").GetDouble()!=.875||uniform.GetProperty("localResolutionEquivalent").GetBoolean())throw new InvalidOperationException("Production uniform planner evidence mismatch");
+ if(uniform.GetProperty("projectedResolution").GetProperty("notCoarserThanProjectedTargets").GetBoolean()!=targetControl)throw new InvalidOperationException("Uniform nominal target receipt mismatch");
  var background=NativeCartesianMesh.Build(cfg).Cells;
  var (before,source)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
  var (after,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);
- if(background!=13824||before!=after||source.Count!=surfaces.Count||source.Any(v=>!surfaces.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
-    cfg.GetProperty("snappy").GetRawText()!=baseline.GetProperty("snappy").GetRawText()&&
-    !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(cfg.GetProperty("snappy").GetRawText()),System.Text.Json.Nodes.JsonNode.Parse(baseline.GetProperty("snappy").GetRawText())))
+ var expectedSettings=System.Text.Json.Nodes.JsonNode.Parse(baseline.GetProperty("snappy").GetRawText())!;
+ if(targetControl){
+  if(uniform.GetProperty("explicitBudget").GetInt32()!=40000||baseline.GetProperty("snappy").GetProperty("maxCells").GetInt32()!=20000)throw new InvalidOperationException("Explicit diagnostic budget mismatch");
+  expectedSettings["maxCells"]=40000;
+  before=before.Replace("maxLocalCells 20000; maxGlobalCells 20000;","maxLocalCells 40000; maxGlobalCells 40000;",StringComparison.Ordinal);
+ }
+ if(background!=expectedBackground||before!=after||source.Count!=surfaces.Count||source.Any(v=>!surfaces.TryGetValue(v.Key,out var bytes)||!v.Value.SequenceEqual(bytes))||
+    !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(cfg.GetProperty("snappy").GetRawText()),expectedSettings))
   throw new InvalidOperationException("Uniform layer diagnostic changed more than background axes");
- var dir=await Run("snappy-advanced-uniform-layer-control","snappyHexMesh",false,cfg);
+ var dir=await Run(scenario,"snappyHexMesh",false,cfg);
  int cells=Cells(dir);
  string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log")),generation=File.ReadAllText(Path.Combine(dir,"generation.log"));
  string quality=NativeCartesianMesh.QualityStatus(0,log);
@@ -722,13 +731,15 @@ if(suite!="core"&&args.Length>3)await Scenario("snappy-advanced-uniform-layer-co
  double volume=volumes.Sum(),patchArea=areas.Skip(start).Take(faceCount).Sum();
  bool geometryPreserved=Math.Abs(volume-.875)<=1e-8&&Math.Abs(patchArea-1.5)<=1e-8;
  bool positive=layers.Values.All(v=>v.AverageLayers>0&&v.ThicknessM>0);
- var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=true,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
- Console.WriteLine("UNIFORM_LAYER_CONTROL "+JsonSerializer.Serialize(evidence));
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl,explicitBudget=targetControl?40000:20000,nominalTargetsNotCoarser=targetControl,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ Console.WriteLine((targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
  File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
  // Diagnostic negative is useful; never turns the original strict gate green.
  if(!geometryPreserved)throw new InvalidOperationException("Uniform control changed analytic retained geometry");
+ if(targetControl&&(quality!="mesh-ok-reported"||!positive))throw new InvalidOperationException("Finer nominal target control failed strict quality or positive layer extrusion");
  return evidence;
 });
+}
 
 // Independent multi-patch uniform control from production planner. Preserve
 // original strict tests and exact original CAD/point. No local equivalence.

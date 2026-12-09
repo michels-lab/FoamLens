@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const src=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'),'utf8');
 const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
 assert(a>=0&&b>a);
-const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
+const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,suggestTarget:cmbSuggestUniformTargetCounts,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
@@ -61,7 +61,15 @@ for(const q of [
  const advanced={...adv,snapEnabled:true,boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{...baseline.payload.snappy.layerSettings}};
  const v=api.uniform(input,stl,cfg,advanced,[24,24,24]);assert(v.nativeEligible);assert.equal(v.plan.cellCount,13824);assert.equal(v.expectedRetainedBeforeLayers,12096);assert.equal(v.expectedRetainedVolume,.875);assert.equal(v.localResolutionEquivalent,false);
  const payload={...api.native(v.plan,version),snappy:{...v.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};assert.deepEqual(payload.snappy,baseline.payload.snappy);
- baseline.uniformLayerControl={payload,background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,localResolutionEquivalent:false};
+ baseline.uniformLayerControl={payload,background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,localResolutionEquivalent:false,projectedResolution:v.projectedResolution};
+ assert.equal(v.projectedResolution.notCoarserThanProjectedTargets,false);
+ assert.throws(()=>api.suggestTarget(input,stl,cfg,advanced,[24,24,24]),/explicit native budget/);
+ // Explicit separate budget, not a change to the original 20k case.
+ const fine=api.suggestTarget(input,stl,{...cfg,maxCells:40000},advanced,[24,24,24]);
+ assert.deepEqual(fine.counts,[32,32,32]);assert.equal(fine.plan.cellCount,32768);assert.equal(fine.expectedRetainedBeforeLayers,28672);assert(fine.projectedResolution.notCoarserThanProjectedTargets);
+ const finePayload={...api.native(fine.plan,version),snappy:{...fine.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};
+ assert.deepEqual(finePayload.snappy,{...payload.snappy,maxCells:40000});
+ baseline.uniformTargetControl={payload:finePayload,background:fine.plan.cellCount,expectedRetainedBeforeLayers:fine.expectedRetainedBeforeLayers,expectedRetainedVolume:fine.expectedRetainedVolume,localResolutionEquivalent:false,projectedResolution:fine.projectedResolution,explicitBudget:40000};
 }
 // New multi-patch control: same original CAD bytes and retained point,
 // explicitly add absolute layer requests to the original multi case.
