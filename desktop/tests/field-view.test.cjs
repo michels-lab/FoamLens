@@ -781,7 +781,7 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.equal(index('0',9),0,'Explicit first-frame end must not expand to entire timeline');
   assert.equal(index('',9),9);assert.equal(index('bad',9),9);assert.equal(index('-1',9),9);
   assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
-  assert(animationSource.includes('sourceTime:Number.isFinite(d.time)?d.time:null'),'Unknown view time cannot be serialized as zero');
+  assert(animationSource.includes('sourceTime:supports[k].sourceTime'),'Unknown or derived view time cannot be serialized as a measured timestamp');
 });
 
 test('Field View exposes explicit 3D navigation presets and an interactive XYZ gizmo',()=>{
@@ -3003,4 +3003,26 @@ test('Video range and receipt never turn missing physical values into zero or ex
  assert.equal(api.vaPublicCaseId('case-1'),'case-1');assert.equal(api.vaPublicCaseId(0),0);
  assert.deepStrictEqual(api.vaPublicIdentity({primary:{caseId:'/private/case',region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'}),{primary:{caseId:null,region:'metal',association:'volume'},comparison:{caseId:'case-2',region:'fluid',association:'point'},mode:'signed'});
  assert.equal(api.vaFrameEvidence(0,{time:0,fieldName:'T'},{caseId:'/private/case',choices:new Map(),layers:new Map()},'metal').caseId,null);
+});
+
+test('Video time provenance distinguishes original, nearest, interpolated, independent and derived values',()=>{
+ const a=animationSource.indexOf('function vaFrameTimeSupport('),b=animationSource.indexOf('function vaTimeSupports(',a);
+ const support=new Function(animationSource.slice(a,b)+';return vaFrameTimeSupport')();
+ const near={linked:true,mode:'nearest',fixedTime:null},interp={linked:true,mode:'interpolate',fixedTime:null},independent={linked:false,mode:'nearest',fixedTime:4};
+ const native=support('primary',0,0);assert.equal(native.sourceTime,0);assert.equal(native.basis,'native');
+ const n=support('view2',3,4,near,{ok:true,time:3,exact:false});assert.equal(n.basis,'nearest');assert.equal(n.sourceTime,3);assert.equal(n.delta,-1);
+ const i=support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5});assert.equal(i.basis,'interpolated');assert.equal(i.sourceTime,null);assert.deepStrictEqual(i.sourceTimes,[2,6]);assert.equal(i.weight,.5);
+ const fixed=support('view3',4,8,independent,{ok:true,time:4,exact:true});assert.equal(fixed.independent,true);assert.equal(fixed.targetTime,4);assert.equal(fixed.sourceTime,4);
+ const difference=support('difference',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5});assert.equal(difference.basis,'difference');assert.equal(difference.sourceTime,null);assert.equal(difference.operands.primary.sourceTime,4);assert.deepStrictEqual(difference.operands.comparison.sourceTimes,[2,6]);
+ for(const sync of [null,{ok:false,time:4},{ok:true,time:5},{ok:true,time:4,interpolated:true,lowerTime:null,upperTime:6,weight:.5},{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:0},{ok:true,time:4,interpolated:true,lowerTime:4,upperTime:6,weight:.5}])assert.throws(()=>support('view2',4,4,interp,sync));
+ assert.throws(()=>support('primary',0,1));assert.throws(()=>support('view2',4,4,near,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5}));
+ assert(animationSource.includes("fcStopAllIndependentPlayback==='function'"));assert(animationSource.includes('timeSupport:supports[k]'));
+ const c=animationSource.indexOf('function vaStableIdentity('),d=animationSource.indexOf('function vaCurrentSourcePlan(',c);
+ const api=new Function(animationSource.slice(c,d)+';return {vaBuildSourcePlan,vaSameSourcePlan}')();
+ const desc=[{key:'view2',canvasId:'fcCanvas'}],identity=()=>({caseId:2,region:'metal',association:'volume'}),plan=api.vaBuildSourcePlan(desc,identity,()=>null,()=>near);
+ assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>interp)));
+ assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>independent)));
+ const e=animationSource.indexOf('function vaLegendEvidence('),f=animationSource.indexOf('function vaDrawComposite(',e);
+ const legend=new Function(animationSource.slice(e,f)+';return vaLegendEvidence')();
+ const base={region:'metal',time:4,min:300,max:400};assert.equal(legend(base,i,{region:'metal'}).sourceTime,null);assert.equal(legend(base,i,{region:'metal'}).renderedTime,4);assert.equal(legend({...base,region:'mold'},i,{region:'metal'}).sourceTime,4);assert.equal(legend(base,difference).sourceTime,null);
 });
