@@ -3094,3 +3094,22 @@ async function testMp4SampleEvidence(){
  console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
 }
 testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});
+
+
+test('Scientific video rejects contradictory synchronization and interpolation evidence',()=>{
+ const a=animationSource.indexOf('function vaFrameTimeSupport('),b=animationSource.indexOf('function vaTimeSupports(',a);
+ const support=new Function(animationSource.slice(a,b)+';return vaFrameTimeSupport')();
+ const exact={linked:true,mode:'exact'},interp={linked:true,mode:'interpolate'},near={linked:true,mode:'nearest'};
+ assert.throws(()=>support('view2',3,4,exact,{ok:true,time:3,exact:false}));
+ assert.throws(()=>support('view2',3,4,interp,{ok:true,time:3,exact:true}));
+ assert.throws(()=>support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.9}));
+ assert.equal(support('view2',4,4,interp,{ok:true,time:4,interpolated:true,lowerTime:2,upperTime:6,weight:.5}).weight,.5);
+ assert.equal(support('view2',3,4,near,{ok:true,time:3,exact:false}).basis,'nearest');
+ assert.equal(support('view2',4+1e-10,4,exact,{ok:true,time:4+1e-10,exact:true}).basis,'tolerance-match');
+ assert.equal(support('view2',0,0,exact,{ok:true,time:0,exact:true}).sourceTime,0);
+ assert.throws(()=>support('view2',1e308,-1e308,near,{ok:true,time:1e308}));
+ assert.throws(()=>support('view2',0,0,interp,{ok:true,time:0,interpolated:true,lowerTime:-1e308,upperTime:1e308,weight:.5}));
+ assert.throws(()=>support('view2',4,4,interp,{ok:true,time:4,interpolated:true,exact:true,lowerTime:2,upperTime:6,weight:.5}));
+ assert(animationSource.includes('vaTimeSupports(descriptors,times[i],plan);vaAccumulateRanges'));
+ assert(animationSource.includes("originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time"));
+});

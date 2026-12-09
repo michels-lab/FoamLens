@@ -176,12 +176,17 @@ function vaFrameTimeSupport(key,renderedTime,primaryTime,policy=null,sync=null){
   if(!Number.isFinite(target))throw Error('Missing comparison target time: '+key);
   const comparison=()=>{
     const time=sync.time,base={renderedTime:time,targetTime:target,delta:time-target,independent:!policy.linked};
+    if(!Number.isFinite(base.delta))throw Error('Invalid comparison time delta: '+key);
     if(sync.interpolated){
       const lower=sync.lowerTime,upper=sync.upperTime,weight=sync.weight;
       if(policy.mode!=='interpolate'||time!==target||!Number.isFinite(lower)||!Number.isFinite(upper)||!(lower<time&&time<upper)||!Number.isFinite(weight)||weight<=0||weight>=1)throw Error('Invalid interpolated video time support: '+key);
+      const expected=(time-lower)/(upper-lower);
+      if(!Number.isFinite(upper-lower)||!Number.isFinite(expected)||Math.abs(weight-expected)>8*Number.EPSILON||sync.exact===true)throw Error('Inconsistent interpolation weight: '+key);
       return {...base,basis:'interpolated',sourceTime:null,sourceTimes:[lower,upper],weight}
     }
-    return {...base,basis:time===target?'native':'nearest',sourceTime:time,sourceTimes:[time]}
+    const same=time===target,close=Math.abs(base.delta)<=Math.max(1e-10,Math.max(Math.abs(time),Math.abs(target),1)*1e-9);
+    if(!same&&policy.mode!=='nearest'&&(!close||sync.exact!==true))throw Error('Comparison time violates selected policy: '+key);
+    return {...base,basis:same?'native':policy.mode==='nearest'?'nearest':'tolerance-match',sourceTime:time,sourceTimes:[time]}
   };
   const comp=comparison();
   if(key==='difference'){
@@ -353,7 +358,7 @@ async function vaPreload(start,end,step,times,plan){
   const ranges={};let count=0,total=Math.floor((end-start)/step)+1;
   vaApplyRanges(null);window.FoamLensRegionScene?.beginVideoRangeScan?.();let finished=false;
   try{
-    for(let i=start;i<=end;i+=step){vaCheckSession(plan);await fvLoadFrame(i);const descriptors=vaDescriptorList();vaCheckSession(plan,descriptors);vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaAccumulateRanges(ranges,descriptors);count++;vaSetStatus(vaUi('Preparing frames','Preparando frames')+' · '+count+'/'+total+' · '+vaUi('global ranges','rangos globales'));await vaDelay(0)}
+    for(let i=start;i<=end;i+=step){vaCheckSession(plan);await fvLoadFrame(i);const descriptors=vaDescriptorList();vaCheckSession(plan,descriptors);vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaTimeSupports(descriptors,times[i],plan);vaAccumulateRanges(ranges,descriptors);count++;vaSetStatus(vaUi('Preparing frames','Preparando frames')+' · '+count+'/'+total+' · '+vaUi('global ranges','rangos globales'));await vaDelay(0)}
     ranges.regions=window.FoamLensRegionScene?.endVideoRangeScan?.()||{};finished=true;return ranges
   }finally{if(!finished)window.FoamLensRegionScene?.endVideoRangeScan?.()}
 }
@@ -436,7 +441,7 @@ async function vaExport(options={}){
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
   if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.captureStream||typeof MediaRecorder==='undefined'||mime===null){vaSetStatus(vaUi('Video encoding is unavailable in this WebView runtime.','La codificación de video no está disponible en este runtime de WebView.'),true);return}
   if(format!=='auto'&&!mime){vaSetStatus(vaUi('The requested video format is not supported by this encoder. Choose Auto or another format.','El codificador no admite el formato seleccionado. Elige Auto u otro formato.'),true);return}
-  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=times[Number(document.getElementById('fvTimeSlider')?.value)||0];let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
+  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
     if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaApplyRanges(ranges);await fvLoadFrame(start);vaCheckSession(plan);
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
