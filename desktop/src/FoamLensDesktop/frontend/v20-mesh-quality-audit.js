@@ -25,7 +25,8 @@ const MA_KEYS={
   minFaceWeight:{label:'Minimum face interpolation weight',unit:'dimensionless'},
   minFaceVolumeRatio:{label:'Minimum face volume ratio',unit:'dimensionless'},
   concaveCells:{label:'Concave cells',unit:'count'},
-  underdeterminedCells:{label:'Cells with small determinant',unit:'count'}
+  underdeterminedCells:{label:'Cells with small determinant',unit:'count'},
+  lowWeightFaces:{label:'Faces with small interpolation weight',unit:'count'}
 };
 const MA_NUM='([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)';
 function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
@@ -90,7 +91,8 @@ function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
     assign('minFaceVolumeRatio',line,volumeRatio,at);
     const concave=number(line,'Concave\\s+cells\\b[^\\n]*number\\s+of\\s+cells\\s*:\\s*(\\d+)(?:\\s|[.,]|$)');
     const lowDet=number(line,'Cells\\s+with\\s+small\\s+determinant\\b[^\\n]*number\\s+of\\s+cells\\s*:\\s*(\\d+)(?:\\s|[.,]|$)');
-    for(const [key,value] of [['concaveCells',concave],['underdeterminedCells',lowDet]]){
+    const lowWeight=number(line,'Faces\\s+with\\s+small\\s+interpolation\\s+weight\\b[^\\n]*number\\s+of\\s+faces\\s*:\\s*(\\d+)(?:\\s|[.,]|$)');
+    for(const [key,value] of [['concaveCells',concave],['underdeterminedCells',lowDet],['lowWeightFaces',lowWeight]]){
       if(value!==null&&Number.isSafeInteger(value)&&value>=0){
         assign(key,line,value,at);
         if(value>0)addUnique(failures,trim,at);
@@ -143,6 +145,8 @@ function maPureCheckMesh(text,sourceName='',lineOffset=0,regionContext=false){
   if(regionAudits.length)flags.push('Multiple region sections were reported separately; no global mesh metric is fabricated from the last region. All sections must report Mesh OK for an aggregate reported pass.');
   if(!recognized)flags.push('This input was not recognized as a checkMesh-like report.');
   if(!meshOk&&failedChecks===null)flags.push('No checkMesh pass/fail summary found; status is not a proof of mesh quality.');
+  if(meshOk&&indicatesFailure)flags.push('Conflicting pass and failure evidence: rejection takes precedence.');
+  if(failedChecks!==null&&regionAudits.length)flags.push('Reported failed-check count is the maximum observed summary, not a sum across regions.');
   if(!records.maxNonOrthogonality.value&&records.maxNonOrthogonality.status==='not-reported')
     flags.push('Non-orthogonality was not reported; do not assume it was zero.');
   return{
