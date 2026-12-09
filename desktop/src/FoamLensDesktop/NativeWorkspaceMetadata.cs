@@ -197,7 +197,9 @@ internal sealed class NativeWorkspaceMetadata
             {
                 // Preserve the verified primary, but do not acknowledge a
                 // durable two-copy store when the backup cannot be repaired.
-                return new("unavailable", null, null);
+                // Keep the verified native value independently exportable
+                // even when no second generation can be written.
+                return new("unavailable", current.Token, current.Value);
             }
         }
         return current;
@@ -294,10 +296,11 @@ internal sealed class NativeWorkspaceMetadata
             File.WriteAllText(store.FileFor(key) + ".previous", "corrupt");
             if (store.ReadAll()[key].Status != "corrupt") throw new Exception("Double corruption hidden");
             try { store.Write(key, null, first); throw new Exception("Corrupt metadata overwritten"); } catch (InvalidDataException) { }
+            var damagedBeforeRepair = Directory.EnumerateFiles(Path.GetDirectoryName(primary)!, "*.damaged-*").Count();
             var repaired = store.Write(key, null, second, repair: true);
             if (store.ReadAll()[key].Value != second || repaired.Status != "current" ||
                 ReadEnvelope(previous, key)?.Token != repaired.Token ||
-                Directory.EnumerateFiles(Path.GetDirectoryName(store.FileFor(key))!, "*.damaged-*").Count() < 2)
+                Directory.EnumerateFiles(Path.GetDirectoryName(store.FileFor(key))!, "*.damaged-*").Count() != damagedBeforeRepair + 2)
                 throw new Exception("Explicit repair failed to preserve damaged generations");
             try { store.Write(key, repaired.Token, first, repair: true); throw new Exception("Repair replaced verified data"); } catch (InvalidOperationException) { }
             if (Valid(WorkspaceKey, "{\"format\":\"FoamLens Workspace\",\"schemaVersion\":2,\"ui\":{},\"cases\":[null],\"seriesState\":[],\"findings\":{\"pinned\":[],\"dismissed\":[]},\"phaseMomentum\":{}}"))
@@ -315,6 +318,14 @@ internal sealed class NativeWorkspaceMetadata
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             if (File.Exists(store.FileFor("foamlens.sidebar.sections.v1")))
                 throw new Exception("Primary published without a verified backup");
+            const string blockedKey = "foamlens.field.profile.layout.v1";
+            var safe = store.Write(blockedKey, null, "{}");
+            var blockedBackup = store.FileFor(blockedKey) + ".previous";
+            File.Delete(blockedBackup);
+            Directory.CreateDirectory(blockedBackup);
+            if (store.ReadAll()[blockedKey] is not { Status: "unavailable", Value: "{}" } blocked ||
+                blocked.Token != safe.Token || ReadEnvelope(store.FileFor(blockedKey), blockedKey)?.Token != safe.Token)
+                throw new Exception("Backup failure concealed verified primary or lost its exportable data");
             Console.WriteLine("Workspace metadata native self-test PASS (generations, CAS, profile deletion, corruption, tombstone, first-write recovery, legacy seed, interrupted promotion).");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

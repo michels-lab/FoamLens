@@ -14,7 +14,38 @@
       catch(error){if(token===generation){onChange(null,false);onError(error)}}
     }}
   }
-  let readingPreview=false;
+  // Local metadata backup envelope v2. Digest covers the exact canonical
+  // payload bytes, not a filename or a user-editable displayed label.
+  async function metadataBackupDigest(payload,cryptoApi=window.crypto){
+    if(!cryptoApi?.subtle||typeof TextEncoder!=='function')throw Error('SHA-256 unavailable; no unchecked backup was exported.');
+    const bytes=await cryptoApi.subtle.digest('SHA-256',new TextEncoder().encode(payload));
+    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+  }
+  async function sealMetadataBackup(payload,cryptoApi=window.crypto){
+    if(payload?.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1)throw Error('Invalid FoamLens metadata.');
+    const data=JSON.stringify(payload);
+    return JSON.stringify({format:'FoamLens Local Metadata Backup',schemaVersion:2,encoding:'utf8-json',data,sha256:await metadataBackupDigest(data,cryptoApi)})
+  }
+  async function parseMetadataBackup(text,cryptoApi=window.crypto){
+    const raw=String(text).trim(),envelope=JSON.parse(raw);
+    if(envelope?.format==='FoamLens Local Metadata'&&envelope.schemaVersion===1){
+      // Previous exports had no digest. Keep them usable, but surface their
+      // unverified integrity and require the existing explicit import choice.
+      return {payload:envelope,integrity:'legacy-unchecked'}
+    }
+    if(envelope?.format!=='FoamLens Local Metadata Backup'||envelope.schemaVersion!==2||envelope.encoding!=='utf8-json'||
+      typeof envelope.data!=='string'||typeof envelope.sha256!=='string'||!/^[a-f0-9]{64}$/.test(envelope.sha256)||
+      Object.keys(envelope).length!==5||JSON.stringify(envelope)!==raw)
+      throw Error('Invalid or non-canonical FoamLens metadata backup envelope.');
+    if(await metadataBackupDigest(envelope.data,cryptoApi)!==envelope.sha256)throw Error('FoamLens metadata backup SHA-256 mismatch.');
+    const payload=JSON.parse(envelope.data);
+    // Canonical comparison rejects duplicate keys and noncanonical payload
+    // bytes even if someone recalculated the unkeyed checksum.
+    if(payload?.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||JSON.stringify(payload)!==envelope.data)
+      throw Error('Invalid or non-canonical FoamLens metadata payload.');
+    return {payload,integrity:'sha256-verified'}
+  }
+  let readingPreview=false,previewIntegrity=null,exportingBackup=false;
   function readSaved(){try{const p=JSON.parse(localStorage.getItem(key)||'null');return p?.format==='FoamLens Workspace'&&p.schemaVersion===2&&Array.isArray(p.cases)&&Array.isArray(p.seriesState)?p:null}catch{return null}}
   saved=readSaved();
   function rootsReady(payload,loaded){
@@ -65,7 +96,8 @@
     const status=el('flRecoveryStatus');if(!status)return;
     const state=durable.status(),session=window.FoamLensSessionState,sessionPending=!!session?.pending?.(),sessionBusy=session?.recoveryStatus?.()==='restoring';
     el('flRecoveryTitle').textContent=ui('Local workspace recovery','Recuperación local del espacio de trabajo');
-    el('flRecoveryExport').textContent=ui('Export metadata backup','Exportar respaldo de metadatos');
+    el('flRecoveryExport').textContent=exportingBackup?ui('Preparing verified backup…','Preparando respaldo verificado…'):ui('Export metadata backup','Exportar respaldo de metadatos');
+    el('flRecoveryExport').disabled=exportingBackup;
     el('flRecoveryImport').textContent=ui('Import metadata backup','Importar respaldo de metadatos');
     el('flRecoveryImport').disabled=state.waiting||sessionBusy||applying||reopenRequired||importIncomplete;
     el('flRecoveryReplace').textContent=ui('Use current workspace instead','Usar el espacio actual');
@@ -97,15 +129,21 @@
     const generation=select.value;
     try{
       const rows=durable.previewBackup(previewPayload,generation);
-      el('flRecoveryPreviewSummary').textContent=ui('Only listed keys will be replaced. Missing keys are not deleted.','Solo se reemplazan las claves listadas. No se eliminan las ausentes.')+'\n'+describePreview(rows);
+      const integrity=previewIntegrity==='sha256-verified'?ui('SHA-256 integrity verified (not a signature).','Integridad SHA-256 verificada (no es una firma).'):ui('Legacy backup: no checksum available. Verify its origin before importing.','Respaldo antiguo: sin suma de verificación. Comprueba su origen antes de importar.');
+      el('flRecoveryPreviewSummary').textContent=integrity+'\n'+ui('Only listed keys will be replaced. Missing keys are not deleted.','Solo se reemplazan las claves listadas. No se eliminan las ausentes.')+'\n'+describePreview(rows);
       el('flRecoveryCommit').disabled=durable.status().waiting||applying||reopenRequired||importIncomplete||window.FoamLensSessionState?.recoveryStatus?.()==='restoring';
     }catch(e){el('flRecoveryPreviewSummary').textContent=ui('No valid compatible generation found.','No se encontró una generación válida y compatible.');el('flRecoveryCommit').disabled=true}
   }
-  el('flRecoveryExport').onclick=()=>{snapshot();downloadText('FoamLens-metadata-backup.json',JSON.stringify(durable.backup(),null,2),'application/json')};
+  el('flRecoveryExport').onclick=async()=>{
+    if(exportingBackup)return;
+    exportingBackup=true;renderStatus();
+    try{snapshot();const sealed=await sealMetadataBackup(durable.backup());downloadText('FoamLens-metadata-backup.json',sealed,'application/json')}
+    catch(e){alert(String(e?.message||e))}finally{exportingBackup=false;renderStatus()}
+  };
   el('flRecoveryImport').onclick=()=>el('flRecoveryInput').click();
-  const reader=recoveryPreviewReader((payload,reading)=>{previewPayload=payload;readingPreview=reading;renderPreview()},e=>alert(String(e?.message||e)),async file=>{
+  const reader=recoveryPreviewReader((result,reading)=>{previewPayload=result?.payload??null;previewIntegrity=result?.integrity??null;readingPreview=reading;renderPreview()},e=>alert(String(e?.message||e)),async file=>{
     if(!file||file.size>64*1024*1024)throw Error(ui('Metadata backup exceeds the operational 64 MiB limit.','El respaldo supera el límite operativo de 64 MiB.'));
-    return JSON.parse(await file.text())
+    return parseMetadataBackup(await file.text())
   });
   el('flRecoveryInput').onchange=async()=>{
     const input=el('flRecoveryInput'),file=input.files?.[0];input.value='';
@@ -119,7 +157,8 @@
     const generation=el('flRecoveryGeneration').value,payload=previewPayload;
     let rows;
     try{rows=durable.previewBackup(previewPayload,generation)}catch(e){alert(String(e?.message||e));return}
-    if(!confirm(ui('Replace only the listed metadata keys, then close and reopen FoamLens? Export current metadata first if needed.','¿Reemplazar solo las claves listadas y después cerrar y reabrir FoamLens? Exporta los metadatos actuales antes si lo necesitas.')+'\n'+describePreview(rows)))return;
+    const integrityWarning=previewIntegrity==='legacy-unchecked'?ui('This legacy file has no checksum. Continue only if you trust its origin.','Este archivo antiguo no tiene suma de verificación. Continúa solo si confías en su origen.')+'\n':'';
+    if(!confirm(integrityWarning+ui('Replace only the listed metadata keys, then close and reopen FoamLens? Export current metadata first if needed.','¿Reemplazar solo las claves listadas y después cerrar y reabrir FoamLens? Exporta los metadatos actuales antes si lo necesitas.')+'\n'+describePreview(rows)))return;
     applying=true;window.FoamLensMetadataReloading=true;clearTimeout(timer);
     try{
       reader.cancel();

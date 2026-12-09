@@ -334,3 +334,28 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   a.win.localStorage.setItem(category,'Térmico');assert.equal(a.outgoing[0].value,'Térmico');
   console.log('Native/browser metadata lexical parity PASS');
 }
+
+// Actual SHA-256 with Node's WebCrypto, using the exact functions embedded
+// in the production recovery surface (no digest mock).
+async function verifiedBackupRoundtrip(){
+  const a=recovery.indexOf('async function metadataBackupDigest('),b=recovery.indexOf('let readingPreview=',a);
+  assert(a>=0&&b>a);
+  const api=new Function('return (function(){'+recovery.slice(a,b)+';return {sealMetadataBackup,parseMetadataBackup,metadataBackupDigest}})()')();
+  const crypto=require('node:crypto').webcrypto;
+  const payload={format:'FoamLens Local Metadata',schemaVersion:1,values:{[key]:valid('field')},verifiedNativeValues:{[key]:valid('data')},unacknowledgedBrowserValues:{},preImportBrowserValues:{},preImportBrowserMissingKeys:[]};
+  assert.equal(await api.metadataBackupDigest('abc',crypto),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const sealed=await api.sealMetadataBackup(payload,crypto),parsed=await api.parseMetadataBackup(sealed,crypto);
+  assert.equal(parsed.integrity,'sha256-verified');assert.deepEqual(parsed.payload,payload);
+  const e=JSON.parse(sealed);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,data:e.data.replace('field','review')}),crypto),/mismatch/);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,sha256:'0'.repeat(64)}),crypto),/mismatch/);
+  await assert.rejects(()=>api.parseMetadataBackup(JSON.stringify({...e,format:'Another Product'}),crypto),/Invalid/);
+  await assert.rejects(()=>api.parseMetadataBackup(sealed.replace('"schemaVersion":2','"schemaVersion":2,"schemaVersion":2'),crypto),/canonical/);
+  const duplicate=e.data.replace('"schemaVersion":1','"schemaVersion":1,"schemaVersion":1');
+  await assert.rejects(async()=>api.parseMetadataBackup(JSON.stringify({...e,data:duplicate,sha256:await api.metadataBackupDigest(duplicate,crypto)}),crypto),/canonical/);
+  await assert.rejects(()=>api.sealMetadataBackup(payload,{}),/unavailable/);
+  const legacy=await api.parseMetadataBackup(JSON.stringify(payload),crypto);
+  assert.equal(legacy.integrity,'legacy-unchecked');assert.deepEqual(legacy.payload,payload);
+  console.log('Exact WebCrypto backup round-trip, tamper, duplicate, cross-product and legacy checks PASS');
+}
+verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
