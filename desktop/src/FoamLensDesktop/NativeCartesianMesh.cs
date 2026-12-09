@@ -95,6 +95,29 @@ internal static class NativeCartesianMesh
         foreach(var invalid in new[]{ParsePreflight(fixture,"13"),ParsePreflight(fixture with {Truncated=true},"14"),ParsePreflight(fixture with {Stdout=fixture.Stdout+"version=13\n"},"14"),ParsePreflight(fixture with {Stdout=fixture.Stdout+"checkMesh=missing\n"},"14")})
         {bool denied=false;try{RequireTools(invalid,"blockMesh");}catch(NotSupportedException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid preflight accepted.");}
         bool splitDenied=false;try{RequireTools(probe,"blockMesh",true);}catch(NotSupportedException){splitDenied=true;}if(!splitDenied)throw new InvalidOperationException("Missing splitMeshRegions accepted.");
+        var outputFixture=Path.Combine(Path.GetTempPath(),"foamlens-output-test-"+Guid.NewGuid().ToString("N"));
+        try{
+            var stage=Directory.CreateDirectory(Path.Combine(outputFixture,"stage")).FullName;
+            var outside=Directory.CreateDirectory(Path.Combine(outputFixture,"outside")).FullName;
+            var target=Path.Combine(outside,"points");File.WriteAllText(target,"outside");
+            var valid=Path.Combine(stage,"constant","polyMesh","points");Directory.CreateDirectory(Path.GetDirectoryName(valid)!);File.WriteAllText(valid,"staged");
+            if(RequireStagedOutputPath(stage,valid)!=valid||RequireStagedOutputPath(stage,Path.Combine(stage,"missing.log"))!=Path.Combine(stage,"missing.log"))
+                throw new InvalidOperationException("Valid or absent output path rejected.");
+            void RejectOutput(string candidate){bool rejected=false;try{RequireStagedOutputPath(stage,candidate);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidOperationException("Untrusted output path accepted.");}
+            RejectOutput(target);RejectOutput(stage);
+            // Linux cartesian-host CI exercises actual directory and file links.
+            // Windows may require elevated symlink permission; containment is
+            // still tested there, while native linked-path cases run on Linux.
+            if(!OperatingSystem.IsWindows()){
+                Directory.CreateSymbolicLink(Path.Combine(stage,"linked"),outside);
+                File.CreateSymbolicLink(Path.Combine(stage,"linked.log"),target);
+                File.CreateSymbolicLink(Path.Combine(stage,"dangling.log"),Path.Combine(outside,"missing"));
+                RejectOutput(Path.Combine(stage,"linked","points"));RejectOutput(Path.Combine(stage,"linked.log"));RejectOutput(Path.Combine(stage,"dangling.log"));
+                Directory.CreateSymbolicLink(Path.Combine(stage,"constant","linkedPoly"),outside);
+                RejectOutput(Path.Combine(stage,"constant","linkedPoly","points"));
+                if(File.ReadAllText(target)!="outside")throw new InvalidOperationException("Outside file changed.");
+            }
+        }finally{Directory.Delete(outputFixture,true);}
         var hashDir=Path.Combine(Path.GetTempPath(),"foamlens-input-test-"+Guid.NewGuid().ToString("N"));
         try{Directory.CreateDirectory(hashDir);File.WriteAllText(Path.Combine(hashDir,"source.msh"),"abc");var h=HashStagingInputs(hashDir,CancellationToken.None).GetAwaiter().GetResult();if(h.Length!=1||h[0].Path!="source.msh"||h[0].Bytes!=3||h[0].Sha256!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")throw new InvalidOperationException("Staging SHA256 mismatch.");}finally{Directory.Delete(hashDir,true);}
         var receiptDir=Path.Combine(Path.GetTempPath(),"foamlens-stage-receipt-"+Guid.NewGuid().ToString("N"));
@@ -625,6 +648,33 @@ internal static class NativeCartesianMesh
         return ParsePreflight(output,version);
     }
     internal sealed record StagedInput(string Path,long Bytes,string Sha256);
+    // Output provenance boundary. Check ancestors, not just the final file:
+    // e.g. a normal points file under a linked constant/polyMesh is not staged evidence.
+    // This is a local post-run integrity check, not an OS sandbox or a defense
+    // against concurrent privileged modification of the selected distribution.
+    internal static string RequireStagedOutputPath(string root,string path)
+    {
+        var fullRoot=Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full=Path.GetFullPath(path);
+        var relative=Path.GetRelativePath(fullRoot,full);
+        if(relative=="."||Path.IsPathRooted(relative)||relative.Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).Any(x=>x is ".." or "." or ""))
+            throw new InvalidOperationException("Native output path is outside the isolated staging directory.");
+        var rootAttributes=File.GetAttributes(fullRoot);
+        if((rootAttributes&FileAttributes.ReparsePoint)!=0||(rootAttributes&FileAttributes.Directory)==0)
+            throw new InvalidOperationException("Native staging root is not an unlinked directory.");
+        var current=fullRoot;
+        foreach(string part in relative.Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar))
+        {
+            current=Path.Combine(current,part);
+            FileAttributes attrs;
+            try{attrs=File.GetAttributes(current);}
+            catch(FileNotFoundException){return full;}
+            catch(DirectoryNotFoundException){return full;}
+            if((attrs&FileAttributes.ReparsePoint)!=0)
+                throw new InvalidOperationException("Linked native output or ancestor rejected.");
+        }
+        return full;
+    }
     internal static string RequireTranslatedPath(NativeCadSurfaceCheck.ProcessOutput output)
     {
         var path=output.Stdout;
@@ -755,10 +805,11 @@ internal static class NativeCartesianMesh
             var linux=RequireTranslatedPath(translated);
             var run=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"/bin/bash","-lc",Script,"foamlens-blockmesh",linux,version,utility,split?"split":"single",manifest,stagingNonce),TimeSpan.FromSeconds(split?2600:snappy?1040:520),token);
             await VerifyStagingReceiptAsync(dir,stagingInputs,stagingNonce,token);
+            string Output(string p)=>RequireStagedOutputPath(dir,p);
             string Clean(string s)=>s.Replace(linux,"<temporary case>",StringComparison.Ordinal).Replace(dir,"<temporary case>",StringComparison.OrdinalIgnoreCase);
             async Task<string?> Small(string file,int limit)
             {
-                var p=Path.Combine(dir,file);var info=new FileInfo(p);
+                var p=Output(Path.Combine(dir,file));var info=new FileInfo(p);
                 if(!info.Exists)return null;
                 using var stream=new StreamReader(p);var buffer=new char[limit];int count=await stream.ReadBlockAsync(buffer.AsMemory(),token);
                 return Clean(new string(buffer,0,count))+(stream.Peek()!=-1?"\n[truncated]":"");
@@ -770,11 +821,11 @@ internal static class NativeCartesianMesh
             {
                 if(exit is null)return "not-run";
                 if(exit!=0)return "command-failed";
-                var path=Path.Combine(dir,file);var info=new FileInfo(path);
+                var path=Output(Path.Combine(dir,file));var info=new FileInfo(path);
                 if(!info.Exists||info.Length>16*1024*1024||(info.Attributes&FileAttributes.ReparsePoint)!=0)return "undetermined";
                 return QualityStatus(exit,await File.ReadAllTextAsync(path,token));
             }
-            int? Exit(string name){var p=Path.Combine(dir,name);return File.Exists(p)&&new FileInfo(p).Length<32&&int.TryParse(File.ReadAllText(p),out var x)?x:null;}
+            int? Exit(string name){var p=Output(Path.Combine(dir,name));return File.Exists(p)&&new FileInfo(p).Length<32&&int.TryParse(File.ReadAllText(p),out var x)?x:null;}
             var bm=snappy?Exit("snappyHexMesh.exit"):Exit("generation.exit");var cm=Exit("checkMesh.exit");
             var detected=(await Small("detected-version.txt",128))?.Trim();
             var files=new Dictionary<string,string>();long total=0;string? exportError=null;
@@ -783,11 +834,11 @@ internal static class NativeCartesianMesh
             async Task<(Dictionary<string,string> Sets,string[] Warnings,long Bytes)> ReadSets(string mesh,long remaining)
             {
                 var sets=new Dictionary<string,string>();var warnings=new List<string>();long bytes=0;
-                var folder=Path.Combine(mesh,"sets");if(!Directory.Exists(folder))return(sets,warnings.ToArray(),bytes);
+                var folder=Output(Path.Combine(mesh,"sets"));if(!Directory.Exists(folder))return(sets,warnings.ToArray(),bytes);
                 if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return(sets,new[]{"Linked sets folder omitted."},bytes);
                 foreach(var p in Directory.EnumerateFiles(folder).OrderBy(x=>x,StringComparer.Ordinal).Take(129))
                 {
-                    token.ThrowIfCancellationRequested();var info=new FileInfo(p);string name=info.Name;
+                    token.ThrowIfCancellationRequested();var info=new FileInfo(Output(p));string name=info.Name;
                     if(sets.Count>=128){warnings.Add("Set count limit reached.");break;}
                     if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[A-Za-z_][A-Za-z0-9_]{0,127}\z")||(info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length>Math.Min(8*1024*1024,remaining-bytes)){warnings.Add("Set omitted: "+name);continue;}
                     var data=await File.ReadAllTextAsync(p,token);var header=data.Substring(0,Math.Min(data.Length,2048));
@@ -800,9 +851,9 @@ internal static class NativeCartesianMesh
             {
                 var fields=new Dictionary<string,string>();var log=region is null?"nativeVolumes":"nativeVolumes."+region;
                 var exit=Exit(log+".exit");if(exit is null)return(fields,"not-run",0);if(exit!=0)return(fields,"command-failed",0);
-                var folder=region is null?Path.Combine(dir,"0"):Path.Combine(dir,"0",region);
+                var folder=Output(region is null?Path.Combine(dir,"0"):Path.Combine(dir,"0",region));
                 if(!Directory.Exists(folder)||(File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return(fields,"missing-or-linked",0);
-                var info=new FileInfo(Path.Combine(folder,"V"));
+                var info=new FileInfo(Output(Path.Combine(folder,"V")));
                 if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0)return(fields,"missing-or-linked",0);
                 if(info.Length>Math.Min(8*1024*1024,remaining))return(fields,"transfer-limit",0);
                 var data=await File.ReadAllTextAsync(info.FullName,token);var header=data.Substring(0,Math.Min(data.Length,2048));
@@ -813,15 +864,15 @@ internal static class NativeCartesianMesh
             {
                 var metrics=new Dictionary<string,string>();var log=region is null?"nativeQuality":"nativeQuality."+region;
                 var exit=Exit(log+".exit");if(exit is null)return(metrics,"not-run",null,0);if(exit!=0)return(metrics,exit==127?"build-unavailable":"command-failed",null,0);
-                var folder=Path.Combine(dir,log);
+                var folder=Output(Path.Combine(dir,log));
                 if(!Directory.Exists(folder)||(File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)return(metrics,"missing-or-linked",null,0);
-                var manifest=new FileInfo(Path.Combine(folder,"complete.txt"));
+                var manifest=new FileInfo(Output(Path.Combine(folder,"complete.txt")));
                 if(!manifest.Exists||manifest.Length>2048||(manifest.Attributes&FileAttributes.ReparsePoint)!=0)return(metrics,"incomplete",null,0);
                 var receipt=await File.ReadAllTextAsync(manifest.FullName,token);
                 long bytes=manifest.Length;
                 foreach(var name in new[]{"nonOrthogonality","skewness","faceWeight","volumeRatio","faceArea","cellVolume"})
                 {
-                    var info=new FileInfo(Path.Combine(folder,name+".csv"));
+                    var info=new FileInfo(Output(Path.Combine(folder,name+".csv")));
                     if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length>Math.Min(16*1024*1024,remaining-bytes))return(new(),"incomplete-or-transfer-limit",null,0);
                     var data=await File.ReadAllTextAsync(info.FullName,token);
                     if(data.Contains('\0')||!data.StartsWith("id,value\n",StringComparison.Ordinal))return(new(),"unsupported-metric",null,0);
@@ -835,14 +886,14 @@ internal static class NativeCartesianMesh
             {
                 foreach(var (name,expectedCells) in expected)
                 {
-                    var regionDir=Path.Combine(dir,"constant",name);
+                    var regionDir=Output(Path.Combine(dir,"constant",name));
                     var regionFiles=new Dictionary<string,string>();
                     if(!Directory.Exists(regionDir)||(File.GetAttributes(regionDir)&FileAttributes.ReparsePoint)!=0){splitError="Expected region absent or linked: "+name;break;}
-                    var poly=Path.Combine(regionDir,"polyMesh");
+                    var poly=Output(Path.Combine(regionDir,"polyMesh"));
                     if(!Directory.Exists(poly)||(File.GetAttributes(poly)&FileAttributes.ReparsePoint)!=0){splitError="Expected region mesh absent or linked: "+name;break;}
                     foreach(var file in MeshNames.Concat(new[]{"cellRegionAddressing","faceRegionAddressing","pointRegionAddressing","boundaryRegionAddressing"}))
                     {
-                        var info=new FileInfo(Path.Combine(poly,file));
+                        var info=new FileInfo(Output(Path.Combine(poly,file)));
                         if(!info.Exists){if(Array.IndexOf(MeshNames,file) is >=0 and <5)splitError="Missing region mesh file: "+name+"/"+file;continue;}
                         if((info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length>64*1024*1024-splitBytes){splitError="Region transfer exceeds 64 MiB or includes a link.";break;}
                         splitBytes+=info.Length;var data=await File.ReadAllTextAsync(info.FullName,token);
@@ -860,10 +911,10 @@ internal static class NativeCartesianMesh
             }
             if(bm==0&&(!split||splitExit!=0))
             {
-                var mesh=Path.Combine(dir,"constant","polyMesh");
+                var mesh=Output(Path.Combine(dir,"constant","polyMesh"));
                 foreach(var name in MeshNames)
                 {
-                    var p=Path.Combine(mesh,name);var info=new FileInfo(p);
+                    var p=Output(Path.Combine(mesh,name));var info=new FileInfo(p);
                     if(!info.Exists){if(Array.IndexOf(MeshNames,name)<5)exportError="Required native mesh file missing: "+name;continue;}
                     if((info.Attributes&FileAttributes.ReparsePoint)!=0 || info.Length>exportLimit-total){exportError="Native mesh exceeds bounded transfer limit or contains a link.";break;}
                     total+=info.Length;
