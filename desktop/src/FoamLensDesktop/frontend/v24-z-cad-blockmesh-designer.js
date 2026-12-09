@@ -257,7 +257,11 @@ async function flNativeTopologyReceipt(r,regionCells,options){
   return {schema:'foamlens/native-output-topology/1',status:'rejected',reason:String(e?.message||e).slice(0,500),regions:[],totalCells:null,qualityCertified:false};
  }
 }
-function flNativeExportKind(r){return r?.topologyReceipt?.status==='verified'&&(!r.splitRequested||r.splitExit===0&&!r.splitError)&&r.generationUtility!=='snappyHexMesh'?'mesh':'diagnostic'}
+function flNativeExportKind(r){
+ const quality=v=>v?.checkMeshExit===0&&v.qualityStatus==='mesh-ok-reported';
+ const regions=Object.values(r?.regions||{});
+ return r?.topologyReceipt?.status==='verified'&&quality(r)&&(!r.splitRequested||r.splitExit===0&&!r.splitError&&regions.length>=2&&regions.every(quality))&&r.generationUtility!=='snappyHexMesh'?'mesh':'diagnostic'
+}
 function flNativeTopologyDiagnosticEntries(r){
  const entries=[];
  if(flNativeExportKind(r)==='diagnostic')entries.push({name:'DIAGNOSTIC_ONLY.txt',data:'Not solver-ready. Review native log, staging and topology receipt; no scientific certification.\n'});
@@ -511,7 +515,39 @@ const msCore=(()=>{
  }
  function readSet(source,name,m){const r=reader(source);r.expect('FoamFile');const h=r.dict();if(!['faceSet','cellSet','pointSet'].includes(h.class))fail('Unsupported set');const v=native(source,name,[h.class],r=>id(r.take())),limit={faceSet:m.faces.length,cellSet:m.cells.length,pointSet:m.points.length}[h.class];if(v.some(x=>x>=limit)||new Set(v).size!==v.length)fail('Set IDs inconsistent with selected mesh');return {name,kind:h.class,values:v}}
  function locate(m,kind,i){if(!Number.isSafeInteger(i)||i<0)fail('Invalid ID');if(kind==='pointSet'){if(!m.points[i])fail('Point ID out of range');return {point:m.points[i],faces:[],vertices:[i]}}const faces=kind==='faceSet'?(m.faces[i]?[i]:null):kind==='cellSet'?m.cells[i]:null;if(!faces)fail('ID out of range');const vertices=[...new Set(faces.flatMap(f=>m.faces[f]))];return {point:mul(vertices.map(v=>m.points[v]).reduce(add,[0,0,0]),1/vertices.length),faces,vertices}}
- function patchMatch(a,an,b,bn){const p=a.patches.find(x=>x.name===an),q=b.patches.find(x=>x.name===bn);if(!p||!q)fail('Select both patches');const collect=(m,p)=>{const map=new Map();let area=0;for(let i=p.start;i<p.start+p.count;i++){const ps=m.faces[i].map(v=>m.points[v]),k=ps.map(v=>JSON.stringify(v)).sort().join('|'),o=ps[0];let v=[0,0,0];for(let j=1;j<ps.length-1;j++)v=add(v,cross(sub(ps[j],o),sub(ps[j+1],o)));v=mul(v,.5);area+=norm(v);const l=map.get(k)||[];l.push({i,v});map.set(k,l)}return {map,area}};const x=collect(a,p),y=collect(b,q),pairs=[];let opposite=0;for(const [k,l] of x.map){const r=y.map.get(k);if(l.length!==1||r?.length!==1)continue;const [u]=l,[v]=r,den=norm(u.v)*norm(v.v),cos=den?dot(u.v,v.v)/den:null;if(cos!==null&&cos<-.999999)opposite++;pairs.push([u.i,v.i,cos])}const duplicates=m=>[...m.values()].reduce((n,l)=>n+(l.length>1?l.length:0),0);return {matched:pairs.length,unmatchedA:p.count-pairs.length,unmatchedB:q.count-pairs.length,duplicatesA:duplicates(x.map),duplicatesB:duplicates(y.map),opposite,areaVectorMagnitudeA_m2:x.area,areaVectorMagnitudeB_m2:y.area,pairs,method:'Exact XYZ vertex set; no tolerance; area-vector magnitude, not physical certification',interfaceVerified:false}}
+ // Unordered vertex equality alone is insufficient: require cyclic face
+ // correspondence and independently verify orientation. No physical claim.
+ function patchMatch(a,an,b,bn){
+  const p=a.patches.find(x=>x.name===an),q=b.patches.find(x=>x.name===bn);if(!p||!q)fail('Select both patches');
+  const ring=keys=>{let j=0;for(let i=1;i<keys.length;i++)if(keys[i]<keys[j])j=i;return JSON.stringify([...keys.slice(j),...keys.slice(0,j)])};
+  const collect=(m,p)=>{
+   const map=new Map();let area=0,invalid=0;
+   for(let i=p.start;i<p.start+p.count;i++){
+    const ps=m.faces[i].map(v=>m.points[v]),keys=ps.map(v=>JSON.stringify(v)),o=ps[0];
+    if(new Set(keys).size!==keys.length||ps.some(v=>v.length!==3||v.some(x=>!Number.isFinite(x)))){invalid++;continue}
+    let v=[0,0,0];for(let j=1;j<ps.length-1;j++)v=add(v,cross(sub(ps[j],o),sub(ps[j+1],o)));v=mul(v,.5);
+    let ar;try{ar=faceGeometry(m,i).area_m2}catch{invalid++;continue}
+    if(!Number.isFinite(ar)||ar<=0){invalid++;continue}
+    area+=ar;const k=JSON.stringify(keys.slice().sort()),l=map.get(k)||[];l.push({i,v,ar,forward:ring(keys),reverse:ring(keys.slice().reverse())});map.set(k,l);
+   }
+   return{map,area:invalid||!Number.isFinite(area)?null:area,invalid}
+  };
+  const x=collect(a,p),y=collect(b,q),pairs=[];let opposite=0,sameWinding=0,nonCyclicPairs=0,normalMismatch=0;
+  for(const [k,l] of x.map){
+   const r=y.map.get(k);if(l.length!==1||r?.length!==1)continue;const [u]=l,[v]=r;
+   const reversed=u.forward===v.reverse,same=u.forward===v.forward;
+   if(!reversed&&!same){nonCyclicPairs++;continue}
+   const cos=dot(mul(u.v,1/u.ar),mul(v.v,1/v.ar));
+   const finiteCos=Number.isFinite(cos)?Math.max(-1,Math.min(1,cos)):null;
+   if(reversed&&finiteCos!==null&&finiteCos<-.999999)opposite++;
+   else if(same&&finiteCos!==null&&finiteCos>.999999)sameWinding++;
+   else normalMismatch++;
+   pairs.push([u.i,v.i,finiteCos])
+  }
+  const duplicates=m=>[...m.values()].reduce((n,l)=>n+(l.length>1?l.length:0),0),duplicatesA=duplicates(x.map),duplicatesB=duplicates(y.map);
+  const conformalGeometryReported=p.count>0&&pairs.length===p.count&&pairs.length===q.count&&opposite===pairs.length&&!duplicatesA&&!duplicatesB&&!x.invalid&&!y.invalid&&!nonCyclicPairs&&!normalMismatch&&x.area!==null&&y.area!==null&&Math.abs(x.area-y.area)<=1e-10*Math.max(x.area,y.area);
+  return{matched:pairs.length,unmatchedA:p.count-pairs.length,unmatchedB:q.count-pairs.length,duplicatesA,duplicatesB,invalidA:x.invalid,invalidB:y.invalid,nonCyclicPairs,opposite,sameWinding,normalMismatch,areaVectorMagnitudeA_m2:x.area,areaVectorMagnitudeB_m2:y.area,pairs,conformalGeometryReported,method:'Exact XYZ cyclic face order and opposite area vectors; no tolerance on coordinates; not physical interface certification',interfaceVerified:false}
+ }
 
  function qualityCSV(source,kind,m,bins=12){
   if(typeof source!=='string'||source.length>48*1024*1024||!['cellSet','faceSet','pointSet'].includes(kind)||!Number.isInteger(bins)||bins<2||bins>100)fail('Invalid metric CSV or association');

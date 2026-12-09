@@ -27,7 +27,21 @@ const verify=new Function('msCore',src.slice(c,d)+';return flVerifyNativeMeshTop
   assert.equal(receipt.status,'verified');assert.equal(receipt.totalCells,plannedCells);assert.equal(receipt.qualityCertified,false);
   const first=Object.keys(expected)[0],last=Object.keys(expected)[1],mismatch={...report,regions:{...regions,[first]:{...regions[first],expectedCells:expected[first]+1},[last]:{...regions[last],expectedCells:expected[last]-1}}};
   await assert.rejects(()=>verify(mismatch,{...expected,[first]:expected[first]+1,[last]:expected[last]-1},{yieldFrame:async()=>{}}),/cell count/);
-  receipts.push({name,version,hashes,...receipt});console.log('ACTUAL_NATIVE_TOPOLOGY '+JSON.stringify({name,version,totalCells:receipt.totalCells,regions:receipt.regions}));
+  const [regionA,regionB]=Object.keys(expected),A=ms.fromNativeReport(report,regionA),B=ms.fromNativeReport(report,regionB);
+  const candidates=[];
+  for(const pa of A.patches)for(const pb of B.patches){
+   if(!pa.count||!pb.count)continue;
+   const pair=ms.patchMatch(A,pa.name,B,pb.name);if(pair.conformalGeometryReported)candidates.push({patchA:pa.name,patchB:pb.name,...pair})
+  }
+  assert.equal(candidates.length,1,'Exactly one geometrically conformal interface in known fixture');
+  const iface=candidates[0],faces=name==='cartesian'?64:4,area=name==='cartesian'?1:4;
+  assert.equal(iface.matched,faces);assert.equal(iface.opposite,faces);assert(Math.abs(iface.areaVectorMagnitudeA_m2-area)<1e-10);assert(Math.abs(iface.areaVectorMagnitudeB_m2-area)<1e-10);assert.equal(iface.interfaceVerified,false);
+  const volumes={};for(const [region,m] of [[regionA,A],[regionB,B]]){
+   const v=m.cells.reduce((sum,_,i)=>sum+ms.cellGeometry(m,i).volume_m3,0);
+   assert(Math.abs(v-(name==='cartesian'?.5:8))<1e-10,'Analytical region volume mismatch');volumes[region]=v
+  }
+  receipts.push({name,version,hashes,...receipt,interface:iface,volumes});
+  console.log('ACTUAL_NATIVE_TOPOLOGY '+JSON.stringify({name,version,totalCells:receipt.totalCells,regions:receipt.regions,interface:{patchA:iface.patchA,patchB:iface.patchB,faces,area_m2:area,opposite:iface.opposite},volumes}));
  }
  fs.writeFileSync(path.join(dir,'native-topology-receipts.json'),JSON.stringify({version,receipts},null,2)+'\n');
 })().catch(e=>{console.error(e);process.exitCode=1});

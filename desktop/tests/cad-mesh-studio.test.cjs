@@ -351,7 +351,7 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  const a=src.indexOf('function flVerifyMeshOutputReceipt('),b=src.indexOf('async function flVerifyMeshStaging(',a);
  const api=new Function('msCore',src.slice(a,b)+';return {verify:flNativeTopologyReceipt,kind:flNativeExportKind,entries:flNativeTopologyDiagnosticEntries}')(ms);
  const files=Object.fromEntries(Object.entries(cube).map(([k,v])=>['constant/polyMesh/'+k,v]));
- const base={schema:'foamlens/native-cartesian-mesh/1',generationUtility:'blockMesh',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
+ const base={schema:'foamlens/native-cartesian-mesh/1',generationUtility:'blockMesh',checkMeshExit:0,qualityStatus:'mesh-ok-reported',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
  const options={yieldFrame:async()=>{}};
  const good={...base,topologyReceipt:await api.verify(base,null,options)};assert.equal(api.kind(good),'mesh');assert.deepEqual(api.entries(good),[]);
  const bad={...base,plannedCells:2};bad.topologyReceipt=await api.verify(bad,null,options);
@@ -364,3 +364,23 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert(src.includes('if(flHasNativeMesh(nativeReport)){for(const'));assert(src.includes('if(flHasNativeMesh(native.report)){for(const'));
  console.log('Rejected native output remains diagnostic-only, logs retained, cancellation propagates PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+
+{
+ const rev={...m,faces:m.faces.map(v=>v.slice().reverse())};
+ const good=ms.patchMatch(m,'wall',rev,'wall');assert.equal(good.matched,6);assert.equal(good.opposite,6);assert.equal(good.conformalGeometryReported,true);assert.equal(good.interfaceVerified,false);
+ const same=ms.patchMatch(m,'wall',m,'wall');assert.equal(same.sameWinding,6);assert.equal(same.conformalGeometryReported,false);
+ const cycle={...rev,faces:rev.faces.map(v=>v.slice(2).concat(v.slice(0,2)))};
+ assert.equal(ms.patchMatch(m,'wall',cycle,'wall').conformalGeometryReported,true);
+ const scrambled={...rev,faces:rev.faces.map((v,i)=>i===0?[v[0],v[2],v[1],v[3]]:v)};
+ const wrong=ms.patchMatch(m,'wall',scrambled,'wall');assert.equal(wrong.matched,5);assert.equal(wrong.conformalGeometryReported,false);assert(wrong.invalidB===1||wrong.nonCyclicPairs===1);
+ const dup={...rev,points:rev.points.map((p,i)=>i===1?rev.points[0]:p)};assert.equal(ms.patchMatch(m,'wall',dup,'wall').conformalGeometryReported,false);
+ const a=src.indexOf('function flNativeExportKind('),b=src.indexOf('function flNativeTopologyDiagnosticEntries(',a);
+ const kind=new Function(src.slice(a,b)+';return flNativeExportKind')();
+ const base={topologyReceipt:{status:'verified'},checkMeshExit:0,qualityStatus:'mesh-ok-reported',splitRequested:false,generationUtility:'blockMesh'};
+ assert.equal(kind(base),'mesh');for(const status of ['checks-failed','undetermined','not-run','command-failed',undefined])assert.equal(kind({...base,qualityStatus:status}),'diagnostic');
+ assert.equal(kind({...base,checkMeshExit:1}),'diagnostic');assert.equal(kind({...base,checkMeshExit:null}),'diagnostic');
+ const ok={checkMeshExit:0,qualityStatus:'mesh-ok-reported'},split={...base,splitRequested:true,splitExit:0,regions:{metal:ok,mold:ok}};
+ assert.equal(kind(split),'mesh');assert.equal(kind({...split,regions:{metal:ok,mold:{...ok,qualityStatus:'checks-failed'}}}),'diagnostic');assert.equal(kind({...split,regions:{metal:ok,mold:{}}}),'diagnostic');assert.equal(kind({...split,regions:{metal:ok}}),'diagnostic');
+ console.log('Cyclic face correspondence, opposite normals and independent all-region quality export PASS');
+}
