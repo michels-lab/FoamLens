@@ -534,6 +534,9 @@ test('boundary-patch seeding uses actual patch faces and nudges seeds inward',()
   assert.deepStrictEqual(api.fvSeedPatch(mesh,'missing-wall',4),[],
     'A missing original OpenFOAM patch cannot silently seed the first unrelated patch');
   assert.deepStrictEqual(api.fvStreamlineSeeds(mesh,{mode:'patch',patch:'missing-wall',count:4}),[]);
+  const duplicated={...mesh,boundaryPatches:[mesh.boundaryPatches[0],{...mesh.boundaryPatches[0]}]};
+  assert.deepStrictEqual(api.fvSeedPatch(duplicated,'wall',4),[],
+    'Duplicate original same-name patches cannot be resolved by first match');
 });
 
 test('streamline direction and physical path-length controls are enforced',()=>{
