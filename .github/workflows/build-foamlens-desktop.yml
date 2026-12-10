@@ -670,6 +670,9 @@ jobs:
       - name: Test visible Probe nearest-element source evidence in Data
         shell: pwsh
         run: node desktop/tests/profile-history-probe-evidence-ui.test.cjs
+      - name: Verify postProcessing root/time import identity of native profile sources
+        shell: pwsh
+        run: node desktop/tests/profile-history-import-root.test.cjs
 
       - name: Sample original A–D 3D spatial profiles with independent cases and real physical times
         shell: pwsh
