@@ -8,6 +8,8 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - 'desktop/tests/profile-history-region.test.cjs'
       - 'desktop/tests/profile-history-region-ui.test.cjs'
+      - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
+      - 'desktop/tests/profile-history-probe-precision.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -20,6 +22,8 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - 'desktop/tests/profile-history-region.test.cjs'
       - 'desktop/tests/profile-history-region-ui.test.cjs'
+      - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
+      - 'desktop/tests/profile-history-probe-precision.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -50,3 +54,5 @@ jobs:
           node desktop/tests/timeseries-provenance.test.cjs
           node desktop/tests/profile-history-region.test.cjs
           node desktop/tests/profile-history-region-ui.test.cjs
+          node desktop/tests/profile-history-probe-precision.test.cjs
+          node desktop/tests/profile-history-probe-evidence-ui.test.cjs
