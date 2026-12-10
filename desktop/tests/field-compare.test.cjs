@@ -1082,6 +1082,10 @@ test('View B vector source follows its own original case and rejects ambiguous c
   api.fcRefreshVectorSource(caseB,'metal');
   assert.equal(select.value,'W','B must pick its own case vector when A U does not exist');
   assert.equal(primary.value,'U','B source selection must not modify A');
+  groups.B.splice(1,0,{name:'U',kind:'vector',storage:'volume'});
+  select.value='';api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'W','Source B must not inherit A preferred U even if U exists in B');
+  groups.B.splice(1,1);
   select.value='Q';api.fcRefreshVectorSource(caseB,'metal');
   assert.equal(select.value,'Q','B own vector choice survives refresh and frame update');
   assert.equal(api.fcVectorFor(caseB,'metal','Q'),groups.B[1]);
@@ -1201,6 +1205,7 @@ async function testOriginalIndependentExtraVectorRace(){
   assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
   const clockSource=source.slice(clockStart,clockEnd);
   const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
+ const styleSource=source.slice(source.indexOf('function fcVectorSettings('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorSettings(')));
  const begin=source.indexOf('function fcExtraVectorVisibility('),
    end=source.indexOf('function fcExtraInvalidateFrame(',begin);
  assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
@@ -1214,20 +1219,20 @@ async function testOriginalIndependentExtraVectorRace(){
    renderer:{gl:{DYNAMIC_DRAW:1},vectorCount:0,lineCount:0},
    spatialHash:{},streamlines:[]}));
  let visual={vectors:true,streamlines:false};
- const load=new Function('fcPhysicalNumber','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
+ const load=new Function('fcPhysicalNumber','fcVisualsSynced','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
    'fcExtraRegion','fcVectorFor','fcLoadSynchronizedVectors','fcMode','fcUi',
    'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
    'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
    'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
    'fvFiniteRange','fvBuildLineBuffers','fvBuildSpatialHash',
-   clockSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
-     physicalNumber,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
+   clockSource+styleSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
+     physicalNumber,()=>true,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
      state=>events.push(['draw',state.id,state.vectorSource]),
      state=>({id:'case'+state.id}),
      state=>state.id===3?'metal':'mold',
      (c,region,name)=>({name,region}),
      (c,g,r)=>new Promise(resolve=>pending.set(c.id+':'+g.name,resolve)),
-     ()=>'exact',(en)=>en,{getElementById:()=>null},
+     ()=>'exact',(en)=>en,{getElementById:id=>nodes[id]||null},
      ()=>1,()=>1,()=>'magnitude',()=>null,
      (m,v)=>{if(v[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[v[0][0],0,0],colors:[0,0,0]}},
      (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
@@ -1307,6 +1312,7 @@ async function testRealViewBVectorSourceRace(){
   // Execute the real B source async controller against two independently
   // completing original OpenFOAM vector loads. No clock or mesh data fabricated
   // beyond a minimal fixture; no source array is ever mutated.
+  const styleSource=source.slice(source.indexOf('function fcVectorSettings('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorSettings(')));
   const begin=source.indexOf('async function fcUpdateVectors('),
     end=source.indexOf('function fcSameQuantity()',begin);
   assert(begin>=0&&end>begin,'Original B vector loader source missing');
@@ -1314,12 +1320,12 @@ async function testRealViewBVectorSourceRace(){
   const requested=new Map(),uploads=[],rendered=[];
   const state={seq:7,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},mesh:{cellCount:1},
     renderer:{gl:{DYNAMIC_DRAW:9},vectorCount:0,lineCount:0}};
-  const load=new Function('fcPhysicalNumber','fcState','fcVisualFor','fcCase','fcRegion','document',
+  const load=new Function('fcPhysicalNumber','fcVisualsSynced','fcState','fcVisualFor','fcCase','fcRegion','document',
     'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
     'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
     'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender','fcUi',
-    clockSource+source.slice(begin,end)+';return fcUpdateVectors')(
-      physicalNumber,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
+    clockSource+styleSource+source.slice(begin,end)+';return fcUpdateVectors')(
+      physicalNumber,()=>true,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
       {getElementById:id=>id==='fcVector'?{value:selected}:null},
       (c,region,name)=>({name}),
       (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
