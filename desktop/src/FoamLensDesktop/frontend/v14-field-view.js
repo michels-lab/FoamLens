@@ -535,7 +535,7 @@ const fvState={
   fieldValues:null,fieldParsed:null,surfaceBoundary:null,surfaceBoundaryGeometry:null,vectorName:'',vectorValues:null,vectorTime:NaN,
   rangeMode:'current',manualRange:null,globalRange:null,globalRangeKey:'',globalRangeSeq:0,videoRangeOverride:null,
   fieldInflight:new Map(),prefetchSeq:0,
-  frameSeq:0,playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
+  frameSeq:0,vectorLoadSeq:0,vectorIssue:'',playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
   drag:null,interactionMode:'orbit',streamlines:[],spatialHash:null,sliceGeometry:null,lastStatus:''
 };
 
@@ -2261,20 +2261,32 @@ function fvSyncStreamSeedUi(){
 }
 async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   const showStreamlines=!!document.getElementById('fvStreamlines')?.checked,showVectors=!!document.getElementById('fvVectors')?.checked,mesh=fvState.mesh,r=fvState.renderer;if(!r||!mesh)return;
-  if(!showStreamlines&&!showVectors){r.lineCount=0;r.vectorCount=0;fvRender();return}
-  const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvVectorGroup();if(!c||!g){r.lineCount=0;r.vectorCount=0;fvRender();return}
-  const vt=fvNearestTime(g.times,time);
-  if(!Number.isFinite(vt)||vt!==time){
+  // A source change at the SAME physical time must invalidate an older I/O
+  // reply. Frame sequence alone is not a vector-source identity check.
+  const vectorRequest=++fvState.vectorLoadSeq;
+  fvState.vectorIssue='';
+  const clearOverlay=()=>{
     r.lineCount=0;r.vectorCount=0;fvState.vectorValues=null;
     fvState.vectorName='';fvState.vectorTime=NaN;fvState.streamlines=[];
+    const vectorMeta=document.getElementById('fvVectorMeta');if(vectorMeta)vectorMeta.textContent='';
+    const streamMeta=document.getElementById('fvStreamMeta');if(streamMeta)streamMeta.textContent=''
+  };
+  if(!showStreamlines&&!showVectors){clearOverlay();fvRender();return}
+  const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvVectorGroup();if(!c||!g){clearOverlay();fvRender();return}
+  const vt=fvNearestTime(g.times,time);
+  if(!Number.isFinite(vt)||vt!==time){
+    clearOverlay();
     const warning=document.getElementById('fvVectorMeta');
     if(warning)warning.textContent=flUi('No cell-vector sample at the displayed physical time',
       'No hay vector de celdas en el tiempo físico mostrado');
     fvRender();return
   }
-  const set=await pmLoadFieldSet(c.id,g.name,vt,region);if(seq!==fvState.frameSeq)return;let vectors;
+  try{
+  const set=await pmLoadFieldSet(c.id,g.name,vt,region);
+  if(seq!==fvState.frameSeq||vectorRequest!==fvState.vectorLoadSeq||fvState.mesh!==mesh)return;
+  let vectors;
   if(mesh.decomposed){const layout=fvResolveFieldMeshLayout(c,region,g,vt);if(!layout.valid||layout.mode!=='decomposed')throw new Error(flUi('Vector field partitions do not match the decomposed mesh.','Las particiones del campo vectorial no coinciden con la malla descompuesta.'));vectors=fvCombinePartitionVectors(mesh,set)}
-  else{const parsed=fvPickFieldPart(set);if(!parsed)return;vectors=fvVectorArray(parsed,mesh.cellCount)}
+  else{const parsed=fvPickFieldPart(set);if(!parsed)throw new Error(flUi('Original cell vector unavailable','Vector original de celdas no disponible'));vectors=fvVectorArray(parsed,mesh.cellCount)}
   if(!vectors||vectors.length!==mesh.cellCount)throw new Error(flUi('The selected vector field does not match the mesh cell count.','El campo vectorial seleccionado no coincide con el número de celdas de la malla.'));
   fvState.vectorValues=vectors;fvState.vectorName=g.name;fvState.vectorTime=vt;
 
@@ -2295,6 +2307,16 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   fvState.streamlines=lines;fvRender();
   const vectorMeta=document.getElementById('fvVectorMeta');if(vectorMeta)vectorMeta.textContent=showVectors?((glyphs?.glyphCount||0).toLocaleString()+' '+flUi('vector glyphs','glyphs vectoriales')+' · '+flUi('requested','solicitados')+' '+Number(glyphs?.requested||0).toLocaleString()+' · '+flUi('eligible','elegibles')+' '+Number(glyphs?.eligibleCount||0).toLocaleString()+' · '+(glyphs?.lengthMode==='normalized'?flUi('normalized length','longitud normalizada'):flUi('magnitude-proportional length','longitud proporcional a magnitud'))+' · '+(glyphs?.roi?.enabled?'ROI ['+glyphs.roi.min.map(fvFmt).join(',')+']→['+glyphs.roi.max.map(fvFmt).join(',')+']':flUi('full domain','dominio completo'))+' · '+g.name+' @ '+fvFmt(vt)+' s'):'';
   const streamMeta=document.getElementById('fvStreamMeta');if(streamMeta)streamMeta.textContent=showStreamlines?(flUi('Seeds','Semillas')+' '+seedCount.toLocaleString()+'/'+requestedSeeds.toLocaleString()+' · '+lines.length.toLocaleString()+' '+flUi('streamlines','líneas de corriente')+' · '+pointCount.toLocaleString()+' '+flUi('integration points','puntos de integración')+' · '+mode+' · '+direction+' · '+flUi('step','paso')+' '+fvFmt(step)+' · '+g.name+' @ '+fvFmt(vt)+' s'):''
+  }catch(error){
+    // A scalar T/phase field is measured and exportable independently of the
+    // optional velocity overlay. Never leave old arrows visible at a new time.
+    if(seq!==fvState.frameSeq||vectorRequest!==fvState.vectorLoadSeq||fvState.mesh!==mesh)return;
+    clearOverlay();
+    fvState.vectorIssue=flUi('Vector overlay unavailable: ','Superposición vectorial no disponible: ')+String(error?.message||error);
+    const warning=document.getElementById('fvVectorMeta');if(warning)warning.textContent=fvState.vectorIssue;
+    fvSetStatus(fvState.vectorIssue,true);
+    try{fvRender()}catch{}
+  }
 }
 function fvStopPlayback(){fvState.playing=false;if(fvState.timer){clearTimeout(fvState.timer);fvState.timer=null}const b=document.getElementById('fvPlay');if(b)b.textContent='▶ '+flUi('Play','Reproducir')}
 function fvSchedulePlayback(){
