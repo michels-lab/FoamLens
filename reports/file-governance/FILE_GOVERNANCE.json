@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "1a9fc13aee23067a4e18e9ee499d7e44872d77ad291ba292eb817c64f4c00974",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "2e842a3e9028200595ab2e9e2ede409ab54147455fd09129c2fbed8815149f3f",
+  "evidence_fingerprint": "dfe9f69297bb28f8f00e7c453329ac1a780ba28fa8b74896a1073f303ae0ec2e",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1204,7 +1205,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a9e8b847ea49a3c96816e7d4ce3050b710640d15"
+      "blob": "465c5ad7984accb457ef05b447b5e3cff23a1f15"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js",
@@ -1855,7 +1856,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "45fe56f517a5f9a7e26bf9211e504bc401e984ae"
+      "blob": "9b16a8740b01ca758406e309168f1c7bcb684d5f"
     },
     {
       "path": "desktop/tests/multiregion-energy-loader.spec.cjs",
@@ -4260,6 +4261,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "9f47dc8dcb271d51",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/tests/multiregion-energy-conservation.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",

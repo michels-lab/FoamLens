@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findings: 2.
+Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findings: 3.
 
 ## File roles
 
@@ -29,6 +29,7 @@ Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findi
 
 ## Findings (human review required)
 
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/tests/multiregion-energy-conservation.spec.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 9f47dc8dcb271d51)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
