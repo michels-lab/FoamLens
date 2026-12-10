@@ -38,6 +38,10 @@ assert(moduleSrc.includes('caption?.querySelectorAll?.('),'Audit the actual lege
 assert(moduleSrc.includes('textSamples,...pvClassify(snapshot)'),'Include leaf checks in local evidence');
 assert(moduleSrc.includes('.fcLegendTitle{white-space:normal;overflow:visible'),
   'Full source field titles must be readable');
+assert(moduleSrc.includes('.fvLegendTitle,#fcViewGrid .fcViewportCaption .fvRegionLegendLabel'),
+  'Primary Field and individual region titles must not be ellipsized');
+assert(moduleSrc.includes('.fvPrimaryScale>strong{display:block;max-width:100%'),
+  'Original primary source name must wrap inside caption');
 assert(moduleSrc.includes('.fvRegionLegendBounds{flex-wrap:wrap'),
   'Separate region bounds must be allowed to wrap');
 assert(moduleSrc.includes('.fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible'),
@@ -51,6 +55,8 @@ assert.equal(f.check({...empty,textSamples:[clippedTick]}).state,'layout-conflic
 assert(f.check({...empty,textSamples:[clippedTick]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.horizontal));
 assert(f.check({...empty,textSamples:[heightClipped]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
 assert.equal(f.check({...empty,textSamples:[unmeasuredTick]}).state,'review');
+assert(f.check({...empty,textSamples:[{...fullTick,clientHeight:0}]}).issues.some(x=>
+  x.type==='scientific-label-unmeasured'),'No false pass for measured zero-height scientific legend');
 
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1400,920)}).state,'no-observed-conflict');
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1500,920)}).state,'review');
@@ -310,5 +316,8 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
   assert.equal(good.textSamples[0].scrollWidth,82);
   leaf.scrollHeight=40;
   assert(actual(viewport).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
+  leaf.scrollHeight=29;leaf.clientWidth=0;
+  assert(actual(viewport).issues.some(x=>x.type==='scientific-label-unmeasured'),
+    'Visible parent with collapsed numeric leaf is not a clean scientific figure');
   console.log('Scientific legend leaf DOM regression PASS: horizontal/vertical truncation and restored full number');
 }
