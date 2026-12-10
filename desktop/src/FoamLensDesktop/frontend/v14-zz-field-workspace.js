@@ -43,9 +43,36 @@ function fwPhysicalTime(raw){
     !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))return NaN;
   const time=Number(raw);return Number.isFinite(time)?time:NaN
 }
-function fwPhysicalTimes(raw){
-  return [...new Set((raw||[]).map(fwPhysicalTime).filter(Number.isFinite))].sort((a,b)=>a-b)
+// OpenFOAM directory timestamps are decimal strings before IEEE-754 conversion.
+// Distinct exact decimal times may round to the SAME JavaScript Number. Build
+// histories only when the original indexed time set remains unambiguous.
+function fwExactDecimalTimeKey(raw){
+  if(typeof raw!=='number'&&typeof raw!=='string')return null;
+  const literal=String(raw).trim(),m=/^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(literal);
+  if(!m)return null;
+  const fraction=m[3]??m[4]??'';
+  let digits=((m[2]||'')+fraction).replace(/^0+/,'');
+  if(!digits)return '0';
+  let exponent=BigInt(m[5]||'0')-BigInt(fraction.length);
+  const trailing=/0+$/.exec(digits);
+  if(trailing){digits=digits.slice(0,-trailing[0].length);exponent+=BigInt(trailing[0].length)}
+  return(m[1]==='-'?'-':'+')+digits+'e'+String(exponent)
 }
+function fwPhysicalTimeIndex(raw){
+  if(!Array.isArray(raw))return{times:[],invalid:0,ambiguous:false};
+  const indexed=new Map();let invalid=0,ambiguous=false;
+  for(const label of raw){
+    const exact=fwExactDecimalTimeKey(label),value=fwPhysicalTime(label);
+    // Reject underflow: a nonzero original time must not become t=0 s.
+    if(exact===null||!Number.isFinite(value)||(value===0&&exact!=='0')){invalid++;continue}
+    if(indexed.has(value)&&indexed.get(value)!==exact){ambiguous=true;continue}
+    indexed.set(value,exact)
+  }
+  // One unsafe time invalidates the whole original source index: no nearest
+  // frame, artificial zero, or partial history made from colliding timestamps.
+  return{times:ambiguous?[]:[...indexed.keys()].sort((a,b)=>a-b),invalid,ambiguous}
+}
+function fwPhysicalTimes(raw){return fwPhysicalTimeIndex(raw).times}
 function fwAdoptFieldNode(id,targetId){
   const node=document.getElementById(id),target=document.getElementById(targetId);if(!node||!target)return null;
   if(node.parentNode!==target)target.appendChild(node);
