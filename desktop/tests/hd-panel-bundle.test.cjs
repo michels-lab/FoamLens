@@ -4,7 +4,7 @@ const source=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','f
 const start=source.indexOf('/* FOAMLENS_BUNDLED_PANEL_ARCHIVE_START */');
 const end=source.indexOf('/* FOAMLENS_BUNDLED_PANEL_ARCHIVE_END */',start);
 assert(start>=0&&end>start,'Actual bundled scientific export contract missing');
-const {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes}=new Function(source.slice(start,end)+';return {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes}')();
+const {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes}=new Function(source.slice(start,end)+';return {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes,meBundleAbortIfRequested}')();
 const hex='a'.repeat(64);
 const sourcePanel={key:'view3'};
 const manifest=()=>({schema:'foamlens/scientific-panel-bundle/1',panels:[]});
@@ -54,7 +54,11 @@ test('explicit temporary encoded-image budget fails atomically',()=>{
  meBundleAddPanel(e,m,sourcePanel,0,r,size);
  assert.equal(e.length,3);assert(meBundleBudgetBytes>size)
 });
+test('cancel request aborts without delivering a partial scientific ZIP',()=>{
+ assert.doesNotThrow(()=>meBundleAbortIfRequested(false));
+ assert.throws(()=>meBundleAbortIfRequested(true),/cancelled; no partial ZIP/);
+});
 test('bundle is wired into actual visible export UI, status and per-source rerender',()=>{
- for(const token of ["id=\"meExportPanelBundle\"", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "verify();cgDownloadZip("]) assert(source.includes(token),token);
+ for(const token of ["id=\"meExportPanelBundle\"", "id=\"meCancelPanelBundle\"", "document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle", "meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip(", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "verify();cgDownloadZip("]) assert(source.includes(token),token);
 });
 console.log('Scientific panel batch archive source regressions PASS: '+assertions+' cases');
