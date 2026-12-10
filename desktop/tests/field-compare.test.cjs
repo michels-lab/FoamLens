@@ -1204,6 +1204,7 @@ async function testOriginalIndependentExtraVectorRace(){
  const begin=source.indexOf('function fcExtraVectorVisibility('),
    end=source.indexOf('function fcExtraInvalidateFrame(',begin);
  assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
+ let hashBuilds=0;
  const events=[],pending=new Map(),nodes={
    fcExtra3Vector:{value:'W'},fcExtra3VectorRow:{hidden:true},
    fcExtra4Vector:{value:'V'},fcExtra4VectorRow:{hidden:true}
@@ -1218,7 +1219,7 @@ async function testOriginalIndependentExtraVectorRace(){
    'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
    'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
    'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
-   'fvFiniteRange','fvBuildLineBuffers',
+   'fvFiniteRange','fvBuildLineBuffers','fvBuildSpatialHash',
    clockSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
      physicalNumber,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
      state=>events.push(['draw',state.id,state.vectorSource]),
@@ -1231,7 +1232,7 @@ async function testOriginalIndependentExtraVectorRace(){
      (m,v)=>({positions:[v[0][0],0,0],colors:[0,0,0]}),
      (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
      ()=>[],()=>null,()=>[],()=>true,()=>({valid:false}),
-     ()=>({positions:[],colors:[]}));
+     ()=>({positions:[],colors:[]}),()=>{hashBuilds++;return {originalMeshIndex:hashBuilds}});
  // View C and D must not block one another or borrow A/B fields.
  const c=load(states[0],20,20),d=load(states[1],20,20);
  assert(pending.has('case3:W'));assert(pending.has('case4:V'));
@@ -1245,6 +1246,24 @@ async function testOriginalIndependentExtraVectorRace(){
  assert.deepStrictEqual(events.filter(x=>x[0]==='draw').map(x=>x.slice(1)),[[4,'V'],[3,'Q']],
    'A late C original field cannot replace the newer Q on the same physical time');
  assert.equal(nodes.fcExtra3VectorRow.hidden,false);
+ assert.equal(hashBuilds,0,'Cell hash must not build for glyph-only C/D vector displays');
+ // The mesh hash is a derivative of the ORIGINAL C mesh. Build it lazily
+ // for streamlines, reuse it across vector frames, replace on mesh change.
+ visual={vectors:false,streamlines:true};
+ const firstLines=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
+ await firstLines;
+ assert.equal(hashBuilds,1,'First C streamline owns exactly one spatial index');
+ const again=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[3,0,0]],sync:{ok:true,time:20}});
+ await again;
+ assert.equal(hashBuilds,1,'C must reuse original mesh index on unchanged physical mesh');
+ states[0].mesh={cellCount:1,boundsMin:[0,0,0],boundsMax:[2,2,2],cellCenters:[0,0,0]};
+ const newMesh=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});
+ await newMesh;
+ assert.equal(hashBuilds,2,'Different OpenFOAM mesh requires a distinct streamline index');
+ assert.equal(states[1].spatialHash,undefined,'D must never borrow C streamline spatial index');
  visual={vectors:false,streamlines:false};
  await load(states[0],20,20);
  assert.equal(states[0].renderer.vectorCount,0);
