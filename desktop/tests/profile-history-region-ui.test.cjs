@@ -87,6 +87,25 @@ async function run(){
  api.refresh(1,true);
  assert.equal(nodes.fwTsProfileSet1.value,api.setToken('set|special "a"'));
  assert.equal(nodes.fwTsProfilePosition1.disabled,false);
+ // Original time-dependent spatial domains: union [0,3] cannot be exposed
+ // when the two actual physical-time frames have disjoint coordinate support.
+ nodes.fwTsProfileSet1.value=api.setToken('set');api.refresh(1,true);
+ const later=rows.find(r=>r.caseId==='B14'&&r.sourcePath.includes('/metal/')&&r.profileTime===10&&r.profileOutputPath==='set');
+ assert.ok(later,'Original 10-second profile fixture missing');
+ later.t=[2,3];api.refresh(1,true);
+ assert.equal(nodes.fwTsProfilePosition1.disabled,true,'No shared spatial domain across physical times');
+ assert.match(nodes.fwTsProfileMeta1.textContent,/No common spatial coordinate/);
+ later.t=[0,1];later.profileCoordUnit='m';api.refresh(1,true);
+ assert.equal(nodes.fwTsProfilePosition1.disabled,true,'Mixed mm/m profile coordinates cannot have one numeric axis');
+ assert.match(nodes.fwTsProfileMeta1.textContent,/Mixed original profile units/);
+ later.profileCoordUnit='mm';
+ later.t=[0.25,1.5];api.refresh(1,true);
+ assert.equal(nodes.fwTsProfilePosition1.disabled,false);
+ assert.equal(nodes.fwTsProfilePosition1.min,'0.25','Minimum must be shared-domain lower bound');
+ assert.equal(nodes.fwTsProfilePosition1.max,'1','Maximum must be shared-domain upper bound');
+ later.t=[0,1];api.refresh(1,true);
+ assert.equal(nodes.fwTsProfilePosition1.min,'0');
+ assert.equal(nodes.fwTsProfilePosition1.max,'1');
  console.log('PASS: source-owned bilingual profile region selectors and two independent slot DOM transactions');
 }
 module.exports={run};
