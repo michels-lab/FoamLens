@@ -2530,7 +2530,21 @@ function projectDisplayName(){
   let common=[];for(let i=0;;i++){const v=roots[0][i];if(v&&roots.every(r=>r[i]===v))common.push(v);else break}
   return common.at(-1)||roots[0][0]||'OpenFOAM Project'
 }
-function seriesRegion(s){const c=caseById(s.caseId),regions=c?.discovery?.regions||[];if(!regions.length)return'';const parts=String(s.sourcePath||s.fileName||'').replace(/\\\\/g,'/').split('/');return regions.find(r=>parts.includes(r))||(regions.length===1?regions[0]:'')}
+function seriesRegion(s){
+  const c=caseById(s.caseId),regions=c?.discovery?.regions||[];
+  // Derived 3D field/profile histories have a stable in-memory source key,
+  // not an actual path through which the selected region can be rediscovered.
+  // Use their source-verified region rather than pretending all such curves
+  // come from the default region or disappearing under a region filter.
+  const explicitlyMeasured=s?.region??s?.regionName??s?.field?.region;
+  if(explicitlyMeasured!=null){
+    const declared=String(explicitlyMeasured);
+    if(!regions.length||regions.includes(declared))return declared
+  }
+  if(!regions.length)return'';
+  const parts=String(s.sourcePath||s.fileName||'').replace(/\\\\/g,'/').split('/');
+  return regions.find(r=>parts.includes(r))||(regions.length===1?regions[0]:'')
+}
 function seriesMatchesGlobalContext(s){
   // Field G8's explicit compare of original loaded A–D sources is a FIELD
   // scope, not a persisted change to the Data global case/region filters.
