@@ -75,7 +75,12 @@ assert.strictEqual(api.fcViewSourceMap('Δ'),null,'Difference field is not indep
     associationEnd=source.indexOf('function fcCurrentFieldStorage(',associationStart);
   assert(associationStart>=0&&associationEnd>associationStart,
     'Original per-view source association helper must be independently testable');
-  const helper=source.slice(associationStart,associationEnd)+source.slice(helperStart,helperEnd);
+  const vectorStart=source.indexOf('function fcVectorFor(c,region,name){'),
+    vectorEnd=source.indexOf('// A C/D frame',vectorStart);
+  assert(vectorStart>=0&&vectorEnd>vectorStart,
+    'Isolated B selector must execute the original B vector source owner');
+  const helper=source.slice(associationStart,associationEnd)+
+    source.slice(vectorStart,vectorEnd)+source.slice(helperStart,helperEnd);
   const ready=c=>!!c?.ready,regions=c=>c?.ready?c.regions:[],
     fieldGroups=(c,r)=>c?.groups?.[r]||[],
     meshes=c=>(c?.regions||[]).map(region=>({region,complete:true})),
