@@ -201,7 +201,7 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
    let alive=true;assert((await x.scan(config,d,times,read,stats,()=>alive,()=>{alive=false})).cancelled);
    assert.equal(x.csv(scan.report).split('\n').length,times.length+2);
    const r={name:'T',region:'metal',time:0,partition:'processor0',sourcePath:'p0/0/T'},near={...r,time:1e-13,sourcePath:'p0/close/T'},c={volumeFieldInventory:[r,near]};
-   const load=async r=>({...r,supported:true,kind:'scalar',dimensions:d.dimensions[0],uniform:false,values:[1,2],count:2,declaredCount:2});
+   const load=async r=>({...r,supported:true,kind:'scalar',fieldClass:'volScalarField',object:r.name,dimensions:d.dimensions[0],uniform:false,values:[1,2],count:2,declaredCount:2});
    assert.equal((await x.load(c,d,0,load)).length,1);
    await assert.rejects(()=>x.load({volumeFieldInventory:[r,r]},d,0,load),/Ambiguous/);
    await assert.rejects(()=>x.load({volumeFieldInventory:[r,{...r,partition:'',sourcePath:'r/T'}]},d,0,load),/Mixed/);
@@ -294,4 +294,29 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert(!api.validate({...vc,weighting:'cell'},T,alpha).ok);
  assert(!api.assemble({...vc,statistic:'mean'},T,[empty],stats).ok);
  console.log('Volume and volume fraction time series retain zero-phase frames with correct dimensions PASS');
+}
+
+
+{
+ const html=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','index.html'),'utf8');
+ const a=html.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_START */'),b=html.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_END */',a);
+ assert(a>=0&&b>a);
+ const parse=new Function(html.slice(a,b)+';return {parse:pmParseOpenFOAMFieldText,classify:pmClassifyPhase}')();
+ const read=new Function(source.slice(first,last)+';return {load:peLoadExact,frame:peVolumeFrame}')();
+ const V={...T,name:'V',dimensions:['[0 3 0 0 0 0 0]']};
+ const f=(name,dim,values,cls='volScalarField',object=name)=>'FoamFile { format ascii; class '+cls+'; object '+object+'; }\ndimensions '+dim+';\ninternalField nonuniform List<scalar> 2\n(\n'+values.join('\n')+'\n)\n;\n';
+ const rows=[{name:'T',region:'metal',time:0,partition:'',sourcePath:'case/0/metal/T',text:f('T',T.dimensions[0],[300,600])},{name:'V',region:'metal',time:0,partition:'',sourcePath:'case/0/metal/V',text:f('V',V.dimensions[0],[1,3])}];
+ const c={volumeFieldInventory:rows};
+ const load=async r=>({...parse.parse(r.text,r.sourcePath),time:r.time,region:r.region,partition:r.partition});
+ (async()=>{
+  const field=await read.load(c,T,0,load),volume=await read.load(c,V,0,load);
+  const frame=read.frame(field,null,volume,{...cfg,subset:'whole'},parse.classify);
+  const result=api.assemble({...cfg,subset:'whole',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'mean'},T,[{time:0,ok:true,...frame,sources:rows.map(r=>r.sourcePath)}],stats);
+  assert(result.ok);assert(Math.abs(result.rows[0].value-525)<1e-10);
+  const wrongClass={...rows[1],text:f('V',V.dimensions[0],[1,3],'surfaceScalarField')};
+  await assert.rejects(()=>read.load({volumeFieldInventory:[wrongClass]},V,0,load),/identity/);
+  const wrongObject={...rows[1],text:f('V',V.dimensions[0],[1,3],'volScalarField','other')};
+  await assert.rejects(()=>read.load({volumeFieldInventory:[wrongObject]},V,0,load),/identity/);
+  console.log('Production OpenFOAM text parser plus weighted evidence: real class/object identity and analytical mean PASS');
+ })().catch(e=>{console.error(e);process.exitCode=1});
 }

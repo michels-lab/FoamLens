@@ -247,7 +247,7 @@ async function peLoadExact(c,d,time,load,alive=()=>true,index=null,witness=null)
     if(!alive())throw Error('Source analysis cancelled');
     if(!x?.supported||x.sourcePath!==r.sourcePath||peFinite(x.time)!==time||
        String(x.region||'')!==d.region||String(x.partition||'')!==String(r.partition||'')||
-       x.kind!==d.kinds[0]||(d.dimensions.length===1&&String(x.dimensions||'').replace(/\s+/g,'')!==d.dimensions[0].replace(/\s+/g,'')))
+       x.kind!==d.kinds[0]||x.fieldClass!==(x.kind==='scalar'?'volScalarField':'volVectorField')||x.object!==d.name||(d.dimensions.length===1&&String(x.dimensions||'').replace(/\s+/g,'')!==d.dimensions[0].replace(/\s+/g,'')))
       throw Error('Original field identity, kind, dimensions or parsed source unavailable: '+r.sourcePath);
     const valid=v=>x.kind==='scalar'?Number.isFinite(peFinite(v)):Array.isArray(v)&&v.length===3&&Array.from(v,a=>Number.isFinite(peFinite(a))).every(Boolean);
     if(x.uniform){if(!valid(x.uniformValue))throw Error('Invalid uniform source values: '+r.sourcePath)}
@@ -396,6 +396,12 @@ function peChoose(el,items,old){
   if(!el)return;el.innerHTML=items.map(([k,v])=>peOption(k,v)).join('');
   if(items.some(([k])=>String(k)===String(old)))el.value=old
 }
+function peWeightingControls(){
+  const weighted=peEl('peWeighting').value==='volume',old=peEl('peStatistic').value;
+  peEl('peVolumeControls').hidden=!weighted;peEl('peVolumeConfirmLabel').hidden=!weighted;
+  peChoose(peEl('peStatistic'),PE_STATS.filter(x=>weighted||!PE_VOLUME_STATS.includes(x)).map(x=>[x,x==='volume'?peUi('Selected volume [m³]','Volumen seleccionado [m³]'):x==='volumeFraction'?peUi('Selected volume fraction [0–1]','Fracción volumétrica seleccionada [0–1]'):x]),old);
+  if(!weighted)peEl('peVolumeConfirm').checked=false
+}
 function peRefresh(type='cases'){
   peInvalidate();
   const all=Array.isArray(cases)?cases:[];
@@ -423,7 +429,7 @@ function peRefresh(type='cases'){
   peChoose(ss,[['whole','Whole material domain'],...(validAlpha?[['liquid','Liquid'],['mushy','Mushy'],['solid','Solid']]:[])],selected);
   const volumes=c?peDescriptors(c,region,'field',mapping).filter(d=>d.kinds.length===1&&d.kinds[0]==='scalar'&&d.dimensions.length===1&&d.dimensions[0].replace(/\s+/g,'')==='[0300000]'):[];
   peChoose(peEl('peVolumeField'),[['','Select original cell volume'],...volumes.map(d=>[d.name,d.name+' [m³]'])],peEl('peVolumeField')?.value);
-  peEl('peVolumeConfirm').checked=false;
+  peEl('peVolumeConfirm').checked=false;peWeightingControls();
   peEl('peStatus').textContent=c?('Detected '+peActiveDescriptors.length+
     ' distinct real source fields. '+(validAlpha?'Phase subsets available.':'Phase subsets unavailable: map a verified dimensionless liquid fraction.')):
     'Import a real case first. No synthetic fields.'
@@ -594,8 +600,8 @@ function peInstall(){
    '<div class="field"><label>Spatial subset</label><select id="peSubset"></select></div>'+
    '<div class="field"><label>Statistic</label><select id="peStatistic">'+PE_STATS.map(x=>peOption(x,x==='volume'?peUi('Selected volume [m³]','Volumen seleccionado [m³]'):x==='volumeFraction'?peUi('Selected volume fraction [0–1]','Fracción volumétrica seleccionada [0–1]'):x)).join('')+'</select></div>'+
    '<div class="field"><label>'+peUi('Weighting','Ponderación')+'</label><select id="peWeighting"><option value="cell">'+peUi('Cell count','Por celda')+'</option><option value="volume">'+peUi('Original cell volume','Volumen original de celda')+'</option></select></div>'+
-   '<div class="field"><label>'+peUi('Original cell-volume field','Campo original de volumen')+'</label><select id="peVolumeField"></select></div>'+
-   '<label><input type="checkbox" id="peVolumeConfirm"> '+peUi('I verified same mesh and cell ordering for the volume and analyzed fields.','Verifiqué la misma malla y orden de celdas para el volumen y campos analizados.')+'</label>'+
+   '<div class="field" id="peVolumeControls" hidden><label>'+peUi('Original cell-volume field','Campo original de volumen')+'</label><select id="peVolumeField"></select></div>'+
+   '<label id="peVolumeConfirmLabel" hidden><input type="checkbox" id="peVolumeConfirm"> '+peUi('I verified same mesh and cell ordering for the volume and analyzed fields.','Verifiqué la misma malla y orden de celdas para el volumen y campos analizados.')+'</label>'+
    '<div class="field"><label>Original physical source times</label><span class="smallnote">All selected exact field times; no interpolation</span></div>'+
    '<div class="field"><label>From [s] (optional)</label><input id="peFrom" type="number" step="any"></div>'+
    '<div class="field"><label>To [s] (optional)</label><input id="peTo" type="number" step="any"></div>'+
@@ -614,7 +620,7 @@ function peInstall(){
   for(const [id,scope] of [['peCase','cases'],['peRegion','field'],['peType','field'],['peField','component']]){
     peEl(id).addEventListener('change',()=>peRefresh(scope))
   }
-  for(const id of ['peWeighting','peVolumeField'])peEl(id).addEventListener('change',()=>{peEl('peVolumeConfirm').checked=false;peInvalidate('Weighting changed; confirm source alignment and re-run.')});
+  for(const id of ['peWeighting','peVolumeField'])peEl(id).addEventListener('change',()=>{peEl('peVolumeConfirm').checked=false;peWeightingControls();peInvalidate('Weighting changed; confirm source alignment and re-run.')});
   for(const id of ['peComponent','peSubset','peStatistic','peLow','peHigh','peFrom','peTo','peVolumeConfirm'])
     peEl(id).addEventListener(['peLow','peHigh','peFrom','peTo'].includes(id)?'input':'change',
       ()=>peInvalidate('Inputs changed. Re-run source analysis before exporting.'));
