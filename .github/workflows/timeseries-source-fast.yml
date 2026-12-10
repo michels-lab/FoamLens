@@ -11,6 +11,10 @@ on:
       - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
       - 'desktop/tests/profile-history-import-root.test.cjs'
       - 'desktop/tests/profile-history-probe-precision.test.cjs'
+      - 'desktop/tests/workspace-ux.test.cjs'
+      - 'desktop/tests/section-ownership.test.cjs'
+      - 'desktop/tests/granada-176-timeseries-ui.spec.cjs'
+      - 'desktop/tests/dual-timeseries.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -26,6 +30,10 @@ on:
       - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
       - 'desktop/tests/profile-history-import-root.test.cjs'
       - 'desktop/tests/profile-history-probe-precision.test.cjs'
+      - 'desktop/tests/workspace-ux.test.cjs'
+      - 'desktop/tests/section-ownership.test.cjs'
+      - 'desktop/tests/granada-176-timeseries-ui.spec.cjs'
+      - 'desktop/tests/dual-timeseries.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -59,3 +67,6 @@ jobs:
           node desktop/tests/profile-history-probe-precision.test.cjs
           node desktop/tests/profile-history-probe-evidence-ui.test.cjs
           node desktop/tests/profile-history-import-root.test.cjs
+          node desktop/tests/workspace-ux.test.cjs
+          node desktop/tests/section-ownership.test.cjs
+          node desktop/tests/granada-176-timeseries-ui.spec.cjs
