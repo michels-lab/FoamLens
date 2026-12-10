@@ -537,8 +537,62 @@ function fcVisualFor(state,prefix='fcView2'){
   for(const [suffix,key] of [['Surface','surface'],['Edges','edges'],['Slice','slice'],['Iso','iso'],['Vectors','vectors'],['Streamlines','streamlines']]){const e=document.getElementById(prefix+suffix);if(e)state.visual[key]=!!e.checked}
   return state.visual
 }
+
+function fcVectorSettings(prefix,mesh){
+ // In independent-view mode, no glyph resolution or seed can be borrowed
+ // from A's DOM. Linked views deliberately honor A's controls.
+ const independent=!fcVisualsSynced(),
+  read=(suffix,shared,fallback)=>document.getElementById(independent?prefix+suffix:shared)?.value??fallback,
+  bounded=(suffix,shared,fallback,min,max)=>{
+   const v=Number(read(suffix,shared,fallback));return Math.max(min,Math.min(max,Number.isFinite(v)?v:fallback))
+  },
+  density=String(read('VectorResolution','fvVectorResolution','adaptive')),
+  target=independent?(density==='adaptive'?(typeof fvAdaptiveVectorGlyphTarget==='function'?fvAdaptiveVectorGlyphTarget(mesh):280):
+    Math.max(25,Math.min(5000,Math.round(Number(density)||280)))):(typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280),
+  scale=independent?bounded('VectorScale','fvVectorScale',1,.35,3):(typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1),
+  lengthMode=independent?(String(read('VectorLengthMode','fvVectorLengthMode','magnitude'))==='normalized'?'normalized':'magnitude'):(typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude'),
+  roi=independent?null:(typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null),
+  originalMode=String(read('SeedMode','fvSeedMode','plane')),
+  mode=['plane','line','box',...(independent?[]:['patch'])].includes(originalMode)?originalMode:'plane',
+  originalAxis=String(read('SeedAxis','fvSeedAxis','x')),axis=['x','y','z'].includes(originalAxis)?originalAxis:'x',
+  originalDirection=String(read('StreamDirection','fvStreamDirection','both')),
+  direction=['forward','backward','both'].includes(originalDirection)?originalDirection:'both',
+  count=Math.round(bounded('SeedCount','fvSeedCount',16,1,400)),
+  position=bounded('SeedPosition','fvSeedPosition',.5,0,1),
+  patch=independent?'':String(read('SeedPatch','fvSeedPatch','')),
+  diag=Math.hypot(...[0,1,2].map(a=>Number(mesh?.boundsMax?.[a])-Number(mesh?.boundsMin?.[a])))||1,
+  step=diag*bounded('StreamStepPct','fvStreamStepPct',.45,.05,5)/100,
+  maxSteps=Math.round(bounded('StreamMaxSteps','fvStreamMaxSteps',300,10,5000)),
+  maxLength=diag*bounded('StreamMaxLengthPct','fvStreamMaxLengthPct',200,1,1000)/100;
+ return {target,scale,lengthMode,roi,mode,axis,direction,count,position,patch,step,maxSteps,maxLength}
+}
+const fcVectorSettingIds=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis','SeedCount','SeedPosition','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'];
+function fcVectorSettingsMarkup(prefix){
+ const select=(suffix,items)=>'<select id="'+prefix+suffix+'">'+items.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select>',
+  num=(suffix,value,min,max,step)=>'<input id="'+prefix+suffix+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'">',
+  field=(suffix,en,es,widget)=>'<div class="field"><label for="'+prefix+suffix+'" data-fl-en="'+en+'" data-fl-es="'+es+'">'+fcUi(en,es)+'</label>'+widget+'</div>';
+ return '<div id="'+prefix+'VectorSettings" class="fcVectorOptions hidden">'+
+ '<div class="row2">'+field('VectorResolution','Glyph density','Densidad de flechas',select('VectorResolution',[['adaptive','Adaptive'],['150','150'],['300','300'],['600','600'],['1200','1200']]))+
+ field('VectorScale','Glyph scale','Escala de flechas',num('VectorScale',1,.35,3,.05))+'</div>'+
+ '<div class="row2">'+field('VectorLengthMode','Arrow length','Longitud de flecha',select('VectorLengthMode',[['magnitude','Magnitude'],['normalized','Normalized']]))+
+ field('SeedMode','Seed geometry','Geometría de semillas',select('SeedMode',[['plane','Plane'],['line','Line'],['box','Box']]))+'</div>'+
+ '<div class="row2">'+field('SeedAxis','Seed axis','Eje de semillas',select('SeedAxis',[['x','X'],['y','Y'],['z','Z']]))+
+ field('SeedCount','Seed count','Cantidad de semillas',num('SeedCount',16,1,400,1))+'</div>'+
+ '<div class="row2">'+field('SeedPosition','Seed position (0–1)','Posición de semillas (0–1)',num('SeedPosition',.5,0,1,.05))+
+ field('StreamDirection','Integration direction','Dirección de integración',select('StreamDirection',[['both','Both'],['forward','Forward'],['backward','Backward']]))+'</div>'+
+ '<div class="row2">'+field('StreamStepPct','Step (% diagonal)','Paso (% diagonal)',num('StreamStepPct',.45,.05,5,.05))+
+ field('StreamMaxSteps','Maximum steps','Pasos máximos',num('StreamMaxSteps',300,10,5000,10))+'</div>'+
+ '<div class="row2">'+field('StreamMaxLengthPct','Maximum length (% diagonal)','Longitud máxima (% diagonal)',num('StreamMaxLengthPct',200,1,1000,5))+'</div></div>'
+}
+function fcVectorControlVisibility(state,prefix){
+ const visual=fcVisualFor(state,prefix),active=visual.vectors||visual.streamlines;
+ const row=document.getElementById(prefix==='fcView2'?'fcVectorRow':prefix+'VectorRow');
+ if(row){row.hidden=!active;row.classList?.toggle('hidden',!active)}
+ const settings=document.getElementById(prefix+'VectorSettings');
+ if(settings){const hide=!active||fcVisualsSynced();settings.hidden=hide;settings.classList?.toggle('hidden',hide)}
+}
 function fcSyncVisualUi(){
-  const independent=!fcVisualsSynced();document.getElementById('fcView2Visuals')?.classList.toggle('hidden',!independent);for(const state of fcExtraViews){fcExtraDom(state.id,'Visuals')?.classList.toggle('hidden',!independent);fcExtraVectorVisibility(state)}
+  const independent=!fcVisualsSynced();document.getElementById('fcView2Visuals')?.classList.toggle('hidden',!independent);fcVectorControlVisibility(fcState,'fcView2');for(const state of fcExtraViews){fcExtraDom(state.id,'Visuals')?.classList.toggle('hidden',!independent);fcExtraVectorVisibility(state)}
 }
 function fcUnit(parsed){
   try{return parsed?.dimensions&&typeof pmUnitFromDimensions==='function'?pmUnitFromDimensions(parsed.dimensions):''}catch{return''}
@@ -1647,10 +1701,7 @@ function fcRefreshVectorSource(c,region,elementId='fcVector'){
  fcExtraSetOptionMarkup(select,options,false);
  select.disabled=!available.length;
  if(available.some(g=>g.name===before))select.value=before;
- else{
-  const preferred=document.getElementById('fvVector')?.value||'';
-  select.value=available.some(g=>g.name===preferred)?preferred:available[0]?.name||''
- }
+ else select.value=available[0]?.name||''
 }
 // A C/D frame can become invalid after a missing original OpenFOAM field.
 // Clearing JavaScript values alone does NOT clear an already presented WebGL
@@ -1932,9 +1983,12 @@ async function fcUpdateVectors(targetTime,seq){
     r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcState.vectorSource='';fcState.vectorSync=null;fcRender();return
   }
   const vectors=loaded.vectors;fcState.vectorValues=vectors;fcState.vectorSource=name;fcState.vectorSync=loaded.sync;
-  if(showV){const target=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,lengthMode=typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude',roi=typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null,glyph=fvBuildVectorGlyphBuffers(mesh,vectors,target,scale,{lengthMode,roi});fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);r.vectorCount=glyph.positions.length/3}else r.vectorCount=0;
+  const display=fcVectorSettings('fcView2',mesh);
+  if(showV){const target=display.target,scale=display.scale,lengthMode=display.lengthMode,roi=display.roi,glyph=fvBuildVectorGlyphBuffers(mesh,vectors,target,scale,{lengthMode,roi});fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);r.vectorCount=glyph.positions.length/3}else r.vectorCount=0;
   if(showS){
-    const mode=document.getElementById('fvSeedMode')?.value||'plane',axis=document.getElementById('fvSeedAxis')?.value||'x',count=Number(document.getElementById('fvSeedCount')?.value)||16,position=Number(document.getElementById('fvSeedPosition')?.value)||.5,patch=document.getElementById('fvSeedPatch')?.value||'',direction=document.getElementById('fvStreamDirection')?.value||'both',diag=Math.hypot(mesh.boundsMax[0]-mesh.boundsMin[0],mesh.boundsMax[1]-mesh.boundsMin[1],mesh.boundsMax[2]-mesh.boundsMin[2])||1,step=diag*Math.max(.0005,Number(document.getElementById('fvStreamStepPct')?.value||.45)/100),maxSteps=Math.max(10,Math.min(5000,Math.round(Number(document.getElementById('fvStreamMaxSteps')?.value)||300))),maxLength=diag*Math.max(1,Number(document.getElementById('fvStreamMaxLengthPct')?.value)||200)/100,seeds=fvStreamlineSeeds(mesh,{mode,axis,count,position,patch}),streamSampler=fvCreateMeshVectorSampler(mesh,fcState.spatialHash,vectors),lines=[];
+    const {mode,axis,count,position,patch,direction,step,maxSteps,maxLength}=display,
+      seeds=fvStreamlineSeeds(mesh,{mode,axis,count,position,patch}),
+      streamSampler=fvCreateMeshVectorSampler(mesh,fcState.spatialHash,vectors),lines=[];
     for(const seed of seeds){const line=fvCombineStreamline(seed,fcState.spatialHash,mesh.cellCenters,vectors,mesh.boundsMin,mesh.boundsMax,{direction,step,maxSteps,maxLength,insideTest:p=>fvPointInMesh(mesh,p,fcState.spatialHash),sampleVector:streamSampler});if(line.length>2)lines.push(line)}
     const speeds=lines.flatMap(l=>l.map(q=>q.speed)),vr=fvFiniteRange(speeds),buf=fvBuildLineBuffers(lines,vr.valid?vr:{min:0,max:1});fvUploadBuffer(r,'linePos',buf.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'lineColor',buf.colors,r.gl.DYNAMIC_DRAW);r.lineCount=buf.positions.length/3;fcState.streamlines=lines
   }else{r.lineCount=0;fcState.streamlines=[]}fcRender()
@@ -2108,9 +2162,7 @@ function fcExtraRefreshSelectors(state,preserve=true){
 // Original C/D OpenFOAM vector overlay controller. No View A field, case,
 // region or vector dropdown may determine a C/D vector data source.
 function fcExtraVectorVisibility(state){
- const row=fcExtraDom(state.id,'VectorRow');
- if(row){const visual=fcVisualFor(state,'fcExtra'+state.id),hide=!visual.vectors&&!visual.streamlines;
-   row.hidden=hide;row.classList?.toggle('hidden',hide)}
+ fcVectorControlVisibility(state,'fcExtra'+state.id)
 }
 async function fcExtraUpdateVectors(state,target,seq){
  const r=state.renderer,mesh=state.mesh;if(!r||!mesh)return;
@@ -2133,12 +2185,9 @@ async function fcExtraUpdateVectors(state,target,seq){
  }
  const vectors=loaded.vectors;state.vectorValues=vectors;state.vectorSource=name;
  state.vectorSync=loaded.sync;state.vectorIssue='';
+ const display=fcVectorSettings('fcExtra'+state.id,mesh);
  if(visual.vectors){
-   const targetCount=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,
-     scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,
-     lengthMode=typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude',
-     roi=typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null,
-     glyph=fvBuildVectorGlyphBuffers(mesh,vectors,targetCount,scale,{lengthMode,roi});
+   const glyph=fvBuildVectorGlyphBuffers(mesh,vectors,display.target,display.scale,{lengthMode:display.lengthMode,roi:display.roi});
    fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);
    fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);
    r.vectorCount=glyph.positions.length/3
@@ -2148,16 +2197,7 @@ async function fcExtraUpdateVectors(state,target,seq){
      state.spatialHash=fvBuildSpatialHash(mesh.cellCenters,mesh.boundsMin,mesh.boundsMax,mesh.cellCount);
      state.spatialHashMesh=mesh
    }
-   const seedMode=document.getElementById('fvSeedMode')?.value||'plane',
-     axis=document.getElementById('fvSeedAxis')?.value||'x',
-     count=Number(document.getElementById('fvSeedCount')?.value)||16,
-     position=Number(document.getElementById('fvSeedPosition')?.value)||.5,
-     patch=document.getElementById('fvSeedPatch')?.value||'',
-     direction=document.getElementById('fvStreamDirection')?.value||'both',
-     diag=Math.hypot(mesh.boundsMax[0]-mesh.boundsMin[0],mesh.boundsMax[1]-mesh.boundsMin[1],mesh.boundsMax[2]-mesh.boundsMin[2])||1,
-     step=diag*Math.max(.0005,Number(document.getElementById('fvStreamStepPct')?.value||.45)/100),
-     maxSteps=Math.max(10,Math.min(5000,Math.round(Number(document.getElementById('fvStreamMaxSteps')?.value)||300))),
-     maxLength=diag*Math.max(1,Number(document.getElementById('fvStreamMaxLengthPct')?.value)||200)/100,
+   const {mode:seedMode,axis,count,position,patch,direction,step,maxSteps,maxLength}=display,
      seeds=fvStreamlineSeeds(mesh,{mode:seedMode,axis,count,position,patch}),
      sampler=fvCreateMeshVectorSampler(mesh,state.spatialHash,vectors),lines=[];
    for(const seed of seeds){
