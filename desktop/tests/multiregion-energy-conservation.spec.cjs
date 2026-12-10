@@ -251,3 +251,16 @@ const csClosure=lib.eval(splitStorage);near(csClosure.regions[0].closure.interva
 const closureCsv=new Function(source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),source.indexOf('function mecUi('))+';return mecClosureCsv')();
 const csv=closureCsv(closure).trim().split('\n');assert.equal(csv.length,3);assert.equal(csv[0].split(',').length,csv[1].split(',').length);assert(csv[1].endsWith(',4,4'));assert(csv[2].endsWith(',-4,0'));assert.equal(closureCsv({valid:false}),'');
 console.log('Temporal and interregion cancellation evidence, cumulative closure and CSV PASS');
+
+
+{
+ const ids=new Map(),el=id=>{if(!ids.has(id))ids.set(id,{value:'',checked:true,disabled:false,hidden:false,textContent:'',innerHTML:''});return ids.get(id)};
+ const begin=source.indexOf('function mecUi('),finish=source.indexOf('if(document.readyState',begin);
+ const ui=new Function('document','series','cases',source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),finish)+';return {mode:mecStorageMode,run:mecRun,invalidate:mecInvalidateMapping,setSources:v=>{mecSources=v},report:()=>mecReport}')({getElementById:el},[],[]);
+ el('mecAStorageMode').value='components';ui.mode('A');
+ assert(el('mecAInventory').disabled);assert.equal(el('mecAComponents').hidden,false);assert(!el('mecASensible').disabled);assert(!el('mecConfirmStorage').checked);
+ el('mecAStorageMode').value='total';el('mecConfirmInterface').checked=true;ui.mode('A');
+ assert(!el('mecAInventory').disabled);assert(el('mecAComponents').hidden);assert(el('mecALatent').disabled);assert(!el('mecConfirmInterface').checked);
+ for(const token of ['mecExtraFields','mecStorageFields','mecExportClosureCsv','mecInvalidateMapping','mecClosureCsv(report)','r.closure.sumAbsIntervalResidual_J'])assert(source.includes(token));
+ console.log('Storage representation switch and stale physical confirmation reset PASS');
+}

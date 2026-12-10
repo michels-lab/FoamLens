@@ -297,8 +297,22 @@ let mecSources=[],mecReport=null;
 function mecEl(id){return document.getElementById(id)}
 function mecInvalidate(){
   mecReport=null;
-  for(const id of ['mecExportJson','mecExportCsv']){const b=mecEl(id);if(b)b.disabled=true}
+  for(const id of ['mecExportJson','mecExportCsv','mecExportClosureCsv']){const b=mecEl(id);if(b)b.disabled=true}
   const report=mecEl('mecResult');if(report)report.textContent='';
+}
+function mecInvalidateMapping(){
+  mecInvalidate();
+  for(const name of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage']){const el=mecEl(name);if(el)el.checked=false}
+}
+const mecExtraFields=['Boundary','Boundary2','Boundary3','Source','Source2','Source3'];
+const mecStorageFields=['Sensible','Latent','OtherStorage'];
+function mecStorageMode(l){
+  const components=mecEl('mec'+l+'StorageMode')?.value==='components';
+  const total=mecEl('mec'+l+'Inventory'),group=mecEl('mec'+l+'Components');
+  if(total)total.disabled=components;
+  if(group)group.hidden=!components;
+  for(const field of mecStorageFields){const el=mecEl('mec'+l+field);if(el)el.disabled=!components}
+  mecInvalidateMapping()
 }
 function mecSeriesIndex(){
   const selected=mecCaseId(mecEl('mecCase')?.value);
@@ -324,7 +338,7 @@ function mecUpdateSources(force=false){
   // If the exact source objects are unchanged, preserve user selections.
   if(!force&&latest.length===mecSources.length&&
      latest.every((item,i)=>item.source===mecSources[i].source))return;
-  mecInvalidate();mecSources=latest;
+  mecInvalidateMapping();mecSources=latest;
   const groups=[...new Set(mecSources.map(s=>s.region))].sort();
   for(const letter of ['A','B']){
     const region=mecEl('mecRegion'+letter);
@@ -335,11 +349,11 @@ function mecUpdateSources(force=false){
   mecRefreshSelectors()
 }
 function mecRefreshSelectors(){
-  mecInvalidate();
+  mecInvalidateMapping();
   for(const l of ['A','B']){
     const name=mecEl('mecRegion'+l)?.value||'',
       rows=mecSources.map((item,index)=>({item,index})).filter(x=>x.item.region===name);
-    for(const [suffix,kind] of [['Inventory','J'],['Interface','W'],['Boundary','W'],['Source','W']]){
+    for(const [suffix,kind] of [['Inventory','J'],['Interface','W'],...mecStorageFields.map(f=>[f,'J']),...mecExtraFields.map(f=>[f,'W'])]){
       const select=mecEl('mec'+l+suffix),old=select.value;
       select.innerHTML=mecOptions(rows,kind);
       if(rows.some(x=>String(x.index)===old&&x.item.kind===kind))select.value=old
@@ -358,16 +372,26 @@ function mecRun(){
   mecInvalidate();
   const caseId=mecCaseId(mecEl('mecCase')?.value),data=[];
   for(const suffix of ['A','B']){
-    const name=mecEl('mecRegion'+suffix)?.value,
-      inv=mecReadSelection('mec'+suffix+'Inventory'),int=mecReadSelection('mec'+suffix+'Interface');
-    if(!name||!inv||!int){mecEl('mecStatus').textContent='Select a real region and its measured J inventory and W interface flux for both sides.';return}
-    const extras=[];
-    for(const [field,kind] of [['Boundary','boundaryOut'],['Source','sourceIn']]){
-      const s=mecReadSelection('mec'+suffix+field,true);
-      if(s)extras.push({kind,series:s,orientation:Number(mecEl('mec'+suffix+field+'Sign').value)})
-      else if(s===undefined){mecEl('mecStatus').textContent='A selected energy source is missing from the current case; refresh.';return}
+    const name=mecEl('mecRegion'+suffix)?.value,int=mecReadSelection('mec'+suffix+'Interface');
+    const components=mecEl('mec'+suffix+'StorageMode').value==='components';
+    const inv=components?null:mecReadSelection('mec'+suffix+'Inventory');
+    if(!name||!int||(!components&&!inv)){mecEl('mecStatus').textContent=mecUi('Select real regions, measured J inventory and W interface powers.','Selecciona regiones reales, inventario medido en J y potencias de interfaz en W.');return}
+    const storageComponents=[];
+    if(components){
+      for(const [field,kind] of [['Sensible','sensible'],['Latent','latent'],['OtherStorage','other']]){
+        const selected=mecReadSelection('mec'+suffix+field,true);
+        if(selected===undefined){mecEl('mecStatus').textContent=mecUi('A selected storage source is missing; refresh.','Falta una fuente de almacenamiento seleccionada; actualiza.');return}
+        if(selected)storageComponents.push({kind,series:selected})
+      }
+      if(!storageComponents.length){mecEl('mecStatus').textContent=mecUi('Select at least one measured storage component.','Selecciona al menos un componente medido de almacenamiento.');return}
     }
-    data.push({name,inventory:inv,interfaceFlux:int,
+    const extras=[];
+    for(const field of mecExtraFields){
+      const kind=field.startsWith('Boundary')?'boundaryOut':'sourceIn',selected=mecReadSelection('mec'+suffix+field,true);
+      if(selected)extras.push({kind,series:selected,orientation:Number(mecEl('mec'+suffix+field+'Sign').value)});
+      else if(selected===undefined){mecEl('mecStatus').textContent=mecUi('A selected energy source is missing; refresh.','Falta una fuente energética seleccionada; actualiza.');return}
+    }
+    data.push({name,...(components?{storageComponents}:{inventory:inv}),interfaceFlux:int,
       interfaceOrientation:Number(mecEl('mec'+suffix+'InterfaceSign').value),extras})
   }
   const attestations={
@@ -390,8 +414,15 @@ function mecRun(){
     '<p>Interface mismatch: ∫(A outward + B outward) dt = '+mecEsc(fmt(report.interface.integratedMismatch))+
     ' J · Time-weighted RMS mismatch = '+mecEsc(fmt(report.interface.timeWeightedRmsPowerMismatch))+' W · system residual = '+
     mecEsc(fmt(report.system.residual))+' J</p>'+
+    '<h4>'+mecEsc(mecUi('Individual measured terms','Términos medidos individuales'))+'</h4>'+
+    '<div class="extTableWrap"><table><thead><tr>'+[mecUi('Region','Región'),mecUi('Role','Función'),mecUi('Source column','Columna fuente'),mecUi('Signed energy change / integral [J]','Cambio / integral de energía con signo [J]')].map(v=>'<th>'+mecEsc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    report.regions.flatMap(r=>r.terms.map(t=>'<tr>'+[r.name,t.role,t.provenance.sourcePath+' · '+(t.provenance.column||t.provenance.field),fmt(t.change_J??t.integral_J)].map(v=>'<td>'+mecEsc(v)+'</td>').join('')+'</tr>')).join('')+'</tbody></table></div>'+
+    '<h4>'+mecEsc(mecUi('Temporal closure (cancellation diagnostic)','Cierre temporal (diagnóstico de cancelación)'))+'</h4>'+
+    '<div class="extTableWrap"><table><thead><tr>'+[mecUi('Region','Región'),mecUi('Sum of absolute interval residuals [J]','Suma de residuos absolutos por intervalo [J]'),mecUi('Maximum absolute interval residual [J]','Máximo residuo absoluto por intervalo [J]'),mecUi('Worst interval [s]','Peor intervalo [s]')].map(v=>'<th>'+mecEsc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    report.regions.map(r=>{const p=r.closure.intervals[r.closure.maxAbsIntervalIndex];return '<tr>'+[r.name,fmt(r.closure.sumAbsIntervalResidual_J),fmt(r.closure.maxAbsIntervalResidual_J),p?fmt(p.start_s)+' – '+fmt(p.end_s):'—'].map(v=>'<td>'+mecEsc(v)+'</td>').join('')+'</tr>'}).join('')+'</tbody></table></div>'+
+    '<p>'+mecEsc(mecUi('Sum of absolute regional residuals','Suma de residuos regionales absolutos'))+' = '+mecEsc(fmt(report.system.sumAbsRegionalResidual_J))+' J · '+mecEsc(mecUi('Sum of absolute regional interval residuals','Suma de residuos regionales absolutos por intervalo'))+' = '+mecEsc(fmt(report.system.sumAbsRegionalIntervalResidual_J))+' J</p>'+
     '<p class="smallnote">'+mecEsc([...report.warnings,...report.limitations].join(' '))+'</p>';
-  mecEl('mecExportJson').disabled=false;mecEl('mecExportCsv').disabled=false
+  mecEl('mecExportJson').disabled=false;mecEl('mecExportCsv').disabled=false;mecEl('mecExportClosureCsv').disabled=false
 }
 function mecDownload(name,body,mime){
   if(typeof downloadText==='function'){downloadText(name,body,mime);return}
@@ -401,6 +432,7 @@ function mecDownload(name,body,mime){
 function mecExport(kind){
   if(!mecReport)return;
   const report=mecReport;
+  if(kind==='closure')return mecDownload('FoamLens_multiregion_interval_closure.csv',mecClosureCsv(report),'text/csv');
   if(kind==='json')return mecDownload('FoamLens_multiregion_energy.json',JSON.stringify({...report,exportedAt:new Date().toISOString()},null,2),'application/json');
   const lines=['time_s,interface_out_A_W,interface_out_B_W,interface_mismatch_W'];
   report.grid.forEach((t,i)=>lines.push([t,report.regions[0].interfacePower[i],report.regions[1].interfacePower[i],
@@ -410,15 +442,18 @@ function mecExport(kind){
 function mecInstall(){
   const host=mecEl('paTools');if(!host||mecEl('mecPanel'))return;
   const panel=document.createElement('details');panel.id='mecPanel';panel.className='extSection';
-  const selection=l=>'<div class="extGrid2">'+
-    '<div class="field"><label>Actual region '+l+'</label><select id="mecRegion'+l+'"></select></div>'+
-    '<div class="field"><label>Stored energy [J] — measured total inventory</label><select id="mec'+l+'Inventory"></select></div>'+
-    '<div class="field"><label>Interface power [W] — same physical surface</label><select id="mec'+l+'Interface"></select></div>'+
-    '<div class="field"><label>Interface measured sign</label><select id="mec'+l+'InterfaceSign"><option value="1">As recorded: outward-positive</option><option value="-1">Invert: inward-positive</option></select></div>'+
-    '<div class="field"><label>Other boundary power [W] (optional)</label><select id="mec'+l+'Boundary"></select></div>'+
-    '<div class="field"><label>Other boundary measured sign</label><select id="mec'+l+'BoundarySign"><option value="1">As recorded: outward-positive</option><option value="-1">Invert: inward-positive</option></select></div>'+
-    '<div class="field"><label>Volumetric/source power [W] (optional)</label><select id="mec'+l+'Source"></select></div>'+
-    '<div class="field"><label>Source measured sign</label><select id="mec'+l+'SourceSign"><option value="1">As recorded: inward-positive heating</option><option value="-1">Invert: outward-positive cooling</option></select></div></div>';
+  const label=(en,es)=>mecEsc(mecUi(en,es));
+  const selection=l=>{
+    const sign=(field,source)=>'<div class="field"><label>'+label('Measured sign','Signo medido')+'</label><select id="mec'+l+field+'Sign"><option value="1">'+label(source?'As recorded: inward-positive heating':'As recorded: outward-positive',source?'Registrado: calentamiento positivo entrante':'Registrado: salida positiva')+'</option><option value="-1">'+label(source?'Invert: outward-positive cooling':'Invert: inward-positive',source?'Invertir: enfriamiento positivo saliente':'Invertir: entrada positiva')+'</option></select></div>';
+    const field=(id,en,es)=>'<div class="field"><label>'+label(en,es)+'</label><select id="mec'+l+id+'"></select></div>';
+    return '<div class="extGrid2">'+field('RegionUnused','Actual region '+l,'Región real '+l).replace('mec'+l+'RegionUnused','mecRegion'+l)+
+    '<div class="field"><label>'+label('Storage representation','Representación del almacenamiento')+'</label><select id="mec'+l+'StorageMode"><option value="total">'+label('Measured total [J]','Total medido [J]')+'</option><option value="components">'+label('Measured components [J]','Componentes medidos [J]')+'</option></select></div>'+
+    field('Inventory','Stored energy [J] — measured total inventory','Energía almacenada [J] — inventario total medido')+
+    '<div id="mec'+l+'Components" hidden>'+field('Sensible','Sensible inventory [J] (optional)','Inventario sensible [J] (opcional)')+field('Latent','Latent inventory [J] (optional)','Inventario latente [J] (opcional)')+field('OtherStorage','Other storage [J] (optional)','Otro almacenamiento [J] (opcional)')+'</div>'+
+    field('Interface','Interface power [W] — same physical surface','Potencia de interfaz [W] — misma superficie física')+sign('Interface',false)+'</div>'+
+    '<details><summary>'+label('Additional boundary and source terms (optional)','Términos adicionales de frontera y fuente (opcionales)')+'</summary><div class="extGrid2">'+
+    mecExtraFields.map((id,i)=>field(id,(i<3?'Other boundary power ':'Source power ')+(i%3+1)+' [W]',(i<3?'Otra potencia de frontera ':'Potencia de fuente ')+(i%3+1)+' [W]')+sign(id,i>=3)).join('')+'</div></details>'
+  };
   panel.innerHTML='<summary><strong data-fl-en="Granada · Multi-region energy accounting" data-fl-es="Granada · Balance energético multirregión">Granada · Multi-region energy accounting</strong></summary>'+
     '<div class="extSectionBody"><p class="smallnote">Read-only conditional interface/energy balance from physically integrated OpenFOAM postProcessing [J, W] sources. Regions and normals must be verified. This is separate from the automatic energy-flux decomposition audit.</p>'+
     '<div class="extGrid2"><div class="field"><label>OpenFOAM case</label><select id="mecCase"></select></div>'+
@@ -430,7 +465,8 @@ function mecInstall(){
     '<div class="extActions"><button class="btn soft" type="button" id="mecRefresh">Refresh measured source catalog</button>'+
     '<button class="btn primary" type="button" id="mecCalculate">Evaluate conditional conservation</button>'+
     '<button class="btn soft" type="button" id="mecExportJson" disabled>Export evidence JSON</button>'+
-    '<button class="btn soft" type="button" id="mecExportCsv" disabled>Export interface CSV</button></div>'+
+    '<button class="btn soft" type="button" id="mecExportCsv" disabled>Export interface CSV</button>'+
+    '<button class="btn soft" type="button" id="mecExportClosureCsv" disabled>'+label('Export interval closure CSV','Exportar cierre por intervalo CSV')+'</button></div>'+
     '<p id="mecStatus" class="smallnote" aria-live="polite"></p><div id="mecResult"></div></div>';
   host.append(panel);
   const fillCases=()=>{
@@ -444,8 +480,10 @@ function mecInstall(){
   mecEl('mecCase').addEventListener('change',()=>mecUpdateSources(true));
   for(const l of ['A','B']){
     mecEl('mecRegion'+l).addEventListener('change',mecRefreshSelectors);
-    for(const name of ['Inventory','Interface','InterfaceSign','Boundary','BoundarySign','Source','SourceSign'])
-      mecEl('mec'+l+name).addEventListener('change',mecInvalidate)
+    mecEl('mec'+l+'StorageMode').addEventListener('change',()=>mecStorageMode(l));
+    for(const name of ['Inventory','Interface','InterfaceSign',...mecStorageFields,...mecExtraFields.flatMap(f=>[f,f+'Sign'])])
+      mecEl('mec'+l+name).addEventListener('change',mecInvalidateMapping);
+    mecStorageMode(l)
   }
   for(const name of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])
     mecEl(name).addEventListener('change',mecInvalidate);
@@ -453,6 +491,7 @@ function mecInstall(){
   mecEl('mecRefresh').onclick=refresh;mecEl('mecCalculate').onclick=mecRun;
   mecEl('mecExportJson').onclick=()=>mecExport('json');
   mecEl('mecExportCsv').onclick=()=>mecExport('csv');
+  mecEl('mecExportClosureCsv').onclick=()=>mecExport('closure');
   panel.addEventListener('toggle',()=>{if(panel.open)refresh()});
   try{if(typeof flApplyBilingualText==='function')flApplyBilingualText(panel)}catch{}
   refresh()
