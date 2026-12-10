@@ -1005,6 +1005,15 @@ async function fwBuildProfileHistory(slot,seq){
     throw new Error(fwUi(
       'Duplicate physical profile times: choose an unambiguous source before building history.',
       'Tiempos físicos duplicados en perfiles: selecciona una fuente inequívoca antes de generar la historia.'));
+  // The selector and the actual scientific transaction must enforce the SAME
+  // physical domain. A stale UI/keyboard/API selection must never silently
+  // produce a shorter time history from only a subset of original frames.
+  const domain=fwProfilePositionBounds(rows);
+  if(!Number.isFinite(domain.min)||!Number.isFinite(domain.max)||
+     q.position<domain.min||q.position>domain.max)
+    throw new Error(fwUi(
+      'The requested profile position has no common spatial domain across all original physical times.',
+      'La posición solicitada no pertenece a un dominio espacial común a todos los tiempos físicos originales.'));
   const x=[],y=[];let exactSpatialPoints=0,resampledSpatialPoints=0;
   for(let i=0;i<rows.length;i++){
     if(seq!==fwState.fieldTsSeq)return null;
