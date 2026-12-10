@@ -663,6 +663,13 @@ jobs:
       - name: Verify independent region selectors for profile time histories
         shell: pwsh
         run: node desktop/tests/profile-history-region-ui.test.cjs
+      - name: Test exact-XYZ source identity of original 3D Probe histories
+        shell: pwsh
+        run: node desktop/tests/profile-history-probe-precision.test.cjs
+
+      - name: Test visible Probe nearest-element source evidence in Data
+        shell: pwsh
+        run: node desktop/tests/profile-history-probe-evidence-ui.test.cjs
 
       - name: Sample original A–D 3D spatial profiles with independent cases and real physical times
         shell: pwsh
