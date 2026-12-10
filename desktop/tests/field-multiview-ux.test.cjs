@@ -546,10 +546,15 @@ for(const fragment of [
   assert(associationSourceStart>=0&&associationSourceEnd>associationSourceStart,
     'Original physical source association helper must be available to all isolated selector tests');
   const associationSource=source.slice(associationSourceStart,associationSourceEnd);
+  const vectorStart=source.indexOf('function fcVectorFor(c,region,name){'),
+    vectorEnd=source.indexOf('// A C/D frame',vectorStart);
+  assert(vectorStart>=0&&vectorEnd>vectorStart,
+    'Repeated B selector exercise must load the same original vector owner');
+  const vectorSource=source.slice(vectorStart,vectorEnd);
   const bRefresh=new Function('cases','document','fvCaseViewAvailable',
     'fcCase','fvReadyRegions','fvMeshes','fvFieldGroups','fcUi','fcEsc',
     'fvAssociationLabel','fvFieldComponents','fcUpdateLabels','fcScheduleToolbarSync',
-    associationSource+source.slice(helperStart,helperEnd)+bSource+';return fcRefreshSelectors;')(
+    associationSource+vectorSource+source.slice(helperStart,helperEnd)+bSource+';return fcRefreshSelectors;')(
     bCases,bDocument,()=>true,
     ()=>bCases.find(c=>String(c.id)===bControls.fcCase.value),
     c=>c?.regions||[],c=>(c?.regions||[]).map(region=>({region,complete:true})),
