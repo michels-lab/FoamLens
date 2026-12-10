@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 608,
-  "classified_files_total": 604,
+  "tracked_files_total": 609,
+  "classified_files_total": 605,
   "docs_content_inspected": 173,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -17,18 +17,19 @@
     "installer_metadata": 1,
     "license": 1,
     "source": 166,
-    "test": 153,
+    "test": 154,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "28bbe1bead4bdac8827bfce68432982514b1476ecfa2d872d685b3a448518b05",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "6c96fb8c74524458627423d76a87a34eb5b7831fcb009f4defb5e9ac5ddcd676",
+  "evidence_fingerprint": "2be423800255ccb8d359426467c689b5f0f5f5546940304c860a6f2ead09c690",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -77,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "462a3a6c766f4534ae56096fe987612cfd73d05d"
+      "blob": "2d4bc80f1eba8e5157c9980572ad2e1d32c0355f"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -217,7 +218,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "8907450057edbfee746e244808038c6ced4dfde4"
+      "blob": "9e2dad2d667a0263de7319a3e5b2a5be66d86334"
     },
     {
       "path": ".github/workflows/granada-177-global-ux.yml",
@@ -1064,7 +1065,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4e4b6f358e76f49b6efdf6f069e54f0d73eb2fbb"
+      "blob": "a441647f9fa33edc69221a87de78070bb4e6d2ca"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1772,6 +1773,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "6429e308041ded9c857b778b79a1039b436446f5"
+    },
+    {
+      "path": "desktop/tests/hd-panel-bundle.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "562d081f8701bb845f07b883cd9cd9afe98972de"
     },
     {
       "path": "desktop/tests/incremental-field-parser.test.cjs",
@@ -4260,6 +4268,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "9e0f0581a669b169",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-177-g6-export-preflight.yml, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/hd-panel-bundle.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
