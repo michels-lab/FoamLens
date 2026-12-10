@@ -797,10 +797,20 @@ async function meAuditPanelZip(file,digest,progress=()=>{}){
   if(dims.width!==p.width||dims.height!==p.height||dims.width!==receipt.panels[0].width||
      dims.height!==receipt.panels[0].height)throw Error('PNG resolution differs from captured evidence: '+key);
   meVerifyPrintDensity(pixels,receipt.figure.printDensity);
+  // Version 1 bundles from #436 predate provenance hashes. Preserve read-only
+  // compatibility but label their metadata as UNVERIFIED, never certified.
+  let provenanceIntegrity='legacy-unhashed';
+  if(p.provenanceSha256!==undefined){
+   if(!/^[a-f0-9]{64}$/.test(p.provenanceSha256))throw Error('Invalid scientific provenance SHA-256: '+key);
+   const phash=new Uint8Array(await digest(files.get(prov)));
+   if(phash.length!==32||Array.from(phash,x=>x.toString(16).padStart(2,'0')).join('')!==p.provenanceSha256)
+    throw Error('Scientific provenance SHA-256 mismatch: '+key);
+   provenanceIntegrity='sha256-verified'
+  }
   const hash=new Uint8Array(await digest(pixels));
   if(hash.byteLength!==32||Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==p.sha256)
    throw Error('PNG SHA-256 mismatch: '+key);
-  result.push({key,caseName:p.caseName||'',fieldName:p.fieldName||'',time:p.time??null,
+  result.push({key,caseName:p.caseName||'',fieldName:p.fieldName||'',time:p.time??null,provenanceIntegrity,
     width:dims.width,height:dims.height,sha256:p.sha256,
     annotationFlags:receipt.panels[0].annotations?{
      scale:receipt.panels[0].annotations.scale===true,
@@ -812,7 +822,7 @@ async function meAuditPanelZip(file,digest,progress=()=>{}){
  if(archiveHash.byteLength!==32)throw Error('Unable to verify complete ZIP SHA-256');
  return {schema:'foamlens/local-figure-integrity-audit/1',verifiedAt:new Date().toISOString(),
    archive:{bytes:bytes.byteLength,sha256:Array.from(archiveHash,x=>x.toString(16).padStart(2,'0')).join('')},
-   panelCount:result.length,panels:result,integrity:'CRC-32 ZIP/PNG and SHA-256 checked against bundled provenance',
+   panelCount:result.length,panels:result,integrity:'CRC-32 ZIP/PNG and SHA-256 PNG; provenance SHA-256 when present',
    limitations:'Self-contained checksum audit only; not a digital signature, experimental validation, or proof that independently captured physical times are synchronized.'}
 }
 /* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */
@@ -832,6 +842,8 @@ async function meVerifySelectedPanelZip(file){
   status.textContent=meUi('Integrity verified for ','Integridad verificada para ')+audit.panelCount+meUi(' panels',' paneles')+'\n'+
     audit.panels.map(p=>p.key+' · '+p.caseName+' · '+p.fieldName+
      (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px').join('\n')+'\n'+
+    (audit.panels.some(p=>p.provenanceIntegrity==='legacy-unhashed')?
+     meUi('Legacy archive: provenance JSON has no independent SHA-256.\n','Archivo antiguo: el JSON de procedencia no tiene SHA-256 independiente.\n'):'')+
     meUi('This checks files and provenance, NOT the physical simulation.','Esto comprueba archivos y procedencia, NO la simulación física.');
   save.hidden=false;save.disabled=false
  }catch(e){status.textContent=meUi('ZIP verification failed: ','Verificación ZIP fallida: ')+String(e?.message||e)}
@@ -880,7 +892,12 @@ async function meExportPanelBundle(){
     const blob=await meEncodeFigurePng(result.canvas,printDpi);
     meBundleAbortIfRequested(mePanelBundleCancelled);
     const records=await meScientificArchiveEntries(blob,receipt,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes));
+    const provenanceBytes=new TextEncoder().encode(records.find(r=>r.name==='provenance.json').data);
+    const provenanceHash=new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',provenanceBytes));
+    if(provenanceHash.byteLength!==32)throw Error('Scientific provenance digest unavailable');
     meBundleAbortIfRequested(mePanelBundleCancelled);meBundleAddPanel(entries,manifest,source,i,records);
+    manifest.panels[manifest.panels.length-1].provenanceSha256=
+      Array.from(provenanceHash,x=>x.toString(16).padStart(2,'0')).join('');
    }finally{meReleaseRaster(result.canvas)}
    verify();
   }
