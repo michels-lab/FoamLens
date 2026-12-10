@@ -661,7 +661,7 @@ function meBundleRecordBytes(value){
 }
 function meBundleAddPanel(entries,manifest,source,index,records,budget=meBundleBudgetBytes){
  if(!Array.isArray(entries)||!manifest||!Array.isArray(manifest.panels)||!Number.isSafeInteger(index)||index<0||
-    !/^[A-Za-z0-9_-]{1,64}$/.test(source?.key||'')||!Array.isArray(records)||records.length!==3||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(source?.key||'')||!Array.isArray(records)||
     !Number.isSafeInteger(budget)||budget<=0)throw Error('Invalid scientific panel bundle');
  const expected=['figure.png','provenance.json','figure.png.sha256'];
  if(new Set(records.map(x=>x?.name)).size!==3||expected.some(name=>!records.some(x=>x.name===name)))throw Error('Incomplete scientific panel provenance');
