@@ -316,6 +316,24 @@ async function singleFigureRegressions(){
   assert.equal(report.panels[0].width,2);
  }
  console.log('✓ photo, composition and individual archives use the production ZIP reader and decoded PNG verifier');
+
+ const composed=verifiedSingleFigure('multipanel'),large=sourcePng(4,4);
+ const largeHash=crypto.createHash('sha256').update(large).digest('hex');
+ const composedReceipt=JSON.parse(composed.entries[1].data);
+ composedReceipt.figure.width=4;composedReceipt.figure.height=4;
+ composedReceipt.image.bytes=large.length;composedReceipt.image.sha256=largeHash;
+ composedReceipt.panels.push({...composedReceipt.panels[0],key:'view2',caseName:'Fixture B'});
+ composed.entries[0].data=large;
+ composed.entries[1].data=JSON.stringify(composedReceipt,null,2)+'\n';
+ composed.entries[2].data=largeHash+'  figure.png\n';
+ composed.entries[3].data=crypto.createHash('sha256').update(composed.entries[1].data).digest('hex')+'  provenance.json\n';
+ const compositionAudit=await meAuditFigureZip(composed.zip(),cryptDigest);
+ assert.equal(compositionAudit.figure.width,4);
+ assert.equal(compositionAudit.panelCount,2);
+ assert.equal(compositionAudit.panels[0].width,2);
+ assert.equal(compositionAudit.panels[1].composedFigureWidth,4);
+ console.log('✓ multi-case composition reports original per-panel capture dimensions separately from full output pixels');
+
  const fixture=verifiedSingleFigure('photo');
  const tampered=verifiedSingleFigure();
  const receipt=JSON.parse(tampered.entries[1].data);receipt.panels[0].identity.region='other';
