@@ -94,7 +94,12 @@ for(const [name,patches,expectedFraction] of coverageCases){
  const evidence=ms.generatedLayerCoverage({schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers});
  assert.equal(evidence.rows.length,patches);
  for(const row of evidence.rows){assert.equal(row.fullFaceFraction,expectedFraction,name+' '+row.patch);assert.equal(row.partialFaces,0);assert.equal(row.fullMeshAreaFraction,expectedFraction);assert(row.totalAreaM2>0)}
- coverageRecords.push({name,sha256:createHash('sha256').update(layerFaceField).digest('hex'),...evidence});
+ const layerThicknessFields=Object.fromEntries(['thickness','thicknessFraction'].map(k=>[k,fs.readFileSync(path.join(dirCase,'0',k),'utf8')]));
+ const thickness=ms.generatedLayerThickness({schema:'foamlens/native-snappy-mesh/1',version,generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers,layerThicknessFields,layerThicknessStatuses:{thickness:'captured',thicknessFraction:'captured'}});
+ for(const metric of Object.values(thickness.metrics)){assert.equal(metric.status,'captured',JSON.stringify(metric));assert.equal(metric.rows.length,patches);for(const row of metric.rows){assert.equal(row.positiveWithoutLayers,0);assert.equal(row.zeroWithLayers,0);if(expectedFraction===0)assert.equal(row.retainedAreaWeightedMean,null);else assert(row.retainedAreaWeightedMean>0)}}
+ fs.writeFileSync(path.join(dirCase,'layer-thickness.csv'),ms.layerThicknessCsv(thickness));
+ console.log('ACTUAL_LAYER_THICKNESS '+JSON.stringify({name,metrics:thickness.metrics}));
+ coverageRecords.push({name,sha256:createHash('sha256').update(layerFaceField).digest('hex'),thicknessHashes:Object.fromEntries(Object.entries(layerThicknessFields).map(([k,v])=>[k,createHash('sha256').update(v).digest('hex')])),thickness,...evidence});
  fs.writeFileSync(path.join(dirCase,'layer-face-counts.csv'),ms.layerCoverageCsv(evidence));
  console.log('ACTUAL_LAYER_FACE_COUNTS '+JSON.stringify({name,rows:evidence.rows}));
 }

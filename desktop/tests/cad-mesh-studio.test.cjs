@@ -306,3 +306,21 @@ console.log('Native refinement interface topology and concavity overlap PASS');
  assert(ms.layerCoverageCsv(ev).includes('final_mesh_area_m2'));
  console.log('Foundation dimensionless [] and nonuniform final mesh face-area coverage PASS');
 }
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field=(name,value)=>'FoamFile { format ascii; class volScalarField; location "0"; object '+name+'; }\ndimensions []; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value '+value+'; } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',version:'13',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:1},layerFaceField:field('nSurfaceLayers','nonuniform List<scalar> 6 (1 1 0 0 0 0)'),layerThicknessStatuses:{thickness:'captured',thicknessFraction:'captured'},layerThicknessFields:{thickness:field('thickness','nonuniform List<scalar> 6 (.002 .004 0 0 0 0)'),thicknessFraction:field('thicknessFraction','nonuniform List<scalar> 6 (.5 1 0 0 0 0)')}};
+ const ev=ms.generatedLayerThickness(base),t=ev.metrics.thickness.rows[0],f=ev.metrics.thicknessFraction.rows[0];
+ assert.equal(t.retainedFaces,2);assert(Math.abs(t.areaWeightedMean-.001)<1e-14);assert(Math.abs(t.retainedAreaWeightedMean-.003)<1e-14);assert.equal(t.min,0);assert.equal(t.max,.004);assert.equal(ev.metrics.thickness.unit,'m');assert.equal(ev.metrics.thicknessFraction.unit,'1');assert.equal(f.retainedAreaWeightedMean,.75);assert.equal(t.positiveWithoutLayers,0);assert.equal(t.zeroWithLayers,0);assert.equal(ev.qualityCertified,false);
+ const missing=ms.generatedLayerThickness({...base,layerThicknessStatuses:{thickness:'unavailable',thicknessFraction:'captured'}});assert.equal(missing.metrics.thickness.rows,null);assert.equal(missing.metrics.thicknessFraction.status,'captured');
+ for(const bad of [field('wrong','uniform 0'),field('thickness','uniform -1'),field('thickness','nonuniform List<scalar> 5 (0 0 0 0 0)'),field('thickness','uniform 0').replace('location "0"','location "1"')]){
+  const rejected=ms.generatedLayerThickness({...base,layerThicknessFields:{...base.layerThicknessFields,thickness:bad}});assert.equal(rejected.metrics.thickness.status,'rejected');assert.equal(rejected.metrics.thicknessFraction.status,'captured');
+ }
+ const discrepancy=ms.generatedLayerThickness({...base,layerThicknessFields:{...base.layerThicknessFields,thickness:field('thickness','uniform .002')}});assert.equal(discrepancy.metrics.thickness.rows[0].positiveWithoutLayers,4);
+ const zero=ms.generatedLayerThickness({...base,layerFaceField:field('nSurfaceLayers','uniform 0'),layerThicknessFields:{thickness:field('thickness','uniform 0'),thicknessFraction:field('thicknessFraction','uniform 0')}});assert.equal(zero.metrics.thickness.rows[0].retainedAreaWeightedMean,null);assert.equal(zero.metrics.thickness.rows[0].areaWeightedMean,0);
+ assert(ms.layerThicknessCsv(ev).includes('thickness,m,captured'));assert.throws(()=>ms.generatedLayerThickness({...base,version:'OpenCFD'}));assert.equal(ms.generatedLayerThickness({...base,layerStageEnabled:false}),null);
+ console.log('Native thickness/fraction independent provenance, retained area weighting and missing/rejected fields PASS');
+}

@@ -580,7 +580,7 @@ function flMeshRegionEntries(r){
  if(r.splitLog)entries.push({name:'logs/splitMeshRegions.log',data:r.splitLog});
  return entries;
 }
-function flMeshReportMeta(r){const {regions,sets,nativeQualityFields,nativeVolumeLog,nativeMetrics,nativeMetricsLog,nativeQualityBuildLog,layerFaceField,...rest}=r;return {...rest,nativeVolumeCount:Object.keys(nativeQualityFields||{}).length,nativeMetricCount:Object.keys(nativeMetrics||{}).length,setCount:Object.keys(sets||{}).length,regions:Object.fromEntries(Object.entries(regions||{}).map(([k,v])=>[k,{expectedCells:v.expectedCells,checkMeshExit:v.checkMeshExit,qualityStatus:v.qualityStatus||'undetermined',nativeConcaveCells:v.nativeConcaveCells??null,nativeFinalCells:v.nativeFinalCells??null,nativeQualitySummary:v.nativeQualitySummary??null,fileCount:Object.keys(v.files||{}).length,setCount:Object.keys(v.sets||{}).length,setWarnings:v.setWarnings||[],nativeVolumeStatus:v.nativeVolumeStatus||'not-run',nativeVolumeCount:Object.keys(v.nativeQualityFields||{}).length,nativeMetricsStatus:v.nativeMetricsStatus||'not-run',nativeMetricCount:Object.keys(v.nativeMetrics||{}).length}]))}}
+function flMeshReportMeta(r){const {regions,sets,nativeQualityFields,nativeVolumeLog,nativeMetrics,nativeMetricsLog,nativeQualityBuildLog,layerFaceField,layerThicknessFields,...rest}=r;return {...rest,nativeVolumeCount:Object.keys(nativeQualityFields||{}).length,nativeMetricCount:Object.keys(nativeMetrics||{}).length,setCount:Object.keys(sets||{}).length,regions:Object.fromEntries(Object.entries(regions||{}).map(([k,v])=>[k,{expectedCells:v.expectedCells,checkMeshExit:v.checkMeshExit,qualityStatus:v.qualityStatus||'undetermined',nativeConcaveCells:v.nativeConcaveCells??null,nativeFinalCells:v.nativeFinalCells??null,nativeQualitySummary:v.nativeQualitySummary??null,fileCount:Object.keys(v.files||{}).length,setCount:Object.keys(v.sets||{}).length,setWarnings:v.setWarnings||[],nativeVolumeStatus:v.nativeVolumeStatus||'not-run',nativeVolumeCount:Object.keys(v.nativeQualityFields||{}).length,nativeMetricsStatus:v.nativeMetricsStatus||'not-run',nativeMetricCount:Object.keys(v.nativeMetrics||{}).length}]))}}
 function flHasNativeMesh(r){return !!r?.meshGenerated&&(Object.keys(r.files||{}).length>0||Object.keys(r.regions||{}).length>0)}
 function flRegionStatus(r){return r.splitRequested?' · split '+(r.splitExit??'—')+' · '+Object.keys(r.regions||{}).length+' regions · '+Object.entries(r.regions||{}).map(([name,v])=>name+': '+(v.qualityStatus||'undetermined')).join(' | ')+' · '+(r.splitError||'') : ''}
 function cmbUniformBackgroundPreview(p,cfg,advanced){
@@ -961,6 +961,8 @@ function cmbMount(){
     try{
      const evidence=msCore.generatedLayerCoverage(r);if(!evidence)throw Error('No completed layer stage');
      r.layerFaceCoverage=evidence;
+     const thickness=msCore.generatedLayerThickness(r);r.layerThicknessEvidence=thickness;
+     for(const [name,metric] of Object.entries(thickness?.metrics||{}))if(metric.status==='captured')el('cmbNativeStatus').textContent+=' · '+name+' '+cgUi('retained-area mean','media del área retenida')+': '+metric.rows.map(v=>v.patch+' '+(v.retainedAreaWeightedMean===null?'—':v.retainedAreaWeightedMean.toPrecision(6))+' '+metric.unit).join(' | ');
      el('cmbNativeStatus').textContent+=' · '+cgUi('Native full-layer face count: ','Caras con todas las capas: ')+evidence.rows.map(v=>v.patch+': '+v.fullFaces+' / '+v.faces+' ('+(100*v.fullFaceFraction).toFixed(2)+'%); '+cgUi('final mesh area','área de malla final')+' '+(100*v.fullMeshAreaFraction).toFixed(2)+'%').join(' | ')+'. '+cgUi('Not original CAD area or solver certification.','No certifica el área CAD original ni el solver.');
     }catch(e){r.layerFaceCoverage=null;el('cmbNativeStatus').textContent+=' · '+cgUi('Layer face evidence rejected: ','Evidencia de caras rechazada: ')+e.message}
    }
@@ -1005,7 +1007,7 @@ function cmbMount(){
    cgDownloadZip('FoamLens-mesh-experiments-AB.zip',cgStoreZip(cmbExperimentExportEntries(experimentA,experimentB)))
   }catch(e){el('cmbExpNotice').textContent=e.message}};
   el('cmbInspectNative').onclick=()=>{try{window.FoamLensLoadGeneratedMesh(nativeReport,nativeReport.generationUtility);}catch(e){el('cmbNativeStatus').textContent=e.message}};
-  el('cmbNativeExport').onclick=()=>{if(!nativeReport)return;const {files,dictionary,blockMeshLog,checkMeshLog,snappyDictionary,snappyLog,surfaceCheckLog,...meta}=flMeshReportMeta(nativeReport);try{const entries=[{name:'system/blockMeshDict',data:dictionary},{name:'report.json',data:JSON.stringify(meta,null,2)}];if(typeof nativeReport.stagingControlDict==='string')entries.push({name:'system/controlDict',data:nativeReport.stagingControlDict});if(typeof nativeReport.expectedRegionInput==='string')entries.push({name:'expected-regions.txt',data:nativeReport.expectedRegionInput});if(blockMeshLog)entries.push({name:'blockMesh.log',data:blockMeshLog});if(snappyDictionary)entries.push({name:'system/snappyHexMeshDict',data:snappyDictionary});if(nativeReport.surfaceFeaturesDictionary)entries.push({name:'system/surfaceFeaturesDict',data:nativeReport.surfaceFeaturesDictionary});if(nativeReport.surfaceFeaturesLog)entries.push({name:'surfaceFeatures.log',data:nativeReport.surfaceFeaturesLog});if(nativeSurface){for(const v of nativeSurface)entries.push({name:'constant/geometry/'+v.file,data:v.bytes});entries.push({name:'surface-source.json',data:JSON.stringify(nativeSurface.map(({bytes,...v})=>({...v,exportUnit:'m'})),null,2)})}if(snappyLog)entries.push({name:'snappyHexMesh.log',data:snappyLog});if(surfaceCheckLog)entries.push({name:'surfaceCheck.log',data:surfaceCheckLog});if(checkMeshLog)entries.push({name:'checkMesh.log',data:checkMeshLog});for(const [name,data] of Object.entries(files||{})){if(!/^constant\/polyMesh\/(points|faces|owner|neighbour|boundary|cellZones|faceZones|pointZones|cellLevel)$/.test(name)||typeof data!=='string')throw Error('Invalid native mesh file');entries.push({name,data})}entries.push(...flSetEntries(nativeReport.sets,'constant/polyMesh'),...flMeshRegionEntries(nativeReport));if(nativeReport.layerFaceCoverage){entries.push({name:'0/nSurfaceLayers',data:nativeReport.layerFaceField},{name:'layer-face-counts.csv',data:msCore.layerCoverageCsv(nativeReport.layerFaceCoverage)})}if(nativeReport.generationUtility==='snappyHexMesh')entries.push({name:'DIAGNOSTIC_ONLY.txt',data:'Experimental snappyHexMesh evidence. No solver-ready or native quality acceptance claim. Inspect checkMesh.log and defect sets.\n'});cgDownloadZip(nativeReport.generationUtility==='snappyHexMesh'?'FoamLens-snappy-DIAGNOSTIC.zip':'FoamLens-native-cartesian-mesh.zip',cgStoreZip(entries))}catch(e){el('cmbNativeStatus').textContent=e.message}};
+  el('cmbNativeExport').onclick=()=>{if(!nativeReport)return;const {files,dictionary,blockMeshLog,checkMeshLog,snappyDictionary,snappyLog,surfaceCheckLog,...meta}=flMeshReportMeta(nativeReport);try{const entries=[{name:'system/blockMeshDict',data:dictionary},{name:'report.json',data:JSON.stringify(meta,null,2)}];if(typeof nativeReport.stagingControlDict==='string')entries.push({name:'system/controlDict',data:nativeReport.stagingControlDict});if(typeof nativeReport.expectedRegionInput==='string')entries.push({name:'expected-regions.txt',data:nativeReport.expectedRegionInput});if(blockMeshLog)entries.push({name:'blockMesh.log',data:blockMeshLog});if(snappyDictionary)entries.push({name:'system/snappyHexMeshDict',data:snappyDictionary});if(nativeReport.surfaceFeaturesDictionary)entries.push({name:'system/surfaceFeaturesDict',data:nativeReport.surfaceFeaturesDictionary});if(nativeReport.surfaceFeaturesLog)entries.push({name:'surfaceFeatures.log',data:nativeReport.surfaceFeaturesLog});if(nativeSurface){for(const v of nativeSurface)entries.push({name:'constant/geometry/'+v.file,data:v.bytes});entries.push({name:'surface-source.json',data:JSON.stringify(nativeSurface.map(({bytes,...v})=>({...v,exportUnit:'m'})),null,2)})}if(snappyLog)entries.push({name:'snappyHexMesh.log',data:snappyLog});if(surfaceCheckLog)entries.push({name:'surfaceCheck.log',data:surfaceCheckLog});if(checkMeshLog)entries.push({name:'checkMesh.log',data:checkMeshLog});for(const [name,data] of Object.entries(files||{})){if(!/^constant\/polyMesh\/(points|faces|owner|neighbour|boundary|cellZones|faceZones|pointZones|cellLevel)$/.test(name)||typeof data!=='string')throw Error('Invalid native mesh file');entries.push({name,data})}entries.push(...flSetEntries(nativeReport.sets,'constant/polyMesh'),...flMeshRegionEntries(nativeReport));if(nativeReport.layerFaceCoverage){entries.push({name:'0/nSurfaceLayers',data:nativeReport.layerFaceField},{name:'layer-face-counts.csv',data:msCore.layerCoverageCsv(nativeReport.layerFaceCoverage)})}if(nativeReport.layerThicknessEvidence){entries.push({name:'layer-thickness.csv',data:msCore.layerThicknessCsv(nativeReport.layerThicknessEvidence)});for(const name of ['thickness','thicknessFraction'])if(nativeReport.layerThicknessEvidence.metrics[name]?.status==='captured')entries.push({name:'0/'+name,data:nativeReport.layerThicknessFields[name]})}if(nativeReport.generationUtility==='snappyHexMesh')entries.push({name:'DIAGNOSTIC_ONLY.txt',data:'Experimental snappyHexMesh evidence. No solver-ready or native quality acceptance claim. Inspect checkMesh.log and defect sets.\n'});cgDownloadZip(nativeReport.generationUtility==='snappyHexMesh'?'FoamLens-snappy-DIAGNOSTIC.zip':'FoamLens-native-cartesian-mesh.zip',cgStoreZip(entries))}catch(e){el('cmbNativeStatus').textContent=e.message}};
   const draw=()=>{
     if(!plan)return;const axis=Number(el('cmbNormal').value),layers=el('cmbLayer'),old=Number(layers.value)||0;
     layers.innerHTML=Array.from({length:plan.dims[axis]},(_,i)=>'<option value="'+i+'">'+i+'</option>').join('');layers.value=String(Math.min(old,plan.dims[axis]-1));
@@ -1354,6 +1356,60 @@ const msCore=(()=>{
   if(v?.schema!=='foamlens/native-layer-face-count/1')fail('No native layer coverage');
   return ['patch,requested_layers,total_faces,zero_faces,partial_faces,full_faces,full_face_fraction,reported_layers,face_count,final_mesh_total_area_m2,final_mesh_area_m2,full_final_mesh_area_fraction',...v.rows.flatMap(r=>r.counts.map((n,k)=>[r.patch,r.target,r.faces,r.zeroFaces,r.partialFaces,r.fullFaces,r.fullFaceFraction,k,n,r.totalAreaM2,r.areaByLayersM2[k],r.fullMeshAreaFraction].join(',')))].join('\n')+'\n'
  }
+ // Foundation 13/14 writes these fields as dimensionless volScalarField,
+ // but its snappyLayerDriver defines thickness values as faceRealThickness
+ // (mesh length units, here meters) and thicknessFraction as actual/wanted.
+ // Do not infer SI units for unrelated user-imported scalar fields.
+ function layerScalarDictionary(source,object){
+  const d=scalarDictionary(source),h=d.FoamFile;
+  if(h?.class!=='volScalarField'||h.format!=='ascii'||h.object!==object||(h.location!=='"0"'&&h.location!=='0')||!Array.isArray(d.dimensions)||![0,7].includes(d.dimensions.length)||d.dimensions.some(x=>num(x)!==0)||!d.boundaryField||typeof d.boundaryField!=='object')fail('Unexpected native layer field identity: '+object);
+  return d
+ }
+ function layerPatchValues(d,p,validate){
+  const entry=d.boundaryField[p.name];
+  if(!entry||entry.type!=='fixedValue'||!Array.isArray(entry.value))fail('Missing native layer patch '+p.name);
+  const raw=entry.value;
+  if(raw.length===2&&raw[0]==='uniform'){const k=validate(raw[1]);return ()=>k}
+  if(raw.length===4&&raw[0]==='nonuniform'&&raw[1]==='List<scalar>'&&id(raw[2])===p.count&&Array.isArray(raw[3])&&raw[3].length===p.count)return i=>validate(raw[3][i]);
+  fail('Native layer field count does not match final patch')
+ }
+ function generatedLayerThickness(r){
+  if(r?.generationUtility!=='snappyHexMesh'||r.generationExit!==0||r.layerStageEnabled!==true||r.layerFaceFieldStatus!=='captured')return null;
+  if(r.originalCaseModified!==false||r.exportError||r.meshGenerated!==true||!['13','14'].includes(r.version))fail('Native Foundation layer thickness requires exact generated mesh and edition');
+  const m=fromNativeReport(r),d=layerScalarDictionary(r.layerFaceField,'nSurfaceLayers');
+  const targets=r.requestedSurfaceLayers;if(!targets||typeof targets!=='object'||Array.isArray(targets)||!Object.keys(targets).length)fail('Missing requested layer patches');
+  const result={schema:'foamlens/native-layer-thickness/1',version:r.version,source:'same isolated 0/thickness and 0/thicknessFraction',association:'final boundary faces',metrics:{},qualityCertified:false,solverReady:false};
+  for(const [name,unit] of [['thickness','m'],['thicknessFraction','1']]){
+   const status=r.layerThicknessStatuses?.[name]||'unavailable';
+   if(status!=='captured'){result.metrics[name]={status,unit,rows:null};continue}
+   try{
+    const field=layerScalarDictionary(r.layerThicknessFields?.[name],name),rows=[];
+    const nonnegative=v=>{const x=num(v);if(x<0)fail('Negative native layer thickness value');return x};
+    for(const [patch,target] of Object.entries(targets)){
+     if(!/^flSurface_[0-9]{3}$/.test(patch)||!Number.isSafeInteger(target)||target<1||target>8)fail('Invalid layer target');
+     const p=m.patches.find(v=>v.name===patch);if(!p||!p.count)fail('Missing final layer patch '+patch);
+     const lv=layerPatchValues(d,p,v=>{const n=num(v);if(!Number.isSafeInteger(n)||n<0||n>target)fail('Invalid layer count');return n}),values=layerPatchValues(field,p,nonnegative);
+     let min=Infinity,max=-Infinity,area=0,mean=0,retainedArea=0,retainedMean=0,retainedFaces=0,positiveWithoutLayers=0,zeroWithLayers=0;
+     for(let i=0;i<p.count;i++){
+      const x=values(i),k=lv(i),a=faceGeometry(m,p.start+i).area_m2;
+      min=Math.min(min,x);max=Math.max(max,x);area+=a;mean+=(x-mean)*(a/area);
+      if(k>0){retainedFaces++;retainedArea+=a;retainedMean+=(x-retainedMean)*(a/retainedArea);if(x===0)zeroWithLayers++}
+      else if(x>0)positiveWithoutLayers++;
+     }
+     if(![area,mean,min,max,retainedArea,retainedMean].every(Number.isFinite)||area<=0)fail('Nonfinite native thickness summary');
+     rows.push({patch,target,faces:p.count,retainedFaces,min,max,areaWeightedMean:mean,retainedAreaWeightedMean:retainedFaces?retainedMean:null,positiveWithoutLayers,zeroWithLayers});
+    }
+    result.metrics[name]={status:'captured',unit,rows}
+   }catch(e){result.metrics[name]={status:'rejected',unit,reason:String(e?.message||e),rows:null}}
+  }
+  return result
+ }
+ function layerThicknessCsv(v){
+  if(v?.schema!=='foamlens/native-layer-thickness/1')fail('No native thickness evidence');
+  const header='field,unit,status,patch,requested_layers,faces,retained_faces,min,max,area_weighted_mean,retained_area_weighted_mean,positive_without_layers,zero_with_layers';
+  const lines=Object.entries(v.metrics).flatMap(([name,m])=>m.rows?m.rows.map(r=>[name,m.unit,m.status,r.patch,r.target,r.faces,r.retainedFaces,r.min,r.max,r.areaWeightedMean,r.retainedAreaWeightedMean??'',r.positiveWithoutLayers,r.zeroWithLayers].join(',')):[[name,m.unit,m.status].join(',')+',,,,,,,,,,']);
+  return [header,...lines].join('\n')+'\n'
+ }
  function qualityFacePolygons(m,map,kind){
   if(kind!=='faceSet')return [];
   return map.points.map(p=>({...p,vertices:m.faces[p.id].map(i=>m.points[i])}));
@@ -1658,7 +1714,7 @@ const msCore=(()=>{
   for(const [name,data] of Object.entries(sub?.sets||{})){try{if(!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))fail('Invalid set name');sets.push(readSet(data,name,m))}catch(e){warnings.push(name+': '+e.message)}}
   return {sets,warnings};
  }
- return {blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,generatedLayerCoverage,layerCoverageCsv,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,generatedRefinement,refinementExport,edges,key};
+ return {blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,generatedLayerCoverage,layerCoverageCsv,generatedLayerThickness,layerThicknessCsv,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,generatedRefinement,refinementExport,edges,key};
 })();
 /* FOAMLENS_MESH_STUDIO_CORE_END */
 
