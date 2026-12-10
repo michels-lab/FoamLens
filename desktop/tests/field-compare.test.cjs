@@ -1256,6 +1256,39 @@ test('original independent B/C/D vector density, seeds and contextual controls n
  assert(source.includes("fcVectorSettingsMarkup('fcView2')")&&source.includes("fcVectorSettingsMarkup('fcExtra'+id)"),
   'Both original viewport UI constructors must install own controls');
 });
+
+test('original B/C/D native boundary patch mode rejects stale source and processor-only patches',()=>{
+ const start=source.indexOf('function fcVectorPatchChoices('),
+  end=source.indexOf('function fcSyncVisualUi(',start);
+ assert(start>=0&&end>start);
+ const select={value:'',innerHTML:'',disabled:false,
+   insertAdjacentHTML(position,html){this.innerHTML=html+this.innerHTML}},
+   mode={value:'patch'};
+ const nodes={fcExtra3SeedPatch:select,fcExtra3SeedMode:mode};
+ const api=new Function('document','fcVisualsSynced','fvIsProcessorPatch',
+   'fcUi','fcEsc',
+   source.slice(start,end)+';return {settings:fcVectorSettings,patches:fcVectorPatchChoices}')(
+    {getElementById:id=>nodes[id]||null},()=>false,
+    p=>p.type==='processor',en=>en,x=>String(x).replaceAll('&','&amp;'));
+ const mesh=names=>({boundsMin:[0,0,0],boundsMax:[1,1,1],
+   boundaryPatches:names.map(name=>({name,type:name==='processor0'?'processor':'wall'}))});
+ const first=mesh(['wall','inlet','processor0']);
+ const a=api.settings('fcExtra3',first);
+ assert.equal(a.mode,'patch');assert.equal(a.patch,'wall');
+ assert(!select.innerHTML.includes('processor0'));
+ select.value='inlet';const b=api.settings('fcExtra3',first);
+ assert.equal(b.patch,'inlet');
+ const replacement=mesh(['outlet','processor0']);
+ assert.throws(()=>api.settings('fcExtra3',replacement),/Select an original boundary patch/,
+   'Disappeared inlet may not silently turn into outlet on C/D source switch');
+ assert.equal(select.value,'');
+ select.value='outlet';assert.equal(api.settings('fcExtra3',replacement).patch,'outlet');
+ assert.throws(()=>api.settings('fcExtra3',mesh(['processor0'])),/Select an original boundary patch/,
+   'A processor partition is not an original physical seeding boundary');
+ assert.equal(select.disabled,true);
+ assert(source.includes('fvStreamlineSeeds(mesh,{mode:seedMode,axis,count,position,patch})'),
+   'Real C/D streamline renderer must consume its selected native patch');
+});
 async function testOriginalIndependentExtraVectorRace(){
   const clockStart=source.indexOf('function fcVectorClockForView('),
     clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
