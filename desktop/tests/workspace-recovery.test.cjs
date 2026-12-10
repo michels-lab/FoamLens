@@ -295,10 +295,17 @@ async function testRecoveryGenerations(){
   assert.equal(yApi.backup().verifiedNativeValues[other],'thermal');
   assert.equal(yApi.backup().unacknowledgedBrowserValues[other],'flow');
   const z=setup(seed),zApi=z.win.FoamLensDurableMetadata;
+  // Clear only disposable cache: a browser clear is NOT an explicit user
+  // delete and must preserve the exact current browser/native generation.
+  z.win.localStorage.setItem('disposable-geometry-cache','clear-me');
   z.win.localStorage.clear();
-  assert.equal(zApi.backup().values[key],undefined);
+  assert.equal(z.win.localStorage.getItem('disposable-geometry-cache'),null);
+  assert.equal(zApi.backup().values[key],valid('field'));
   assert.equal(zApi.backup().verifiedNativeValues[key],valid('field'));
-  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'missing');
+  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'same');
+  assert.equal(z.outgoing.length,0,'Cache cleanup must not create native deletion writes');
+  z.win.localStorage.removeItem(key);
+  assert.equal(z.outgoing.at(-1).value,null,'Explicit remove must remain a durable tombstone');
   assert(recovery.includes('durable.previewBackup(previewPayload,generation)'));
   assert(recovery.includes('importIncomplete=!acknowledged;reopenRequired=acknowledged'));
   console.log('Selectable recovery generations, non-mutating preview, scoped acknowledgement and interrupted import protection PASS');
