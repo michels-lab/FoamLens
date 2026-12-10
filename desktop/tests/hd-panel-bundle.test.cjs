@@ -4,7 +4,7 @@ const source=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','f
 const start=source.indexOf('/* FOAMLENS_BUNDLED_PANEL_ARCHIVE_START */');
 const end=source.indexOf('/* FOAMLENS_BUNDLED_PANEL_ARCHIVE_END */',start);
 assert(start>=0&&end>start,'Actual bundled scientific export contract missing');
-const {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes}=new Function(source.slice(start,end)+';return {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes,meBundleAbortIfRequested}')();
+const {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes,meBundleAbortIfRequested}=new Function(source.slice(start,end)+';return {meBundleAddPanel,meBundleRecordBytes,meBundleBudgetBytes,meBundleAbortIfRequested}')();
 const hex='a'.repeat(64);
 const sourcePanel={key:'view3'};
 const manifest=()=>({schema:'foamlens/scientific-panel-bundle/1',panels:[]});
