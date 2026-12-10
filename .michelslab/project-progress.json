@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Granada F2 #439 source-owned complete scientific color scale values + leaf-rendered DPI negative regressions committed at 97d0ff62; direct V8 real function checks PASS; full exact-head CI and Windows DPI acceptance pending. HD #437 QuickCup + ownership PASS, Windows setup/portable and Granada pending; CAD strict #386/#405 blocked. 8/15, v1.8.27 stable.",
+  "phase": "Granada 2026-12-10: Field F2 scientific legend source fix #439 merged dd2c8d7 (7/7 exact-head CI SUCCESS); HD panel ZIP integrity #437 merged 08d1c3d (4/4 CI SUCCESS). Native durable A-D heights/deck/floating recovery + cache-only clear #440 head 29cf192 in Windows CI after CS0136 regression repaired; merge pending exact-head success. Strict CAD #386/#405 remains blocked; owner physical DPI/real B14/C14 & export acceptance pending. Official v1.8.27 stable. Verified 8/15 (53%).",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/436",
   "source_head_sha": "a4ef2d9fc07ac56f8068bc51bee21ae26ad09e1f",
   "latest_verified_stable": "v1.8.27",
