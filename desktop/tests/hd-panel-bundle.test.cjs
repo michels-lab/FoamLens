@@ -59,7 +59,7 @@ test('cancel request aborts without delivering a partial scientific ZIP',()=>{
  assert.throws(()=>meBundleAbortIfRequested(true),/cancelled; no partial ZIP/);
 });
 test('bundle is wired into actual visible export UI, status and per-source rerender',()=>{
- for(const token of ["id=\"meExportPanelBundle\"", "id=\"meCancelPanelBundle\"", "document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle", "meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip(", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "verify();cgDownloadZip("]) assert(source.includes(token),token);
+ for(const token of ["id=\"meExportPanelBundle\"", "id=\"meCancelPanelBundle\"", "document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle", "meBundleAbortIfRequested(mePanelBundleCancelled);verify();", "const completedAudit=await meAuditPanelZip(zipBytes,", "cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "meLastZipAudit=completedAudit"]) assert(source.includes(token),token);
 });
 console.log('Scientific panel batch archive source regressions PASS: '+assertions+' cases');
 
