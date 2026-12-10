@@ -902,10 +902,15 @@ async function meAuditFigureZip(file,digest,progress=()=>{},decodeImage=meDecode
  if(archiveHash.length!==32)throw Error('Unable to digest the verified figure ZIP');
  return {schema:'foamlens/local-figure-integrity-audit/1',verifiedAt:new Date().toISOString(),
   figureKind:receipt.kind,provenanceIntegrity,panelCount:receipt.panels.length,
+  figure:{width:dimensions.width,height:dimensions.height,
+   printDensity:receipt.figure.printDensity||null},
   archive:{bytes:bytes.byteLength,sha256:Array.from(archiveHash,x=>x.toString(16).padStart(2,'0')).join('')},
   panels:receipt.panels.map(p=>({key:p.key,type:p.type||'',caseName:p.caseName||'',
    fieldName:p.fieldName||'',time:Number.isFinite(p.time)?p.time:null,
-   width:dimensions.width,height:dimensions.height,sha256:image.sha256,
+   width:Number.isSafeInteger(p.width)?p.width:null,
+   height:Number.isSafeInteger(p.height)?p.height:null,
+   composedFigureWidth:dimensions.width,composedFigureHeight:dimensions.height,
+   sha256:image.sha256,
    provenanceIntegrity,annotationFlags:p.annotations?{
     scale:p.annotations.scale===true,time:p.annotations.time===true,axes:p.annotations.axes===true}:null})),
   integrity:'ZIP CRC and PNG CRC, PNG SHA-256 and rendered image decode; provenance hash when present',
