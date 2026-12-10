@@ -402,8 +402,11 @@ function meArchiveEnabled(id){return document.getElementById(id)?.checked===true
 async function meEncodeFigurePng(canvas,printDpi=null){
  const width=canvas.width,height=canvas.height;
  let blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
- await meVerifyPngBlob(blob,width,height);
  blob=await meApplyPrintDensity(blob,printDpi);
+ // Validate the final bytes, including any pHYs print-density metadata;
+ // a structural CRC pass is not proof an HD scientific PNG is renderable.
+ await meVerifyPngBlob(blob,width,height);
+ await meDecodePngBlob(blob,width,height);
  return blob
 }
 async function meCapturePhoto(view,longEdge,background,options={}){
@@ -779,18 +782,22 @@ function meZipStoredEntries(bytes){
 // A valid PNG signature, CRC, IHDR and hash are not sufficient: the compressed
 // pixels must actually decode in the embedded Windows browser. Decode each
 // panel sequentially and release its raster before proceeding to the next.
-async function meDecodePngPixels(bytes,width,height){
- if(!(bytes instanceof Uint8Array)||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
+async function meDecodePngBlob(blob,width,height){
+ if(!blob||blob.type!=='image/png'||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
     width<2||height<2||width*height>67108864)
   throw Error('PNG decoded raster exceeds the safe 256 MiB RGBA working budget');
  if(typeof createImageBitmap!=='function')throw Error('Native PNG decoder unavailable; cannot validate export pixels');
  let bitmap=null;
  try{
-  bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+  bitmap=await createImageBitmap(blob);
   if(bitmap.width!==width||bitmap.height!==height)
    throw Error('Decoded PNG size does not match original scientific figure');
  }catch(e){throw Error('PNG pixels cannot be decoded as an intact scientific image: '+String(e?.message||e))}
  finally{bitmap?.close?.()}
+}
+async function meDecodePngPixels(bytes,width,height){
+ if(!(bytes instanceof Uint8Array))throw Error('Invalid PNG encoded bytes');
+ return meDecodePngBlob(new Blob([bytes],{type:'image/png'}),width,height)
 }
 
 async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
