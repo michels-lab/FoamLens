@@ -9,6 +9,7 @@ on:
       - 'desktop/tests/profile-history-region.test.cjs'
       - 'desktop/tests/profile-history-region-ui.test.cjs'
       - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
+      - 'desktop/tests/profile-history-import-root.test.cjs'
       - 'desktop/tests/profile-history-probe-precision.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
@@ -23,6 +24,7 @@ on:
       - 'desktop/tests/profile-history-region.test.cjs'
       - 'desktop/tests/profile-history-region-ui.test.cjs'
       - 'desktop/tests/profile-history-probe-evidence-ui.test.cjs'
+      - 'desktop/tests/profile-history-import-root.test.cjs'
       - 'desktop/tests/profile-history-probe-precision.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
@@ -56,3 +58,4 @@ jobs:
           node desktop/tests/profile-history-region-ui.test.cjs
           node desktop/tests/profile-history-probe-precision.test.cjs
           node desktop/tests/profile-history-probe-evidence-ui.test.cjs
+          node desktop/tests/profile-history-import-root.test.cjs
