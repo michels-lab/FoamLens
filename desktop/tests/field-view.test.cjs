@@ -3145,9 +3145,9 @@ async function testOriginalViewAExactVectorTime(){
  const begin=source.indexOf('async function fvUpdateStreamlines('),
    end=source.indexOf('function fvStopPlayback(',begin);
  assert(begin>=0&&end>begin,'Original A vector overlay time owner missing');
- let vectorTime=19.999999999,called=0,painted=0;
+ let vectorTime=19.999999999,called=0,painted=0,vectorStatus='';
  const renderer={lineCount:12,vectorCount:9},state={
-   frameSeq:7,mesh:{},renderer,streamlines:[{p:[0,0,0]}],
+   frameSeq:7,vectorLoadSeq:0,mesh:{},renderer,streamlines:[{p:[0,0,0]}],
    vectorValues:[[1,0,0]],vectorTime:20,vectorName:'U'};
  const warning={textContent:''};
  const doc={getElementById:id=>({
@@ -3155,11 +3155,12 @@ async function testOriginalViewAExactVectorTime(){
    fvRegion:{value:'metal'},fvVectorMeta:warning
  })[id]||null};
  const load=new Function('fvState','document','fvCase','fvVectorGroup',
-   'fvNearestTime','fvRender','flUi','pmLoadFieldSet',
+   'fvNearestTime','fvRender','flUi','pmLoadFieldSet','fvSetStatus',
    source.slice(begin,end)+';return fvUpdateStreamlines;')(
      state,doc,()=>({id:'C3'}),()=>({name:'U',times:[vectorTime]}),
      ()=>vectorTime,()=>painted++,(en)=>en,
-     async()=>{called++;throw Error('exact measured vector read reached')});
+     async()=>{called++;throw Error('exact measured vector read reached')},
+     message=>{vectorStatus=message});
  await load(20,7);
  assert.equal(called,0,'A must not read a nearby vector field for T at 20 s');
  assert.equal(renderer.lineCount,0);
@@ -3168,11 +3169,80 @@ async function testOriginalViewAExactVectorTime(){
  assert(Number.isNaN(state.vectorTime));
  assert.match(warning.textContent,/physical time/);
  assert.equal(painted,1);
- vectorTime=20;
- await assert.rejects(load(20,7),/exact measured vector read reached/,
-   'A exact vector source must remain a usable native loader');
+ vectorTime=20;state.fieldValues=[320];state.time=20;
+ await load(20,7);
  assert.equal(called,1);
+ assert.deepStrictEqual(state.fieldValues,[320],
+   'Original scalar field must remain visible if optional vector read fails');
+ assert.equal(state.time,20);
+ assert.equal(renderer.vectorCount,0);
+ assert.equal(renderer.lineCount,0);
+ assert.match(vectorStatus,/exact measured vector read reached/);
+ assert.match(state.vectorIssue,/exact measured vector read reached/);
 }
 testOriginalViewAExactVectorTime().then(
  ()=>console.log('Original A vector physical time strict matching regression PASS')
+).catch(error=>{console.error(error);process.exitCode=1});
+
+
+async function testOriginalViewAVectorSourceEpoch(){
+ const begin=source.indexOf('async function fvUpdateStreamlines('),
+   end=source.indexOf('function fvStopPlayback(',begin);
+ assert(begin>=0&&end>begin);
+ let chosen='U',rendered=[],upload=[],warning='',error='';
+ const control={checked:true},nodes={fvStreamlines:{checked:false},
+   fvVectors:control,fvRegion:{value:'metal'},fvVectorMeta:{textContent:''},
+   fvStreamMeta:{textContent:''}};
+ const pending=new Map(),mesh={cellCount:1};
+ const state={frameSeq:9,vectorLoadSeq:0,mesh,
+   renderer:{gl:{DYNAMIC_DRAW:5},lineCount:8,vectorCount:4},
+   fieldValues:[450],fieldName:'T',time:20,
+   vectorValues:[[99,0,0]],vectorName:'Old',vectorTime:10,streamlines:[]};
+ const load=new Function('fvState','document','fvCase','fvVectorGroup','fvNearestTime',
+   'fvRender','flUi','pmLoadFieldSet','fvSetStatus','fvPickFieldPart',
+   'fvVectorArray','fvVectorGlyphTarget','fvVectorGlyphScale',
+   'fvVectorLengthMode','fvVectorRoi','fvBuildVectorGlyphBuffers',
+   'fvUploadBuffer','fvFmt',
+   source.slice(begin,end)+';return fvUpdateStreamlines;')(
+     state,{getElementById:key=>nodes[key]||null},()=>({id:'C14'}),
+     ()=>({name:chosen,times:[20]}),()=>20,
+     ()=>rendered.push(state.vectorName),(en)=>en,
+     (id,name)=>new Promise((resolve,reject)=>pending.set(name,{resolve,reject})),
+     message=>{error=message},x=>x,
+     parsed=>parsed.vectors,()=>50,()=>1,()=> 'magnitude',()=>null,
+     (_,vectors)=>({positions:[vectors[0][0],0,0],colors:[0,0,0],
+       glyphCount:1,requested:50,eligibleCount:1,lengthMode:'magnitude',roi:{enabled:false}}),
+     (r,key,data)=>upload.push([key,[...data]]),x=>String(x)
+   );
+ const old=load(20,9);chosen='W';const latest=load(20,9);
+ pending.get('W').resolve({vectors:[[4,0,0]]});await latest;
+ pending.get('U').resolve({vectors:[[1,0,0]]});await old;
+ assert.equal(state.vectorName,'W');
+ assert.equal(state.vectorTime,20);
+ assert.deepStrictEqual(state.vectorValues,[[4,0,0]]);
+ assert.deepStrictEqual(upload.filter(([key])=>key==='vectorPos').map(x=>x[1][0]),[4],
+   'Old same-frame U response must never reach View A GPU after W');
+ assert.deepStrictEqual(rendered,['W']);
+ // A truly failed optional vector read clears only vector GPU buffers,
+ // NOT an original T / phase-change scalar scene at t=20.
+ chosen='bad';const failed=load(20,9);
+ pending.get('bad').reject(new Error('native vector missing'));await failed;
+ assert.deepStrictEqual(state.fieldValues,[450]);
+ assert.equal(state.time,20);
+ assert.equal(state.vectorValues,null);
+ assert.equal(state.renderer.vectorCount,0);
+ assert.equal(state.renderer.lineCount,0);
+ assert.match(state.vectorIssue,/native vector missing/);
+ assert.match(error,/native vector missing/);
+ // Toggling off while an old vector read is in flight invalidates it.
+ chosen='U';const stale=load(20,9);
+ control.checked=false;
+ await load(20,9);
+ pending.get('U').resolve({vectors:[[8,0,0]]});await stale;
+ assert.equal(state.vectorName,'');
+ assert.equal(state.vectorValues,null);
+ assert.equal(state.renderer.vectorCount,0);
+}
+testOriginalViewAVectorSourceEpoch().then(
+ ()=>console.log('Original View A vector same-frame race and scalar-preserving errors PASS')
 ).catch(error=>{console.error(error);process.exitCode=1});
