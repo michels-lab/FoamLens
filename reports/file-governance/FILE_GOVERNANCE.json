@@ -24,12 +24,11 @@
     "workflow": 69
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "967becefe1960cbf3feac97a7f5db025e37ce37d11a59e8e903f5573f9cae34b",
-  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
+  "finding_total": 2,
+  "inventory_fingerprint": "77029eb37eb1bb2fef451705c45e6cf4ae428f8557c6e6bb454f8969290d7cbc",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "2298932c93e8080b4d38ebcf48364fb38818ec16"
+      "blob": "ff2c3872b49ef444446f7d8f3667b4de5fdf2fea"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1065,7 +1064,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a75945835a10137672d35f158b66aa6aa70ba8ae"
+      "blob": "72edd3ffb82f7b63d51bebf62af3a34356cac7ce"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1849,7 +1848,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8ba857cdcbdb36fbaad0fd9634f3bb206a1ac181"
+      "blob": "dcd708b0e0d428ed010310b7d1799f3698cedc68"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2353,7 +2352,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "769f4d11f75dfe650c7ffddd3256ccd06c55cd8e"
+      "blob": "f733afcf7bb8e51ab9bd207a7af1f680d555782c"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3193,7 +3192,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "62babc7511811c6a93eb7d9629ec360d0ab80454"
+      "blob": "c4981aa56fb604ffc526f0b3e62d8d5a12c13551"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4268,15 +4267,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "b4d9ab2d5ec0460d",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
