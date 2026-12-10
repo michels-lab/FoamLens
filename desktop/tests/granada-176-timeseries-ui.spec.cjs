@@ -535,11 +535,19 @@ require('node:test')('G54 profile builder refuses mixed source units and duplica
   const a=core.indexOf('async function fwBuildProfileHistory(');
   const b=core.indexOf('async function fwBuildOneFieldHistory(',a);
   assert(a>=0&&b>a,'source-owned spatial-to-temporal history builder must exist');
+  // Exercise the real owner dependency closure, not an isolated function with
+  // its physical-region and metadata validators accidentally missing.
+  const regionStart=core.indexOf('function fwProfileTsRegion(');
+  const selectStart=core.indexOf('function fwProfileTsSelection(',regionStart);
+  const identityStart=core.indexOf('function fwProfileTsPhysicalIdentity(');
+  const boundsStart=core.indexOf('function fwProfilePositionBounds(',identityStart);
+  assert(regionStart>=0&&selectStart>regionStart&&identityStart>=0&&boundsStart>identityStart);
+  const realDependencies=core.slice(regionStart,selectStart)+core.slice(identityStart,boundsStart);
   const fn=new Function('fwProfileTsSelection','fwProfileSeriesAll','fwPhysicalTime',
     'fwUi','playbackSpatialPairs','playbackSpatialValueAt','fwState','fwFieldTsReportProgress',
     'fwMeasuredNumber','fvFmt','localizedFieldName','caseById','series','document',
-    core.slice(a,b)+';return fwBuildProfileHistory')(
-      ()=>({caseId:'iron',set:'postProcessing/sample',field:'T',line:'y20',position:0.02}),
+    realDependencies+core.slice(a,b)+';return fwBuildProfileHistory')(
+      ()=>({caseId:'iron',regionToken:'""',set:'postProcessing/sample',field:'T',line:'y20',position:0.02}),
       ()=>currentRows,x=>Number(x),(en,es)=>en,
       ()=>{throw Error('no profile should be plotted on rejected metadata')},
       ()=>{throw Error('no source interpolation permitted on invalid metadata')},
