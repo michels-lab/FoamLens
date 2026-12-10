@@ -764,8 +764,26 @@ function meZipStoredEntries(bytes){
  if(pos!==end||local!==start)throw Error('ZIP contains hidden or trailing local entries');
  return files
 }
-async function meAuditPanelZip(file,digest,progress=()=>{}){
- if(typeof digest!=='function'||!file)throw Error('Local SHA-256 audit unavailable');
+
+// A valid PNG signature, CRC, IHDR and hash are not sufficient: the compressed
+// pixels must actually decode in the embedded Windows browser. Decode each
+// panel sequentially and release its raster before proceeding to the next.
+async function meDecodePngPixels(bytes,width,height){
+ if(!(bytes instanceof Uint8Array)||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
+    width<2||height<2||width*height>67108864)
+  throw Error('PNG decoded raster exceeds the safe 256 MiB RGBA working budget');
+ if(typeof createImageBitmap!=='function')throw Error('Native PNG decoder unavailable; cannot validate export pixels');
+ let bitmap=null;
+ try{
+  bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+  if(bitmap.width!==width||bitmap.height!==height)
+   throw Error('Decoded PNG size does not match original scientific figure');
+ }catch(e){throw Error('PNG pixels cannot be decoded as an intact scientific image: '+String(e?.message||e))}
+ finally{bitmap?.close?.()}
+}
+
+async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
+ if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)throw Error('Local SHA-256 or PNG decode audit unavailable');
  if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
   throw Error('ZIP exceeds the safe 128 MiB input budget');
  const bytes=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
@@ -810,6 +828,7 @@ async function meAuditPanelZip(file,digest,progress=()=>{}){
   const hash=new Uint8Array(await digest(pixels));
   if(hash.byteLength!==32||Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==p.sha256)
    throw Error('PNG SHA-256 mismatch: '+key);
+  await decodeImage(pixels,dims.width,dims.height);
   result.push({key,caseName:p.caseName||'',fieldName:p.fieldName||'',time:p.time??null,provenanceIntegrity,
     width:dims.width,height:dims.height,sha256:p.sha256,
     annotationFlags:receipt.panels[0].annotations?{
@@ -914,6 +933,8 @@ async function meExportPanelBundle(){
     (n,total)=>{meBundleAbortIfRequested(mePanelBundleCancelled);
       meStatus(meUi('Verifying ZIP panel ','Verificando panel ZIP ')+n+' / '+total)});
   meBundleAbortIfRequested(mePanelBundleCancelled);verify();
+  if(completedAudit.panels.length!==manifest.panels.length||completedAudit.panels.some(p=>p.provenanceIntegrity!=='sha256-verified'))
+   throw Error('New scientific ZIP was not fully verified; refusing to deliver it');
   cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);
   meLastZipAudit=completedAudit;
   const auditStatus=document.getElementById('meZipAuditStatus'),saveAudit=document.getElementById('meZipAuditSave');
