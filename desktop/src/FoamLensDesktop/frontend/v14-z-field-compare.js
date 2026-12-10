@@ -1918,6 +1918,8 @@ async function fcUpdateVectors(targetTime,seq){
   // physical frame. Frame seq alone cannot catch this out-of-order reply.
   const vectorRequest=++fcState.vectorLoadSeq;
   const visual=fcVisualFor(fcState,'fcView2'),showV=visual.vectors,showS=visual.streamlines;
+  fcState.vectorIssue='';
+  try{
   if(!showV&&!showS){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
   const c=fcCase(),region=fcRegion(),name=document.getElementById('fcVector')?.value||'',
     g=fcVectorFor(c,region,name);
@@ -1936,6 +1938,15 @@ async function fcUpdateVectors(targetTime,seq){
     for(const seed of seeds){const line=fvCombineStreamline(seed,fcState.spatialHash,mesh.cellCenters,vectors,mesh.boundsMin,mesh.boundsMax,{direction,step,maxSteps,maxLength,insideTest:p=>fvPointInMesh(mesh,p,fcState.spatialHash),sampleVector:streamSampler});if(line.length>2)lines.push(line)}
     const speeds=lines.flatMap(l=>l.map(q=>q.speed)),vr=fvFiniteRange(speeds),buf=fvBuildLineBuffers(lines,vr.valid?vr:{min:0,max:1});fvUploadBuffer(r,'linePos',buf.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'lineColor',buf.colors,r.gl.DYNAMIC_DRAW);r.lineCount=buf.positions.length/3;fcState.streamlines=lines
   }else{r.lineCount=0;fcState.streamlines=[]}fcRender()
+  }catch(error){
+    // Vector rendering is optional; never clear an otherwise valid original
+    // scalar frame, mesh, time or HD export just because an overlay failed.
+    if(vectorRequest!==fcState.vectorLoadSeq||seq!==fcState.seq||fcState.mesh!==mesh)return;
+    r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;
+    fcState.streamlines=[];fcState.vectorSource='';fcState.vectorSync=null;
+    fcState.vectorIssue=fcUi('Vector overlay unavailable: ','Superposición vectorial no disponible: ')+String(error?.message||error);
+    try{fcRender()}catch{}
+  }
 }
 function fcSameQuantity(){
   return String(fvState.fieldName||document.getElementById('fvField')?.value||'')===String(fcState.fieldName||fcCurrentFieldName()||'')&&String(fvState.component||document.getElementById('fvComponent')?.value||'value')===String(fcState.component||fcCurrentComponent()||'value')&&String(fvState.fieldStorage||'volume')===String(fcState.fieldStorage||'volume')&&String(fvState.fieldParsed?.dimensions||'')===String(fcState.fieldParsed?.dimensions||'')
@@ -1966,7 +1977,7 @@ async function fcRefreshFrame(){
     fcPhysicalMenu('B');
     await fcPhysicalLoad(fcState,selected,region,fcState.time,fcRender);
     if(seq!==fcState.seq)return;
-    fcSetStatus(selected.name+' · '+(region||fcUi('default region','región predeterminada'))+' · '+field+' · '+fvAssociationLabel(data.storage)+' · '+fcSyncText(sync))
+    fcSetStatus(selected.name+' · '+(region||fcUi('default region','región predeterminada'))+' · '+field+' · '+fvAssociationLabel(data.storage)+' · '+fcSyncText(sync)+(fcState.vectorIssue?' · '+fcState.vectorIssue:''))
   }catch(e){
     // A superseded async read cannot erase a newer successful B frame.
     if(seq!==fcState.seq)return;
@@ -2106,6 +2117,7 @@ async function fcExtraUpdateVectors(state,target,seq){
  const request=++state.vectorLoadSeq,visual=fcVisualFor(state,'fcExtra'+state.id);
  const render=()=>fcExtraRender(state);
  const clear=()=>{r.vectorCount=0;r.lineCount=0;state.vectorValues=null;state.streamlines=[];state.vectorSource='';state.vectorSync=null;render()};
+ try{
  fcExtraVectorVisibility(state);
  if(!visual.vectors&&!visual.streamlines){state.vectorIssue='';clear();return}
  const c=fcExtraCase(state),region=fcExtraRegion(state),
@@ -2161,6 +2173,14 @@ async function fcExtraUpdateVectors(state,target,seq){
    r.lineCount=buffers.positions.length/3;state.streamlines=lines
  }else{r.lineCount=0;state.streamlines=[]}
  render()
+ }catch(error){
+   if(request!==state.vectorLoadSeq||seq!==state.seq||state.mesh!==mesh)return;
+   r.vectorCount=0;r.lineCount=0;state.vectorValues=null;
+   state.streamlines=[];state.vectorSource='';state.vectorSync=null;
+   state.vectorIssue=fcUi('Vector overlay unavailable: ','Superposición vectorial no disponible: ')+String(error?.message||error);
+   const status=fcExtraDom(state.id,'Status');if(status)status.textContent=state.vectorIssue;
+   try{render()}catch{}
+ }
 }
 function fcExtraInvalidateFrame(state,message){
   // A past measured frame must not survive a missing physical timestamp in UI or exports.
