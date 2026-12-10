@@ -145,7 +145,7 @@ function fcSyncText(sync){
 }
 const fcState={
   enabled:false,caseId:null,region:'',fieldName:'',component:'value',fieldStorage:'volume',mesh:null,renderer:null,fieldValues:null,fieldParsed:null,time:NaN,delta:NaN,range:null,lockedRange:null,videoRangeOverride:null,
-  spatialHash:null,vectorValues:null,streamlines:[],probe:null,differenceValues:null,differenceRange:null,differenceSource:null,differenceRenderer:null,seq:0,lastError:'',camera:null,visual:null,sync:null
+  spatialHash:null,vectorValues:null,vectorLoadSeq:0,vectorSource:'',streamlines:[],probe:null,differenceValues:null,differenceRange:null,differenceSource:null,differenceRenderer:null,seq:0,lastError:'',camera:null,visual:null,sync:null
 };
 function fcUi(en,es){try{return flUi(en,es)}catch{return en}}
 function fcPrimaryPhysicalTime(){return fcPhysicalNumber(fvState?.time)}
@@ -1617,7 +1617,31 @@ function fcFieldFor(c,region,name,association=''){
     (!association||String(g.storage||'')===association));
   return matching.length===1?matching[0]:null
 }
-function fcVectorFor(c,region,name){return fvFieldGroups(c,region,'vector').find(g=>g.name===name)}
+function fcVectorFor(c,region,name){
+ if(!c||!name)return null;
+ const matches=fvFieldGroups(c,region,'vector','volume').filter(g=>g.name===name);
+ return matches.length===1?matches[0]:null
+}
+// Vector glyphs and streamlines belong to View B's OWN original case/region.
+// Source identity is not inherited from the A viewport's vector dropdown.
+function fcRefreshVectorSource(c,region){
+ const select=document.getElementById('fcVector');if(!select)return;
+ const before=select.value;
+ const groups=c?fvFieldGroups(c,region,'vector','volume'):[];
+ const counts=new Map();
+ for(const g of groups)counts.set(g.name,(counts.get(g.name)||0)+1);
+ const available=groups.filter(g=>g.name&&counts.get(g.name)===1);
+ const options=available.map(g=>'<option value="'+fcEsc(g.name)+'">'+fcEsc(g.name)+'</option>').join('')||
+   '<option value="">'+fcUi(groups.length?'Ambiguous cell vector sources':'No cell vector available',
+   groups.length?'Fuentes vectoriales ambiguas':'Sin vector de celdas')+'</option>';
+ fcExtraSetOptionMarkup(select,options,false);
+ select.disabled=!available.length;
+ if(available.some(g=>g.name===before))select.value=before;
+ else{
+  const preferred=document.getElementById('fvVector')?.value||'';
+  select.value=available.some(g=>g.name===preferred)?preferred:available[0]?.name||''
+ }
+}
 // A C/D frame can become invalid after a missing original OpenFOAM field.
 // Clearing JavaScript values alone does NOT clear an already presented WebGL
 // backbuffer: the ordinary render path returns early when mesh is null.
@@ -1698,7 +1722,9 @@ function fcRefreshSelectors(preserve=true){
   const selectedCase=fcCase(),oldRegion=preserve?regionSel.value:'',regions=typeof fvReadyRegions==='function'?fvReadyRegions(selectedCase):fvMeshes(selectedCase).filter(g=>g.complete).map(g=>String(g.region||''));
   fcExtraSetOptionMarkup(regionSel,regions.length?regions.map(r=>'<option value="'+fcEsc(r)+'">'+fcEsc(r||fcUi('Default region','Región predeterminada'))+'</option>').join(''):'<option value="">—</option>',!preserve);
   if(regions.includes(oldRegion))regionSel.value=oldRegion;else{const primaryRegion=document.getElementById('fvRegion')?.value||'';if(regions.includes(primaryRegion))regionSel.value=primaryRegion}
-  const region=regionSel.value||'',groups=fvFieldGroups(selectedCase,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind)),oldField=preserve?fieldSel.value:'',oldAssociation=preserve&&typeof fcSelectedAssociation==='function'?fcSelectedAssociation(fieldSel):'';
+  const region=regionSel.value||'';
+  fcRefreshVectorSource(selectedCase,region);
+  const groups=fvFieldGroups(selectedCase,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind)),oldField=preserve?fieldSel.value:'',oldAssociation=preserve&&typeof fcSelectedAssociation==='function'?fcSelectedAssociation(fieldSel):'';
   fcExtraSetOptionMarkup(fieldSel,groups.length?groups.map(g=>'<option value="'+fcEsc(g.name)+'" data-storage="'+fcEsc(g.storage||'')+'">'+fcEsc(g.name)+' · '+fcEsc(g.kind)+' · '+fcEsc(fvAssociationLabel(g.storage))+'</option>').join(''):'<option value="">—</option>',!preserve);
   if(oldField&&groups.some(g=>g.name===oldField&&(!oldAssociation||String(g.storage||'')===oldAssociation))){
     fieldSel.value=oldField;
@@ -1862,15 +1888,25 @@ async function fcLoadSynchronizedVectors(c,g,region,target,mesh,mode=fcMode()){
   return{ok:true,sync,vectors,sourceTimes:[sync.lowerTime,sync.upperTime]}
 }
 async function fcUpdateVectors(targetTime,seq){
-  const r=fcState.renderer,mesh=fcState.mesh;if(!r||!mesh)return;const visual=fcVisualFor(fcState,'fcView2'),showV=visual.vectors,showS=visual.streamlines;if(!showV&&!showS){r.vectorCount=0;r.lineCount=0;fcRender();return}
-  const c=fcCase(),region=fcRegion(),name=document.getElementById('fvVector')?.value||'',g=fcVectorFor(c,region,name);if(!g){r.vectorCount=0;r.lineCount=0;fcRender();return}
-  const loaded=await fcLoadSynchronizedVectors(c,g,region,targetTime,mesh,fcMode());if(seq!==fcState.seq)return;if(!loaded.ok){r.vectorCount=0;r.lineCount=0;fcRender();return}const vectors=loaded.vectors;fcState.vectorValues=vectors;
+  const r=fcState.renderer,mesh=fcState.mesh;if(!r||!mesh)return;
+  // A new vector request may supersede an older I/O request on the SAME
+  // physical frame. Frame seq alone cannot catch this out-of-order reply.
+  const vectorRequest=++fcState.vectorLoadSeq;
+  const visual=fcVisualFor(fcState,'fcView2'),showV=visual.vectors,showS=visual.streamlines;
+  if(!showV&&!showS){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
+  const c=fcCase(),region=fcRegion(),name=document.getElementById('fcVector')?.value||'',
+    g=fcVectorFor(c,region,name);
+  if(!g){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
+  const loaded=await fcLoadSynchronizedVectors(c,g,region,targetTime,mesh,fcMode());
+  if(seq!==fcState.seq||vectorRequest!==fcState.vectorLoadSeq)return;
+  if(!loaded.ok){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
+  const vectors=loaded.vectors;fcState.vectorValues=vectors;fcState.vectorSource=name;
   if(showV){const target=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,lengthMode=typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude',roi=typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null,glyph=fvBuildVectorGlyphBuffers(mesh,vectors,target,scale,{lengthMode,roi});fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);r.vectorCount=glyph.positions.length/3}else r.vectorCount=0;
   if(showS){
     const mode=document.getElementById('fvSeedMode')?.value||'plane',axis=document.getElementById('fvSeedAxis')?.value||'x',count=Number(document.getElementById('fvSeedCount')?.value)||16,position=Number(document.getElementById('fvSeedPosition')?.value)||.5,patch=document.getElementById('fvSeedPatch')?.value||'',direction=document.getElementById('fvStreamDirection')?.value||'both',diag=Math.hypot(mesh.boundsMax[0]-mesh.boundsMin[0],mesh.boundsMax[1]-mesh.boundsMin[1],mesh.boundsMax[2]-mesh.boundsMin[2])||1,step=diag*Math.max(.0005,Number(document.getElementById('fvStreamStepPct')?.value||.45)/100),maxSteps=Math.max(10,Math.min(5000,Math.round(Number(document.getElementById('fvStreamMaxSteps')?.value)||300))),maxLength=diag*Math.max(1,Number(document.getElementById('fvStreamMaxLengthPct')?.value)||200)/100,seeds=fvStreamlineSeeds(mesh,{mode,axis,count,position,patch}),streamSampler=fvCreateMeshVectorSampler(mesh,fcState.spatialHash,vectors),lines=[];
     for(const seed of seeds){const line=fvCombineStreamline(seed,fcState.spatialHash,mesh.cellCenters,vectors,mesh.boundsMin,mesh.boundsMax,{direction,step,maxSteps,maxLength,insideTest:p=>fvPointInMesh(mesh,p,fcState.spatialHash),sampleVector:streamSampler});if(line.length>2)lines.push(line)}
     const speeds=lines.flatMap(l=>l.map(q=>q.speed)),vr=fvFiniteRange(speeds),buf=fvBuildLineBuffers(lines,vr.valid?vr:{min:0,max:1});fvUploadBuffer(r,'linePos',buf.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'lineColor',buf.colors,r.gl.DYNAMIC_DRAW);r.lineCount=buf.positions.length/3;fcState.streamlines=lines
-  }else r.lineCount=0;fcRender()
+  }else{r.lineCount=0;fcState.streamlines=[]}fcRender()
 }
 function fcSameQuantity(){
   return String(fvState.fieldName||document.getElementById('fvField')?.value||'')===String(fcState.fieldName||fcCurrentFieldName()||'')&&String(fvState.component||document.getElementById('fvComponent')?.value||'value')===String(fcState.component||fcCurrentComponent()||'value')&&String(fvState.fieldStorage||'volume')===String(fcState.fieldStorage||'volume')&&String(fvState.fieldParsed?.dimensions||'')===String(fcState.fieldParsed?.dimensions||'')
@@ -2307,6 +2343,7 @@ function fcInstallUi(){
     '<div class="fvChecks"><label class="inlineCheck"><input id="fcEnabled" type="checkbox"> <span data-fl-en="Compare side by side" data-fl-es="Comparar lado a lado">Compare side by side</span></label><label class="inlineCheck"><input id="fcDifference" type="checkbox"> <span data-fl-en="Show 3D difference" data-fl-es="Mostrar diferencia 3D">Show 3D difference</span></label></div><div class="smallnote" id="fcDifferenceNotice" role="status" aria-live="polite" hidden></div>'+
     '<div class="row2" style="margin-top:8px"><div class="field"><label data-fl-en="View 2 case" data-fl-es="Caso de vista 2">View 2 case</label><select id="fcCase"></select></div><div class="field"><label data-fl-en="Region" data-fl-es="Región">Region</label><select id="fcRegion"></select></div></div>'+
     '<div class="row2"><div class="field"><label data-fl-en="View 2 field" data-fl-es="Variable de vista 2">View 2 field</label><select id="fcField"></select></div><div class="field"><label data-fl-en="Component" data-fl-es="Componente">Component</label><select id="fcComponent"></select></div></div>'+
+    '<div class="field"><label for="fcVector" data-fl-en="View B vector source (cell field)" data-fl-es="Fuente vectorial vista B (celdas)">View B vector source (cell field)</label><select id="fcVector" aria-label="View B original cell vector field"></select></div>'+
     '<div class="field"><label data-fl-en="Physical-time synchronization" data-fl-es="Sincronización por tiempo físico">Physical-time synchronization</label><select id="fcSync"><option value="nearest" data-fl-en="Nearest available (show Δt)" data-fl-es="Más cercano disponible (mostrar Δt)">Nearest available (show Δt)</option><option value="exact" data-fl-en="Exact time only" data-fl-es="Solo tiempo exacto">Exact time only</option><option value="interpolate" data-fl-en="Interpolated between frames" data-fl-es="Interpolado entre frames">Interpolated between frames</option></select></div>'+
     '<div class="row2"><div class="field"><label data-fl-en="3D difference" data-fl-es="Diferencia 3D">3D difference</label><select id="fcDifferenceMode"><option value="signed">Signed A − B</option><option value="absolute">Absolute |A − B|</option><option value="percent">Percent of A</option></select></div><div class="field"><label data-fl-en="Percent ε" data-fl-es="ε porcentual">Percent ε</label><input id="fcPercentEpsilon" type="number" min="0" step="any" value="1e-12"></div></div>'+
     '<p class="smallnote" id="fcLinkFallbackNotice" role="status" hidden></p>'+
@@ -2422,6 +2459,10 @@ function fcInstallUi(){
   document.getElementById('fcRegion').addEventListener('change',()=>{fcStopIndependentPlayback('B');fcRefreshSelectors(true);fcState.lockedRange=null;fcRefreshFrame()});
   document.getElementById('fcField').addEventListener('change',()=>{fcStopIndependentPlayback('B');fcRefreshSelectors(true);fcState.lockedRange=null;fcRefreshFrame()});
   document.getElementById('fcComponent').addEventListener('change',()=>{fcStopIndependentPlayback('B');fcState.lockedRange=null;fcRefreshFrame()});
+  document.getElementById('fcVector').addEventListener('change',()=>{
+    if(fcState.enabled)fcUpdateVectors(fcIndependentTimeTarget(fcState),fcState.seq)
+      .catch(e=>fcSetStatus(String(e?.message||e),true))
+  });
   document.getElementById('fcSync').addEventListener('change',()=>fcRefreshFrame());document.getElementById('fcDifferenceMode').addEventListener('change',()=>fcRefreshVisuals());document.getElementById('fcPercentEpsilon').addEventListener('change',()=>fcRefreshVisuals());document.getElementById('fcSwapCases').addEventListener('click',()=>fcSwapPrimaryCompare().catch(e=>fcSetStatus(String(e?.message||e),true)));document.getElementById('fcCopyAToB').addEventListener('click',()=>fcCopyPrimarySettingsToCompare().catch(e=>fcSetStatus(String(e?.message||e),true)));
   document.getElementById('fcLinkTimes').addEventListener('change',fcRefreshTimeLink);
   document.getElementById('fcLinkCameras').addEventListener('change',()=>{if(!fcCamerasLinked())fcResyncCameras();fcRender();fcRenderDifference();fcRenderExtras();fcScheduleCameraPresetSync()});document.getElementById('fcResyncCameras').addEventListener('click',fcResyncCameras);document.getElementById('fcFitAll').addEventListener('click',fcFitAllCameras);document.getElementById('fcSyncVisuals').addEventListener('change',()=>{fcSyncVisualUi();fcRefreshVisuals();fcRefreshExtras()});for(const id of ['fcView2Palette','fcView2Opacity','fcView2Surface','fcView2Edges','fcView2Slice','fcView2Iso','fcView2Vectors','fcView2Streamlines'])document.getElementById(id)?.addEventListener(id==='fcView2Opacity'?'input':'change',()=>{fcState.visual=null;fcRefreshVisuals()});fcSyncVisualUi();const compareCanvas=document.getElementById('fcCanvas');fcDriveSharedCamera(compareCanvas,fcState,()=>fcState.mesh,()=>fcRender());fcInstallViewProbe(compareCanvas,()=>({mesh:fcState.mesh,values:fcState.fieldValues,storage:fcState.fieldStorage,mvp:()=>fcMvp(compareCanvas),setProbe:hit=>{fcState.probe=hit},render:()=>fcRender()}));
