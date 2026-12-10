@@ -1335,6 +1335,8 @@ async function testRealViewBVectorSourceRace(){
     {ok:true,time:20.5,mode:'interpolate'});
   assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20+1e-12}),false);
   assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20}),true);
+  assert.equal(clock.match({sync:{ok:true,time:0}},{ok:true,time:-0}),true,
+    'IEEE-754 sign of physical zero must not hide a real OpenFOAM t=0 vector');
 
 }
 testRealViewBVectorSourceRace()
