@@ -1,0 +1,82 @@
+'use strict';
+// Executed against the source-owned Time Series functions, never fabricated CFD data.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-zz-field-workspace.js'),'utf8');
+new Function(src);
+function extract(a,b){const i=src.indexOf(a),j=src.indexOf(b,i);assert.ok(i>=0&&j>i,'Source owner missing: '+a);return src.slice(i,j)}
+const original=extract('function fwFieldTsHistoryEvidence(','function fwFieldTsField(')+
+  extract('function fwProfileSeriesAll(','function fwRefreshProbeTsSlot(')+
+  extract('async function fwBuildProfileHistory(','async function fwBuildOneFieldHistory(')+
+  ';return {region:fwProfileTsRegion,token:fwProfileTsRegionToken,decode:fwProfileTsRegionValue,build:fwBuildProfileHistory};';
+function physical(x){if(x==null||x===''||typeof x==='boolean')return NaN;const n=Number(x);return Number.isFinite(n)?n:NaN}
+function row(region,time,values,extra={}){return{
+ caseId:'B14',caseName:'B14',datasetType:'profile',profileTime:time,
+ profileLineKey:'y20',profileLine:'Y20',profileOutputPath:'set',
+ profileCoordUnit:'mm',profileAxis:'y',
+ sourcePath:'/B14/'+region+'/postProcessing/set/'+time+'/line.xy',
+ field:{canonical:'T',unit:region==='mold'?'°C':'K',dimensions:'[0 0 0 1 0 0 0]'},
+ t:[0,1],y:values,...extra
+}}
+async function run(){
+ const cases=[{id:'B14',name:'B14',discovery:{regions:['metal','mold']}}];
+ const rows=[row('metal',0,[100,110]),row('metal',10,[120,130]),
+  row('mold',0,[900,910]),row('mold',10,[920,930]),row('unknown',5,[999,999])];
+ const state={fieldTsSeq:1};
+ const nodes={};
+ for(const slot of [1,2]){
+   const values={ProfileCase:'B14',ProfileRegion:slot===1?'"metal"':'"mold"',
+     ProfileSet:'set',ProfileField:'T',ProfileLine:'y20',ProfilePosition:'0.5'};
+   for(const [key,value] of Object.entries(values))
+     nodes['fwTs'+key+slot]={value};
+ }
+ const api=new Function('series','document','datasetTypeOf','fwPhysicalTime','fwMeasuredNumber',
+  'caseById','seriesRegion','fwUi','fvEsc','fvFmt','localizedFieldName','fwState',
+  'playbackSpatialPairs','playbackSpatialValueAt','fwFieldTsReportProgress',original)(
+   rows,{getElementById:id=>nodes[id]||null},s=>s.datasetType,physical,physical,
+   id=>cases.find(c=>String(c.id)===String(id)),
+   s=>cases[0].discovery.regions.find(r=>String(s.sourcePath).split('/').includes(r))||'',
+   en=>en,String,String,f=>f.canonical,state,
+   r=>r.t.map((x,i)=>[x,r.y[i]]),
+   (pairs,x)=>x<pairs[0][0]||x>pairs.at(-1)[0]?NaN:
+      pairs[0][1]+(pairs[1][1]-pairs[0][1])*(x-pairs[0][0])/(pairs[1][0]-pairs[0][0]),
+   ()=>true
+ );
+ assert.equal(api.region(rows[0]),'metal');
+ assert.equal(api.region(rows[2]),'mold');
+ assert.equal(api.region(rows[4]),null);
+ assert.equal(api.decode(api.token('mold|"b"')),'mold|"b"');
+ const a=await api.build(1,1),b=await api.build(2,1);
+ assert.deepEqual(a.t,[0,10]);assert.deepEqual(b.t,[0,10]);
+ assert.deepEqual(a.y,[105,125],'Metal MUST NOT absorb mold or unknown region');
+ assert.deepEqual(b.y,[905,925],'Mold MUST NOT absorb metal');
+ assert.equal(a.region,'metal');assert.equal(b.region,'mold');
+ assert.notEqual(a.fieldHistoryKey,b.fieldHistoryKey);
+ assert.equal(a.fieldHistoryEvidence.region,'metal');
+ assert.equal(b.fieldHistoryEvidence.region,'mold');
+ assert.equal(a.fieldHistoryEvidence.originalProfileSources.length,2);
+ assert.equal(a.fieldHistoryEvidence.profileCoordinate,0.5);
+ assert.equal(a.field.unit,'K');assert.equal(b.field.unit,'°C');
+ nodes.fwTsProfilePosition1.value='0.500000000001';
+ const nearby=await api.build(1,1);
+ assert.notEqual(a.fieldHistoryKey,nearby.fieldHistoryKey,'12-digit spatial alias not allowed');
+ assert.notEqual(a.field.canonical,nearby.field.canonical);
+ nodes.fwTsProfilePosition1.value='0.5';
+ nodes.fwTsProfileRegion1.value='null';
+ await assert.rejects(api.build(1,1),/region is ambiguous/);
+ nodes.fwTsProfileRegion1.value=api.token('metal');
+ rows[1].profileAxis='x';
+ await assert.rejects(api.build(1,1),/axes differ/);
+ rows[1].profileAxis='y';
+ rows.push(row('metal',10,[7,8]));
+ await assert.rejects(api.build(1,1),/Duplicate physical profile times/);
+ rows.pop();
+ state.fieldTsSeq=2;
+ assert.equal(await api.build(1,1),null,'Old source reads must abort');
+ assert.match(src,/id="fwTsProfileRegion\$\{slot\}"/,'Bilingual region source selector must exist');
+ assert.match(src,/fwTsProfileCase','fwTsProfileRegion','fwTsProfileSet'/,
+   'Every profile region change must refresh and cancel stale reads');
+ console.log('PASS: original 3D profile history source-region, multi-slot, provenance, source-key, dimension, duplicate-time and cancellation regressions');
+}
+module.exports={run};
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1});
