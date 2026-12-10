@@ -122,6 +122,12 @@ assert.equal(evidence.originalTimeCount,2);
 assert.equal(evidence.temporalInterpolation,false);
 assert.deepEqual(time([null,false,'','0','0.0',0,.2,.2]),[0,.2],
   'Source selection must not invent t=0 for missing physical-time labels');
+assert.deepEqual(time(['1','1.0000000000000001']),[],
+  'Distinct decimal OpenFOAM timestamps with the same IEEE-754 value must block history build');
+assert.deepEqual(time(['0','1e-999']),[0],
+  'Underflow cannot fabricate a physical sample from a nonzero source label');
+assert.deepEqual(time(['0','0.0','-0','0e0','1e-1','0.10']),[0,.1],
+  'Equivalent decimal aliases must remain one physical sample');
 
 // The Field workspace may display B3 while Time Series should allow case C3
 // to be selected explicitly in the same source slot and stay there.
