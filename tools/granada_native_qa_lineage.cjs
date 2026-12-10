@@ -26,17 +26,26 @@ function regular(v){return typeof v==='string'&&/^100644 blob [a-f0-9]{40}$/.tes
 const LEGACY_G37_PROGRESS_SHA='4662c84b16124877fcaed7f811d36aab4a2517d4';
 const LEGACY_G37_PROGRESS_SUBJECT='docs: record integrated G37 six native passes and exact merge';
 function allowedLive(subject,sha){
- if(sha===LEGACY_G37_PROGRESS_SHA&&subject===LEGACY_G37_PROGRESS_SUBJECT)
-  return new Set(['.michelslab/project-progress.json','docs/GIT_AUDIT_LOG.md','docs/PROJECT_PROGRESS.md']);
+ // Compatibility with one historical signed-off three-file receipt: either
+ // half of that identity without the other is still invalid.
+ if(sha===LEGACY_G37_PROGRESS_SHA||subject===LEGACY_G37_PROGRESS_SUBJECT){
+  need(sha===LEGACY_G37_PROGRESS_SHA&&subject===LEGACY_G37_PROGRESS_SUBJECT,
+    'Incorrect historical administrative checkpoint identity');
+  return new Set(['.michelslab/project-progress.json','docs/GIT_AUDIT_LOG.md','docs/PROJECT_PROGRESS.md'])
+ }
  if(subject===STEWARD_SUBJECT)return new Set(STEWARD);
- if(typeof subject==='string'&&/^docs\(granada\): [^\r\n]{1,220}$/.test(subject))return new Set(PROGRESS);
- throw Error('Unrecognized administrative commit subject')
+ // File-tree changes, *not* ever-changing English commit titles, determine
+ // whether the product could have changed during native execution. No code,
+ // workflow, installer, fixture or build file is allowed in this scope.
+ need(typeof subject==='string'&&subject.length>0&&subject.length<=512&&
+   !/[\r\n]/.test(subject),'Invalid administrative commit message');
+ return ADMIN
 }
 // record trees map each tracked leaf to mode/type/object ID. All changed
 // paths are compared for EVERY first-parent step, not only endpoints.
 function checkChain(tested,observed,base,end,records,mode='live'){
  exactSha(tested);exactSha(observed);need(['live','fixture'].includes(mode),'Unknown lineage mode');
- need(Array.isArray(records)&&records.length<=(mode==='live'?4:256),'Administrative chain operational budget exceeded');
+ need(Array.isArray(records)&&(mode!=='fixture'||records.length<=256),'Invalid lineage records or fixture operational limit exceeded');
  const all=mode==='live'?ADMIN:FIXTURE,delta=pathsChanged(base,end);
  need(delta.every(p=>all.has(p)),'Non-allowlisted tracked tree change');
  let previous=tested,prior=base;const commits=[];
@@ -64,12 +73,51 @@ function gitReader(repo){
  }return map}
  return {git,tree}
 }
+
+// Stream first-parent changes through Git's raw tree diff, not one entire
+// 650+ entry tree per administrative commit. This catches even a product edit
+// subsequently reverted and accepts arbitrary numbers of safe doc-only commits.
+function verifyLive(repo,tested,observed,reader){
+ const {git,tree}=reader,initial=tree(tested),end=tree(observed);
+ const overall=pathsChanged(initial,end);
+ need(overall.every(p=>ADMIN.has(p)),'Live QA source tree changed during native execution');
+ const ids=git('rev-list','--first-parent','--reverse',tested+'..'+observed).trim().split(/\s+/).filter(Boolean);
+ let previous=tested;const commits=[];
+ for(const sha of ids){
+  exactSha(sha);
+  const parents=git('show','-s','--format=%P',sha).trim().split(/\s+/).filter(Boolean);
+  need(parents.length===1&&parents[0]===previous,'Live QA lineage is not a linear first-parent continuation');
+  const subject=git('show','-s','--format=%s',sha).trim(),scope=allowedLive(subject,sha);
+  const raw=git('diff-tree','--no-commit-id','--raw','--no-renames','-r','-z',previous,sha);
+  const cells=raw.split('\0'),paths=[];
+  for(let i=0;i<cells.length;){
+   const header=cells[i++];if(!header)continue;
+   const match=/^:(\d{6}) (\d{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) M$/.exec(header);
+   need(match&&match[1]==='100644'&&match[2]==='100644'&&match[3]!==match[4],
+     'Unsafe added, deleted, symlinked, merged or mode-changed native QA file');
+   const path=cells[i++];
+   need(typeof path==='string'&&scope.has(path)&&!paths.includes(path),
+     'Unexpected native QA source path or duplicate diff');
+   paths.push(path)
+  }
+  need(paths.length>0,'Empty administrative change is not a verifiable native QA descendant');
+  commits.push({sha,paths:paths.sort()});
+  previous=sha
+ }
+ need(previous===observed,'Incomplete native QA first-parent history');
+ return {schema:'foamlens/native-qa-lineage/1',mode:'live',testedSha:tested,
+  observedSha:observed,exactSha:tested===observed,changedPaths:overall,
+  commits,releaseReady:false}
+}
+
 function verify(repo,tested,observed,mode){
- exactSha(tested);exactSha(observed);const {git,tree}=gitReader(repo);
+ exactSha(tested);exactSha(observed);need(['live','fixture'].includes(mode),'Unknown native QA lineage mode');
+ const reader=gitReader(repo),{git,tree}=reader;
  for(const sha of [tested,observed])need(git('cat-file','-t',sha).trim()==='commit','Expected actual commit object');
  git('merge-base','--is-ancestor',tested,observed);
+ if(mode==='live')return verifyLive(repo,tested,observed,reader);
  const ids=git('rev-list','--first-parent','--reverse',tested+'..'+observed).trim().split(/\s+/).filter(Boolean);
- need(ids.length<=(mode==='live'?4:256),'Administrative chain operational budget exceeded');
+ need(ids.length<=256,'Fixture administrative chain operational budget exceeded');
  const records=ids.map(sha=>({sha,parents:git('show','-s','--format=%P',sha).trim().split(/\s+/),subject:git('show','-s','--format=%s',sha).trim(),tree:tree(sha)}));
  return checkChain(tested,observed,tree(tested),tree(observed),records,mode)
 }
