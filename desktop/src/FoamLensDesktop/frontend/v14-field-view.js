@@ -1496,7 +1496,16 @@ function fvMeshForRegion(c,region){
 function fvFieldGroups(c,region='',kind=null,storage='volume'){
   return (c?.discoveryModel?.fields||[]).filter(g=>String(g.region||'')===String(region||'')&&['volume','surface','point'].includes(String(g.storage||''))&&(!kind||g.kind===kind)&&(storage==='any'||g.storage===storage)&&Array.isArray(g.times)&&g.times.length)
 }
-function fvCurrentFieldGroup(){const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',name=document.getElementById('fvField')?.value||'';return fvFieldGroups(c,r,null,'any').find(g=>g.name===name)}
+function fvCurrentFieldGroup(){
+  const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',
+    field=document.getElementById('fvField'),name=field?.value||'',
+    association=String(field?.selectedOptions?.[0]?.dataset?.storage||''),
+    matches=fvFieldGroups(c,r,null,'any').filter(g=>g.name===name);
+  // Duplicate volume/surface/point names are distinct original OpenFOAM
+  // fields. Never silently resolve their association by array order.
+  return association?matches.find(g=>String(g.storage||'')===association)||null:
+    matches.length===1?matches[0]:null
+}
 function fvVectorGroup(){const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',name=document.getElementById('fvVector')?.value||'';return fvFieldGroups(c,r,'vector','volume').find(g=>g.name===name)}
 function fvMeshCacheKey(c,g){
   if(g?.decomposed)return[String(c?.id??''),g?.region||'','decomposed',g?.time??'constant',...(g.parts||[]).map(p=>String(p.partition)+':'+fvMeshCacheKey(c,p.snapshot))].join('|');
@@ -2274,8 +2283,17 @@ function fvRefreshSelectors(preserve=true){
   if(regionOptions.includes(oldRegion)&&(!readyRegions.length||readyRegions.includes(oldRegion)))regionSel.value=oldRegion;
   else if(activeContextRegion&&regionOptions.includes(activeContextRegion))regionSel.value=activeContextRegion;
   else if(regionOptions.length)regionSel.value=regionOptions[0];
-  const region=regionSel.value||'',fieldSel=document.getElementById('fvField'),oldField=preserve?(fvState.fieldName||fieldSel.value):'',groups=fvFieldGroups(c,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind));
-  fieldSel.innerHTML=groups.length?groups.map(g=>`<option value="${fvEsc(g.name)}">${fvEsc(g.name)} · ${fvEsc(g.kind)} · ${fvEsc(fvAssociationLabel(g.storage))}</option>`).join(''):'<option value="">—</option>';if(groups.some(g=>g.name===oldField))fieldSel.value=oldField;
+  const region=regionSel.value||'',fieldSel=document.getElementById('fvField'),
+    oldField=preserve?(fvState.fieldName||fieldSel.value):'',
+    oldAssociation=preserve?String(fieldSel.selectedOptions?.[0]?.dataset?.storage||fvState.fieldStorage||''):'',
+    groups=fvFieldGroups(c,region,null,'any').filter(g=>['scalar','vector'].includes(g.kind));
+  fieldSel.innerHTML=groups.length?groups.map(g=>`<option value="${fvEsc(g.name)}" data-storage="${fvEsc(g.storage||'')}">${fvEsc(g.name)} · ${fvEsc(g.kind)} · ${fvEsc(fvAssociationLabel(g.storage))}</option>`).join(''):'<option value="">—</option>';
+  // Preserve the actual selected OpenFOAM association, not only a duplicate
+  // display name. Legacy names without storage may bind only when unique.
+  const oldGroup=groups.filter(g=>g.name===oldField),
+    choice=[...(fieldSel.options||[])].find(o=>o.value===oldField&&
+      (!oldAssociation||String(o.dataset?.storage||'')===oldAssociation));
+  if(choice&&(oldAssociation||oldGroup.length===1))choice.selected=true;
   const g=fvCurrentFieldGroup(),comp=document.getElementById('fvComponent'),oldComp=preserve?(fvState.component||comp.value):comp.value;comp.innerHTML=fvFieldComponents(g).map(o=>`<option value="${o.v}">${fvEsc(o.t)}</option>`).join('');if([...comp.options].some(o=>o.value===oldComp))comp.value=oldComp;
   const vectorSel=document.getElementById('fvVector'),oldVector=vectorSel.value,vg=fvFieldGroups(c,region,'vector','volume');vectorSel.innerHTML=vg.length?vg.map(g=>`<option value="${fvEsc(g.name)}">${fvEsc(g.name)}</option>`).join(''):'<option value="">—</option>';if(vg.some(g=>g.name===oldVector))vectorSel.value=oldVector;
   const times=g?.times||[],slider=document.getElementById('fvTimeSlider');slider.max=String(Math.max(0,times.length-1));if(Number(slider.value)>Number(slider.max))slider.value=slider.max;

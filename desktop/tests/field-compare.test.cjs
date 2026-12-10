@@ -211,6 +211,33 @@ test('3D compare uses measured primary physical time and refuses false t=0',()=>
   assert(swap.includes('.map(fcPhysicalNumber).filter(Number.isFinite)'),'Swapped time lists must discard missing samples');
 });
 
+test('Original Field A selector resolves same-named volume and surface fields by source association',()=>{
+  const fieldSource=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','v14-field-view.js'),'utf8');
+  const a=fieldSource.indexOf('function fvCurrentFieldGroup(){'),
+    b=fieldSource.indexOf('function fvVectorGroup(){',a);
+  assert(a>=0&&b>a,'Original Field A resolver must exist');
+  const all=[{name:'T',kind:'scalar',storage:'volume',times:[9.8]},
+    {name:'T',kind:'scalar',storage:'surface',times:[9.8]}];
+  const field={value:'T',selectedOptions:[{value:'T',dataset:{storage:'surface'}}]};
+  const doc={getElementById:id=>id==='fvField'?field:id==='fvRegion'?{value:'metal'}:null};
+  let choices=all;
+  const resolve=new Function('fvCase','fvFieldGroups','document',
+    fieldSource.slice(a,b)+';return fvCurrentFieldGroup')(
+    ()=>({id:2,rootPath:'/original-case'}),()=>choices,doc);
+  assert.strictEqual(resolve(),all[1],'Surface field MUST NOT silently use first volume field values');
+  field.selectedOptions=[{value:'T',dataset:{storage:'volume'}}];
+  assert.strictEqual(resolve(),all[0]);
+  field.selectedOptions=[{value:'T',dataset:{storage:'nonexistent'}}];
+  assert.strictEqual(resolve(),null,'Never invent an unsupported field association');
+  field.selectedOptions=[];
+  assert.strictEqual(resolve(),null,'Missing association with duplicate source names is ambiguous');
+  choices=[all[0]];assert.strictEqual(resolve(),all[0],'A unique legacy field remains compatible');
+  assert(fieldSource.includes('data-storage="\${fvEsc(g.storage||'),
+    'Actual A dropdown must carry original volume/face/point metadata');
+  assert(fieldSource.includes('oldAssociation')&&fieldSource.includes('choice.selected=true'),
+    'Refresh must retain the exact source association, not only the display name');
+});
+
 // Scientific negative regression: the original swap used to load the
 // NEAREST timestamp (10 s) when A requested 9.8 s and B only had 9/10 s.
 async function fieldSwapExactPhysicalTimeRegression(){
