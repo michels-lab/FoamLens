@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "391aa5b94804dec428b73ad9dec9009cb8fad4a8dce057ddad76557fb77d0fba",
-  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
+  "inventory_fingerprint": "5fe9d930b65933bfc7f577347f988de937eba44e07510720e491eb084712024d",
+  "evidence_fingerprint": "4876c4cacbcadc6dedd076e73aad5d03ff489465c0a3f2c5c502a162a154a75f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -988,7 +988,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bfec0004a842801cc9cc319deb7c17ff02ead53d"
+      "blob": "0897246128e753d957803242f360a53e860e9e85"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1037,7 +1037,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fa166787bdac3f547562062e2eaa7a130af8eb3a"
+      "blob": "7ca8f3333d278cdb7df8076b6d69b8e7a819f77f"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-zy-plot-surfaces.js",
@@ -1163,7 +1163,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "85933c6bcc384c021e036dbc73f4d773e733fbe0"
+      "blob": "0900fad739752504e1800367e1788891bffc43d3"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-granada-g23-data-analysis.js",
@@ -1597,7 +1597,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "78a0df273098593b7ff21a7f7b07b5590d88da6a"
+      "blob": "fa996cc3a0a04a70306621451979cc3c8132da1f"
     },
     {
       "path": "desktop/tests/field-loop-playback.test.cjs",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "b4d9ab2d5ec0460d",
+      "id": "2e7e489d889f1506",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js, desktop/tests/field-f2-viewport-layout.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
