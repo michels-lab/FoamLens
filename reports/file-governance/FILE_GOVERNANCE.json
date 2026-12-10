@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "86dd0c404ab7cee54e536df9860417f6a524dca0620b4abd8b8f4bb9e27d8b96",
-  "evidence_fingerprint": "faffcb0c839b440dcfb6530501edcb2e69b51515e56300311747369f6c3cbd6b",
+  "inventory_fingerprint": "7eb0c865d1bbaab87653100de5efca8b6fa916e443e5c579743e12b877070695",
+  "evidence_fingerprint": "7017f836a8a5c1dec4763bd76f1716943805e9c7183b37d91d36c8924b450719",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1065,7 +1065,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f0cf0b755755cb47853114ae852424c1b422d181"
+      "blob": "a75945835a10137672d35f158b66aa6aa70ba8ae"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1849,7 +1849,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "40bcc4714e996558647e5e91f2bc46583c0970e0"
+      "blob": "8ba857cdcbdb36fbaad0fd9634f3bb206a1ac181"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "dcabce3a4d86a1a3",
+      "id": "7bbbdb13aea443af",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-timeseries-association.test.cjs",
+      "observation": "10 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/field-compare.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
