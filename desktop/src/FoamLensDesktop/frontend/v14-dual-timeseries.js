@@ -85,7 +85,11 @@ function tsdSourceEvidence(allSeries,canonical){
   const quantities=distinct(fields.map(f=>String(f.quantity??'').trim()).filter(v=>v&&v!=='unknown'));
   // A derived: key is NOT a real OpenFOAM file path; keep case/region evidence
   // but mark exact original per-frame file reference as unavailable.
-  const sources=distinct(rows.map(s=>String(s.sourcePath||s.fileName||'').trim()).filter(p=>!p.startsWith('derived:')));
+  const sources=distinct(rows.flatMap(s=>{
+    const direct=String(s.sourcePath||s.fileName||'').trim();
+    const originals=s.fieldHistoryEvidence?.originalProfileSources;
+    return [direct,...(Array.isArray(originals)?originals:[])].filter(p=>p&&!String(p).startsWith('derived:'))
+  }));
   const sourceFields=distinct(rows.map(s=>String(s.postProcessing?.fieldName||'').trim()));
   // Preserve exact original case/region identity even for existing probe
   // histories that have no fieldHistoryEvidence object.
@@ -106,7 +110,12 @@ function tsdSourceEvidence(allSeries,canonical){
     inconsistentQuantities:quantities.length>1,
     incompleteUnits:fields.some(f=>!tsdVerifiedEvidenceUnit(f)),
     incompleteDimensions:fields.some(f=>!tsdDimensionPowers(f.dimensions)),
-    missingSource:rows.some(s=>!(s.sourcePath||s.fileName)||String(s.sourcePath||'').startsWith('derived:')),
+    missingSource:rows.some(s=>{
+      const source=String(s.sourcePath||s.fileName||'').trim();
+      const originals=s.fieldHistoryEvidence?.originalProfileSources;
+      return (!source||source.startsWith('derived:'))&&
+        !(Array.isArray(originals)&&originals.some(p=>String(p||'').trim()))
+    }),
     histories:rows.filter(s=>s.fieldHistoryEvidence?.schema==='foamlens/field-history-evidence/1').map(s=>s.fieldHistoryEvidence),
     incompleteHistories:rows.some(s=>s.fieldHistoryEvidence?.omittedTimeCount>0),
     unverifiedHistoryDimensions:rows.some(s=>s.fieldHistoryEvidence&& !s.fieldHistoryEvidence.verifiedDimensions)
@@ -386,7 +395,18 @@ function tsdUpdateScientificEvidence(){
         ' · '+h.field+' · '+h.component+' · '+h.sourceKind+
         ' · '+h.finiteSampleCount+'/'+h.originalTimeCount+' '+tsdUi('valid source times','tiempos de origen válidos')+
         (h.aggregation==='arithmetic-unweighted'?' · '+tsdUi('unweighted arithmetic mean','media aritmética sin ponderación'):'');
-      group.appendChild(detail)
+      group.appendChild(detail);
+      if(h.sourceKind==='profile'&&h.spatialSampling){
+        const sampling=document.createElement('div');
+        const exact=h.spatialSampling.exactSourceCoordinateCount,
+          resampled=h.spatialSampling.nonExactSourceCoordinateCount;
+        sampling.textContent=tsdUi('Spatial sampling','Muestreo espacial')+
+          ': '+h.profileAxis+' = '+String(h.profileCoordinate)+
+          ' · '+tsdUi('exact source coordinates','coordenadas originales exactas')+
+          ': '+exact+' · '+tsdUi('resampled coordinates','coordenadas remuestreadas')+
+          ': '+resampled+' · '+tsdUi('No temporal interpolation','Sin interpolación temporal');
+        group.appendChild(sampling)
+      }
     }
     entry(tsdUi('Original case/region sources','Casos/regiones originales'),e.origins.slice(0,6));
     if(e.origins.length>6)entry(tsdUi('Additional case/region sources','Casos/regiones adicionales'),[String(e.origins.length-6)]);
