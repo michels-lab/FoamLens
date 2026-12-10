@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "3cfe75231b62f1b223e6b4f338a4dda6b55d3cb97bf2b322d813cfb8cde5287e",
-  "evidence_fingerprint": "cd2157690503b62be4c3cdac12f54205f7e568afaaa29a528a9df76cf4b75dac",
+  "inventory_fingerprint": "391aa5b94804dec428b73ad9dec9009cb8fad4a8dce057ddad76557fb77d0fba",
+  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "4144bb83734eea6a6056105975bd06abcc13d3b6"
+      "blob": "ef2cfa024d0a2c108e42123b9d264d6cfc019c89"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2353,7 +2353,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ad6bb476b3e1b27d28aa2fc86976f3f714454453"
+      "blob": "250781a39fd1c40ba22c673f164acc91d97b0192"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3193,7 +3193,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "53a34533c79fc4f1876fa116bf3a7787a397b582"
+      "blob": "88b1d5b793cc2b0d3d69de9cc1d1e34f7990e4c3"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "cf94b7148287e256",
+      "id": "b4d9ab2d5ec0460d",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
