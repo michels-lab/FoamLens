@@ -1172,6 +1172,86 @@ testSynchronizedVectorInterpolationIntegrity()
   .then(()=>console.log('Original vector interpolation physical-value integrity PASS'))
   .catch(error=>{console.error(error);process.exitCode=1});
 
+
+test('original C/D vector rendering and source selectors belong to independent viewports',()=>{
+ const extra=source.slice(source.indexOf('function fcExtraAdd(){'),
+   source.indexOf('// Granada Field G6:',source.indexOf('function fcExtraAdd(){')));
+ const render=source.slice(source.indexOf('function fcExtraRender('),
+   source.indexOf('function fcExtraUpload(',source.indexOf('function fcExtraRender(')));
+ const refresh=source.slice(source.indexOf('function fcExtraRefreshSelectors('),
+   source.indexOf('function fcExtraVectorVisibility(',source.indexOf('function fcExtraRefreshSelectors(')));
+ const frame=source.slice(source.indexOf('async function fcExtraRefreshFrame('),
+   source.indexOf('async function fcRefreshExtras('));
+ assert(extra.includes("id+'Vector\"")&&extra.includes("id+'Vectors\"")&&extra.includes("id+'Streamlines\""),
+  'C/D must expose their own case-bound vector source and independent overlay toggles');
+ assert(extra.includes("fcExtraDom(id,'Vector').addEventListener('change'"),
+  'C/D vector source selection must trigger its own active load');
+ assert(refresh.includes("fcRefreshVectorSource(selected,regionSel.value||'','fcExtra'+state.id+'Vector')"),
+  'C/D source selectors must refresh from original selected case and region');
+ assert(render.includes("if(visual.vectors)fvBindDraw(r,r.vectorPos"),
+  'C/D actual WebGL renderer must draw glyphs, not merely fill nonexistent buffers');
+ assert(render.includes("if(visual.streamlines)fvBindDraw(r,r.linePos"),
+  'C/D actual WebGL renderer must draw streamlines');
+ assert(frame.includes("await fcExtraUpdateVectors(state,target,seq);if(seq!==state.seq)return;"),
+  'C/D atomic measured frame must include selected vector overlay before visible commit');
+});
+async function testOriginalIndependentExtraVectorRace(){
+ const begin=source.indexOf('function fcExtraVectorVisibility('),
+   end=source.indexOf('function fcExtraInvalidateFrame(',begin);
+ assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
+ const events=[],pending=new Map(),nodes={
+   fcExtra3Vector:{value:'W'},fcExtra3VectorRow:{hidden:true},
+   fcExtra4Vector:{value:'V'},fcExtra4VectorRow:{hidden:true}
+ };
+ const states=[3,4].map(id=>({id,seq:20,vectorLoadSeq:0,
+   mesh:{cellCount:1,boundsMin:[0,0,0],boundsMax:[1,1,1],cellCenters:[0,0,0]},
+   renderer:{gl:{DYNAMIC_DRAW:1},vectorCount:0,lineCount:0},
+   spatialHash:{},streamlines:[]}));
+ let visual={vectors:true,streamlines:false};
+ const load=new Function('fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
+   'fcExtraRegion','fcVectorFor','fcLoadSynchronizedVectors','fcMode','fcUi',
+   'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
+   'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
+   'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
+   'fvFiniteRange','fvBuildLineBuffers',
+   source.slice(begin,end)+';return fcExtraUpdateVectors')(
+     (id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
+     state=>events.push(['draw',state.id,state.vectorSource]),
+     state=>({id:'case'+state.id}),
+     state=>state.id===3?'metal':'mold',
+     (c,region,name)=>({name,region}),
+     (c,g,r)=>new Promise(resolve=>pending.set(c.id+':'+g.name,resolve)),
+     ()=>'exact',(en)=>en,{getElementById:()=>null},
+     ()=>1,()=>1,()=>'magnitude',()=>null,
+     (m,v)=>({positions:[v[0][0],0,0],colors:[0,0,0]}),
+     (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
+     ()=>[],()=>null,()=>[],()=>true,()=>({valid:false}),
+     ()=>({positions:[],colors:[]}));
+ // View C and D must not block one another or borrow A/B fields.
+ const c=load(states[0],20,20),d=load(states[1],20,20);
+ assert(pending.has('case3:W'));assert(pending.has('case4:V'));
+ pending.get('case4:V')({ok:true,vectors:[[4,0,0]]});await d;
+ nodes.fcExtra3Vector.value='Q';
+ const cNew=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[2,0,0]]});await cNew;
+ pending.get('case3:W')({ok:true,vectors:[[1,0,0]]});await c;
+ assert.deepStrictEqual(states.map(s=>s.vectorSource),['Q','V']);
+ assert.deepStrictEqual(states.map(s=>s.vectorValues[0][0]),[2,4]);
+ assert.deepStrictEqual(events.filter(x=>x[0]==='draw').map(x=>x.slice(1)),[[4,'V'],[3,'Q']],
+   'A late C original field cannot replace the newer Q on the same physical time');
+ assert.equal(nodes.fcExtra3VectorRow.hidden,false);
+ visual={vectors:false,streamlines:false};
+ await load(states[0],20,20);
+ assert.equal(states[0].renderer.vectorCount,0);
+ assert.equal(states[0].renderer.lineCount,0);
+ assert.equal(states[0].vectorValues,null);
+ assert.equal(nodes.fcExtra3VectorRow.hidden,true,
+   'C controls must stay contextual when vector overlays are inactive');
+}
+testOriginalIndependentExtraVectorRace().then(
+  ()=>console.log('Original C/D vector-source independent async race PASS')
+).catch(error=>{console.error(error);process.exitCode=1});
+
 console.log('FoamLens 3D difference field regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
 
