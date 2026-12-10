@@ -16,6 +16,7 @@ let x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
 assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
 x.win.localStorage.setItem('other','private-cache');assert.equal(x.outgoing.length,0);
 x.win.localStorage.clear();assert.equal(x.outgoing.length,0);
+assert.equal(x.win.localStorage.getItem(key),valid('field'),'Cache cleanup erased native-owned session view');
 x.win.localStorage.setItem(key,valid('data'));assert.equal(x.outgoing[0].expected,'a');
 x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1);
 x.ack(x.outgoing[0]);assert.equal(x.outgoing.length,2);assert.equal(x.outgoing[1].value,valid('review'));assert.equal(x.outgoing[1].expected,'token-'+x.outgoing[0].requestId);
@@ -37,6 +38,51 @@ x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1
 assert(session.includes('if(flSessionPending)return false'));
 new Function(session);
 console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
+
+// Source-native Field F2 recovery. These are real values saved by the
+// independent A-D viewport/deck/floating layout module, not test-only keys.
+const fieldLayouts=[
+ ['foamlens.field.f2.viewheights.v1',{schema:1,heights:{fvViewport:470,fcViewport:560,fcDifferenceViewport:400}},{schema:1,heights:{fvViewport:'invalid'}}],
+ ['foamlens.field.comparison.deck.v1',{schema:2,mode:'floating',height:'individual'},{schema:2,mode:'unsupported',height:'balanced'}],
+ ['foamlens.field.floating.geometry.v1',{schema:1,rects:{fvViewport:{x:10,y:20,w:590,h:520,z:2}},minimized:['fvViewport']},{schema:1,rects:{fvViewport:{x:'invalid',y:20,w:590,h:520,z:2}},minimized:[]}]
+];
+const actualF2=fs.readFileSync(path.join(base,'frontend/v24-field-f2-viewport-layout.js'),'utf8');
+const nativeF2=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+for(const [layoutKey,layout,invalid] of fieldLayouts){
+ assert(actualF2.includes("'"+layoutKey+"'"),'Expected actual Field F2 storage key');
+ assert(nativeF2.includes('["'+layoutKey+'"]'),'Missing native durable F2 key');
+ const value=JSON.stringify(layout),generation={status:'current',token:'a',value};
+ const recoveredBrowser=setup({[layoutKey]:generation});
+ assert.equal(recoveredBrowser.win.localStorage.getItem(layoutKey),value,'Native value not restored in empty WebView2 profile');
+ assert.equal(recoveredBrowser.win.FoamLensDurableMetadata.backup().verifiedNativeValues[layoutKey],value);
+ recoveredBrowser.win.localStorage.setItem('cache-only','remove-this');
+ recoveredBrowser.win.localStorage.clear();
+ assert.equal(recoveredBrowser.win.localStorage.getItem('cache-only'),null);
+ assert.equal(recoveredBrowser.win.localStorage.getItem(layoutKey),value,'Cache-only clear deleted Field F2 state');
+ assert.equal(recoveredBrowser.outgoing.length,0,'Cache-only clear wrote native metadata tombstone');
+ const legacy=setup({[layoutKey]:{status:'missing',token:null,value:null}},{[layoutKey]:value});
+ assert.equal(legacy.outgoing.length,1,'Existing browser F2 preference was not migrated');
+ assert.equal(legacy.outgoing[0].value,value);
+ legacy.ack(legacy.outgoing[0]);
+ assert.equal(legacy.win.FoamLensDurableMetadata.status().failed,false);
+ const tombstone=setup({[layoutKey]:{status:'current',token:'deleted',value:null}},{[layoutKey]:value});
+ assert.equal(tombstone.win.localStorage.getItem(layoutKey),null,'Explicit deletion resurrected old F2 preferences');
+ const bad=setup({[layoutKey]:{status:'missing',token:null,value:null}},{[layoutKey]:JSON.stringify(invalid)});
+ assert.equal(bad.outgoing.length,0,'Malformed F2 layout migrated to native');
+ assert(bad.win.FoamLensDurableMetadata.status().failed,'Malformed F2 layout was not flagged');
+ const corrupt=setup({[layoutKey]:{status:'corrupt',token:null,value:null}},{[layoutKey]:value});
+ assert.equal(corrupt.outgoing.length,0,'Corrupt native copy silently overwritten');
+ assert.equal(corrupt.win.FoamLensDurableMetadata.backup().values[layoutKey],value,'Exportable original copy lost');
+ const pending=setup({[layoutKey]:generation});
+ const edited=JSON.stringify({...layout,pending:true});
+ pending.win.localStorage.setItem(layoutKey,edited);assert.equal(pending.outgoing.length,1);
+ pending.win.localStorage.clear();
+ assert.equal(pending.win.localStorage.getItem(layoutKey),edited,'Unacknowledged layout edit lost to cache clear');
+ assert.equal(pending.outgoing.length,1,'Cache clear duplicated pending native CAS write');
+}
+assert(nativeF2.includes('Native F2 layout recovery PASS'),'Native profile deletion / corrupted-generation fixtures missing');
+console.log('Field F2 durable layout PASS: independent heights, deck, floating windows, seed, migration, cache cleanup, corruption and CAS.');
+
 
 
 const recovery=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
