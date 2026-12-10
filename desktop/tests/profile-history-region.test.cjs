@@ -76,6 +76,23 @@ async function run(){
  assert.match(src,/id="fwTsProfileRegion\$\{slot\}"/,'Bilingual region source selector must exist');
  assert.match(src,/fwTsProfileCase','fwTsProfileRegion','fwTsProfileSet'/,
    'Every profile region change must refresh and cancel stale reads');
+ // The real Data region filter must retain these derived time histories.
+ const dataHtml=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','index.html'),'utf8');
+ const regionStart=dataHtml.indexOf('function seriesRegion(s){');
+ const regionEnd=dataHtml.indexOf('function seriesMatchesGlobalContext(s){',regionStart);
+ assert.ok(regionStart>=0&&regionEnd>regionStart,'Data region owner is present');
+ const dataRegion=new Function('caseById',dataHtml.slice(regionStart,regionEnd)+';return seriesRegion;')(
+  id=>cases.find(c=>String(c.id)===String(id)));
+ assert.equal(dataRegion(a),'metal','Derived metal Time Series must remain visible in Data metal context');
+ assert.equal(dataRegion(b),'mold','Derived mold Time Series must remain visible in Data mold context');
+ assert.equal(dataRegion({caseId:'B14',sourcePath:'/B14/mold/postProcessing/set/0/a.xy'}),'mold');
+ assert.equal(dataRegion({caseId:'B14',region:'ghost',
+  sourcePath:'/B14/metal/postProcessing/set/0/a.xy'}),'metal',
+  'An invalid explicit region cannot override trustworthy original source path');
+ assert.match(src,/const update=\{caseId:c.id,caseName:c.name,region,field,probe:/,
+  'Pinned Probe derived history must retain original region');
+ assert.match(src,/const update=\{caseId:c.id,caseName:c.name,region,field,t:x,y/,
+  'Global 3D field derived history must retain original region');
  console.log('PASS: original 3D profile history source-region, multi-slot, provenance, source-key, dimension, duplicate-time and cancellation regressions');
 }
 module.exports={run};
