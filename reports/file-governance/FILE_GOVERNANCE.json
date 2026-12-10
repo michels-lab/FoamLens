@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "8b027d781089b6e2374aae841aefbb09e1775b54168370f9de8916136f239691",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "66b34a7a597fdf4c80b797e76b38aa186b8837c6b6969ffc3584200760dd9ac0",
+  "evidence_fingerprint": "89971bcc751d2e37099d5a02386c77499079308514cf54b7d35225612a0e2ed5",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -987,7 +988,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0897246128e753d957803242f360a53e860e9e85"
+      "blob": "adb6d9ef1064ddcd58a49411fd858d5d20efa5fd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1036,7 +1037,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7ca8f3333d278cdb7df8076b6d69b8e7a819f77f"
+      "blob": "ea599a3a77d562f3e8e961b95fde2405e3944646"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-zy-plot-surfaces.js",
@@ -1582,7 +1583,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "dc0b341a77e55c6ad9a42c666bd937ba7aec3dca"
+      "blob": "e3fcb2a2799a6f91299b0d68442ba6eecad75ffc"
     },
     {
       "path": "desktop/tests/field-f2-runtime-interactions.spec.cjs",
@@ -4267,6 +4268,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "78a117b0be1f97ff",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
