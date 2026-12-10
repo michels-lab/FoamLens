@@ -357,6 +357,40 @@ async function singleFigureRegressions(){
  console.log('✓ undeclared extra entry rejects figure package rather than silently including it');
  console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
 }
+
+// All downloadable PNGs (including no-provenance plain images) must decode
+// after any PNG print-density metadata has been injected. Exercise original
+// meEncodeFigurePng instead of asserting a fragile statement substring.
+async function finalPngEncodingRegressions(){
+ const begin=source.indexOf('async function meEncodeFigurePng(canvas,printDpi=null){');
+ const end=source.indexOf('async function meCapturePhoto(',begin);
+ assert(begin>=0&&end>begin,'Production HD raster encoder missing');
+ const original=source.slice(begin,end);
+ let decoded=0,verified=0,metadataApplied=0,events=[];
+ const encoder=new Function('meVerifyPngBlob','meApplyPrintDensity','meDecodePngBlob',original+
+   ';return meEncodeFigurePng')(
+  async(blob,w,h)=>{
+   verified++;events.push('CRC');assert.deepEqual(mePngDimensions(new Uint8Array(await blob.arrayBuffer())),{width:w,height:h});
+  },
+  async(blob,dpi)=>{metadataApplied++;events.push('density');assert.equal(dpi,300);return blob},
+  async(blob,w,h)=>{
+   decoded++;events.push('pixels');
+   await decodeRealPngPixels(new Uint8Array(await blob.arrayBuffer()),w,h)
+  }
+ );
+ const png=sourcePng(2,2),canvas={width:2,height:2,toBlob:cb=>cb(new Blob([png],{type:'image/png'}))};
+ const out=await encoder(canvas,300);
+ assert.equal(out.type,'image/png');assert.deepEqual(events,['density','CRC','pixels']);
+ assert.equal(decoded,1);assert.equal(verified,1);assert.equal(metadataApplied,1);
+ console.log('✓ real PNG encode transaction validates final print-density-modified bytes and decompressed pixels');
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(2,0);ihdr.writeUInt32BE(2,4);ihdr[8]=8;ihdr[9]=6;
+ const bad=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
+  pngChunk('IHDR',ihdr),pngChunk('IDAT',Buffer.from([1,2,3])),pngChunk('IEND',Buffer.alloc(0))]);
+ const badCanvas={width:2,height:2,toBlob:cb=>cb(new Blob([bad],{type:'image/png'}))};
+ await assert.rejects(encoder(badCanvas,300));
+ console.log('✓ plain PNG with valid chunk CRC but corrupt compressed payload fails before download');
+}
+
 async function singleFigureDownloadRegressions(){
  const start=source.indexOf('async function meDownloadScientificArchive(');
  const end=source.indexOf('// Check the browser encoder',start);
@@ -387,4 +421,4 @@ async function singleFigureDownloadRegressions(){
  console.log('✓ original single-figure export refuses download when image decoding/integrity fails');
 }
 
-auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).catch(error=>{console.error(error);process.exitCode=1});
+auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).catch(error=>{console.error(error);process.exitCode=1});
