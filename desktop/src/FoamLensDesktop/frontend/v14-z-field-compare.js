@@ -2186,13 +2186,37 @@ async function fcSwapPrimaryCompare(){
   if(!Number.isFinite(targetTime))return false;
   const p={caseId:String(document.getElementById('fvCase')?.value||''),region:document.getElementById('fvRegion')?.value||'',field:document.getElementById('fvField')?.value||'',component:document.getElementById('fvComponent')?.value||'value'},q={caseId:String(document.getElementById('fcCase')?.value||''),region:document.getElementById('fcRegion')?.value||'',field:document.getElementById('fcField')?.value||'',component:document.getElementById('fcComponent')?.value||'value'};
   if(!p.caseId||!q.caseId)return false;
+  // Swapping A/B is NOT an implicit resampling operation. Preflight the
+  // original B case/region/field/component/association and exact physical
+  // timestamp BEFORE mutating either view's selectors or GPU state.
+  const origin=(cases||[]).filter(c=>String(c?.id)===q.caseId&&fvCaseViewAvailable(c));
+  if(origin.length!==1)return false;
+  const regions=typeof fvReadyRegions==='function'?fvReadyRegions(origin[0]):[];
+  if(!regions.includes(q.region))return false;
+  const requestedStorage=fcCurrentFieldStorage(),
+    sourceGroup=fcFieldFor(origin[0],q.region,q.field,requestedStorage);
+  if(!sourceGroup||!fvFieldComponents(sourceGroup).some(item=>String(item.v)===q.component))return false;
+  const sourceTimes=[...new Set((sourceGroup.times||[]).map(fcPhysicalNumber).filter(Number.isFinite))].sort((a,b)=>a-b);
+  if(!sourceTimes.includes(targetTime))return false;
   const enabled=document.getElementById('fcEnabled'),wasEnabled=!!enabled?.checked;if(enabled)enabled.checked=false;
   try{
     const pc=document.getElementById('fvCase');pc.value=q.caseId;await fvHandleCaseChange();
     const pr=document.getElementById('fvRegion');if([...pr.options].some(o=>o.value===q.region))pr.value=q.region;fvRefreshSelectors(true);
-    const pf=document.getElementById('fvField');if([...pf.options].some(o=>o.value===q.field))pf.value=q.field;
-    const pg=fvCurrentFieldGroup(),pcomp=document.getElementById('fvComponent');if(pg&&pcomp){pcomp.innerHTML=fvFieldComponents(pg).map(o=>'<option value="'+fvEsc(o.v)+'">'+fvEsc(o.t)+'</option>').join('');if([...pcomp.options].some(o=>o.value===q.component))pcomp.value=q.component}
-    const ptimes=[...new Set((pg?.times||[]).map(fcPhysicalNumber).filter(Number.isFinite))].sort((a,b)=>a-b);let pi=0;if(Number.isFinite(targetTime)&&ptimes.length){let d=Infinity;for(let i=0;i<ptimes.length;i++){const qd=Math.abs(ptimes[i]-targetTime);if(qd<d){d=qd;pi=i}}}
+    const pf=document.getElementById('fvField');
+    // The same OpenFOAM field name can identify volume, face or point data.
+    const exactOption=[...(pf?.options||[])].find(o=>o.value===q.field&&
+      String(o.dataset?.storage||'')===String(sourceGroup.storage||''));
+    if(!exactOption)throw Error('Swapped source association no longer available');
+    pf.value=q.field;exactOption.selected=true;
+    const pg=fvCurrentFieldGroup(),pcomp=document.getElementById('fvComponent');
+    if(!pg||pg.name!==q.field||String(pg.storage||'')!==String(sourceGroup.storage||'')||
+       !fvFieldComponents(pg).some(o=>String(o.v)===q.component))
+      throw Error('Swapped field identity changed during case loading');
+    if(pcomp){pcomp.innerHTML=fvFieldComponents(pg).map(o=>'<option value="'+fvEsc(o.v)+'">'+fvEsc(o.t)+'</option>').join('');
+      pcomp.value=q.component}
+    const ptimes=[...new Set((pg?.times||[]).map(fcPhysicalNumber).filter(Number.isFinite))].sort((a,b)=>a-b);
+    const pi=ptimes.indexOf(targetTime);
+    if(pi<0)throw Error('Swapped source has no exact original physical time; no frame substituted');
     await fvLoadFrame(pi,{resetCamera:false});
 
     fcRefreshSelectors(false);const qc=document.getElementById('fcCase');qc.value=p.caseId;fcRefreshSelectors(true);
