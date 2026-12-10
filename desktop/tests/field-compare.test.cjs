@@ -211,6 +211,88 @@ test('3D compare uses measured primary physical time and refuses false t=0',()=>
   assert(swap.includes('.map(fcPhysicalNumber).filter(Number.isFinite)'),'Swapped time lists must discard missing samples');
 });
 
+test('Original Field A selector resolves same-named volume and surface fields by source association',()=>{
+  const fieldSource=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','v14-field-view.js'),'utf8');
+  const a=fieldSource.indexOf('function fvCurrentFieldGroup(){'),
+    b=fieldSource.indexOf('function fvVectorGroup(){',a);
+  assert(a>=0&&b>a,'Original Field A resolver must exist');
+  const all=[{name:'T',kind:'scalar',storage:'volume',times:[9.8]},
+    {name:'T',kind:'scalar',storage:'surface',times:[9.8]}];
+  const field={value:'T',selectedOptions:[{value:'T',dataset:{storage:'surface'}}]};
+  const doc={getElementById:id=>id==='fvField'?field:id==='fvRegion'?{value:'metal'}:null};
+  let choices=all;
+  const resolve=new Function('fvCase','fvFieldGroups','document',
+    fieldSource.slice(a,b)+';return fvCurrentFieldGroup')(
+    ()=>({id:2,rootPath:'/original-case'}),()=>choices,doc);
+  assert.strictEqual(resolve(),all[1],'Surface field MUST NOT silently use first volume field values');
+  field.selectedOptions=[{value:'T',dataset:{storage:'volume'}}];
+  assert.strictEqual(resolve(),all[0]);
+  field.selectedOptions=[{value:'T',dataset:{storage:'nonexistent'}}];
+  assert.strictEqual(resolve(),null,'Never invent an unsupported field association');
+  field.selectedOptions=[];
+  assert.strictEqual(resolve(),null,'Missing association with duplicate source names is ambiguous');
+  choices=[all[0]];assert.strictEqual(resolve(),all[0],'A unique legacy field remains compatible');
+  field.selectedOptions=[{value:'T',dataset:{storage:'volume'}}];
+  choices=[all[0],{...all[0],times:[10]}];
+  assert.strictEqual(resolve(),null,'Repeated same-name and same-association original field is ambiguous too');
+  assert(fieldSource.includes('data-storage="\${fvEsc(g.storage||'),
+    'Actual A dropdown must carry original volume/face/point metadata');
+  assert(fieldSource.includes('oldAssociation')&&fieldSource.includes('choice.selected=true'),
+    'Refresh must retain the exact source association, not only the display name');
+});
+
+// Scientific negative regression: the original swap used to load the
+// NEAREST timestamp (10 s) when A requested 9.8 s and B only had 9/10 s.
+async function fieldSwapExactPhysicalTimeRegression(){
+  const start=source.indexOf('async function fcSwapPrimaryCompare(){');
+  const end=source.indexOf('// A viewport selected by the user',start);
+  assert(start>=0&&end>start,'Original A/B swap function absent');
+  const code=source.slice(start,end);
+  async function fixture({times=[0,9.8,10],association='volume',regionReady=true,
+    componentReady=true,fieldReady=true}={}){
+    const node=(value,storage=association)=>({value,options:[{value,selected:false,dataset:{storage}}]});
+    const dom={fvCase:node('A'),fvRegion:node('metal'),fvField:node('T'),fvComponent:node('value'),
+      fcCase:node('B'),fcRegion:node('metal'),fcField:node('T'),fcComponent:node('value'),
+      fcEnabled:{checked:true}};
+    const groups={name:'T',kind:'scalar',storage:association,times},calls=[];
+    const args={
+      fcPrimaryPhysicalTime:()=>9.8,document:{getElementById:id=>dom[id]},
+      cases:[{id:'A',rootPath:'/original-a'},{id:'B',rootPath:'/original-b'}],
+      fvCaseViewAvailable:()=>true,fvReadyRegions:()=>regionReady?['metal']:[],
+      fcCurrentFieldStorage:()=>association,fcFieldFor:()=>fieldReady?groups:null,
+      fvFieldComponents:()=>componentReady?[{v:'value',t:'Value'}]:[],
+      fcPhysicalNumber:x=>typeof x==='number'?x:typeof x==='string'&&x.trim()!==''?Number(x):NaN,
+      fvHandleCaseChange:async()=>{calls.push('case-change')},
+      fvRefreshSelectors:()=>{},fvCurrentFieldGroup:()=>groups,fvEsc:String,
+      fvLoadFrame:async index=>{calls.push('frame:'+index)},
+      fcRefreshSelectors:()=>{},fcRefreshFrame:async()=>{calls.push('compare')}
+    };
+    const fn=new Function(...Object.keys(args),code+';return fcSwapPrimaryCompare')(...Object.values(args));
+    return{result:await fn(),dom,calls}
+  }
+  for(const options of [{times:[9,10]},{times:[]},{regionReady:false},
+    {fieldReady:false},{componentReady:false}]){
+    const x=await fixture(options);
+    assert.strictEqual(x.result,false);
+    assert.deepStrictEqual(x.calls,[],'No source selectors/cases changed on negative preflight');
+    assert.strictEqual(x.dom.fvCase.value,'A');assert.strictEqual(x.dom.fcCase.value,'B');
+    assert.strictEqual(x.dom.fcEnabled.checked,true);
+  }
+  const exact=await fixture({times:[9,9.8,10]});
+  assert.strictEqual(exact.result,true);
+  assert.deepStrictEqual(exact.calls,['case-change','frame:1','compare']);
+  assert.strictEqual(exact.dom.fvCase.value,'B');
+  assert.strictEqual(exact.dom.fcCase.value,'A');
+  const surface=await fixture({times:[0,9.8],association:'surface'});
+  assert.strictEqual(surface.result,true);
+  assert(surface.calls.includes('frame:1'));
+  assert(code.includes('sourceTimes.includes(targetTime)'), 'Missing exact original timestamp preflight');
+  assert(code.includes('ptimes.indexOf(targetTime)'), 'Nearest time substitution must be forbidden');
+  assert(code.includes('sourceGroup.storage'), 'Preserve real original field association');
+  console.log('A/B exact-time swap PASS: negative 9.8 vs 9/10, no mutations, source association, valid 9.8 s');
+}
+fieldSwapExactPhysicalTimeRegression().catch(e=>{console.error(e);process.exitCode=1});
+
 test('3D extra view invalidates stale mesh/probes/export state when primary clock is missing',()=>{
   const start=source.indexOf('function fcExtraInvalidateFrame('),end=source.indexOf('async function fcRefreshExtras(',start);
   assert(start>=0&&end>start,'Missing production stale-frame invalidation path');
