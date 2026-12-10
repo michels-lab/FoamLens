@@ -1104,6 +1104,68 @@ test('View B vector source follows its own original case and rejects ambiguous c
   assert(source.includes('id="fcVector"')&&source.includes("getElementById('fcVector').addEventListener('change'"),
     'The original field comparison workspace must expose and wire the B selector');
 });
+test('original Field A/B vector converter refuses null, booleans, gaps and nonfinite components',()=>{
+  const fieldSource=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','v14-field-view.js'),'utf8');
+  const begin=fieldSource.indexOf('function fvVectorPhysicalComponent('),
+    end=fieldSource.indexOf('function fvBuildLineBuffers(',begin);
+  assert(begin>0&&end>begin,'Real original vector parser must expose its strict owner');
+  const vectors=new Function(fieldSource.slice(begin,end)+';return fvVectorArray')();
+  const make=uniformValue=>({supported:true,kind:'vector',uniform:true,uniformValue});
+  assert.deepStrictEqual(vectors(make([0,0,0]),2),[[0,0,0],[0,0,0]],
+    'A measured U=(0,0,0) is valid and must not be omitted');
+  assert.deepStrictEqual(vectors(make(['1e-2','-.5','3']),1),[[.01,-.5,3]]);
+  for(const gap of [null,undefined,false,true,'','   ',NaN,Infinity,-Infinity,{},'Infinity','0x20']){
+    assert.strictEqual(vectors(make([gap,0,1]),1),null,
+      'Missing or non-decimal original vector component cannot become physical 0: '+String(gap));
+    assert.strictEqual(vectors({supported:true,kind:'vector',uniform:false,
+      values:[[0,gap,1]]},1),null,
+      'Nonuniform original vector component cannot become 0: '+String(gap))
+  }
+  assert.deepStrictEqual(vectors({supported:true,kind:'vector',values:[[0,1,2]]},1),[[0,1,2]]);
+  assert.strictEqual(vectors(make([1,2]),2),null,
+    'Incomplete uniform vector is not an original three-dimensional velocity');
+  assert.strictEqual(vectors(make([1,2,3]),-1),null,
+    'Impossible negative cell inventory may not allocate repeated vectors');
+});
+async function testSynchronizedVectorInterpolationIntegrity(){
+  const begin=source.indexOf('async function fcLoadSynchronizedVectors('),
+    end=source.indexOf('async function fcUpdateVectors(',begin);
+  assert(begin>0&&end>begin,'Original B interpolated-vector owner must exist');
+  let weight=.5,parts={0:[[1,1,1]],1:[[3,3,3]]};
+  const physical=raw=>{
+    if(typeof raw==='number')return Number.isFinite(raw)?raw:NaN;
+    if(typeof raw!=='string'||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))return NaN;
+    const n=Number(raw);return Number.isFinite(n)?n:NaN;
+  };
+  const load=new Function('fcMode','fcResolveTime','fcLoadVectorAtTime','fcPhysicalNumber',
+    source.slice(begin,end)+';return fcLoadSynchronizedVectors;')(
+    ()=> 'interpolate',
+    ()=>({ok:true,interpolated:true,lowerTime:0,upperTime:1,weight}),
+    async(c,g,r,t)=>({ok:true,vectors:parts[t]}),
+    physical);
+  const valid=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+  assert(valid.ok);assert.deepStrictEqual(valid.vectors,[[2,2,2]]);
+  for(const invalid of [null,NaN,Infinity,-.1,1.1,'']){
+    weight=invalid;
+    assert.equal((await load({}, {times:[0,1]},'metal',.5,{cellCount:1})).ok,false,
+      'An unknown or out-of-bracket interpolation weight may not become 0');
+  }
+  weight=.5;
+  for(const bad of [null,undefined,NaN,false,'']){
+    parts[0]=[[bad,1,1]];
+    const invalid=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+    assert.equal(invalid.ok,false,'Vector interpolation must fail on missing physical component');
+    assert.equal(invalid.reason,'vector-component-unavailable')
+  }
+  parts={0:[[1e308,0,0]],1:[[-1e308,0,0]]};
+  const overflow=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+  assert.equal(overflow.ok,false,'Overflow must not produce Infinity velocity');
+  assert.equal(overflow.reason,'vector-interpolation-overflow');
+}
+testSynchronizedVectorInterpolationIntegrity()
+  .then(()=>console.log('Original vector interpolation physical-value integrity PASS'))
+  .catch(error=>{console.error(error);process.exitCode=1});
+
 console.log('FoamLens 3D difference field regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
 
