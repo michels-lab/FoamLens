@@ -674,11 +674,19 @@ function fwProfileTsRegionValue(token){
   try{const value=JSON.parse(String(token));return typeof value==='string'?value:null}
   catch{return null}
 }
+// Empty profileOutputPath is a legitimate imported source grouping, not a
+// missing selection. Use a reversible source token so no real user path can
+// collide with the UI placeholder or with another output set.
+function fwProfileTsSetToken(path){return JSON.stringify(String(path??''))}
+function fwProfileTsSetValue(token){
+  try{const value=JSON.parse(String(token));return typeof value==='string'?value:null}
+  catch{return null}
+}
 function fwProfileTsSelection(slot){
   return{
     caseId:document.getElementById('fwTsProfileCase'+slot)?.value||'',
     regionToken:document.getElementById('fwTsProfileRegion'+slot)?.value||'',
-    set:document.getElementById('fwTsProfileSet'+slot)?.value||'',
+    set:fwProfileTsSetValue(document.getElementById('fwTsProfileSet'+slot)?.value||''),
     field:document.getElementById('fwTsProfileField'+slot)?.value||'',
     line:document.getElementById('fwTsProfileLine'+slot)?.value||'',
     // An untouched/cleared coordinate is NOT physical position zero.
@@ -742,10 +750,14 @@ function fwRefreshProfileTsSlot(slot,preserve=true){
   rSel.disabled=!enabled||!regions.length;
   const region=fwProfileTsRegionValue(rSel.value);
   let filtered=byCase.filter(row=>region!==null&&fwProfileTsRegion(row)===region);
-  const sets=[...new Set(filtered.map(row=>row.profileOutputPath||'').filter(Boolean))].sort();
-  setSel.innerHTML=sets.map(x=>'<option value="'+fvEsc(x)+'">'+fvEsc(x)+'</option>').join('')||'<option value="">—</option>';
-  if(sets.includes(old.set))setSel.value=old.set;
-  filtered=filtered.filter(row=>(row.profileOutputPath||'')===setSel.value);
+  const sets=[...new Set(filtered.map(row=>String(row.profileOutputPath||'')))].sort();
+  setSel.innerHTML=sets.map(x=>'<option value="'+fvEsc(fwProfileTsSetToken(x))+'">'+
+    fvEsc(x||fwUi('Ungrouped original profile files','Archivos originales de perfil sin grupo'))+'</option>').join('')||
+    '<option value="null">'+fwUi('No profile files','No hay archivos de perfil')+'</option>';
+  if(sets.some(x=>fwProfileTsSetToken(x)===old.set))setSel.value=old.set;
+  setSel.disabled=!enabled||!sets.length;
+  const selectedSet=fwProfileTsSetValue(setSel.value);
+  filtered=filtered.filter(row=>selectedSet!==null&&String(row.profileOutputPath||'')===selectedSet);
   const fields=[...new Map(filtered.map(row=>[row.field?.canonical,row.field])).values()].filter(Boolean);
   fieldSel.innerHTML=fields.map(x=>'<option value="'+fvEsc(x.canonical)+'">'+fvEsc(localizedFieldName(x))+
     (x.unit&&x.unit!=='-'?' ['+fvEsc(x.unit)+']':'')+'</option>').join('')||'<option value="">—</option>';
@@ -916,17 +928,22 @@ async function fwBuildProbeFieldHistory(slot,seq){
   if(!times.length)throw new Error(fwUi('No valid OpenFOAM physical times for this Probe history.','No hay tiempos físicos OpenFOAM válidos para esta historia de Probe.'));
   for(let i=0;i<times.length;i++){if(seq!==fwState.fieldTsSeq)return null;const data=await fvLoadFrameData(c,group,region,times[i],component,{includeBoundary:false});if(seq!==fwState.fieldTsSeq)return null;frameDimensions=fwFieldTsRequireDimensions(frameDimensions,data.parsed);parsed0=parsed0||data.parsed;const sample=fwSampleFieldAtPoint(data,probe.point);if(Number.isFinite(sample.value)){x.push(times[i]);y.push(sample.value);maxDistance=Math.max(maxDistance,Number(sample.distance)||0)}fwFieldTsReportProgress(slot,i+1,times.length,seq,'probe');if(i%3===2)await new Promise(r=>setTimeout(r,0))}
   if(!x.length)throw new Error(fwUi('The selected Probe position does not intersect usable field data through time.','La posición del Probe seleccionado no intersecta datos utilizables del campo a través del tiempo.'));
-  const xyz=probe.point.map(v=>Number(v).toPrecision(8)).join(','),
+  // Exact binary64 input coordinates, not rounded display precision. A probe
+  // moved 1e-9 m must never silently reuse the prior history/source key.
+  const xyz=probe.point.map(Number),
     key=JSON.stringify(['field3d-probe-history',String(c.id),String(region),
       fwFieldTsGroupToken(group),String(component),String(probeId),xyz]),
     base=fwFieldTsField(group,component,'mean',parsed0),
     assoc=group.storage?' · '+fvAssociationLabel(group.storage):'',
-    field={...base,canonical:'probe:'+fwFieldTsCanonical(group,component,probeId),
+    field={...base,canonical:'probe:'+fwFieldTsCanonical(group,component,probeId)+':'+JSON.stringify(xyz),
       display:String(group.name)+(component!=='value'?' · '+component:'')+assoc+' · Probe '+String(probe.view),
       quantity:'field3d_probe_'+group.name+'_'+String(group.storage||'')+'_'+component,
       original:'OpenFOAM 3D field sampled at fixed XYZ'};
   const existing=(series||[]).find(s=>s.fieldHistoryKey===key),loc='XYZ '+probe.point.map(fvFmt).join(', ');
   const fieldHistoryEvidence=fwFieldTsHistoryEvidence(c,region,group,component,'probe',times,x,frameDimensions,null);
+  fieldHistoryEvidence.probePoint=[...xyz];
+  fieldHistoryEvidence.maxNearestElementDistance=Number.isFinite(maxDistance)?maxDistance:null;
+  fieldHistoryEvidence.spatialSampling={method:'nearest-source-element',coordinateReference:'native-openfoam-mesh'};
   const update={caseId:c.id,caseName:c.name,region,field,probe:'View '+probe.view,location:loc,t:x,y,visible:true,probePoint:[...probe.point],fieldHistoryEvidence};
   return existing?{...existing,...update}:
     {datasetType:'timeseries',fileName:'3D Probe field history',sourcePath:'derived:'+key,
@@ -935,7 +952,7 @@ async function fwBuildProbeFieldHistory(slot,seq){
 }
 async function fwBuildProfileHistory(slot,seq){
   const q=fwProfileTsSelection(slot);
-  if(!q.caseId||!q.set||!q.field||!q.line)return null;
+  if(!q.caseId||q.set===null||!q.field||!q.line)return null;
   const region=fwProfileTsRegionValue(q.regionToken);
   if(region===null)throw new Error(fwUi(
     'The profile source region is ambiguous. Select a region resolved from the original OpenFOAM case before building.',
