@@ -2264,7 +2264,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   if(!showStreamlines&&!showVectors){r.lineCount=0;r.vectorCount=0;fvRender();return}
   const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvVectorGroup();if(!c||!g){r.lineCount=0;r.vectorCount=0;fvRender();return}
   const vt=fvNearestTime(g.times,time);
-  if(!Number.isFinite(vt)||!Object.is(vt,time)){
+  if(!Number.isFinite(vt)||vt!==time){
     r.lineCount=0;r.vectorCount=0;fvState.vectorValues=null;
     fvState.vectorName='';fvState.vectorTime=NaN;fvState.streamlines=[];
     const warning=document.getElementById('fvVectorMeta');
