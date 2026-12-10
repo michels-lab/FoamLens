@@ -1,3 +1,11 @@
+## 10-dic-2026 — Granada ciencia: exportación HD integrada y Time Series multirregión implementada en QA
+
+**53% → 53% (8/15).** [#446](https://github.com/michels-lab/FoamLens/pull/446) pasó los **10/10 checks aplicables de su SHA exacto**, incluidos Windows/QuickCup y regresiones científicas de PNG; fusionado con squash commit [0b2724d1](https://github.com/michels-lab/FoamLens/commit/0b2724d1a9d987459cd979aeadbc37512b78c4a8). Fotografías HD A/B/C/D/Δ rechazan controles y fuentes vectoriales obsoletas, detectan vectorPending, mantienen procedencia y verifican la identidad del estado después del raster asíncrono; Windows posmerge [48662761879](https://github.com/michels-lab/FoamLens/actions/runs/48662761879) está en cola al corte.
+
+[#447](https://github.com/michels-lab/FoamLens/pull/447) exact `923d0cc0ff5866153537ed4b1cde79599cb7b9d7`: corrección de origen del generador de Time Series de perfiles, separa metal/molde y regiones arbitrarias mediante identidad de fuente original; selectores independientes 1/2, coordenada física sin colisión a 12 dígitos, dimensión/eje/tiempo comprobados, rechazo de fuente ambigua, filtros Data reconocen región de curvas derivadas, registro de ficheros originales y evidencia de coordenada exacta frente a muestreo espacial. Dos suites ejecutaron funciones **originales** del generador/UI/Data en V8 y dieron PASS, con negativos de mezcla de unidades/regiones/ejes/tiempos, identidad y cancelación. CI Ubuntu/Windows y Windows nativo/Setup/Portable en cola; **no fusionado**.
+
+[#445](https://github.com/michels-lab/FoamLens/pull/445) permanece independiente, QuickCup exact PASS y Windows en curso, demás checks en cola; CAD estricto [#386](https://github.com/michels-lab/FoamLens/pull/386)/[#405](https://github.com/michels-lab/FoamLens/pull/405), DPI #149 y validación B14/C14 del dueño pendientes. Última estable **v1.8.27**, sin nueva publicación, sin cambios sobre resultados OpenFOAM originales ni aceptación humana inventada.
+
 ## 2026-12-10 — Granada raíz de Field/HD #443–#446: evidencia y gates
 
 - #443 (head 7a1ad0eff4f68c2b1979601affa922f261de8efe) 6/6 CI SUCCESS incluyendo Windows, squash merge 1374f2b5fa45717e431302e39e29001b44445faa; [CI Windows main](https://github.com/michels-lab/FoamLens/actions/runs/48657583325) SUCCESS. Public v1.8.27 anterior a estas modificaciones.
