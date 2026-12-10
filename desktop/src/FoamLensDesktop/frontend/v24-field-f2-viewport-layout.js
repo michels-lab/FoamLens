@@ -624,11 +624,6 @@ function pvStyles(){
     '#fcViewGrid .pvViewport .fcViewportScene .fcLegend{max-height:calc(100% - 136px);overflow:auto;box-sizing:border-box}',
     '#fcViewGrid .fcViewportCaption .fvLegend,#fcViewGrid .fcViewportCaption .fcLegend,#fcViewGrid .fcViewportCaption .fvRegionScaleDock{min-width:0;max-width:100%;width:100%;box-sizing:border-box}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks,#fcViewGrid .fcViewportCaption .fcLegendTicks{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums;font-size:clamp(10px,1vw,12px)}',
-    // Original CSS truncated scientific numbers, so make the caption grow instead.
-    '#fcViewGrid .fcViewportCaption .fvLegendTicks>span,#fcViewGrid .fcViewportCaption .fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;overflow-wrap:anywhere;line-height:1.45}',
-    '#fcViewGrid .fcViewportCaption .fcLegendTitle,#fcViewGrid .fcViewportCaption .fvLegendTitle,#fcViewGrid .fcViewportCaption .fvRegionLegendLabel{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;line-height:1.45}',
-    '#fcViewGrid .fcViewportCaption .fvPrimaryScale>strong{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}',
-    '#fcViewGrid .fcViewportCaption .fvRegionLegendBounds{flex-wrap:wrap;gap:4px 10px;white-space:normal;overflow:visible;overflow-wrap:anywhere}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:nth-child(2),#fcViewGrid .fcViewportCaption .fcLegendTicks>span:nth-child(2){text-align:center}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:last-child,#fcViewGrid .fcViewportCaption .fcLegendTicks>span:last-child{text-align:right}',
     '#fcViewGrid .pvViewport.pvCompact .fcViewportScene .fvRegionScaleDock{top:110px;bottom:auto;max-height:calc(100% - 125px)}',
