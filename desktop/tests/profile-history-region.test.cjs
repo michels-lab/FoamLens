@@ -60,6 +60,25 @@ async function run(){
  assert.equal(b.fieldHistoryEvidence.region,'mold');
  assert.equal(a.fieldHistoryEvidence.originalProfileSources.length,2);
  assert.equal(a.fieldHistoryEvidence.profileCoordinate,0.5);
+ assert.equal(a.fieldHistoryEvidence.temporalInterpolation,false);
+ assert.equal(a.fieldHistoryEvidence.spatialSampling.exactSourceCoordinateCount,0);
+ assert.equal(a.fieldHistoryEvidence.spatialSampling.nonExactSourceCoordinateCount,2);
+ assert.equal(b.fieldHistoryEvidence.spatialSampling.nonExactSourceCoordinateCount,2);
+ nodes.fwTsProfilePosition1.value='0';
+ const nodeSample=await api.build(1,1);
+ assert.equal(nodeSample.fieldHistoryEvidence.spatialSampling.exactSourceCoordinateCount,2);
+ assert.equal(nodeSample.fieldHistoryEvidence.spatialSampling.nonExactSourceCoordinateCount,0);
+ nodes.fwTsProfilePosition1.value='0.5';
+ const dual=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-dual-timeseries.js'),'utf8');
+ const coreStart=dual.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_START */');
+ const coreEnd=dual.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_END */',coreStart);
+ assert.ok(coreStart>=0&&coreEnd>coreStart);
+ const scientificEvidence=new Function(dual.slice(coreStart,coreEnd)+';return tsdSourceEvidence;')([a],a.field.canonical);
+ assert.equal(scientificEvidence.missingSource,false,
+  'Derived histories with original profile file references are NOT missing source evidence');
+ assert.equal(scientificEvidence.sources.length,2);
+ assert.ok(scientificEvidence.sources.every(p=>p.includes('/metal/')));
+
  assert.equal(a.field.unit,'K');assert.equal(b.field.unit,'°C');
  nodes.fwTsProfilePosition1.value='0.500000000001';
  const nearby=await api.build(1,1);
