@@ -75,7 +75,12 @@ assert.strictEqual(api.fcViewSourceMap('Δ'),null,'Difference field is not indep
     associationEnd=source.indexOf('function fcCurrentFieldStorage(',associationStart);
   assert(associationStart>=0&&associationEnd>associationStart,
     'Original per-view source association helper must be independently testable');
-  const helper=source.slice(associationStart,associationEnd)+source.slice(helperStart,helperEnd);
+  const vectorStart=source.indexOf('function fcVectorFor(c,region,name){'),
+    vectorEnd=source.indexOf('// A C/D frame',vectorStart);
+  assert(vectorStart>=0&&vectorEnd>vectorStart,
+    'Isolated B selector must execute the original B vector source owner');
+  const helper=source.slice(associationStart,associationEnd)+
+    source.slice(vectorStart,vectorEnd)+source.slice(helperStart,helperEnd);
   const ready=c=>!!c?.ready,regions=c=>c?.ready?c.regions:[],
     fieldGroups=(c,r)=>c?.groups?.[r]||[],
     meshes=c=>(c?.regions||[]).map(region=>({region,complete:true})),
@@ -541,10 +546,15 @@ for(const fragment of [
   assert(associationSourceStart>=0&&associationSourceEnd>associationSourceStart,
     'Original physical source association helper must be available to all isolated selector tests');
   const associationSource=source.slice(associationSourceStart,associationSourceEnd);
+  const vectorStart=source.indexOf('function fcVectorFor(c,region,name){'),
+    vectorEnd=source.indexOf('// A C/D frame',vectorStart);
+  assert(vectorStart>=0&&vectorEnd>vectorStart,
+    'Repeated B selector exercise must load the same original vector owner');
+  const vectorSource=source.slice(vectorStart,vectorEnd);
   const bRefresh=new Function('cases','document','fvCaseViewAvailable',
     'fcCase','fvReadyRegions','fvMeshes','fvFieldGroups','fcUi','fcEsc',
     'fvAssociationLabel','fvFieldComponents','fcUpdateLabels','fcScheduleToolbarSync',
-    associationSource+source.slice(helperStart,helperEnd)+bSource+';return fcRefreshSelectors;')(
+    associationSource+vectorSource+source.slice(helperStart,helperEnd)+bSource+';return fcRefreshSelectors;')(
     bCases,bDocument,()=>true,
     ()=>bCases.find(c=>String(c.id)===bControls.fcCase.value),
     c=>c?.regions||[],c=>(c?.regions||[]).map(region=>({region,complete:true})),
@@ -617,7 +627,7 @@ for(const fragment of [
   const factory=new Function('cases','fcExtraDom','fvCaseViewAvailable','fcEsc',
     'document','fcExtraCase','fvReadyRegions','fcUi','fvFieldGroups',
     'fvAssociationLabel','fvFieldComponents','fcExtraUpdateLabel','fcScheduleToolbarSync',
-    associationSource+source.slice(start,end)+';return{fcExtraRefreshSelectors,fcExtraSetOptionMarkup};');
+    associationSource+source.slice(source.indexOf('function fcVectorFor(c,region,name){'),source.indexOf('// A C/D frame',source.indexOf('function fcVectorFor(c,region,name){')))+source.slice(start,end)+';return{fcExtraRefreshSelectors,fcExtraSetOptionMarkup};');
   const api=factory(cases,(id,suffix)=>id===3?selects[suffix]:null,()=>true,
     String,doc,()=>cases.find(c=>String(c.id)===selects.Case.value),
     c=>c?.regions||[],en=>en,(c,region)=>c?.groups?.[region]||[],
@@ -890,6 +900,7 @@ for(const fragment of [
     fcLoadSynchronizedData:(c,g,region,target)=>cPending.get(target).promise,
     fcExtraUpload:(state,data)=>{cUploads++;state.mesh=data.mesh},
     fcExtraUpdateLabel:()=>{},fcPhysicalMenu:()=>{},
+    fcExtraUpdateVectors:async()=>{},
     fcPhysicalLoad:async()=>{},fcExtraRender:()=>{},fcSyncText:()=> 'exact'
   };
   const loadC=create(source.slice(cStart,cEnd),'fcExtraRefreshFrame',cDeps);

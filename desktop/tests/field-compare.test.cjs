@@ -1061,9 +1061,328 @@ test('atomic staged multiregion source frames never clear a visible viewport dur
     'Linked playback must preserve the last complete B canvas while loading');
 });
 
+test('View B vector source follows its own original case and rejects ambiguous cell vectors',()=>{
+  const begin=source.indexOf('function fcVectorFor(c,region,name){'),
+    end=source.indexOf('// A C/D frame',begin);
+  assert(begin>0&&end>begin,'Original View B vector source owner must remain discoverable');
+  const caseA={id:'A'},caseB={id:'B'},caseEmpty={id:'empty'};
+  const groups={A:[{name:'U',kind:'vector',storage:'volume'}],
+    B:[{name:'W',kind:'vector',storage:'volume'},{name:'Q',kind:'vector',storage:'volume'}],
+    empty:[]};
+  const select={value:'',disabled:false,innerHTML:''};
+  const primary={value:'U'},nodes={fcVector:select,fvVector:primary};
+  const sourceCode=source.slice(begin,end)+';return {fcVectorFor,fcRefreshVectorSource}';
+  const api=new Function('fvFieldGroups','document','fcUi','fcEsc','fcExtraSetOptionMarkup',sourceCode)(
+    c=>groups[c?.id]||[],
+    {getElementById:id=>nodes[id]||null},en=>en,String,
+    (node,markup)=>{node.innerHTML=markup;
+      const values=[...markup.matchAll(/<option value="([^"]*)"/g)].map(m=>m[1]);
+      if(!values.includes(node.value))node.value=values[0]||''
+    });
+  api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'W','B must pick its own case vector when A U does not exist');
+  assert.equal(primary.value,'U','B source selection must not modify A');
+  select.value='Q';api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'Q','B own vector choice survives refresh and frame update');
+  assert.equal(api.fcVectorFor(caseB,'metal','Q'),groups.B[1]);
+  groups.B.push({...groups.B[0]});
+  api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'Q','Ambiguous W must not displace valid independent Q');
+  assert.strictEqual(api.fcVectorFor(caseB,'metal','W'),null,
+    'Duplicate original cell vector arrays are not first-wins');
+  api.fcRefreshVectorSource(caseEmpty,'metal');
+  assert.equal(select.disabled,true,'No vector source must be a disabled, honest control');
+  assert.equal(select.value,'');
+  api.fcRefreshVectorSource(caseA,'metal');
+  assert.equal(select.value,'U','B can explicitly choose U when it exists in its own case');
+  const loader=source.slice(source.indexOf('async function fcUpdateVectors('),
+    source.indexOf('function fcSameQuantity('));
+  assert(loader.includes("document.getElementById('fcVector')?.value"),
+    'View B arrows and streamlines must NOT read A fvVector source');
+  assert(loader.includes('vectorRequest!==fcState.vectorLoadSeq'),
+    'Out-of-order vector responses on one physical timestep must be discarded');
+  assert(source.includes('id="fcVector"')&&source.includes("getElementById('fcVector').addEventListener('change'"),
+    'The original field comparison workspace must expose and wire the B selector');
+});
+test('original Field A/B vector converter refuses null, booleans, gaps and nonfinite components',()=>{
+  const fieldSource=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','v14-field-view.js'),'utf8');
+  const begin=fieldSource.indexOf('function fvVectorPhysicalComponent('),
+    end=fieldSource.indexOf('function fvBuildLineBuffers(',begin);
+  assert(begin>0&&end>begin,'Real original vector parser must expose its strict owner');
+  const vectors=new Function(fieldSource.slice(begin,end)+';return fvVectorArray')();
+  const make=uniformValue=>({supported:true,kind:'vector',uniform:true,uniformValue});
+  assert.deepStrictEqual(vectors(make([0,0,0]),2),[[0,0,0],[0,0,0]],
+    'A measured U=(0,0,0) is valid and must not be omitted');
+  assert.deepStrictEqual(vectors(make(['1e-2','-.5','3']),1),[[.01,-.5,3]]);
+  assert.deepStrictEqual(vectors(make(new Float64Array([1,2,3])),1),[[1,2,3]],
+    'Native typed vector components remain supported');
+  assert.strictEqual(vectors({supported:true,kind:'vector',values:['123']},1),null,
+    'A scalar string cannot be treated as a three-component vector');
+  assert.deepStrictEqual(vectors({supported:true,kind:'vector',
+    values:[new Float64Array([4,5,6])]},1),[[4,5,6]]);
+  for(const gap of [null,undefined,false,true,'','   ',NaN,Infinity,-Infinity,{},'Infinity','0x20']){
+    assert.strictEqual(vectors(make([gap,0,1]),1),null,
+      'Missing or non-decimal original vector component cannot become physical 0: '+String(gap));
+    assert.strictEqual(vectors({supported:true,kind:'vector',uniform:false,
+      values:[[0,gap,1]]},1),null,
+      'Nonuniform original vector component cannot become 0: '+String(gap))
+  }
+  assert.deepStrictEqual(vectors({supported:true,kind:'vector',values:[[0,1,2]]},1),[[0,1,2]]);
+  assert.strictEqual(vectors(make([1,2]),2),null,
+    'Incomplete uniform vector is not an original three-dimensional velocity');
+  assert.strictEqual(vectors(make([1,2,3]),-1),null,
+    'Impossible negative cell inventory may not allocate repeated vectors');
+});
+async function testSynchronizedVectorInterpolationIntegrity(){
+  const begin=source.indexOf('async function fcLoadSynchronizedVectors('),
+    end=source.indexOf('async function fcUpdateVectors(',begin);
+  assert(begin>0&&end>begin,'Original B interpolated-vector owner must exist');
+  let weight=.5,parts={0:[[1,1,1]],1:[[3,3,3]]};
+  const physical=raw=>{
+    if(typeof raw==='number')return Number.isFinite(raw)?raw:NaN;
+    if(typeof raw!=='string'||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))return NaN;
+    const n=Number(raw);return Number.isFinite(n)?n:NaN;
+  };
+  const load=new Function('fcMode','fcResolveTime','fcLoadVectorAtTime','fcPhysicalNumber',
+    source.slice(begin,end)+';return fcLoadSynchronizedVectors;')(
+    ()=> 'interpolate',
+    ()=>({ok:true,interpolated:true,lowerTime:0,upperTime:1,weight}),
+    async(c,g,r,t)=>({ok:true,vectors:parts[t]}),
+    physical);
+  const valid=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+  assert(valid.ok);assert.deepStrictEqual(valid.vectors,[[2,2,2]]);
+  for(const invalid of [null,NaN,Infinity,-.1,1.1,'']){
+    weight=invalid;
+    assert.equal((await load({}, {times:[0,1]},'metal',.5,{cellCount:1})).ok,false,
+      'An unknown or out-of-bracket interpolation weight may not become 0');
+  }
+  weight=.5;
+  for(const bad of [null,undefined,NaN,false,'']){
+    parts[0]=[[bad,1,1]];
+    const invalid=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+    assert.equal(invalid.ok,false,'Vector interpolation must fail on missing physical component');
+    assert.equal(invalid.reason,'vector-component-unavailable')
+  }
+  parts={0:[[1e308,0,0]],1:[[-1e308,0,0]]};
+  const overflow=await load({}, {times:[0,1]},'metal',.5,{cellCount:1});
+  assert.equal(overflow.ok,false,'Overflow must not produce Infinity velocity');
+  assert.equal(overflow.reason,'vector-interpolation-overflow');
+}
+testSynchronizedVectorInterpolationIntegrity()
+  .then(()=>console.log('Original vector interpolation physical-value integrity PASS'))
+  .catch(error=>{console.error(error);process.exitCode=1});
+
+
+test('original C/D vector rendering and source selectors belong to independent viewports',()=>{
+ const extra=source.slice(source.indexOf('function fcExtraAdd(){'),
+   source.indexOf('// Granada Field G6:',source.indexOf('function fcExtraAdd(){')));
+ const render=source.slice(source.indexOf('function fcExtraRender('),
+   source.indexOf('function fcExtraUpload(',source.indexOf('function fcExtraRender(')));
+ const refresh=source.slice(source.indexOf('function fcExtraRefreshSelectors('),
+   source.indexOf('function fcExtraVectorVisibility(',source.indexOf('function fcExtraRefreshSelectors(')));
+ const frame=source.slice(source.indexOf('async function fcExtraRefreshFrame('),
+   source.indexOf('async function fcRefreshExtras('));
+ assert(extra.includes("id+'Vector\"")&&extra.includes("id+'Vectors\"")&&extra.includes("id+'Streamlines\""),
+  'C/D must expose their own case-bound vector source and independent overlay toggles');
+ assert(extra.includes("fcExtraDom(id,'Vector').addEventListener('change'"),
+  'C/D vector source selection must trigger its own active load');
+ assert(refresh.includes("fcRefreshVectorSource(selected,regionSel.value||'','fcExtra'+state.id+'Vector')"),
+  'C/D source selectors must refresh from original selected case and region');
+ assert(render.includes("if(visual.vectors)fvBindDraw(r,r.vectorPos"),
+  'C/D actual WebGL renderer must draw glyphs, not merely fill nonexistent buffers');
+ assert(render.includes("if(visual.streamlines)fvBindDraw(r,r.linePos"),
+  'C/D actual WebGL renderer must draw streamlines');
+ assert(frame.includes("await fcExtraUpdateVectors(state,target,seq);if(seq!==state.seq)return;"),
+  'C/D atomic measured frame must include selected vector overlay before visible commit');
+});
+async function testOriginalIndependentExtraVectorRace(){
+  const clockStart=source.indexOf('function fcVectorClockForView('),
+    clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
+  assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
+  const clockSource=source.slice(clockStart,clockEnd);
+  const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
+ const begin=source.indexOf('function fcExtraVectorVisibility('),
+   end=source.indexOf('function fcExtraInvalidateFrame(',begin);
+ assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
+ let hashBuilds=0;
+ const events=[],pending=new Map(),nodes={
+   fcExtra3Vector:{value:'W'},fcExtra3VectorRow:{hidden:true},
+   fcExtra4Vector:{value:'V'},fcExtra4VectorRow:{hidden:true}
+ };
+ const states=[3,4].map(id=>({id,seq:20,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},
+   mesh:{cellCount:1,boundsMin:[0,0,0],boundsMax:[1,1,1],cellCenters:[0,0,0]},
+   renderer:{gl:{DYNAMIC_DRAW:1},vectorCount:0,lineCount:0},
+   spatialHash:{},streamlines:[]}));
+ let visual={vectors:true,streamlines:false};
+ const load=new Function('fcPhysicalNumber','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
+   'fcExtraRegion','fcVectorFor','fcLoadSynchronizedVectors','fcMode','fcUi',
+   'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
+   'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
+   'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
+   'fvFiniteRange','fvBuildLineBuffers','fvBuildSpatialHash',
+   clockSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
+     physicalNumber,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
+     state=>events.push(['draw',state.id,state.vectorSource]),
+     state=>({id:'case'+state.id}),
+     state=>state.id===3?'metal':'mold',
+     (c,region,name)=>({name,region}),
+     (c,g,r)=>new Promise(resolve=>pending.set(c.id+':'+g.name,resolve)),
+     ()=>'exact',(en)=>en,{getElementById:()=>null},
+     ()=>1,()=>1,()=>'magnitude',()=>null,
+     (m,v)=>{if(v[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[v[0][0],0,0],colors:[0,0,0]}},
+     (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
+     ()=>[],()=>null,()=>[],()=>true,()=>({valid:false}),
+     ()=>({positions:[],colors:[]}),()=>{hashBuilds++;return {originalMeshIndex:hashBuilds}});
+ // View C and D must not block one another or borrow A/B fields.
+ const c=load(states[0],20,20),d=load(states[1],20,20);
+ assert(pending.has('case3:W'));assert(pending.has('case4:V'));
+ pending.get('case4:V')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});await d;
+ nodes.fcExtra3Vector.value='Q';
+ const cNew=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});await cNew;
+ pending.get('case3:W')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});await c;
+ assert.deepStrictEqual(states.map(s=>s.vectorSource),['Q','V']);
+ assert.deepStrictEqual(states.map(s=>s.vectorValues[0][0]),[2,4]);
+ assert.deepStrictEqual(events.filter(x=>x[0]==='draw').map(x=>x.slice(1)),[[4,'V'],[3,'Q']],
+   'A late C original field cannot replace the newer Q on the same physical time');
+ assert.equal(nodes.fcExtra3VectorRow.hidden,false);
+ assert.equal(hashBuilds,0,'Cell hash must not build for glyph-only C/D vector displays');
+ // The mesh hash is a derivative of the ORIGINAL C mesh. Build it lazily
+ // for streamlines, reuse it across vector frames, replace on mesh change.
+ const dHashBefore=states[1].spatialHash;
+ visual={vectors:false,streamlines:true};
+ const firstLines=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
+ await firstLines;
+ assert.equal(hashBuilds,1,'First C streamline owns exactly one spatial index');
+ const again=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[3,0,0]],sync:{ok:true,time:20}});
+ await again;
+ assert.equal(hashBuilds,1,'C must reuse original mesh index on unchanged physical mesh');
+ states[0].mesh={cellCount:1,boundsMin:[0,0,0],boundsMax:[2,2,2],cellCenters:[0,0,0]};
+ const newMesh=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});
+ await newMesh;
+ assert.equal(hashBuilds,2,'Different OpenFOAM mesh requires a distinct streamline index');
+ assert.equal(states[1].spatialHash,dHashBefore,'D must never borrow C streamline spatial index');
+ visual={vectors:false,streamlines:false};
+ await load(states[0],20,20);
+ assert.equal(states[0].renderer.vectorCount,0);
+ assert.equal(states[0].renderer.lineCount,0);
+ assert.equal(states[0].vectorValues,null);
+ assert.equal(nodes.fcExtra3VectorRow.hidden,true,
+   'C controls must stay contextual when vector overlays are inactive');
+ // A malformed OPTIONAL derived vector may not erase a correctly loaded scalar
+ // field (or its physical time) from C/D: the renderer remains exportable.
+ visual={vectors:true,streamlines:false};
+ const scalarMesh=states[0].mesh;states[0].fieldValues=[273.15];states[0].time=20;
+ const badOverlay=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[-123,0,0]],sync:{ok:true,time:20}});
+ await badOverlay;
+ assert.equal(states[0].mesh,scalarMesh);
+ assert.deepStrictEqual(states[0].fieldValues,[273.15]);
+ assert.equal(states[0].time,20);
+ assert.equal(states[0].renderer.vectorCount,0);
+ assert.equal(states[0].renderer.lineCount,0);
+ assert(states[0].vectorIssue.includes('invalid glyph geometry'),
+   'C must report the unavailable overlay without inventing or clearing scalar physics');
+}
+testOriginalIndependentExtraVectorRace().then(
+  ()=>console.log('Original C/D vector-source independent async race PASS')
+).catch(error=>{console.error(error);process.exitCode=1});
+
 console.log('FoamLens 3D difference field regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
 
 assert(source.includes('function fcComposeViewport('),'Multi-view scene/caption ownership missing');
 assert(source.includes('.fcStatsCells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))'),
   'Comparison scientific statistics must be legible in narrow viewports');
+
+async function testRealViewBVectorSourceRace(){
+  const clockStart=source.indexOf('function fcVectorClockForView('),
+    clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
+  assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
+  const clockSource=source.slice(clockStart,clockEnd);
+  const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
+  // Execute the real B source async controller against two independently
+  // completing original OpenFOAM vector loads. No clock or mesh data fabricated
+  // beyond a minimal fixture; no source array is ever mutated.
+  const begin=source.indexOf('async function fcUpdateVectors('),
+    end=source.indexOf('function fcSameQuantity()',begin);
+  assert(begin>=0&&end>begin,'Original B vector loader source missing');
+  let selected='U',visual={vectors:true,streamlines:false};
+  const requested=new Map(),uploads=[],rendered=[];
+  const state={seq:7,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},mesh:{cellCount:1},
+    renderer:{gl:{DYNAMIC_DRAW:9},vectorCount:0,lineCount:0}};
+  const load=new Function('fcPhysicalNumber','fcState','fcVisualFor','fcCase','fcRegion','document',
+    'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
+    'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
+    'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender','fcUi',
+    clockSource+source.slice(begin,end)+';return fcUpdateVectors')(
+      physicalNumber,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
+      {getElementById:id=>id==='fcVector'?{value:selected}:null},
+      (c,region,name)=>({name}),
+      (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
+      ()=> 'exact',()=>1,()=>1,()=> 'magnitude',()=>null,
+      (mesh,vectors)=>{if(vectors[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[vectors[0][0],0,0],colors:[0,0,0]}},
+      (r,key,data)=>uploads.push({key,data:[...data]}),
+      ()=>rendered.push(state.vectorSource),en=>en);
+  const oldRequest=load(20,7);
+  selected='W';
+  const newRequest=load(20,7);
+  requested.get('W')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
+  await newRequest;
+  requested.get('U')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});
+  await oldRequest;
+  assert.equal(state.vectorSource,'W',
+    'Late U from the same time cannot overwrite newly selected B vector W');
+  assert.deepStrictEqual(state.vectorValues,[[2,0,0]]);
+  assert.deepStrictEqual(rendered,['W']);
+  assert.deepStrictEqual(uploads.filter(x=>x.key==='vectorPos')
+    .map(x=>x.data[0]),[2],'GPU uploads must contain ONLY latest B source');
+  // Switching off vectors while an older read is in flight also supersedes it.
+  visual={vectors:true,streamlines:false};
+  selected='U';const stale=load(20,7);
+  visual={vectors:false,streamlines:false};
+  await load(20,7);
+  requested.get('U')({ok:true,vectors:[[3,0,0]],sync:{ok:true,time:20}});await stale;
+  assert.equal(state.renderer.vectorCount,0);
+  assert.equal(state.renderer.lineCount,0);
+  assert.equal(state.vectorValues,null,
+    'Disabled overlays cannot restore a late field into hidden B');
+  // An OpenFOAM vector saved at a *nearby* physical frame may not be
+  // silently painted over scalar T at 20 s, even in nearest mode.
+  visual={vectors:true,streamlines:false};selected='Q';
+  const wrongTime=load(20,7);
+  requested.get('Q')({ok:true,vectors:[[99,0,0]],
+    sync:{ok:true,time:20+1e-12,exact:true}});
+  await wrongTime;
+  assert.equal(state.vectorValues,null,
+    'Vector values from a nearby but different physical time must not render');
+  assert.equal(state.renderer.vectorCount,0);
+  const clock=new Function('fcPhysicalNumber',
+    clockSource+';return {choose:fcVectorClockForView,match:fcVectorClockMatches}')(
+    physicalNumber);
+  assert.deepStrictEqual(clock.choose({sync:{ok:true,time:20,interpolated:false}}),
+    {ok:true,time:20,mode:'exact'});
+  assert.deepStrictEqual(clock.choose({sync:{ok:true,time:20.5,interpolated:true}}),
+    {ok:true,time:20.5,mode:'interpolate'});
+  assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20+1e-12}),false);
+  assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20}),true);
+  // Optional vector glyph failures must not discard B's original scalar T.
+  const originalMesh=state.mesh;state.fieldValues=[400];state.time=20;
+  selected='F';const corruptedOverlay=load(20,7);
+  requested.get('F')({ok:true,vectors:[[-123,0,0]],sync:{ok:true,time:20}});
+  await corruptedOverlay;
+  assert.equal(state.mesh,originalMesh);
+  assert.deepStrictEqual(state.fieldValues,[400]);
+  assert.equal(state.time,20);
+  assert.equal(state.renderer.vectorCount,0);
+  assert(state.vectorIssue.includes('invalid glyph geometry'));
+  assert.equal(clock.match({sync:{ok:true,time:0}},{ok:true,time:-0}),true,
+    'IEEE-754 sign of physical zero must not hide a real OpenFOAM t=0 vector');
+
+}
+testRealViewBVectorSourceRace()
+  .then(()=>console.log('Original View B async vector race and disabled overlay regressions PASS'))
+  .catch(error=>{console.error(error);process.exitCode=1});
