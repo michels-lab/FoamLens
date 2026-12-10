@@ -1996,6 +1996,7 @@ async function fcUpdateVectors(targetTime,seq){
   const vectorRequest=++fcState.vectorLoadSeq;
   fcState.vectorPending=false;
   const visual=fcVisualFor(fcState,'fcView2'),showV=visual.vectors,showS=visual.streamlines;
+  if(typeof fcVectorControlVisibility==='function')fcVectorControlVisibility(fcState,'fcView2');
   fcState.vectorIssue='';
   try{
   if(!showV&&!showS){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
