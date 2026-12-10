@@ -538,11 +538,31 @@ function fcVisualFor(state,prefix='fcView2'){
   return state.visual
 }
 
+function fcVectorPatchChoices(prefix,mesh){
+ const select=document.getElementById(prefix+'SeedPatch');if(!select)return;
+ const raw=(mesh?.boundaryPatches||[]).filter(p=>!fvIsProcessorPatch(p)),
+   named=raw.map(p=>String(p.name||p.sourceName||'')),counts=new Map();
+ for(const name of named)counts.set(name,(counts.get(name)||0)+1);
+ const names=named.filter(name=>name&&counts.get(name)===1),signature=JSON.stringify(names);
+ if(select._fcPatchMesh===mesh&&select._fcPatchSignature===signature)return;
+ const previous=select.value||'',available=names.includes(previous),
+   markup=names.map(name=>'<option value="'+fcEsc(name)+'">'+fcEsc(name)+'</option>').join('');
+ select.innerHTML=markup||'<option value="">'+fcUi('No boundary patches','Sin parches de frontera')+'</option>';
+ if(available)select.value=previous;
+ else if(previous){
+   // Never silently reinterpret old region's selected boundary as new first patch.
+   select.insertAdjacentHTML?.('afterbegin','<option value="">'+fcUi('Choose a boundary patch','Selecciona un parche de frontera')+'</option>');
+   select.value=''
+ }else select.value=names[0]||'';
+ select.disabled=!names.length;
+ select._fcPatchMesh=mesh;select._fcPatchSignature=signature
+}
 function fcVectorSettings(prefix,mesh){
  // In independent-view mode, no glyph resolution or seed can be borrowed
  // from A's DOM. Linked views deliberately honor A's controls.
- const independent=!fcVisualsSynced(),
-  read=(suffix,shared,fallback)=>document.getElementById(independent?prefix+suffix:shared)?.value??fallback,
+ const independent=!fcVisualsSynced();
+ if(independent)fcVectorPatchChoices(prefix,mesh);
+ const read=(suffix,shared,fallback)=>document.getElementById(independent?prefix+suffix:shared)?.value??fallback,
   bounded=(suffix,shared,fallback,min,max)=>{
    const v=Number(read(suffix,shared,fallback));return Math.max(min,Math.min(max,Number.isFinite(v)?v:fallback))
   },
@@ -553,20 +573,21 @@ function fcVectorSettings(prefix,mesh){
   lengthMode=independent?(String(read('VectorLengthMode','fvVectorLengthMode','magnitude'))==='normalized'?'normalized':'magnitude'):(typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude'),
   roi=independent?null:(typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null),
   originalMode=String(read('SeedMode','fvSeedMode','plane')),
-  mode=['plane','line','box',...(independent?[]:['patch'])].includes(originalMode)?originalMode:'plane',
+  mode=['plane','line','box','patch'].includes(originalMode)?originalMode:'plane',
   originalAxis=String(read('SeedAxis','fvSeedAxis','x')),axis=['x','y','z'].includes(originalAxis)?originalAxis:'x',
   originalDirection=String(read('StreamDirection','fvStreamDirection','both')),
   direction=['forward','backward','both'].includes(originalDirection)?originalDirection:'both',
   count=Math.round(bounded('SeedCount','fvSeedCount',16,1,400)),
   position=bounded('SeedPosition','fvSeedPosition',.5,0,1),
-  patch=independent?'':String(read('SeedPatch','fvSeedPatch','')),
+  patch=String(read('SeedPatch','fvSeedPatch','')),
   diag=Math.hypot(...[0,1,2].map(a=>Number(mesh?.boundsMax?.[a])-Number(mesh?.boundsMin?.[a])))||1,
   step=diag*bounded('StreamStepPct','fvStreamStepPct',.45,.05,5)/100,
   maxSteps=Math.round(bounded('StreamMaxSteps','fvStreamMaxSteps',300,10,5000)),
   maxLength=diag*bounded('StreamMaxLengthPct','fvStreamMaxLengthPct',200,1,1000)/100;
+ if(independent&&mode==='patch'&&!patch)throw Error(fcUi('Select an original boundary patch for this viewport','Selecciona un parche original de frontera para esta vista'));
  return {target,scale,lengthMode,roi,mode,axis,direction,count,position,patch,step,maxSteps,maxLength}
 }
-const fcVectorSettingIds=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis','SeedCount','SeedPosition','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'];
+const fcVectorSettingIds=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis','SeedCount','SeedPosition','SeedPatch','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'];
 function fcVectorSettingsMarkup(prefix){
  const select=(suffix,items)=>'<select id="'+prefix+suffix+'">'+items.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select>',
   num=(suffix,value,min,max,step)=>'<input id="'+prefix+suffix+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'">',
@@ -575,9 +596,10 @@ function fcVectorSettingsMarkup(prefix){
  '<div class="row2">'+field('VectorResolution','Glyph density','Densidad de flechas',select('VectorResolution',[['adaptive','Adaptive'],['150','150'],['300','300'],['600','600'],['1200','1200']]))+
  field('VectorScale','Glyph scale','Escala de flechas',num('VectorScale',1,.35,3,.05))+'</div>'+
  '<div class="row2">'+field('VectorLengthMode','Arrow length','Longitud de flecha',select('VectorLengthMode',[['magnitude','Magnitude'],['normalized','Normalized']]))+
- field('SeedMode','Seed geometry','Geometría de semillas',select('SeedMode',[['plane','Plane'],['line','Line'],['box','Box']]))+'</div>'+
+ field('SeedMode','Seed geometry','Geometría de semillas',select('SeedMode',[['plane','Plane'],['line','Line'],['box','Box'],['patch','Boundary patch / Parche']]))+'</div>'+
  '<div class="row2">'+field('SeedAxis','Seed axis','Eje de semillas',select('SeedAxis',[['x','X'],['y','Y'],['z','Z']]))+
  field('SeedCount','Seed count','Cantidad de semillas',num('SeedCount',16,1,400,1))+'</div>'+
+ '<div class="field hidden" id="'+prefix+'SeedPatchField"><label for="'+prefix+'SeedPatch">'+fcUi('Original boundary patch','Parche original de frontera')+'</label><select id="'+prefix+'SeedPatch"><option value="">—</option></select></div>'+
  '<div class="row2">'+field('SeedPosition','Seed position (0–1)','Posición de semillas (0–1)',num('SeedPosition',.5,0,1,.05))+
  field('StreamDirection','Integration direction','Dirección de integración',select('StreamDirection',[['both','Both'],['forward','Forward'],['backward','Backward']]))+'</div>'+
  '<div class="row2">'+field('StreamStepPct','Step (% diagonal)','Paso (% diagonal)',num('StreamStepPct',.45,.05,5,.05))+
@@ -590,6 +612,10 @@ function fcVectorControlVisibility(state,prefix){
  if(row){row.hidden=!active;row.classList?.toggle('hidden',!active)}
  const settings=document.getElementById(prefix+'VectorSettings');
  if(settings){const hide=!active||fcVisualsSynced();settings.hidden=hide;settings.classList?.toggle('hidden',hide)}
+ const patchRow=document.getElementById(prefix+'SeedPatchField');
+ if(patchRow){const hide=!active||fcVisualsSynced()||
+   document.getElementById(prefix+'SeedMode')?.value!=='patch';
+   patchRow.hidden=hide;patchRow.classList?.toggle('hidden',hide)}
 }
 function fcSyncVisualUi(){
   const independent=!fcVisualsSynced();document.getElementById('fcView2Visuals')?.classList.toggle('hidden',!independent);fcVectorControlVisibility(fcState,'fcView2');for(const state of fcExtraViews){fcExtraDom(state.id,'Visuals')?.classList.toggle('hidden',!independent);fcExtraVectorVisibility(state)}
