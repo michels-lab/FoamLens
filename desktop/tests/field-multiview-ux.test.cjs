@@ -627,7 +627,7 @@ for(const fragment of [
   const factory=new Function('cases','fcExtraDom','fvCaseViewAvailable','fcEsc',
     'document','fcExtraCase','fvReadyRegions','fcUi','fvFieldGroups',
     'fvAssociationLabel','fvFieldComponents','fcExtraUpdateLabel','fcScheduleToolbarSync',
-    associationSource+source.slice(start,end)+';return{fcExtraRefreshSelectors,fcExtraSetOptionMarkup};');
+    associationSource+source.slice(source.indexOf('function fcVectorFor(c,region,name){'),source.indexOf('// A C/D frame',source.indexOf('function fcVectorFor(c,region,name){')))+source.slice(start,end)+';return{fcExtraRefreshSelectors,fcExtraSetOptionMarkup};');
   const api=factory(cases,(id,suffix)=>id===3?selects[suffix]:null,()=>true,
     String,doc,()=>cases.find(c=>String(c.id)===selects.Case.value),
     c=>c?.regions||[],en=>en,(c,region)=>c?.groups?.[region]||[],
