@@ -47,6 +47,14 @@ async function run(){
  assert.equal(api.region(rows[4]),null);
  assert.equal(api.region({...rows[0],sourcePath:'/B14/metal/mold/postProcessing/set/0/line.xy'}),null,
   'Path mentioning two original regions cannot pass by first-match ordering');
+ // Native Windows OpenFOAM import uses ONE backslash between path components;
+ // a regex matching only doubled backslashes incorrectly discarded metal/mold.
+ assert.equal(api.region({...rows[0],sourcePath:'B14\\metal\\postProcessing\\set\\0\\line.xy'}),'metal',
+   'Single Windows separators must preserve original metal region');
+ assert.equal(api.region({...rows[2],sourcePath:'B14\\mold\\postProcessing\\set\\0\\line.xy'}),'mold',
+   'Single Windows separators must preserve original mold region');
+ assert.equal(api.region({...rows[0],sourcePath:'B14\\metal\\mold\\postProcessing\\0\\line.xy'}),null,
+   'Windows paths with both physical regions must remain ambiguous');
  assert.equal(api.region({...rows[0],region:'ghost'}),null,
   'Explicit claimed region absent from real case discovery must fail closed');
  assert.equal(api.decode(api.token('mold|"b"')),'mold|"b"');
