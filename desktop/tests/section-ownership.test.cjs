@@ -348,9 +348,13 @@ test('Data field histories reject false OpenFOAM t=0 in Probe, statistics and sp
   assert.deepStrictEqual(actual.times([null,'',false,undefined,NaN,'bad','0',9.8,'9.8',3,3]),[0,3,9.8],
     'Missing, duplicate and malformed physical timestamps must never add fictitious chart points');
   const runtime=new Function('window',field.slice(begin,end)+';return fwPhysicalTimes;')({
+    FoamLensRegionScene:{physicalTime:v=>v==='4.2'?4.2:NaN}});
+  assert.deepStrictEqual(runtime(['bad','4.2',null]),[4.2],
+    'Data must consume the same public OpenFOAM physical-time resolver for valid decimal labels');
+  const invalidAlias=new Function('window',field.slice(begin,end)+';return fwPhysicalTimes;')({
     FoamLensRegionScene:{physicalTime:v=>v==='valid'?4.2:NaN}});
-  assert.deepStrictEqual(runtime(['bad','valid',null]),[4.2],
-    'Data must consume the same public OpenFOAM physical-time resolver as Field when available');
+  assert.deepStrictEqual(invalidAlias(['valid']),[],
+    'A resolver must not turn a non-decimal synthetic source label into a measured OpenFOAM time');
   const occurrences=field.split('fwPhysicalTimes(group.times)').length-1;
   assert.equal(occurrences,2,'Probe histories and overall 3D field time series must both use strict time validation');
   assert(field.includes('Number.isFinite(fwPhysicalTime(s.profileTime))'),
