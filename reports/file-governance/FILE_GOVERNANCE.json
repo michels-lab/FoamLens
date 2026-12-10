@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "66b34a7a597fdf4c80b797e76b38aa186b8837c6b6969ffc3584200760dd9ac0",
-  "evidence_fingerprint": "89971bcc751d2e37099d5a02386c77499079308514cf54b7d35225612a0e2ed5",
+  "inventory_fingerprint": "86dd0c404ab7cee54e536df9860417f6a524dca0620b4abd8b8f4bb9e27d8b96",
+  "evidence_fingerprint": "faffcb0c839b440dcfb6530501edcb2e69b51515e56300311747369f6c3cbd6b",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -967,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d1fd8b97f15272cf23127dad2cd3384f418efc30"
+      "blob": "7ba6e26404599180830b8643f0e4a1474a1979d5"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-energy-audit.js",
@@ -1051,7 +1051,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8e1cdef791cc7254a0097aab4672c3def1d8dc40"
+      "blob": "0ffdbac4c7019acfccc18fcee505fd897afd993a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js",
@@ -1681,7 +1681,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c5cc5c1c7fbc69c7af98493f71c1e4760931288f"
+      "blob": "3a85af79bf7f9057759cf31a71d910e4bc879608"
     },
     {
       "path": "desktop/tests/field-view.test.cjs",
@@ -2045,7 +2045,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "721085b1179833cfc5c79cd1c19ea6ec126bb2c1"
+      "blob": "4e529e02757cf4d6cc4ee0fb20439c0d446f4ff6"
     },
     {
       "path": "desktop/tests/session-persistence.test.cjs",
@@ -2185,7 +2185,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ed8450da0c1123b7c913d53a1cd9602def48e3e8"
+      "blob": "1af649082f9c34ae85b149f60f17345aadac4317"
     },
     {
       "path": "desktop/tests/v16-final-ux-audit.test.cjs",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "78a117b0be1f97ff",
+      "id": "dcabce3a4d86a1a3",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-timeseries-association.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
