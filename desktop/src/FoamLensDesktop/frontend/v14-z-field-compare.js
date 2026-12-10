@@ -1884,7 +1884,22 @@ async function fcLoadSynchronizedVectors(c,g,region,target,mesh,mode=fcMode()){
   const [a,b]=await Promise.all([fcLoadVectorAtTime(c,g,region,sync.lowerTime,mesh),fcLoadVectorAtTime(c,g,region,sync.upperTime,mesh)]);
   if(!a.ok||!b.ok)return{ok:false,sync,reason:a.reason||b.reason||'vector-bracket-unavailable'};
   if(a.vectors.length!==b.vectors.length)return{ok:false,sync,reason:'vector-bracket-size-mismatch'};
-  const w=Math.max(0,Math.min(1,Number(sync.weight)||0)),vectors=a.vectors.map((v,i)=>{const q=b.vectors[i];return[0,1,2].map(k=>Number(v[k])+(Number(q[k])-Number(v[k]))*w)});
+  const w=fcPhysicalNumber(sync.weight);
+  if(!Number.isFinite(w)||w<0||w>1)return{ok:false,sync,reason:'vector-interpolation-weight-invalid'};
+  const vectors=new Array(a.vectors.length);
+  for(let i=0;i<vectors.length;i++){
+    const v=a.vectors[i],q=b.vectors[i],result=new Array(3);
+    for(let k=0;k<3;k++){
+      const lo=fcPhysicalNumber(v?.[k]),hi=fcPhysicalNumber(q?.[k]);
+      if(!Number.isFinite(lo)||!Number.isFinite(hi))
+        return{ok:false,sync,reason:'vector-component-unavailable'};
+      const sampled=lo+(hi-lo)*w;
+      if(!Number.isFinite(sampled))
+        return{ok:false,sync,reason:'vector-interpolation-overflow'};
+      result[k]=sampled
+    }
+    vectors[i]=result
+  }
   return{ok:true,sync,vectors,sourceTimes:[sync.lowerTime,sync.upperTime]}
 }
 async function fcUpdateVectors(targetTime,seq){
