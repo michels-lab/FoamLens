@@ -24,12 +24,11 @@
     "workflow": 69
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "6906238c84eae49eede06c4649951d4b60c150edc12754b57734e2c187e56e70",
-  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
+  "finding_total": 2,
+  "inventory_fingerprint": "3c07e7a71936639eacd56c90ed15bbf3e3ed1eb4c571458db124de2efcca8550",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +609,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "fe0f48c0800c8124c8a2ec3abe986ead2f234d5c"
+      "blob": "b10c4601e85164d35469a5f5fe66f656e45a61d1"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2353,7 +2352,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ab049f15e71fcf9df2fde3ace10c65f59967aef9"
+      "blob": "ad6bb476b3e1b27d28aa2fc86976f3f714454453"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3193,7 +3192,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "19b7ef1a6289b1671860807c650e2916d7ee9cd0"
+      "blob": "53a34533c79fc4f1876fa116bf3a7787a397b582"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4268,15 +4267,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "b4d9ab2d5ec0460d",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
