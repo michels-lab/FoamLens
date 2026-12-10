@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Granada 10-Dec-2026: #440 F2 A-D heights/deck/floating native durable recovery and transactional invalid-write rejection merged ce744bea; exact 3/3 CI SUCCESS incl Windows 48610979787 (Setup/Portable/QuickCup/native selftest). #441 original A/B exact physical-time + association swap candidate aafbc2a; 505 direct V8 assertions PASS and partial CI; Windows complete gate pending. #386/#405 CAD strict blocked; #149 DPI/owner case B14/C14/HD physical acceptance pending. 8/15 53%, stable v1.8.27.",
+  "phase": "Granada 2026-12-10: #440 durable F2 native layout & transactionally safe browser metadata merged ce744bea, exact Windows+Granada+ownership CI GREEN. #441 original Field A-B physical-time swap and original Field A source association resolution root fixed at 9bd36dba; 514 direct V8 regression assertions PASS. First native Windows smoke failed on missing A data-storage (run 48613057357), source-owner repair committed and new exact-head Windows/Granada CI pending; do not merge/release until green. CAD #386/#405 strict fail; #149 physical DPI and B14/C14 owner acceptance pending. 8/15 53%, stable v1.8.27.",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/436",
   "source_head_sha": "a4ef2d9fc07ac56f8068bc51bee21ae26ad09e1f",
   "latest_verified_stable": "v1.8.27",

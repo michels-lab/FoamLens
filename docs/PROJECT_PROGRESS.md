@@ -1,3 +1,7 @@
+## 10-dic-2026 — QA científica A/B: raíz del selector Field A corregida en #441
+
+Tras reproducir t=9.8→10.0 s erróneo, [#441](https://github.com/michels-lab/FoamLens/pull/441) incorporó validación exacta. Smoke Windows inicial [48613057357](https://github.com/michels-lab/FoamLens/actions/runs/48613057357) encontró el defecto de origen **Field A no distinguía asociación volumen/surface/point en su selector**. Reparación en renderer propietario, ahora no se toma primer nombre ni asociación ambigua. Candidato `9bd36dba`, 514 aserciones V8 de la suite real PASS, nuevo Windows/Granada en proceso; #441 aún **no integrado**. #440 recuperación A–D integrada `ce744bea` con 3/3 CI verde. Progreso 53% (8/15) sin aumento, release v1.8.27 vigente.
+
 ## 10-dic-2026 — Granada F2 durabilidad integrada; swap científico A/B exacto en QA
 
 **8/15 hitos, 53% → 53%; v1.8.27 estable, sin release.** Recuperación de alturas A–D, disposición y ventanas flotantes fuera de caché WebView2 + validación transaccional original [#440](https://github.com/michels-lab/FoamLens/pull/440) integrada `ce744bea`, 3/3 workflows exactos SUCCESS, Windows [48610979787](https://github.com/michels-lab/FoamLens/actions/runs/48610979787) y nativo Portable/Setup. [#441](https://github.com/michels-lab/FoamLens/pull/441) `aafbc2a`: reprodujo intercambio A↔B t=9.8→10 s erróneo, ahora exige timestamp y asociación exactos; 505 aserciones V8 directas PASS, Windows CI pendiente; no fusionar antes de verde. #149 DPI/propietario y #386/#405 CAD estricto permanecen abiertos. Casos originales no alterados.
