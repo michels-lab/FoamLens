@@ -158,4 +158,32 @@ async function auditRegressions(){
  console.log('✓ bilingual local ZIP picker, report download and public API registered');
  console.log('FoamLens HD local ZIP verifier regressions PASS: 10 independent source/negative cases');
 }
+
+const clockStart=source.indexOf('/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_START */');
+const clockEnd=source.indexOf('/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_END */',clockStart);
+assert(clockStart>=0&&clockEnd>clockStart,'Real contextual time policy must exist');
+const clock=new Function('meUi',source.slice(clockStart,clockEnd)+
+ ';return {mePanelTimeEvidence,meRequirePanelTimeMatch}')((en)=>en);
+const field=(key,time)=>({key,type:'3d',time}),plot={key:'plot',type:'plot',time:NaN};
+test('same physical time across two cases is accepted, plot clock does not become CFD frame',()=>{
+ const e=clock.meRequirePanelTimeMatch([field('primary',20),field('view2',20),plot],true);
+ assert.equal(e.status,'matched');assert.deepEqual(e.times,[20]);assert.equal(e.plotPanels,1)
+});
+test('different physical time refuses strict multi-case figure without altering data',()=>{
+ const sources=[field('primary',20),field('view2',20.00001)];
+ assert.equal(clock.mePanelTimeEvidence(sources).status,'mixed');
+ assert.throws(()=>clock.meRequirePanelTimeMatch(sources,true),/exact physical time/);
+ assert.doesNotThrow(()=>clock.meRequirePanelTimeMatch(sources,false));
+ assert.deepEqual(sources.map(x=>x.time),[20,20.00001])
+});
+test('unknown time fails closed under strict multi-3D but does not prohibit one field panel',()=>{
+ assert.throws(()=>clock.meRequirePanelTimeMatch([field('primary',20),field('view2',NaN)],true),/exact physical time/);
+ assert.doesNotThrow(()=>clock.meRequirePanelTimeMatch([field('primary',NaN),plot],true));
+});
+test('time constraint is wired to ZIP, composite, separate and visible bilingual controls',()=>{
+ assert(source.includes('id="meMultiRequireTime"')&&source.includes('id="meMultiTimeEvidence"'));
+ assert(source.includes("document.getElementById('meSourceList').addEventListener('change',meRefreshTimeEvidence)"));
+ assert(source.match(/meRequirePanelTimeMatch\(sources,meTimePolicy\(\)\)/g)?.length>=3)
+});
+
 auditRegressions().catch(error=>{console.error(error);process.exitCode=1});
