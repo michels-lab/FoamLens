@@ -966,13 +966,20 @@ async function fwBuildProfileHistory(slot,seq){
     throw new Error(fwUi(
       'Duplicate physical profile times: choose an unambiguous source before building history.',
       'Tiempos físicos duplicados en perfiles: selecciona una fuente inequívoca antes de generar la historia.'));
-  const x=[],y=[];
+  const x=[],y=[];let exactSpatialPoints=0,resampledSpatialPoints=0;
   for(let i=0;i<rows.length;i++){
     if(seq!==fwState.fieldTsSeq)return null;
     const t=fwPhysicalTime(rows[i].profileTime);
     if(!Number.isFinite(t))continue;
     const pairs=playbackSpatialPairs(rows[i]),value=playbackSpatialValueAt(pairs,q.position);
-    if(Number.isFinite(value)){x.push(t);y.push(value)}
+    if(Number.isFinite(value)){
+      x.push(t);y.push(value);
+      // The actual spatial sampler may reuse a near grid point or
+      // piecewise-linearly interpolate. Neither is an original measured
+      // field value at the exact requested coordinate.
+      if(pairs.some(pair=>pair[0]===q.position))exactSpatialPoints++;
+      else resampledSpatialPoints++
+    }
     fwFieldTsReportProgress(slot,i+1,rows.length,seq,'profile');
     if(i%10===9)await new Promise(r=>setTimeout(r,0))
   }
@@ -1002,6 +1009,11 @@ async function fwBuildProfileHistory(slot,seq){
     String(row.sourcePath||row.fileName||'').trim()).filter(Boolean))];
   fieldHistoryEvidence.profileAxis=String(base.profileAxis||'');
   fieldHistoryEvidence.profileCoordinate=q.position;
+  fieldHistoryEvidence.spatialSampling={
+    method:'source-grid-or-tolerant-nearest-or-piecewise-linear',
+    exactSourceCoordinateCount:exactSpatialPoints,
+    nonExactSourceCoordinateCount:resampledSpatialPoints
+  };
   const update={caseId:base.caseId,caseName:caseObj?.name||base.caseName||'',
     region,field,location:loc,t:x,y,visible:true,fieldHistoryEvidence};
   return existing?{...existing,...update}:
