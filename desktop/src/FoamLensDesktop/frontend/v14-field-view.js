@@ -2263,7 +2263,16 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   const showStreamlines=!!document.getElementById('fvStreamlines')?.checked,showVectors=!!document.getElementById('fvVectors')?.checked,mesh=fvState.mesh,r=fvState.renderer;if(!r||!mesh)return;
   if(!showStreamlines&&!showVectors){r.lineCount=0;r.vectorCount=0;fvRender();return}
   const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvVectorGroup();if(!c||!g){r.lineCount=0;r.vectorCount=0;fvRender();return}
-  const vt=fvNearestTime(g.times,time);if(!Number.isFinite(vt))return;const set=await pmLoadFieldSet(c.id,g.name,vt,region);if(seq!==fvState.frameSeq)return;let vectors;
+  const vt=fvNearestTime(g.times,time);
+  if(!Number.isFinite(vt)||!Object.is(vt,time)){
+    r.lineCount=0;r.vectorCount=0;fvState.vectorValues=null;
+    fvState.vectorName='';fvState.vectorTime=NaN;fvState.streamlines=[];
+    const warning=document.getElementById('fvVectorMeta');
+    if(warning)warning.textContent=flUi('No cell-vector sample at the displayed physical time',
+      'No hay vector de celdas en el tiempo físico mostrado');
+    fvRender();return
+  }
+  const set=await pmLoadFieldSet(c.id,g.name,vt,region);if(seq!==fvState.frameSeq)return;let vectors;
   if(mesh.decomposed){const layout=fvResolveFieldMeshLayout(c,region,g,vt);if(!layout.valid||layout.mode!=='decomposed')throw new Error(flUi('Vector field partitions do not match the decomposed mesh.','Las particiones del campo vectorial no coinciden con la malla descompuesta.'));vectors=fvCombinePartitionVectors(mesh,set)}
   else{const parsed=fvPickFieldPart(set);if(!parsed)return;vectors=fvVectorArray(parsed,mesh.cellCount)}
   if(!vectors||vectors.length!==mesh.cellCount)throw new Error(flUi('The selected vector field does not match the mesh cell count.','El campo vectorial seleccionado no coincide con el número de celdas de la malla.'));
