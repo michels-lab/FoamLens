@@ -268,3 +268,47 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
  assert(moduleSrc.includes('minimized:[...pvFloatMinimized]'));
  console.log('Eight floating resize directions: '+checks+' combinations PASS');
 }
+
+
+// Runtime-derived DOM regression: viewport audit measures individual legend
+// nodes even when their parent caption dimensions remain within the viewport.
+{
+  const startMeasure=moduleSrc.indexOf('function pvSampleOverlay(scene,query,name){');
+  const endMeasure=moduleSrc.indexOf('function pvAudit(){',startMeasure);
+  assert(startMeasure>=0&&endMeasure>startMeasure,'Must execute real viewport measuring code');
+  const actual=new Function('window','pvViews','pvRect','pvBuffer','pvClassify',
+    moduleSrc.slice(startMeasure,endMeasure)+';return pvMeasure')(
+      {devicePixelRatio:1,getComputedStyle:()=>({display:'block',visibility:'visible'})},
+      f.views,f.rect,f.buffer,f.check);
+  const leaf={
+    classList:{contains:()=>false},
+    getBoundingClientRect:()=>rect(0,460,82,29),
+    clientWidth:82,scrollWidth:132,clientHeight:29,scrollHeight:29
+  };
+  const caption={
+    getBoundingClientRect:()=>rect(0,460,700,90),
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector.includes('.fcLegendTicks span')?[leaf]:[]
+  };
+  const canvas={width:700,height:460,getBoundingClientRect:()=>rect(0,0,700,460)};
+  const scene={
+    getBoundingClientRect:()=>rect(0,0,700,460),
+    querySelector:selector=>selector==='canvas'?canvas:null
+  };
+  const viewport={id:'fvViewport',
+    querySelector:selector=>selector==='.fcViewportScene'?scene:
+      selector==='.fcViewportCaption'?caption:null};
+  const bad=actual(viewport);
+  assert.equal(bad.view,'A');
+  assert.equal(bad.state,'layout-conflict');
+  assert.equal(bad.textSamples.length,1);
+  assert(bad.issues.some(x=>x.type==='scientific-label-clipped'&&x.horizontal));
+  assert(!JSON.stringify(bad).includes('caseName'),'Keep local measurement metadata anonymous');
+  leaf.scrollWidth=82;
+  const good=actual(viewport);
+  assert.equal(good.state,'no-observed-conflict');
+  assert.equal(good.textSamples[0].scrollWidth,82);
+  leaf.scrollHeight=40;
+  assert(actual(viewport).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
+  console.log('Scientific legend leaf DOM regression PASS: horizontal/vertical truncation and restored full number');
+}
