@@ -108,6 +108,7 @@ function verifiedFixture(){
   {name:'provenance.json',data:JSON.stringify(receipt,null,2)+'\n'},
   {name:'figure.png.sha256',data:sha+'  figure.png\n'}
  ]);
+ manifest.panels[0].provenanceSha256=crypto.createHash('sha256').update(entries[1].data).digest('hex');
  return {manifest,entries,receipt,figure,sha,zip:()=>cgStoreZip([...entries,{name:'manifest.json',data:JSON.stringify(manifest,null,2)+'\n'}])}
 }
 async function auditRegressions(){
@@ -127,6 +128,18 @@ async function auditRegressions(){
  wrong.entries[0].data=sourcePng(2,2,99);
  await assert.rejects(meAuditPanelZip(wrong.zip(),cryptDigest),/SHA-256 mismatch/);
  console.log('✓ independently valid PNG substitution rejected cryptographically');
+
+ const alteredMetadata=verifiedFixture();
+ const changed=JSON.parse(alteredMetadata.entries[1].data);
+ changed.panels[0].identity.region='mold'; // Same PNG, altered scientific metadata.
+ alteredMetadata.entries[1].data=JSON.stringify(changed,null,2)+'\n';
+ await assert.rejects(meAuditPanelZip(alteredMetadata.zip(),cryptDigest),/provenance SHA-256 mismatch/);
+ console.log('✓ tampered region/association provenance rejected even when PNG is untouched');
+ const oldBundle=verifiedFixture();delete oldBundle.manifest.panels[0].provenanceSha256;
+ const oldReport=await meAuditPanelZip(oldBundle.zip(),cryptDigest);
+ assert.equal(oldReport.panels[0].provenanceIntegrity,'legacy-unhashed');
+ console.log('✓ older ZIP files are readable but explicitly flagged as metadata-unverified');
+
  const mismatch=verifiedFixture();mismatch.manifest.panels[0].fieldName='U';
  await assert.rejects(meAuditPanelZip(mismatch.zip(),cryptDigest),/receipt\/manifest mismatch/);
  console.log('✓ wrong field identity rejected despite valid ZIP CRC');
@@ -147,6 +160,7 @@ async function auditRegressions(){
  assert.throws(()=>badPath.zip(),/Unsafe or duplicate ZIP path/);
  console.log('✓ original writer rejects traversal before ZIP publication');
  assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
+ assert(source.includes('manifest.panels[manifest.panels.length-1].provenanceSha256=')&&source.includes("provenanceIntegrity='legacy-unhashed'"));
  const assembled=source.indexOf('const zipBytes=cgStoreZip(entries);');
  const auditBeforeDownload=source.indexOf('const completedAudit=await meAuditPanelZip(zipBytes,');
  const download=source.indexOf("cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);");
@@ -156,7 +170,7 @@ async function auditRegressions(){
    source.includes('meLastZipAudit=completedAudit'),'Cancellation and integrity evidence must follow the audit');
 
  console.log('✓ bilingual local ZIP picker, report download and public API registered');
- console.log('FoamLens HD local ZIP verifier regressions PASS: 10 independent source/negative cases');
+ console.log('FoamLens HD local ZIP verifier regressions PASS: 12 source, corruption and legacy-provenance cases');
 }
 
 const clockStart=source.indexOf('/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_START */');
