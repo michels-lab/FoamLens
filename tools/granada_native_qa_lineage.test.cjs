@@ -12,7 +12,7 @@ test('exact and real observed administrative sequence retain original SHA, no re
  assert.equal(checkChain(a,a,base,base,[]).exactSha,true);
  const r=checkChain(a,c,base,steward,rows);assert.equal(r.exactSha,false);assert.equal(r.testedSha,a);assert.equal(r.observedSha,c);assert.equal(r.commits.length,2);assert.equal(r.releaseReady,false)
 });
-test('reject product, hidden revert, unrelated parent, forged scope, unknown subject, unsafe modes',()=>{
+test('reject product, hidden revert, unrelated parent, forged stewardship and unsafe modes',()=>{
  for(const [p,value] of [['desktop/src/FoamLensDesktop/Program.cs',blob(2)],['tools/native-quality/foamlensMeshQuality.C',blob(2)],['README.md','120000 blob '+sha(2)],['README.md',null],['docs/PROJECT_PROGRESS.md',blob(2)]]){
   const t=mutate(base,p,value);assert.throws(()=>checkChain(a,b,base,t,[rec(b,a,'docs(granada): spoof',t)]))
  }
@@ -20,7 +20,7 @@ test('reject product, hidden revert, unrelated parent, forged scope, unknown sub
  assert.throws(()=>checkChain(a,c,base,base,[rec(b,a,'docs(granada): spoof',p),rec(c,b,'docs(granada): revert',base)]));
  assert.throws(()=>checkChain(a,b,base,progress,[rec(b,c,'docs(granada): checkpoint',progress)]));
  assert.throws(()=>checkChain(a,b,base,progress,[rec(b,a,STEWARD_SUBJECT,progress)]));
- assert.throws(()=>checkChain(a,b,base,progress,[rec(b,a,'unknown',progress)]));
+ assert.equal(checkChain(a,b,base,progress,[rec(b,a,'unknown subject but verified docs-only',progress)]).changedPaths[0],'docs/GIT_AUDIT_LOG.md');
  assert.throws(()=>checkChain(a,b,base,progress,[]));
  assert.throws(()=>checkChain(a,b,base,progress,[{...rec(b,a,'docs(granada): merge',progress),parents:[a,c]}]));
  assert.throws(()=>checkChain('HEAD',b,base,progress,rows));
@@ -46,10 +46,35 @@ test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()
   put('README.md','base');put('docs/GIT_AUDIT_LOG.md','base');put('desktop/src/FoamLensDesktop/Program.cs','original');const first=commit('fixture');
   put('docs/GIT_AUDIT_LOG.md','next');const second=commit('docs(granada): checkpoint');
   assert.equal(verify(repo,first,second,'live').commits.length,1);
+  // Reproduce the live Dec 10 failure: progress and File Steward commits
+  // accumulated during six genuine Windows starts; none edited the product.
+  let administrative=second;
+  for(let i=0;i<8;i++){
+   put('docs/GIT_AUDIT_LOG.md','checked administrative progress '+i);
+   administrative=commit(i%2?'chore(progress): verified state':'docs(Granada): verified state')
+  }
+  const actual=verify(repo,first,administrative,'live');
+  assert.equal(actual.commits.length,9,'more than four real first-parent administrative commits');
+  assert.deepEqual(actual.changedPaths,['docs/GIT_AUDIT_LOG.md']);
+  assert.equal(actual.releaseReady,false,'administrative QA continuity cannot grant release');
   put('desktop/src/FoamLensDesktop/Program.cs','mutated');commit('docs(granada): spoof');
   put('desktop/src/FoamLensDesktop/Program.cs','original');const last=commit('docs(granada): revert');
   assert.throws(()=>verify(repo,first,last,'live'));assert.throws(()=>verify(repo,first,last,'fixture'));
  }finally{fs.rmSync(repo,{recursive:true,force:true})}
+});
+
+test('unbounded in-memory first-parent history checks every intermediate tree including hidden edits',()=>{
+ let prior=base,old=a,records=[];
+ for(let i=0;i<9;i++){
+  const next=mutate(prior,'docs/GIT_AUDIT_LOG.md',blob(70+i)),shaNext=sha(70+i);
+  records.push(rec(shaNext,old,i%2?'chore(progress): record evidence':'docs(Granada): progress',next));
+  prior=next;old=shaNext
+ }
+ const pass=checkChain(a,old,base,prior,records);
+ assert.equal(pass.commits.length,9);assert.equal(pass.releaseReady,false);
+ const hijack=mutate(records[4].tree,'desktop/src/FoamLensDesktop/Program.cs',blob(99));
+ const forged=records.map((r,i)=>i===4?{...r,tree:hijack}:r);
+ assert.throws(()=>checkChain(a,old,base,prior,forged),/Non-allowlisted|Unexpected commit path/);
 });
 
 test('G37 postmerge legacy checkpoint is bound to the exact audited SHA, subject and three progress paths',()=>{
