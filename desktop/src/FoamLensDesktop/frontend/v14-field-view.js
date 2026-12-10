@@ -2173,14 +2173,15 @@ function fvVectorPhysicalComponent(raw){
 function fvVectorArray(parsed,count){
   if(!parsed?.supported||parsed.kind!=='vector'||!Number.isSafeInteger(count)||count<0)return null;
   if(parsed.uniform){
-    if(!Array.isArray(parsed.uniformValue)||parsed.uniformValue.length!==3)return null;
-    const v=parsed.uniformValue.map(fvVectorPhysicalComponent);
+    const original=parsed.uniformValue;
+    if(!(Array.isArray(original)||ArrayBuffer.isView(original))||original.length!==3)return null;
+    const v=Array.from(original,fvVectorPhysicalComponent);
     return v.every(Number.isFinite)?Array.from({length:count},()=>v.slice()):null
   }
   if(!Array.isArray(parsed.values)||parsed.values.length!==count)return null;
   const out=[];
   for(const components of parsed.values){
-    if(!components||typeof components.length!=='number'||components.length<3)return null;
+    if(!(Array.isArray(components)||ArrayBuffer.isView(components))||components.length<3)return null;
     const v=Array.from(components).slice(0,3).map(fvVectorPhysicalComponent);
     if(v.length!==3||!v.every(Number.isFinite))return null;
     out.push(v)
