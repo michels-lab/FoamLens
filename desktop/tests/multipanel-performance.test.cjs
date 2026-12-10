@@ -454,14 +454,14 @@ testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and sha
  const vectorFrame=snap();assert(!api.same(original,vectorFrame));
  for(const [obj,key,value] of [
    [state,'vectorName','W'],[state,'vectorTime',21],
-   [state,'vectorLoadSeq',9],[state,'vectorValues',[[2,0,0]]],
+   [state,'vectorLoadSeq',9],[state,'vectorPending',true],[state,'vectorValues',[[2,0,0]]],
    [state,'vectorIssue','unknown original U'],
    [state.renderer,'vectorCount',14],[state.renderer,'lineCount',2]]){
   const before=obj[key];obj[key]=value;
   assert(!api.same(vectorFrame,snap()),'HD source freeze missed '+key);
   obj[key]=before;assert(api.same(vectorFrame,snap()))
  }
- for(const key of ['vectorName','vectorTime','vectorLoadSeq','vectorValues','streamlines'])delete state[key];
+ for(const key of ['vectorName','vectorTime','vectorLoadSeq','vectorPending','vectorValues','streamlines'])delete state[key];
  delete state.renderer.vectorCount;delete state.renderer.lineCount;
  assert(api.same(original,snap()));
  for(const [o,k,v] of [[camera,'yaw',2],[camera.target,0,4],[visual,'opacity',.5],[scene.choices.get('mold'),'visible',false],[layer,'sourceTime',21],[layer.paintRange,'max',4],[state.renderer.photoPaint.range,'max',5],[state,'fieldValues',[1,2]],[layer,'mesh',{}],[controls[0],2,true]]){
@@ -542,6 +542,10 @@ async function testHDOriginalVectorFidelity(){
      {FoamLensFieldCompare:{getVideoDescriptors:()=>descriptors}},en=>en);
  assert.strictEqual(photo('3').src,canvas);
  assert.strictEqual(photo('B').src,canvas);
+ C.vectorPending=true;assert.throws(()=>photo('3'),/Vector overlay is still loading/);
+ C.vectorPending=false;
+ B.vectorPending=true;assert.throws(()=>photo('B'),/Vector overlay is still loading/);
+ B.vectorPending=false;
  nodes.fcExtra3Field.value='U';
  assert.throws(()=>photo('3'),/Source selection changed/);
  nodes.fcExtra3Field.value='T';
@@ -560,6 +564,8 @@ async function testHDOriginalVectorFidelity(){
  nodes.fvCase.value='wrong';
  assert.throws(()=>photo('Δ'),/Source selection changed/);
  nodes.fvCase.value='A3';
+ A.vectorPending=true;assert.throws(()=>photo('Δ'),/Vector overlay is still loading/);
+ A.vectorPending=false;
  assert.strictEqual(photo('Δ').src,canvas);
  
  // Original direct 4K/HD capture must fail closed if the field or
