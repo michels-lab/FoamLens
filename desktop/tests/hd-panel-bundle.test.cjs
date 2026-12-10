@@ -58,8 +58,9 @@ test('cancel request aborts without delivering a partial scientific ZIP',()=>{
  assert.doesNotThrow(()=>meBundleAbortIfRequested(false));
  assert.throws(()=>meBundleAbortIfRequested(true),/cancelled; no partial ZIP/);
 });
-test('bundle is wired into actual visible export UI, status and per-source rerender',()=>{
- for(const token of ["id=\"meExportPanelBundle\"", "id=\"meCancelPanelBundle\"", "document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle", "meBundleAbortIfRequested(mePanelBundleCancelled);verify();", "const completedAudit=await meAuditPanelZip(zipBytes,", "cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "meLastZipAudit=completedAudit"]) assert(source.includes(token),token);
+test('multi-panel buttons are exposed in the real bilingual export dialog',()=>{
+ for(const token of ['id="meExportPanelBundle"','id="meCancelPanelBundle"',
+ 'id="meZipAuditInput"','id="meZipAuditSave"','id="meMultiRequireTime"']) assert(source.includes(token),token);
 });
 console.log('Scientific panel batch archive source regressions PASS: '+assertions+' cases');
 
@@ -190,13 +191,8 @@ async function auditRegressions(){
  console.log('✓ original writer rejects traversal before ZIP publication');
  assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
  assert(source.includes('manifest.panels[manifest.panels.length-1].provenanceSha256=')&&source.includes("provenanceIntegrity='legacy-unhashed'")&&source.includes('decodeImage(pixels,dims.width,dims.height)'));
- const assembled=source.indexOf('const zipBytes=cgStoreZip(entries);');
- const auditBeforeDownload=source.indexOf('const completedAudit=await meAuditPanelZip(zipBytes,');
- const download=source.indexOf("cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);");
- assert(assembled>=0&&auditBeforeDownload>assembled&&download>auditBeforeDownload,
-   'Complete ZIP must pass independent archive audit before download');
- assert(source.includes('meBundleAbortIfRequested(mePanelBundleCancelled);verify();')&&
-   source.includes('meLastZipAudit=completedAudit'),'Cancellation and integrity evidence must follow the audit');
+ // The order of validation versus download is exercised by the real
+ // meExportPanelBundle() function below, never inferred from source substrings.
 
  console.log('✓ bilingual local ZIP picker, report download and public API registered');
  console.log('FoamLens HD local ZIP verifier regressions PASS: 13 source, corruption, pixel-decode and legacy-provenance cases');
@@ -229,4 +225,72 @@ test('time constraint is wired to ZIP, composite, separate and visible bilingual
  assert(source.match(/meRequirePanelTimeMatch\(sources,meTimePolicy\(\)\)/g)?.length>=3)
 });
 
-auditRegressions().catch(error=>{console.error(error);process.exitCode=1});
+
+// Execute the production transaction with in-memory pixels and the production
+// ZIP writer/verifier. This guards behavior instead of spelling/statement order.
+async function exportTransactionRegressions(){
+ const begin=source.indexOf('async function meExportPanelBundle(){');
+ const end=source.indexOf('async function meExportPanels(){',begin);
+ assert(begin>=0&&end>begin,'Actual export transaction must be discoverable');
+ const action=source.slice(begin,end),harness=[
+  'let meExportBusy=false,mePhotoBusy=false,meZipAuditBusy=Boolean(deps.auditBusy);',
+  'let mePanelBundleActive=false,mePanelBundleCancelled=false,meLastZipAudit=null;',
+  'const meScientificTransactionBusy=()=>meExportBusy||mePhotoBusy||meZipAuditBusy;',
+  'const meSetExportBusy=value=>{meExportBusy=value};',
+  'const meUi=(en)=>en;',
+  'const meSelectedSources=()=>[{key:"primary",time:20,type:"3d"}];',
+  'const meRequirePanelTimeMatch=()=>{};',
+  'const meTimePolicy=()=>false;',
+  'const meFreezeFigureSources=()=>()=>{};',
+  'const meMultiFlags=()=>({scale:false,time:true,axes:false});',
+  'const mePreset=()=>({key:"thesis",w:2400,h:1600});',
+  'const meBuildIdentity=()=>"FoamLens synthetic transaction";',
+  'const meComposeTransaction=async()=>({canvas:{width:2,height:2},receipts:[],title:"fixture",layout:{cols:1,rows:1}});',
+  'const meFigureReceipt=()=>deps.receipt;',
+  'const meEncodeFigurePng=async()=>new Blob([deps.png],{type:"image/png"});',
+  'const meScientificArchiveEntries=async()=>deps.records;',
+  'const meBundleRecordBytes=deps.recordBytes,meBundleBudgetBytes=deps.budget;',
+  'const meBundleAddPanel=deps.addPanel,meBundleAbortIfRequested=deps.abort;',
+  'const meReleaseRaster=()=>{};',
+  'const cgStoreZip=deps.storeZip;',
+  'const cgDownloadZip=(name,bytes)=>{deps.events.push("download");deps.zip=bytes};',
+  'const meAuditPanelZip=async (...args)=>{deps.events.push("audit");if(deps.rejectAudit)throw Error("real audit rejected archive");return deps.audit(...args)};',
+  'const meStatus=(msg)=>{if(deps.cancelAtStatus&&String(msg).includes(deps.cancelAtStatus))mePanelBundleCancelled=true};',
+  'const document={getElementById:id=>({value:null,disabled:true,hidden:true,textContent:""})};',
+  action,
+  'return {run:meExportPanelBundle,state:()=>({active:mePanelBundleActive,busy:meExportBusy,receipt:meLastZipAudit})};'
+ ].join('\n');
+ const factory=new Function('deps',harness);
+ const make=()=>{const f=verifiedFixture();return{
+  events:[],png:f.figure,receipt:f.receipt,
+  records:f.entries.map(x=>({name:x.name.split('/').at(-1),data:x.data})),
+  budget:meBundleBudgetBytes,recordBytes:meBundleRecordBytes,
+  addPanel:meBundleAddPanel,abort:meBundleAbortIfRequested,storeZip:cgStoreZip,
+  audit:meAuditPanelZip
+ }};
+ const good=make(),app=factory(good);
+ await app.run();
+ assert.deepEqual(good.events,['audit','download']);
+ assert(good.zip instanceof Uint8Array);
+ assert.equal(app.state().busy,false);assert.equal(app.state().active,false);
+ assert.equal(app.state().receipt.panelCount,1);
+ console.log('✓ actual ZIP transaction audits before publishing and releases busy state');
+
+ const rejected=make();rejected.rejectAudit=true;
+ await factory(rejected).run();assert.deepEqual(rejected.events,['audit']);
+ assert.equal(rejected.zip,undefined);
+ console.log('✓ full archive verifier can fail closed without any download');
+
+ const cancelled=make();cancelled.cancelAtStatus='Preparing verified ZIP panel';
+ await factory(cancelled).run();assert.deepEqual(cancelled.events,[]);
+ assert.equal(cancelled.zip,undefined);
+ console.log('✓ cancellation during capture makes no ZIP available');
+
+ const occupied=make();occupied.auditBusy=true;
+ await factory(occupied).run();assert.deepEqual(occupied.events,[]);
+ console.log('✓ importer/export shared transaction lock prevents overlapping actions');
+
+ console.log('FoamLens real scientific ZIP export transaction PASS: 4 behavior cases');
+}
+
+auditRegressions().then(exportTransactionRegressions).catch(error=>{console.error(error);process.exitCode=1});
