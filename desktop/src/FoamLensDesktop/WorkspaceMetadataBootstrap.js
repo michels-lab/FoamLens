@@ -1,11 +1,25 @@
 /* Embedded document-created bootstrap: never execute a mutable AppRoot script. */
 (function installFoamLensDurableMetadata(seed,win){
   if(win.top!==win||win.location.origin!=='https://foamlens.local'||win.location.pathname!=='/index.html'||!win.chrome?.webview)return;
-  const storage=win.localStorage,proto=win.Storage.prototype,read=proto.getItem,write=proto.setItem,remove=proto.removeItem;
+  const storage=win.localStorage,proto=win.Storage.prototype,read=proto.getItem,write=proto.setItem,remove=proto.removeItem,clear=proto.clear;
   const keys=Object.keys(seed),states=new Map(),requests=new Map();let sequence=0,failed=false,importing=false,rollbackFailed=false;
   const bridge=win.chrome.webview;
   const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const textItems=v=>Array.isArray(v)&&v.every(x=>typeof x==='string');
+  const f2Views=new Set(['fvViewport','fcViewport','fcExtra3Viewport','fcExtra4Viewport','fcDifferenceViewport']);
+  const f2Axes=new Set(['x','y','w','h','z']),finite=v=>typeof v==='number'&&Number.isFinite(v);
+  const f2Shape=(key,v)=>{
+    if(key==='foamlens.field.f2.viewheights.v1')
+      return v.schema===1&&object(v.heights)&&Object.entries(v.heights).every(([id,h])=>f2Views.has(id)&&finite(h));
+    if(key==='foamlens.field.comparison.deck.v1')
+      return v.schema===2&&['auto','two','row','floating'].includes(v.mode)&&
+        ['individual','compact','balanced','large'].includes(v.height);
+    if(key!=='foamlens.field.floating.geometry.v1'||v.schema!==1||!object(v.rects)||
+       !Array.isArray(v.minimized)||!v.minimized.every(id=>f2Views.has(id)))return false;
+    return Object.entries(v.rects).every(([id,r])=>f2Views.has(id)&&object(r)&&
+      Object.keys(r).every(axis=>f2Axes.has(axis)&&finite(r[axis]))&&
+      [...f2Axes].every(axis=>finite(r[axis])));
+  };
   const workspaceShape=v=>object(v.ui)&&object(v.findings)&&object(v.phaseMomentum)&&
     Array.isArray(v.cases)&&v.cases.every(x=>object(x)&&typeof x.name==='string'&&(x.rootPath==null||typeof x.rootPath==='string'))&&
     Array.isArray(v.seriesState)&&v.seriesState.every(x=>object(x)&&typeof x.key==='string')&&
@@ -20,6 +34,7 @@
       if(!object(v))return false;
       if(key==='foamlens.session.v1')return v.schema===1;
       if(key==='foamlens.workspace.recovery.v1')return v.format==='FoamLens Workspace'&&v.schemaVersion===2&&workspaceShape(v);
+      if(['foamlens.field.f2.viewheights.v1','foamlens.field.comparison.deck.v1','foamlens.field.floating.geometry.v1'].includes(key))return f2Shape(key,v);
       return true
     }catch{return false}
   };
@@ -68,8 +83,29 @@
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
   proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;
+    // Validate BEFORE touching WebView2. A rejected scientific/workspace
+    // snapshot must not replace the last known-good browser generation or
+    // poison an otherwise healthy native store.
+    if(owned&&!valid(String(key),String(value)))throw new TypeError('Invalid FoamLens durable metadata. Original workspace preserved.');
     try{write.call(this,key,value)}catch(e){if(owned){failed=true;notify()}throw e}if(owned)queue(String(key),String(value))};
   proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
+  // Clearing disposable browser cache is never a durable tombstone.
+  // Retain the exact active browser generation, including pending CAS writes,
+  // and do not preserve unrelated cache keys or copy original OpenFOAM files.
+  proto.clear=function(){
+    if(this!==storage)return clear.call(this);
+    if(importing||rollbackFailed||win.FoamLensMetadataReloading)return;
+    const owned=keys.flatMap(key=>{const v=read.call(storage,key);return v===null?[]:[[key,v]]});
+    clear.call(this);
+    for(const [key,value] of owned){
+      try{write.call(storage,key,value)}
+      catch(error){
+        const state=states.get(key);state.blocked=true;failed=true;rollbackFailed=true;
+        if(state.rollbackOriginal===undefined)state.rollbackOriginal=value;
+        notify();throw error
+      }
+    }
+  };
   win.FoamLensDurableMetadata={
     status:()=>({failed:failed||rollbackFailed,rollbackFailed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
     flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},

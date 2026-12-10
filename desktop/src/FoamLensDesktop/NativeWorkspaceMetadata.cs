@@ -20,6 +20,9 @@ internal sealed class NativeWorkspaceMetadata
         ["foamlens.sidebar.sections.v1"] = "object",
         ["foamlens.field.viewport.order.v1"] = "array",
         ["foamlens.field.profile.layout.v1"] = "object",
+        ["foamlens.field.f2.viewheights.v1"] = "viewport-heights",
+        ["foamlens.field.comparison.deck.v1"] = "comparison-deck",
+        ["foamlens.field.floating.geometry.v1"] = "floating-geometry",
         ["foamlens.granada.g23.analysis-focus.v1"] = "text",
         ["foamlens.granada.analysis-results-width.v1"] = "width",
         ["foamlens.selection.recipe.v1"] = "object",
@@ -27,6 +30,37 @@ internal sealed class NativeWorkspaceMetadata
         ["foamlens.analysis.category.v1"] = "text",
         ["OpenFOAM_PostPlotter_MichelDuarte_visualDefaults_v1"] = "object"
     };
+    // F2 presentation-only CSS geometry; scientific case/field/time never enter here.
+    private static readonly HashSet<string> FieldViewportIds = new(StringComparer.Ordinal)
+    {
+        "fvViewport", "fcViewport", "fcExtra3Viewport", "fcExtra4Viewport", "fcDifferenceViewport"
+    };
+    private static readonly HashSet<string> FloatAxes = new(StringComparer.Ordinal) { "x", "y", "w", "h", "z" };
+    private static bool IsNumber(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var n) && double.IsFinite(n);
+    private static bool HasSchema(JsonElement root, int expected) =>
+        root.TryGetProperty("schema", out var s) && s.ValueKind == JsonValueKind.Number &&
+        s.TryGetInt32(out var value) && value == expected;
+    private static bool F2LayoutShape(JsonElement root, string kind)
+    {
+        if (kind == "viewport-heights")
+            return HasSchema(root, 1) && ObjectProperty(root, "heights") &&
+                root.GetProperty("heights").EnumerateObject().All(p => FieldViewportIds.Contains(p.Name) && IsNumber(p.Value));
+        if (kind == "comparison-deck")
+            return HasSchema(root, 2) &&
+                root.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String &&
+                m.GetString() is "auto" or "two" or "row" or "floating" &&
+                root.TryGetProperty("height", out var h) && h.ValueKind == JsonValueKind.String &&
+                h.GetString() is "individual" or "compact" or "balanced" or "large";
+        if (kind != "floating-geometry" || !HasSchema(root, 1) ||
+            !ObjectProperty(root, "rects") || !ArrayProperty(root, "minimized")) return false;
+        if (!root.GetProperty("minimized").EnumerateArray().All(id =>
+            id.ValueKind == JsonValueKind.String && FieldViewportIds.Contains(id.GetString()!))) return false;
+        return root.GetProperty("rects").EnumerateObject().All(view =>
+            FieldViewportIds.Contains(view.Name) && view.Value.ValueKind == JsonValueKind.Object &&
+            view.Value.EnumerateObject().All(axis => FloatAxes.Contains(axis.Name) && IsNumber(axis.Value)) &&
+            FloatAxes.All(axis => view.Value.TryGetProperty(axis, out var number) && IsNumber(number)));
+    }
     internal sealed record Entry(string Status, string? Token, string? Value);
     private sealed record Envelope(int Schema, string Key, string Token, string? Value, string Sha256);
     private readonly string _root;
@@ -78,6 +112,8 @@ internal sealed class NativeWorkspaceMetadata
             using var doc = JsonDocument.Parse(value);
             var root = doc.RootElement;
             if (kind == "array") return root.ValueKind == JsonValueKind.Array;
+            if (kind is "viewport-heights" or "comparison-deck" or "floating-geometry")
+                return root.ValueKind == JsonValueKind.Object && F2LayoutShape(root, kind);
             if (root.ValueKind != JsonValueKind.Object) return false;
             if (kind == "session") return root.TryGetProperty("schema", out var schema) &&
                 schema.ValueKind == JsonValueKind.Number && schema.TryGetInt32(out var version) && version == 1;
@@ -326,6 +362,37 @@ internal sealed class NativeWorkspaceMetadata
             if (store.ReadAll()[blockedKey] is not { Status: "unavailable", Value: "{}" } blocked ||
                 blocked.Token != safe.Token || ReadEnvelope(store.FileFor(blockedKey), blockedKey)?.Token != safe.Token)
                 throw new Exception("Backup failure concealed verified primary or lost its exportable data");
+            // Native two-generation recovery and a disposable WebView2 profile loss.
+            var layouts = new (string Key, string Good, string Bad)[]
+            {
+                ("foamlens.field.f2.viewheights.v1", "{\"schema\":1,\"heights\":{\"fvViewport\":470,\"fcViewport\":560,\"fcDifferenceViewport\":400}}", "{\"schema\":1,\"heights\":{\"fvViewport\":\"bad\"}}"),
+                ("foamlens.field.comparison.deck.v1", "{\"schema\":2,\"mode\":\"floating\",\"height\":\"individual\"}", "{\"schema\":2,\"mode\":\"unknown\",\"height\":\"balanced\"}"),
+                ("foamlens.field.floating.geometry.v1", "{\"schema\":1,\"rects\":{\"fvViewport\":{\"x\":10,\"y\":20,\"w\":590,\"h\":520,\"z\":2}},\"minimized\":[\"fvViewport\"]}", "{\"schema\":1,\"rects\":{\"fvViewport\":{\"x\":\"bad\",\"y\":20,\"w\":590,\"h\":520,\"z\":2}},\"minimized\":[]}")
+            };
+            foreach (var layout in layouts)
+            {
+                if (!Valid(layout.Key, layout.Good) || Valid(layout.Key, layout.Bad))
+                    throw new Exception("Invalid F2 layout validator: " + layout.Key);
+                var initial = store.Write(layout.Key, null, layout.Good);
+                if (store.ReadAll()[layout.Key].Value != layout.Good ||
+                    ReadEnvelope(store.FileFor(layout.Key) + ".previous", layout.Key)?.Value != layout.Good)
+                    throw new Exception("F2 native two-copy publication failed: " + layout.Key);
+                File.WriteAllText(store.FileFor(layout.Key), "synthetic damaged F2 geometry");
+                if (store.ReadAll()[layout.Key] is not { Status: "recovered", Value: var recoveredLayout } ||
+                    recoveredLayout != layout.Good)
+                    throw new Exception("F2 native recovery failed: " + layout.Key);
+                store.Write(layout.Key, initial.Token, layout.Good);
+                if (store.ReadAll()[layout.Key] is not { Status: "current", Value: var restored } ||
+                    restored != layout.Good)
+                    throw new Exception("F2 native CAS repair failed: " + layout.Key);
+            }
+            Directory.CreateDirectory(Path.Combine(root, "WebView2"));
+            File.WriteAllText(Path.Combine(root, "WebView2", "synthetic-layout-cache"), "disposable");
+            Directory.Delete(Path.Combine(root, "WebView2"), true);
+            foreach (var layout in layouts)
+                if (store.ReadAll()[layout.Key].Value != layout.Good)
+                    throw new Exception("Profile cleanup removed F2 geometry: " + layout.Key);
+            Console.WriteLine("Native F2 layout recovery PASS (A-D heights, comparison deck, floating geometry, damaged generation, WebView2 cleanup).");
             Console.WriteLine("Workspace metadata native self-test PASS (generations, CAS, profile deletion, corruption, tombstone, first-write recovery, legacy seed, interrupted promotion).");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

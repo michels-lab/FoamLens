@@ -16,6 +16,7 @@ let x=setup({[key]:{status:'current',token:'a',value:valid('field')}});
 assert.equal(x.win.localStorage.getItem(key),valid('field'));assert.equal(x.outgoing.length,0);
 x.win.localStorage.setItem('other','private-cache');assert.equal(x.outgoing.length,0);
 x.win.localStorage.clear();assert.equal(x.outgoing.length,0);
+assert.equal(x.win.localStorage.getItem(key),valid('field'),'Cache cleanup erased native-owned session view');
 x.win.localStorage.setItem(key,valid('data'));assert.equal(x.outgoing[0].expected,'a');
 x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1);
 x.ack(x.outgoing[0]);assert.equal(x.outgoing.length,2);assert.equal(x.outgoing[1].value,valid('review'));assert.equal(x.outgoing[1].expected,'token-'+x.outgoing[0].requestId);
@@ -37,6 +38,51 @@ x.win.localStorage.setItem(key,valid('review'));assert.equal(x.outgoing.length,1
 assert(session.includes('if(flSessionPending)return false'));
 new Function(session);
 console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
+
+// Source-native Field F2 recovery. These are real values saved by the
+// independent A-D viewport/deck/floating layout module, not test-only keys.
+const fieldLayouts=[
+ ['foamlens.field.f2.viewheights.v1',{schema:1,heights:{fvViewport:470,fcViewport:560,fcDifferenceViewport:400}},{schema:1,heights:{fvViewport:'invalid'}}],
+ ['foamlens.field.comparison.deck.v1',{schema:2,mode:'floating',height:'individual'},{schema:2,mode:'unsupported',height:'balanced'}],
+ ['foamlens.field.floating.geometry.v1',{schema:1,rects:{fvViewport:{x:10,y:20,w:590,h:520,z:2}},minimized:['fvViewport']},{schema:1,rects:{fvViewport:{x:'invalid',y:20,w:590,h:520,z:2}},minimized:[]}]
+];
+const actualF2=fs.readFileSync(path.join(base,'frontend/v24-field-f2-viewport-layout.js'),'utf8');
+const nativeF2=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+for(const [layoutKey,layout,invalid] of fieldLayouts){
+ assert(actualF2.includes("'"+layoutKey+"'"),'Expected actual Field F2 storage key');
+ assert(nativeF2.includes('["'+layoutKey+'"]'),'Missing native durable F2 key');
+ const value=JSON.stringify(layout),generation={status:'current',token:'a',value};
+ const recoveredBrowser=setup({[layoutKey]:generation});
+ assert.equal(recoveredBrowser.win.localStorage.getItem(layoutKey),value,'Native value not restored in empty WebView2 profile');
+ assert.equal(recoveredBrowser.win.FoamLensDurableMetadata.backup().verifiedNativeValues[layoutKey],value);
+ recoveredBrowser.win.localStorage.setItem('cache-only','remove-this');
+ recoveredBrowser.win.localStorage.clear();
+ assert.equal(recoveredBrowser.win.localStorage.getItem('cache-only'),null);
+ assert.equal(recoveredBrowser.win.localStorage.getItem(layoutKey),value,'Cache-only clear deleted Field F2 state');
+ assert.equal(recoveredBrowser.outgoing.length,0,'Cache-only clear wrote native metadata tombstone');
+ const legacy=setup({[layoutKey]:{status:'missing',token:null,value:null}},{[layoutKey]:value});
+ assert.equal(legacy.outgoing.length,1,'Existing browser F2 preference was not migrated');
+ assert.equal(legacy.outgoing[0].value,value);
+ legacy.ack(legacy.outgoing[0]);
+ assert.equal(legacy.win.FoamLensDurableMetadata.status().failed,false);
+ const tombstone=setup({[layoutKey]:{status:'current',token:'deleted',value:null}},{[layoutKey]:value});
+ assert.equal(tombstone.win.localStorage.getItem(layoutKey),null,'Explicit deletion resurrected old F2 preferences');
+ const bad=setup({[layoutKey]:{status:'missing',token:null,value:null}},{[layoutKey]:JSON.stringify(invalid)});
+ assert.equal(bad.outgoing.length,0,'Malformed F2 layout migrated to native');
+ assert(bad.win.FoamLensDurableMetadata.status().failed,'Malformed F2 layout was not flagged');
+ const corrupt=setup({[layoutKey]:{status:'corrupt',token:null,value:null}},{[layoutKey]:value});
+ assert.equal(corrupt.outgoing.length,0,'Corrupt native copy silently overwritten');
+ assert.equal(corrupt.win.FoamLensDurableMetadata.backup().values[layoutKey],value,'Exportable original copy lost');
+ const pending=setup({[layoutKey]:generation});
+ const edited=JSON.stringify({...layout,pending:true});
+ pending.win.localStorage.setItem(layoutKey,edited);assert.equal(pending.outgoing.length,1);
+ pending.win.localStorage.clear();
+ assert.equal(pending.win.localStorage.getItem(layoutKey),edited,'Unacknowledged layout edit lost to cache clear');
+ assert.equal(pending.outgoing.length,1,'Cache clear duplicated pending native CAS write');
+}
+assert(nativeF2.includes('Native F2 layout recovery PASS'),'Native profile deletion / corrupted-generation fixtures missing');
+console.log('Field F2 durable layout PASS: independent heights, deck, floating windows, seed, migration, cache cleanup, corruption and CAS.');
+
 
 
 const recovery=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
@@ -95,9 +141,10 @@ console.log('Native recovery wiring and exact series identity guards PASS (sourc
 
 const workspaceKey='foamlens.workspace.recovery.v1';
 const invalidWorkspace=setup({[workspaceKey]:{status:'missing',token:null,value:null}});
-invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}}));
+assert.throws(()=>invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}})),/Invalid FoamLens durable metadata/);
 assert.equal(invalidWorkspace.outgoing.length,0);
-assert(invalidWorkspace.win.FoamLensDurableMetadata.status().failed);
+assert.equal(invalidWorkspace.win.localStorage.getItem(workspaceKey),null,'Rejected workspace must not corrupt browser state');
+assert.equal(invalidWorkspace.win.FoamLensDurableMetadata.status().failed,false,'Rejected write is not native corruption');
 assert(recovery.includes('const priorApply=applyWorkspacePayload;'));
 assert(recovery.includes('window.FoamLensSessionState?.clear?.();schedule()'));
 console.log('Explicit backup repair, nested metadata validation and workspace override guards PASS');
@@ -249,10 +296,17 @@ async function testRecoveryGenerations(){
   assert.equal(yApi.backup().verifiedNativeValues[other],'thermal');
   assert.equal(yApi.backup().unacknowledgedBrowserValues[other],'flow');
   const z=setup(seed),zApi=z.win.FoamLensDurableMetadata;
+  // Clear only disposable cache: a browser clear is NOT an explicit user
+  // delete and must preserve the exact current browser/native generation.
+  z.win.localStorage.setItem('disposable-geometry-cache','clear-me');
   z.win.localStorage.clear();
-  assert.equal(zApi.backup().values[key],undefined);
+  assert.equal(z.win.localStorage.getItem('disposable-geometry-cache'),null);
+  assert.equal(zApi.backup().values[key],valid('field'));
   assert.equal(zApi.backup().verifiedNativeValues[key],valid('field'));
-  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'missing');
+  assert.equal(zApi.previewBackup(zApi.backup(),'verifiedNativeValues').find(r=>r.key===key).browser,'same');
+  assert.equal(z.outgoing.length,0,'Cache cleanup must not create native deletion writes');
+  z.win.localStorage.removeItem(key);
+  assert.equal(z.outgoing.at(-1).value,null,'Explicit remove must remain a durable tombstone');
   assert(recovery.includes('durable.previewBackup(previewPayload,generation)'));
   assert(recovery.includes('importIncomplete=!acknowledged;reopenRequired=acknowledged'));
   console.log('Selectable recovery generations, non-mutating preview, scoped acknowledgement and interrupted import protection PASS');
@@ -319,8 +373,10 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   const category='foamlens.analysis.category.v1';
   for(const invalid of ['0x20','0b10','0o10','Infinity','1,000','\u00a020','-1','100001','']){
     const a=setup({[width]:{status:'missing',token:null,value:null}});
-    a.win.localStorage.setItem(width,invalid);
-    assert.equal(a.outgoing.length,0);assert(a.win.FoamLensDurableMetadata.status().failed);
+    assert.throws(()=>a.win.localStorage.setItem(width,invalid),/Invalid FoamLens durable metadata/);
+    assert.equal(a.outgoing.length,0);
+    assert.equal(a.win.localStorage.getItem(width),null,'Invalid width must not be stored');
+    assert.equal(a.win.FoamLensDurableMetadata.status().failed,false,'Healthy native store must not be poisoned');
   }
   for(const valid of ['0',' 125.5 ','1e2','+.5','100000']){
     const a=setup({[width]:{status:'missing',token:null,value:null}});
@@ -328,11 +384,38 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   }
   for(const invalid of ['x\u0085','x\u009f','x\u007f','x\n']){
     const a=setup({[category]:{status:'missing',token:null,value:null}});
-    a.win.localStorage.setItem(category,invalid);assert.equal(a.outgoing.length,0);
+    assert.throws(()=>a.win.localStorage.setItem(category,invalid),/Invalid FoamLens durable metadata/);
+    assert.equal(a.outgoing.length,0);
+    assert.equal(a.win.localStorage.getItem(category),null);
   }
   const a=setup({[category]:{status:'missing',token:null,value:null}});
   a.win.localStorage.setItem(category,'Térmico');assert.equal(a.outgoing[0].value,'Térmico');
-  console.log('Native/browser metadata lexical parity PASS');
+  // A malformed write cannot erase a verified scientific view or consume its
+  // compare-and-swap token; a later valid edit remains fully operational.
+  const layoutKey='foamlens.field.f2.viewheights.v1';
+  const initial=JSON.stringify({schema:1,heights:{fvViewport:480,fcViewport:500}});
+  const updated=JSON.stringify({schema:1,heights:{fvViewport:600,fcViewport:550}});
+  const c=setup({[layoutKey]:{status:'current',token:'native-generation',value:initial}});
+  const invalidLayout=JSON.stringify({schema:1,heights:{fvViewport:'corrupt'}});
+  assert.throws(()=>c.win.localStorage.setItem(layoutKey,invalidLayout),/Invalid FoamLens durable metadata/);
+  assert.equal(c.win.localStorage.getItem(layoutKey),initial);
+  assert.equal(c.win.FoamLensDurableMetadata.backup().verifiedNativeValues[layoutKey],initial);
+  assert.equal(c.win.FoamLensDurableMetadata.status().failed,false);
+  assert.equal(c.outgoing.length,0);
+  c.win.localStorage.setItem(layoutKey,updated);
+  assert.equal(c.outgoing[0].expected,'native-generation');
+  assert.equal(c.outgoing[0].value,updated);
+  c.ack(c.outgoing[0]);
+  assert.equal(c.win.FoamLensDurableMetadata.status().waiting,false);
+  assert.equal(c.win.FoamLensDurableMetadata.status().failed,false);
+  const d=setup({[layoutKey]:{status:'current',token:'native-generation',value:initial}});
+  d.win.localStorage.setItem(layoutKey,updated);
+  assert.throws(()=>d.win.localStorage.setItem(layoutKey,invalidLayout),/Invalid FoamLens durable metadata/);
+  assert.equal(d.win.localStorage.getItem(layoutKey),updated,'Pending valid edit must survive invalid attempts');
+  assert.equal(d.outgoing.length,1,'Invalid attempt must not interrupt valid pending CAS');
+  d.ack(d.outgoing[0]);
+  assert.equal(d.win.FoamLensDurableMetadata.status().waiting,false);
+  console.log('Native/browser metadata lexical parity and transactional invalid-write recovery PASS');
 }
 
 // Actual SHA-256 with Node's WebCrypto, using the exact functions embedded
