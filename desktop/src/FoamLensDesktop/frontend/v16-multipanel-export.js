@@ -729,6 +729,8 @@ function meZipStoredEntries(bytes){
 }
 async function meAuditPanelZip(file,digest,progress=()=>{}){
  if(typeof digest!=='function'||!file)throw Error('Local SHA-256 audit unavailable');
+ if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
+  throw Error('ZIP exceeds the safe 128 MiB input budget');
  const bytes=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
  if(bytes.byteLength>meBundleBudgetBytes)throw Error('ZIP exceeds 128 MiB; verify a smaller local archive');
  const files=meZipStoredEntries(bytes),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -848,7 +850,20 @@ async function meExportPanelBundle(){
   if(entries.reduce((n,e)=>n+meBundleRecordBytes(e.data),0)+meBundleRecordBytes(manifestText)>meBundleBudgetBytes)
    throw Error('Encoded panel bundle exceeds temporary 128 MiB budget; export separately');
   entries.push({name:'manifest.json',data:manifestText});
-  meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',cgStoreZip(entries));
+  meBundleAbortIfRequested(mePanelBundleCancelled);verify();
+  // Verify the exact assembled ZIP, not only its constituent PNGs, BEFORE
+  // offering a download. A partial or mismatched archive must never escape.
+  const zipBytes=cgStoreZip(entries);
+  meStatus(meUi('Verifying complete scientific ZIP…','Verificando ZIP científico completo…'));
+  const completedAudit=await meAuditPanelZip(zipBytes,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes),
+    (n,total)=>{meBundleAbortIfRequested(mePanelBundleCancelled);
+      meStatus(meUi('Verifying ZIP panel ','Verificando panel ZIP ')+n+' / '+total)});
+  meBundleAbortIfRequested(mePanelBundleCancelled);verify();
+  cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);
+  meLastZipAudit=completedAudit;
+  const auditStatus=document.getElementById('meZipAuditStatus'),saveAudit=document.getElementById('meZipAuditSave');
+  if(auditStatus)auditStatus.textContent=meUi('New export verified: ','Nueva exportación verificada: ')+completedAudit.panelCount+meUi(' panels',' paneles');
+  if(saveAudit){saveAudit.hidden=false;saveAudit.disabled=false}
   meStatus(meUi('One local ZIP prepared with verified PNGs and provenance for ','ZIP local preparado con PNG y procedencia verificados para ')+manifest.panels.length+meUi(' panels',' paneles'))
  }catch(e){meStatus(String(e?.message||e),true)}
  finally{mePanelBundleActive=false;meSetExportBusy(false)}
