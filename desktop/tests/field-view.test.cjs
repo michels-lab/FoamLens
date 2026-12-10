@@ -531,6 +531,12 @@ test('boundary-patch seeding uses actual patch faces and nudges seeds inward',()
   const seeds=api.fvSeedPatch(mesh,'wall',4);
   assert.equal(seeds.length,4);
   assert(seeds.every(p=>p[2]>0&&p[2]<1e-3),'patch seeds were not nudged into the owner cell');
+  assert.deepStrictEqual(api.fvSeedPatch(mesh,'missing-wall',4),[],
+    'A missing original OpenFOAM patch cannot silently seed the first unrelated patch');
+  assert.deepStrictEqual(api.fvStreamlineSeeds(mesh,{mode:'patch',patch:'missing-wall',count:4}),[]);
+  const duplicated={...mesh,boundaryPatches:[mesh.boundaryPatches[0],{...mesh.boundaryPatches[0]}]};
+  assert.deepStrictEqual(api.fvSeedPatch(duplicated,'wall',4),[],
+    'Duplicate original same-name patches cannot be resolved by first match');
 });
 
 test('streamline direction and physical path-length controls are enforced',()=>{
@@ -3215,13 +3221,16 @@ async function testOriginalViewAVectorSourceEpoch(){
      (r,key,data)=>upload.push([key,[...data]]),x=>String(x)
    );
  const old=load(20,9);
+ assert.equal(state.vectorPending,true,'A vector source must be held while OpenFOAM read is pending');
  assert.equal(state.renderer.vectorCount,0,
    'The OLD velocity arrows must disappear before the new physical-frame vector read resolves');
  assert.equal(state.renderer.lineCount,0);
  assert.equal(state.vectorValues,null);
  chosen='W';const latest=load(20,9);
  pending.get('W').resolve({vectors:[[4,0,0]]});await latest;
+ assert.equal(state.vectorPending,false,'A selected vector must be marked committed');
  pending.get('U').resolve({vectors:[[1,0,0]]});await old;
+ assert.equal(state.vectorPending,false,'A stale vector response cannot reopen pending state');
  assert.equal(state.vectorName,'W');
  assert.equal(state.vectorTime,20);
  assert.deepStrictEqual(state.vectorValues,[[4,0,0]]);
@@ -3231,7 +3240,9 @@ async function testOriginalViewAVectorSourceEpoch(){
  // A truly failed optional vector read clears only vector GPU buffers,
  // NOT an original T / phase-change scalar scene at t=20.
  chosen='bad';const failed=load(20,9);
+ assert.equal(state.vectorPending,true);
  pending.get('bad').reject(new Error('native vector missing'));await failed;
+ assert.equal(state.vectorPending,false,'Failed optional vector source must release capture block');
  assert.deepStrictEqual(state.fieldValues,[450]);
  assert.equal(state.time,20);
  assert.equal(state.vectorValues,null);

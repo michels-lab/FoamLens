@@ -1082,6 +1082,10 @@ test('View B vector source follows its own original case and rejects ambiguous c
   api.fcRefreshVectorSource(caseB,'metal');
   assert.equal(select.value,'W','B must pick its own case vector when A U does not exist');
   assert.equal(primary.value,'U','B source selection must not modify A');
+  groups.B.splice(1,0,{name:'U',kind:'vector',storage:'volume'});
+  select.value='';api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'W','Source B must not inherit A preferred U even if U exists in B');
+  groups.B.splice(1,1);
   select.value='Q';api.fcRefreshVectorSource(caseB,'metal');
   assert.equal(select.value,'Q','B own vector choice survives refresh and frame update');
   assert.equal(api.fcVectorFor(caseB,'metal','Q'),groups.B[1]);
@@ -1195,12 +1199,103 @@ test('original C/D vector rendering and source selectors belong to independent v
  assert(frame.includes("await fcExtraUpdateVectors(state,target,seq);if(seq!==state.seq)return;"),
   'C/D atomic measured frame must include selected vector overlay before visible commit');
 });
+test('original independent B/C/D vector density, seeds and contextual controls never read A settings',()=>{
+ const start=source.indexOf('function fcVectorPatchChoices('),end=source.indexOf('function fcSyncVisualUi(',start);
+ assert(start>0&&end>start,'Real shared vector owner function missing');
+ const opts={
+   fvVectorResolution:'2400',fvVectorScale:'3',fvSeedAxis:'x',fvSeedCount:'100',
+   fvSeedMode:'patch',fvSeedPatch:'wall',fvStreamDirection:'backward',
+   fcView2VectorResolution:'150',fcView2VectorScale:'1.7',
+   fcView2VectorLengthMode:'normalized',fcView2SeedMode:'line',
+   fcView2SeedAxis:'y',fcView2SeedCount:'7',fcView2StreamDirection:'forward',
+   fcExtra3VectorResolution:'600',fcExtra3VectorScale:'0.6',fcExtra3SeedAxis:'z',
+   fcExtra3SeedCount:'33',fcExtra3SeedMode:'box',fcExtra3StreamDirection:'both'
+ };
+ const node={};for(const [id,value] of Object.entries(opts))node[id]={value};
+ const toggles={},makeNode=id=>({hidden:true,classList:{toggle:(cls,hide)=>{toggles[id]=hide}}});
+ for(const id of ['fcVectorRow','fcView2VectorSettings','fcExtra3VectorRow','fcExtra3VectorSettings'])node[id]=makeNode(id);
+ let linked=false,visual={vectors:true,streamlines:false};
+ const doc={getElementById:id=>node[id]||null};
+ const o=new Function('document','fcVisualsSynced','fvAdaptiveVectorGlyphTarget',
+  'fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi','fcUi','fcVisualFor',
+  source.slice(start,end)+';return {style:fcVectorSettings,markup:fcVectorSettingsMarkup,context:fcVectorControlVisibility}')(
+    doc,()=>linked,()=>280,()=>2400,()=>3,()=> 'magnitude',()=>({enabled:true}),en=>en,()=>visual);
+ const mesh={boundsMin:[0,0,0],boundsMax:[2,2,2],cellCount:500};
+ const b=o.style('fcView2',mesh),c=o.style('fcExtra3',mesh);
+ assert.equal(b.target,150);assert.equal(c.target,600);
+ assert.equal(b.scale,1.7);assert.equal(c.scale,.6);
+ assert.equal(b.lengthMode,'normalized');assert.equal(c.lengthMode,'magnitude');
+ assert.equal(b.axis,'y');assert.equal(c.axis,'z');
+ assert.equal(b.mode,'line');assert.equal(c.mode,'box');
+ assert.equal(b.count,7);assert.equal(c.count,33);
+ assert.equal(b.direction,'forward');assert.equal(c.direction,'both');
+ assert.equal(b.roi,null);assert.equal(c.roi,null);
+ assert(!o.markup('fcExtra3').includes('fvSeedAxis'), 'C/D HTML must not bind A seed axis');
+ assert(o.markup('fcExtra3').includes('id="fcExtra3SeedAxis"'));
+ assert(o.markup('fcView2').includes('id="fcView2VectorResolution"'));
+ o.context({},'fcView2');o.context({},'fcExtra3');
+ assert.equal(node.fcVectorRow.hidden,false);assert.equal(node.fcExtra3VectorRow.hidden,false);
+ assert.equal(node.fcView2VectorSettings.hidden,false);assert.equal(node.fcExtra3VectorSettings.hidden,false);
+ visual={vectors:false,streamlines:false};
+ o.context({},'fcView2');o.context({},'fcExtra3');
+ assert.equal(node.fcVectorRow.hidden,true);assert.equal(node.fcExtra3VectorSettings.hidden,true);
+ // Only the intentional Link visual settings switch may use A controls.
+ linked=true;visual={vectors:true,streamlines:true};
+ const syncB=o.style('fcView2',mesh),syncC=o.style('fcExtra3',mesh);
+ assert.equal(syncB.target,2400);assert.equal(syncC.target,2400);
+ assert.equal(syncB.count,100);assert.equal(syncC.mode,'patch');
+ assert.equal(syncB.axis,'x');assert.equal(syncB.roi.enabled,true);
+ o.context({},'fcView2');assert.equal(node.fcView2VectorSettings.hidden,true);
+ assert.equal(node.fcVectorRow.hidden,false);
+ linked=false;node.fcView2SeedCount.value='999999';node.fcView2VectorScale.value='NaN';
+ const invalid=o.style('fcView2',mesh);
+ assert.equal(invalid.count,400,'Excess original seed count must not cause unbounded integration');
+ assert.equal(invalid.scale,1,'Invalid numeric UI must not poison glyph geometry');
+ assert(source.includes("fcVectorSettings('fcView2',mesh)")&&source.includes("fcVectorSettings('fcExtra'+state.id,mesh)"),
+  'Real renderers must use own viewport settings, not merely show decorative controls');
+ assert(source.includes("fcVectorSettingsMarkup('fcView2')")&&source.includes("fcVectorSettingsMarkup('fcExtra'+id)"),
+  'Both original viewport UI constructors must install own controls');
+});
+
+test('original B/C/D native boundary patch mode rejects stale source and processor-only patches',()=>{
+ const start=source.indexOf('function fcVectorPatchChoices('),
+  end=source.indexOf('function fcSyncVisualUi(',start);
+ assert(start>=0&&end>start);
+ const select={value:'',innerHTML:'',disabled:false,
+   insertAdjacentHTML(position,html){this.innerHTML=html+this.innerHTML}},
+   mode={value:'patch'};
+ const nodes={fcExtra3SeedPatch:select,fcExtra3SeedMode:mode};
+ const api=new Function('document','fcVisualsSynced','fvIsProcessorPatch',
+   'fcUi','fcEsc',
+   source.slice(start,end)+';return {settings:fcVectorSettings,patches:fcVectorPatchChoices}')(
+    {getElementById:id=>nodes[id]||null},()=>false,
+    p=>p.type==='processor',en=>en,x=>String(x).replaceAll('&','&amp;'));
+ const mesh=names=>({boundsMin:[0,0,0],boundsMax:[1,1,1],
+   boundaryPatches:names.map(name=>({name,type:name==='processor0'?'processor':'wall'}))});
+ const first=mesh(['wall','inlet','processor0']);
+ const a=api.settings('fcExtra3',first);
+ assert.equal(a.mode,'patch');assert.equal(a.patch,'wall');
+ assert(!select.innerHTML.includes('processor0'));
+ select.value='inlet';const b=api.settings('fcExtra3',first);
+ assert.equal(b.patch,'inlet');
+ const replacement=mesh(['outlet','processor0']);
+ assert.throws(()=>api.settings('fcExtra3',replacement),/Select an original boundary patch/,
+   'Disappeared inlet may not silently turn into outlet on C/D source switch');
+ assert.equal(select.value,'');
+ select.value='outlet';assert.equal(api.settings('fcExtra3',replacement).patch,'outlet');
+ assert.throws(()=>api.settings('fcExtra3',mesh(['processor0'])),/Select an original boundary patch/,
+   'A processor partition is not an original physical seeding boundary');
+ assert.equal(select.disabled,true);
+ assert(source.includes('fvStreamlineSeeds(mesh,{mode:seedMode,axis,count,position,patch})'),
+   'Real C/D streamline renderer must consume its selected native patch');
+});
 async function testOriginalIndependentExtraVectorRace(){
   const clockStart=source.indexOf('function fcVectorClockForView('),
     clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
   assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
   const clockSource=source.slice(clockStart,clockEnd);
   const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
+ const styleSource=source.slice(source.indexOf('function fcVectorPatchChoices('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorPatchChoices(')));
  const begin=source.indexOf('function fcExtraVectorVisibility('),
    end=source.indexOf('function fcExtraInvalidateFrame(',begin);
  assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
@@ -1214,20 +1309,20 @@ async function testOriginalIndependentExtraVectorRace(){
    renderer:{gl:{DYNAMIC_DRAW:1},vectorCount:0,lineCount:0},
    spatialHash:{},streamlines:[]}));
  let visual={vectors:true,streamlines:false};
- const load=new Function('fcPhysicalNumber','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
+ const load=new Function('fcPhysicalNumber','fcVisualsSynced','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
    'fcExtraRegion','fcVectorFor','fcLoadSynchronizedVectors','fcMode','fcUi',
    'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
    'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
    'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
    'fvFiniteRange','fvBuildLineBuffers','fvBuildSpatialHash',
-   clockSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
-     physicalNumber,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
+   clockSource+styleSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
+     physicalNumber,()=>true,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
      state=>events.push(['draw',state.id,state.vectorSource]),
      state=>({id:'case'+state.id}),
      state=>state.id===3?'metal':'mold',
      (c,region,name)=>({name,region}),
      (c,g,r)=>new Promise(resolve=>pending.set(c.id+':'+g.name,resolve)),
-     ()=>'exact',(en)=>en,{getElementById:()=>null},
+     ()=>'exact',(en)=>en,{getElementById:id=>nodes[id]||null},
      ()=>1,()=>1,()=>'magnitude',()=>null,
      (m,v)=>{if(v[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[v[0][0],0,0],colors:[0,0,0]}},
      (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
@@ -1235,11 +1330,14 @@ async function testOriginalIndependentExtraVectorRace(){
      ()=>({positions:[],colors:[]}),()=>{hashBuilds++;return {originalMeshIndex:hashBuilds}});
  // View C and D must not block one another or borrow A/B fields.
  const c=load(states[0],20,20),d=load(states[1],20,20);
+ assert.equal(states[0].vectorPending,true);assert.equal(states[1].vectorPending,true);
  assert(pending.has('case3:W'));assert(pending.has('case4:V'));
  pending.get('case4:V')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});await d;
+ assert.equal(states[1].vectorPending,false);assert.equal(states[0].vectorPending,true);
  nodes.fcExtra3Vector.value='Q';
  const cNew=load(states[0],20,20);
  pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});await cNew;
+ assert.equal(states[0].vectorPending,false);
  pending.get('case3:W')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});await c;
  assert.deepStrictEqual(states.map(s=>s.vectorSource),['Q','V']);
  assert.deepStrictEqual(states.map(s=>s.vectorValues[0][0]),[2,4]);
@@ -1307,6 +1405,7 @@ async function testRealViewBVectorSourceRace(){
   // Execute the real B source async controller against two independently
   // completing original OpenFOAM vector loads. No clock or mesh data fabricated
   // beyond a minimal fixture; no source array is ever mutated.
+  const styleSource=source.slice(source.indexOf('function fcVectorPatchChoices('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorPatchChoices(')));
   const begin=source.indexOf('async function fcUpdateVectors('),
     end=source.indexOf('function fcSameQuantity()',begin);
   assert(begin>=0&&end>begin,'Original B vector loader source missing');
@@ -1314,12 +1413,12 @@ async function testRealViewBVectorSourceRace(){
   const requested=new Map(),uploads=[],rendered=[];
   const state={seq:7,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},mesh:{cellCount:1},
     renderer:{gl:{DYNAMIC_DRAW:9},vectorCount:0,lineCount:0}};
-  const load=new Function('fcPhysicalNumber','fcState','fcVisualFor','fcCase','fcRegion','document',
+  const load=new Function('fcPhysicalNumber','fcVisualsSynced','fcState','fcVisualFor','fcCase','fcRegion','document',
     'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
     'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
     'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender','fcUi',
-    clockSource+source.slice(begin,end)+';return fcUpdateVectors')(
-      physicalNumber,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
+    clockSource+styleSource+source.slice(begin,end)+';return fcUpdateVectors')(
+      physicalNumber,()=>true,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
       {getElementById:id=>id==='fcVector'?{value:selected}:null},
       (c,region,name)=>({name}),
       (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
@@ -1328,12 +1427,15 @@ async function testRealViewBVectorSourceRace(){
       (r,key,data)=>uploads.push({key,data:[...data]}),
       ()=>rendered.push(state.vectorSource),en=>en);
   const oldRequest=load(20,7);
+  assert.equal(state.vectorPending,true);
   selected='W';
   const newRequest=load(20,7);
   requested.get('W')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
   await newRequest;
+  assert.equal(state.vectorPending,false);
   requested.get('U')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});
   await oldRequest;
+  assert.equal(state.vectorPending,false,'Late B response may not reopen or close newer request');
   assert.equal(state.vectorSource,'W',
     'Late U from the same time cannot overwrite newly selected B vector W');
   assert.deepStrictEqual(state.vectorValues,[[2,0,0]]);

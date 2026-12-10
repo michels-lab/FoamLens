@@ -377,7 +377,7 @@ function fvFaceCentroid(mesh,faceIndex){
   return n?[p[0]/n,p[1]/n,p[2]/n]:null
 }
 function fvSeedPatch(mesh,patchName,count=16){
-  count=fvClampSeedCount(count);const patches=(mesh?.boundaryPatches||[]).filter(p=>!fvIsProcessorPatch(p)),name=String(patchName||''),patch=patches.find(p=>String(p.name||'')===name)||patches.find(p=>String(p.sourceName||'')===name)||patches[0];if(!patch)return[];
+  count=fvClampSeedCount(count);const patches=(mesh?.boundaryPatches||[]).filter(p=>!fvIsProcessorPatch(p)),name=String(patchName||''),matches=name?patches.filter(p=>String(p.name||'')===name||String(p.sourceName||'')===name):[],patch=name?(matches.length===1?matches[0]:null):patches[0];if(!patch)return[];
   const faces=[];for(let fi=Number(patch.startFace)||0;fi<(Number(patch.startFace)||0)+(Number(patch.nFaces)||0);fi++)faces.push(fi);if(!faces.length)return[];
   const diag=Math.hypot(...[0,1,2].map(a=>(mesh.boundsMax?.[a]||0)-(mesh.boundsMin?.[a]||0)))||1,eps=diag*1e-5,out=[];
   for(let i=0;i<count;i++){const fi=faces[Math.min(faces.length-1,Math.floor((i+.5)*faces.length/count))],p=fvFaceCentroid(mesh,fi);if(!p)continue;const owner=Number(mesh.owners?.[fi]),centers=mesh.cellCenters||[],c=owner>=0?[Number(centers[3*owner]),Number(centers[3*owner+1]),Number(centers[3*owner+2])]:null;
@@ -535,7 +535,7 @@ const fvState={
   fieldValues:null,fieldParsed:null,surfaceBoundary:null,surfaceBoundaryGeometry:null,vectorName:'',vectorValues:null,vectorTime:NaN,
   rangeMode:'current',manualRange:null,globalRange:null,globalRangeKey:'',globalRangeSeq:0,videoRangeOverride:null,
   fieldInflight:new Map(),prefetchSeq:0,
-  frameSeq:0,vectorLoadSeq:0,vectorIssue:'',playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
+  frameSeq:0,vectorLoadSeq:0,vectorPending:false,vectorIssue:'',playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
   drag:null,interactionMode:'orbit',streamlines:[],spatialHash:null,sliceGeometry:null,lastStatus:''
 };
 
@@ -2264,7 +2264,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   // A source change at the SAME physical time must invalidate an older I/O
   // reply. Frame sequence alone is not a vector-source identity check.
   const vectorRequest=++fvState.vectorLoadSeq;
-  fvState.vectorIssue='';
+  fvState.vectorPending=false;fvState.vectorIssue='';
   const clearOverlay=()=>{
     r.lineCount=0;r.vectorCount=0;fvState.vectorValues=null;
     fvState.vectorName='';fvState.vectorTime=NaN;fvState.streamlines=[];
@@ -2287,6 +2287,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
     fvRender();return
   }
   try{
+  fvState.vectorPending=true;
   const set=await pmLoadFieldSet(c.id,g.name,vt,region);
   if(seq!==fvState.frameSeq||vectorRequest!==fvState.vectorLoadSeq||fvState.mesh!==mesh)return;
   let vectors;
@@ -2321,7 +2322,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
     const warning=document.getElementById('fvVectorMeta');if(warning)warning.textContent=fvState.vectorIssue;
     fvSetStatus(fvState.vectorIssue,true);
     try{fvRender()}catch{}
-  }
+  }finally{if(vectorRequest===fvState.vectorLoadSeq)fvState.vectorPending=false}
 }
 function fvStopPlayback(){fvState.playing=false;if(fvState.timer){clearTimeout(fvState.timer);fvState.timer=null}const b=document.getElementById('fvPlay');if(b)b.textContent='▶ '+flUi('Play','Reproducir')}
 function fvSchedulePlayback(){
