@@ -535,7 +535,7 @@ const fvState={
   fieldValues:null,fieldParsed:null,surfaceBoundary:null,surfaceBoundaryGeometry:null,vectorName:'',vectorValues:null,vectorTime:NaN,
   rangeMode:'current',manualRange:null,globalRange:null,globalRangeKey:'',globalRangeSeq:0,videoRangeOverride:null,
   fieldInflight:new Map(),prefetchSeq:0,
-  frameSeq:0,vectorLoadSeq:0,vectorIssue:'',playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
+  frameSeq:0,vectorLoadSeq:0,vectorPending:false,vectorIssue:'',playing:false,timer:null,renderer:null,meshSnapshot:null,meshCacheKey:'',camera:{yaw:.72,pitch:.42,distance:2.8,target:[0,0,0],projection:'orthographic'},
   drag:null,interactionMode:'orbit',streamlines:[],spatialHash:null,sliceGeometry:null,lastStatus:''
 };
 
@@ -2264,7 +2264,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
   // A source change at the SAME physical time must invalidate an older I/O
   // reply. Frame sequence alone is not a vector-source identity check.
   const vectorRequest=++fvState.vectorLoadSeq;
-  fvState.vectorIssue='';
+  fvState.vectorPending=false;fvState.vectorIssue='';
   const clearOverlay=()=>{
     r.lineCount=0;r.vectorCount=0;fvState.vectorValues=null;
     fvState.vectorName='';fvState.vectorTime=NaN;fvState.streamlines=[];
@@ -2287,6 +2287,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
     fvRender();return
   }
   try{
+  fvState.vectorPending=true;
   const set=await pmLoadFieldSet(c.id,g.name,vt,region);
   if(seq!==fvState.frameSeq||vectorRequest!==fvState.vectorLoadSeq||fvState.mesh!==mesh)return;
   let vectors;
@@ -2321,7 +2322,7 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
     const warning=document.getElementById('fvVectorMeta');if(warning)warning.textContent=fvState.vectorIssue;
     fvSetStatus(fvState.vectorIssue,true);
     try{fvRender()}catch{}
-  }
+  }finally{if(vectorRequest===fvState.vectorLoadSeq)fvState.vectorPending=false}
 }
 function fvStopPlayback(){fvState.playing=false;if(fvState.timer){clearTimeout(fvState.timer);fvState.timer=null}const b=document.getElementById('fvPlay');if(b)b.textContent='▶ '+flUi('Play','Reproducir')}
 function fvSchedulePlayback(){
