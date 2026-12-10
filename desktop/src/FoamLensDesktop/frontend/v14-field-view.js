@@ -2271,7 +2271,12 @@ async function fvUpdateStreamlines(time,seq=fvState.frameSeq){
     const vectorMeta=document.getElementById('fvVectorMeta');if(vectorMeta)vectorMeta.textContent='';
     const streamMeta=document.getElementById('fvStreamMeta');if(streamMeta)streamMeta.textContent=''
   };
-  if(!showStreamlines&&!showVectors){clearOverlay();fvRender();return}
+  if(seq!==fvState.frameSeq)return;
+  // Scalar A becomes visible after its own load. If its new U is still
+  // streaming, old velocity from another physical time must NOT ride along.
+  // Clear derived GPU counts synchronously before any vector I/O await.
+  clearOverlay();
+  if(!showStreamlines&&!showVectors){fvRender();return}
   const c=fvCase(),region=document.getElementById('fvRegion')?.value||'',g=fvVectorGroup();if(!c||!g){clearOverlay();fvRender();return}
   const vt=fvNearestTime(g.times,time);
   if(!Number.isFinite(vt)||vt!==time){
