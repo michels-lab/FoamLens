@@ -120,7 +120,7 @@ async function auditRegressions(){
  console.log('✓ actual FoamLens ZIP writer and independent SHA-256/PNG verifier roundtrip');
  const zip=good.zip();
  assert.equal(meZipStoredEntries(zip).size,4);
- const corrupted=zip.slice();corrupted[50]^=1;
+ const corrupted=zip.slice();corrupted[30+Buffer.byteLength('panels/01-primary/figure.png')+2]^=1;
  await assert.rejects(meAuditPanelZip(corrupted,cryptDigest),/ZIP CRC mismatch/);
  console.log('✓ edited ZIP payload rejected despite intact manifest');
  const wrong=verifiedFixture();
