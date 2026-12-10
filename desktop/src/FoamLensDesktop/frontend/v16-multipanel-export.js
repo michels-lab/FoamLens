@@ -406,8 +406,9 @@ async function meBuildScientificArchive(blob,receipt){
     audit.provenanceIntegrity!=='sha256-verified')throw Error('Scientific figure ZIP integrity verification failed');
  return zip
 }
-async function meDownloadScientificArchive(blob,name,receipt){
+async function meDownloadScientificArchive(blob,name,receipt,verify=()=>{}){
  const zip=await meBuildScientificArchive(blob,receipt);
+ verify(); // Source may change during asynchronous ZIP hashing and decoded PNG audit.
  cgDownloadZip(name.replace(/\.png$/i,'.zip'),zip)
 }
 function meDownloadPngBlob(blob,name){
@@ -474,7 +475,7 @@ async function meCapturePhoto(view,longEdge,background,options={}){
   verify()
  }finally{meReleaseRaster(image)}
  const annotations={...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?descriptor.time:null};
- return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
+ return{descriptor,size,blob,annotations,verify,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
 async function meSavePhoto(){
  if(meScientificTransactionBusy())return;
@@ -482,11 +483,11 @@ async function meSavePhoto(){
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
   const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,printDpi=document.getElementById('mePhotoPrintDpi')?.value;
-  const {descriptor:d,size,blob,receipt}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
+  const {descriptor:d,size,blob,receipt,verify}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
   const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
-  if(archive)await meDownloadScientificArchive(blob,name,meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}));
-  else meDownloadPngBlob(blob,name)
+  if(archive)await meDownloadScientificArchive(blob,name,meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}),verify);
+  else{verify();meDownloadPngBlob(blob,name)}
   mePhotoStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px')
  }catch(e){mePhotoStatus(String(e?.message||e),true)}
  finally{mePhotoBusy=false;btn.disabled=false}
@@ -654,7 +655,7 @@ function meFigureControlIds(key,state){
   'fvVectorResolution','fvVectorScale','fvVectorLengthMode','fvSeedMode','fvSeedAxis','fvSeedCount',
   'fvSeedPosition','fvSeedPatch','fvStreamDirection','fvStreamStepPct','fvStreamMaxSteps','fvStreamMaxLengthPct'];
  if(key==='primary')return primary;
- if(key!=='difference'&&key!=='view2'&&!/^view[3-9][0-9]*$/.test(String(key)))throw Error('Unknown scientific view');
+ if(key!=='difference'&&key!=='view2'&&!/^view(?:[3-9]|[1-9][0-9]+)$/.test(String(key)))throw Error('Unknown scientific view');
  const prefix=key==='view2'||key==='difference'?'fcView2':'fcExtra'+state.id,
   suffixes=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis',
    'SeedCount','SeedPosition','SeedPatch','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'],
@@ -758,7 +759,9 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
 }
 async function meCompose(sources=meSelectedSources(),options={}){
  meRequirePanelTimeMatch(sources,meTimePolicy());
- return meComposeTransaction(sources,options,meFreezeFigureSources(sources))
+ const verify=meFreezeFigureSources(sources);
+ const result=await meComposeTransaction(sources,options,verify);
+ return {...result,verify}
 }
 async function meComposeTransaction(sources,options,verify){
   sources=[...(sources||[])];if(!sources.length)throw new Error(meUi('No panels selected.','No hay paneles seleccionados.'));
@@ -771,11 +774,11 @@ async function meComposeTransaction(sources,options,verify){
   return{canvas,sources,preset,layout,title,hiRes:meState.lastHiRes||null,receipts,annotations:flags}
  }catch(e){meReleaseRaster(canvas);throw e}
 }
-async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null){
+async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null,verify=()=>{}){
  const blob=await meEncodeFigurePng(canvas,printDpi);
- if(receipt){await meDownloadScientificArchive(blob,name,receipt);return}
- const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;
- try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+ verify(); // PNG bytes are ready; state must still equal the source in those pixels.
+ if(receipt){await meDownloadScientificArchive(blob,name,receipt,verify);return}
+ verify();meDownloadPngBlob(blob,name)
 }
 let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
@@ -787,7 +790,7 @@ async function meExport(){
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,result=await meCompose();
   try{const receipt=archive?meFigureReceipt('multipanel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;
-  await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png',receipt,printDpi)}finally{meReleaseRaster(result.canvas)}
+  await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png',receipt,printDpi,result.verify)}finally{meReleaseRaster(result.canvas)}
   meStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):meUi('PNG prepared for download: ','PNG preparado para descargar: '))+result.preset.w+'×'+result.preset.h+' · '+result.receipts.length+' panels')
  }catch(e){meStatus(String(e?.message||e),true)}finally{meSetExportBusy(false)}
 }
