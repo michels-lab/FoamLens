@@ -409,10 +409,9 @@ async function meCapturePhoto(view,longEdge,background,options={}){
  return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
 async function meSavePhoto(){
- if(mePhotoBusy)return;
+ if(meScientificTransactionBusy())return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
  try{
-  if(meExportBusy)throw Error(meUi('Finish multipanel export first','Termina primero la exportación multipanel'));
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
   const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,printDpi=document.getElementById('mePhotoPrintDpi')?.value;
   const {descriptor:d,size,blob,receipt}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
@@ -676,7 +675,7 @@ let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
 function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value;const cancel=document.getElementById('meCancelPanelBundle');if(cancel){cancel.hidden=!(value&&mePanelBundleActive);cancel.disabled=!(value&&mePanelBundleActive);cancel.style.display=value&&mePanelBundleActive?'':'none'}}
 async function meExport(){
- if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);
+ if(meScientificTransactionBusy())return;meSetExportBusy(true);
  try{
   meStatus(meUi('Rendering selected panels…','Renderizando paneles seleccionados…'));
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
@@ -847,8 +846,11 @@ async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodeP
 /* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */
 
 let meZipAuditBusy=false,meLastZipAudit=null;
+// One application-level scientific image transaction: no concurrent audit,
+// photo or ZIP export may overwrite the shared receipt/status or source state.
+function meScientificTransactionBusy(){return mePhotoBusy||meExportBusy||meZipAuditBusy}
 async function meVerifySelectedPanelZip(file){
- if(meZipAuditBusy||!file)return;
+ if(meScientificTransactionBusy()||!file)return;
  const status=document.getElementById('meZipAuditStatus'),save=document.getElementById('meZipAuditSave'),input=document.getElementById('meZipAuditInput');
  meZipAuditBusy=true;meLastZipAudit=null;save.hidden=true;save.disabled=true;input.disabled=true;
  try{
@@ -884,7 +886,7 @@ function meCancelPanelBundle(){
  meStatus(meUi('Cancelling panel bundle safely…','Cancelando el paquete de paneles de forma segura…'))
 }
 async function meExportPanelBundle(){
- if(meExportBusy||mePhotoBusy)return;
+ if(meScientificTransactionBusy())return;
  mePanelBundleActive=true;mePanelBundleCancelled=false;meSetExportBusy(true);
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
@@ -946,7 +948,7 @@ async function meExportPanelBundle(){
 }
 
 async function meExportPanels(){
- if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);let prepared=0;
+ if(meScientificTransactionBusy())return;meSetExportBusy(true);let prepared=0;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const sources=meSelectedSources();if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
