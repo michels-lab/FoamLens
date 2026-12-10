@@ -29,7 +29,7 @@ Tracked: 609; classified: 605; readable documents: 173; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-multiview-ux.test.cjs, desktop/tests/field-view.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 27c8e1b71f4b2d28)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID b4d9ab2d5ec0460d)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

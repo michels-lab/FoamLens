@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "2aa2226b290db9484e4e04183af9115577561fa182e5adbbe5da0f685b94d556",
-  "evidence_fingerprint": "87c96a9cf60f35faf4499cd1f0645c39a7034b6880e8e1668625e61228785a03",
+  "inventory_fingerprint": "967becefe1960cbf3feac97a7f5db025e37ce37d11a59e8e903f5573f9cae34b",
+  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "52a4692deb6ad4ac429bbcaaf8c9f40cab5b47cb"
+      "blob": "2298932c93e8080b4d38ebcf48364fb38818ec16"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2353,7 +2353,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ec9bd5eb2a7defb99f2cfbab793a8cd1bcc3bc12"
+      "blob": "769f4d11f75dfe650c7ffddd3256ccd06c55cd8e"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3193,7 +3193,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "80a59281163cc43cf9cd35c6f63de36a9f0ba557"
+      "blob": "62babc7511811c6a93eb7d9629ec360d0ab80454"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "27c8e1b71f4b2d28",
+      "id": "b4d9ab2d5ec0460d",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-multiview-ux.test.cjs, desktop/tests/field-view.test.cjs",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
