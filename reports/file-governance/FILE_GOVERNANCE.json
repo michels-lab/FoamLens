@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "5fe9d930b65933bfc7f577347f988de937eba44e07510720e491eb084712024d",
-  "evidence_fingerprint": "4876c4cacbcadc6dedd076e73aad5d03ff489465c0a3f2c5c502a162a154a75f",
+  "inventory_fingerprint": "1baac55a6a9c8bd03fb758bab9c5540f00e5ae5480ea38b3eecfcdb39d0a0a83",
+  "evidence_fingerprint": "fd970c1a50cecee7564a7834ad12d6fc6bf0e1072c7b435e9c25d4b046e32fea",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1065,7 +1065,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a441647f9fa33edc69221a87de78070bb4e6d2ca"
+      "blob": "f0cf0b755755cb47853114ae852424c1b422d181"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1779,7 +1779,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "562d081f8701bb845f07b883cd9cd9afe98972de"
+      "blob": "eb6afec775e05853fa55c2758f4ca7932a9724e1"
     },
     {
       "path": "desktop/tests/incremental-field-parser.test.cjs",
@@ -1849,7 +1849,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "aa9eaf9b380d13cb23770f8019568d97dc8560d8"
+      "blob": "40bcc4714e996558647e5e91f2bc46583c0970e0"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "2e7e489d889f1506",
+      "id": "aa1f45baabb45d6e",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js, desktop/tests/field-f2-viewport-layout.spec.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js, desktop/tests/field-f2-viewport-layout.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
