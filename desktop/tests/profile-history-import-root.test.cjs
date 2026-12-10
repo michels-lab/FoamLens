@@ -40,6 +40,18 @@ function run(){
   'Numeric case roots are never OpenFOAM physical time stamps');
  assert.equal(real.profileOutputPathFromFile(numericParent),'sets');
  assert.equal(real.caseDescriptorFromFile(numericParent).caseKey,'2026');
+ const underflow=file('B14/postProcessing/sets/1e-999/line.xy');
+ const overflow=file('B14/postProcessing/sets/1e309/line.xy');
+ const realZero=file('B14/postProcessing/sets/0e-999/line.xy');
+ assert.ok(Number.isNaN(real.profileTimeFromFile(underflow).value),
+   'Nonzero original timestamp must never silently underflow to t=0');
+ assert.equal(real.profileTimeFromFile(underflow).label,'1e-999');
+ assert.ok(Number.isNaN(real.profileTimeFromFile(overflow).value),
+   'Overflowing original timestamp must never become an infinite frame');
+ assert.equal(real.profileTimeFromFile(overflow).label,'1e309');
+ assert.equal(real.profileTimeFromFile(realZero).value,0,'Genuine exact zero remains accepted');
+ assert.equal(real.profileOutputPathFromFile(underflow),'sets');
+ assert.equal(real.caseDescriptorFromFile(underflow).outputPath,'sets');
  const logs=file('B14/logs/0/log.out');
  assert.equal(real.caseDescriptorFromFile(logs).outputPath,'logs',
   'Real foamLog case discovery must be unaffected');
