@@ -650,15 +650,24 @@ function fwProfileSeriesAll(){return (series||[]).filter(s=>datasetTypeOf(s)==='
 // existing Data source-path resolver, but NEVER guess in a multi-region case.
 function fwProfileTsRegion(s){
   if(!s)return null;
-  const explicit=s.region??s.regionName??s.field?.region;
-  if(explicit!=null)return String(explicit);
   const c=typeof caseById==='function'?caseById(s.caseId):null;
   const known=Array.isArray(c?.discovery?.regions)?c.discovery.regions.map(String):[];
-  const inferred=typeof seriesRegion==='function'?String(seriesRegion(s)??''):'';
-  if(inferred&&(!known.length||known.includes(inferred)))return inferred;
+  const explicit=s.region??s.regionName??s.field?.region;
+  if(explicit!=null){
+    const declared=String(explicit);
+    return !known.length||known.includes(declared)?declared:null
+  }
+  // A path may contain two region names (nested case directories, archive
+  // extraction, malformed import). The generic Data filter may choose its
+  // first match for display; that is NOT scientific proof of source identity.
+  const parts=String(s.sourcePath||s.fileName||'').replace(/\\\\/g,'/').split('/');
+  const matching=known.filter(region=>region&&parts.includes(region));
+  if(matching.length>1)return null;
+  if(matching.length===1)return matching[0];
   if(known.length===1)return known[0];
   if(known.length>1)return null;
-  return '';
+  const inferred=typeof seriesRegion==='function'?String(seriesRegion(s)??''):'';
+  return inferred||''
 }
 function fwProfileTsRegionToken(region){return JSON.stringify(String(region??''))}
 function fwProfileTsRegionValue(token){
