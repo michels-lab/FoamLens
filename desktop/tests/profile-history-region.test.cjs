@@ -120,6 +120,15 @@ async function run(){
  rows.push(row('metal',10,[7,8]));
  await assert.rejects(api.build(1,1),/Duplicate physical profile times/);
  rows.pop();
+ // A UI position selected from an earlier time must not bypass the
+ // common-domain guard after OpenFOAM frames have changed.
+ rows[1].t=[0.75,1.5];
+ await assert.rejects(api.build(1,1),/no common spatial domain/,
+   'Builder cannot create a partial history from only the original first frame');
+ rows[1].t=[2,3];
+ await assert.rejects(api.build(1,1),/no common spatial domain/,
+   'Disjoint OpenFOAM profile frames have no physically comparable position');
+ rows[1].t=[0,1];
  state.fieldTsSeq=2;
  assert.equal(await api.build(1,1),null,'Old source reads must abort');
  assert.match(src,/id="fwTsProfileRegion\$\{slot\}"/,'Bilingual region source selector must exist');
