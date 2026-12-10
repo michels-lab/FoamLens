@@ -127,6 +127,29 @@ function mecPowerStats(t,y){
   }
   return{max,timeRms:max*Math.sqrt(Math.min(1,Math.max(0,weighted))),sampleRms:max*Math.sqrt(Math.min(1,squares/y.length))}
 }
+// Interval closure retains the signed local balance before time cancellation.
+// Every term is already aligned to the exact physical-time grid.
+function mecClosureHistory(grid,terms){
+  const intervals=[],cumulative=[0];let sum=0,correction=0,absSum=0,maxAbs=0,maxAbsIndex=null;
+  for(let i=1;i<grid.length;i++){
+    const dt=grid[i]-grid[i-1];if(!(dt>0)||!Number.isFinite(dt))return null;
+    const pieces=terms.map(t=>({role:t.role,energy_J:t.role.startsWith('storage:')?t.values[i]-t.values[i-1]:(.5*t.values[i-1]+.5*t.values[i])*dt}));
+    if(pieces.some(p=>!Number.isFinite(p.energy_J)))return null;
+    const storage=pieces.filter(p=>p.role.startsWith('storage:')).reduce((n,p)=>n+p.energy_J,0),
+      interfaceOut=pieces.filter(p=>p.role==='interfaceOut').reduce((n,p)=>n+p.energy_J,0),
+      boundaryOut=pieces.filter(p=>p.role==='boundaryOut').reduce((n,p)=>n+p.energy_J,0),
+      sourceIn=pieces.filter(p=>p.role==='sourceIn').reduce((n,p)=>n+p.energy_J,0),
+      residual=storage+interfaceOut+boundaryOut-sourceIn,
+      scale=pieces.reduce((n,p)=>n+Math.abs(p.energy_J),0);
+    const adjusted=residual-correction,next=sum+adjusted;correction=(next-sum)-adjusted;sum=next;
+    absSum+=Math.abs(residual);
+    if(![storage,interfaceOut,boundaryOut,sourceIn,residual,scale,sum,absSum].every(Number.isFinite))return null;
+    if(maxAbsIndex===null||Math.abs(residual)>maxAbs){maxAbs=Math.abs(residual);maxAbsIndex=i-1}
+    intervals.push({start_s:grid[i-1],end_s:grid[i],deltaStorage_J:storage,interfaceOut_J:interfaceOut,boundaryOut_J:boundaryOut,sourceIn_J:sourceIn,residual_J:residual,relativeResidual:scale?Math.abs(residual)/scale:null});
+    cumulative.push(sum)
+  }
+  return{intervals,cumulativeResidual_J:cumulative,sumAbsIntervalResidual_J:absSum,maxAbsIntervalResidual_J:maxAbs,maxAbsIntervalIndex:maxAbsIndex,netResidual_J:sum,meaning:'piecewise-linear power integration and per-component inventory differences over exact common-time knots'}
+}
 function mecEvaluate(input={}){
   const blocked=(reason,missing=[])=>({valid:false,status:'not-evaluated',reason,missing,
     noExtrapolation:true,noCaseMutation:true,interfaceValidated:false});
@@ -215,12 +238,13 @@ function mecEvaluate(input={}){
       intSources=mecIntegral(grid,sourcePower),residual=deltaInventory+intInterface+intBoundary-intSources,
       absBudget=terms.reduce((n,x)=>n+Math.abs(x.change_J??x.integral_J),0);
     if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget,...terms.map(x=>x.change_J??x.integral_J)].every(Number.isFinite))return null;
+    const closure=mecClosureHistory(grid,terms);if(!closure)return null;
     if(reg.sources.some(src=>src.dimensionEvidence==='missing'))
       warnings.push(reg.name+': dimensional exponents missing in at least one source (declared units validated; OpenFOAM dimensions not independently available).');
     return{name:reg.name,deltaInventory,intInterface,intBoundary,intSources,residual,
       relativeResidual:absBudget>0?Math.abs(residual)/absBudget:null,
       inventoryStart:inventory[0],inventoryEnd:inventory.at(-1),
-      inventory,interfacePower,boundaryPower,sourcePower,terms,storageMode:reg.storage[0].kind==='total'?'total':'components',
+      inventory,interfacePower,boundaryPower,sourcePower,terms,closure,storageMode:reg.storage[0].kind==='total'?'total':'components',
       provenance:reg.sources.map(s=>s.provenance),dimensions:reg.sources.map(s=>s.dimensionEvidence),
       interpolatedSamples}
   });
@@ -231,6 +255,10 @@ function mecEvaluate(input={}){
     interfaceEnergyScale=Math.abs(rowData[0].intInterface)+Math.abs(rowData[1].intInterface),
     interfaceRelative=interfaceEnergyScale>0?Math.abs(mismatch)/interfaceEnergyScale:null;
   const systemResidual=rowData.reduce((n,row)=>n+row.residual,0);
+  const sumAbsRegionalResidual=rowData.reduce((n,row)=>n+Math.abs(row.residual),0),sumAbsRegionalIntervalResidual=rowData.reduce((n,row)=>n+row.closure.sumAbsIntervalResidual_J,0);
+  const systemIntervals=rowData[0].closure.intervals.map((v,i)=>v.residual_J+rowData[1].closure.intervals[i].residual_J);
+  const systemCumulative=rowData[0].closure.cumulativeResidual_J.map((v,i)=>v+rowData[1].closure.cumulativeResidual_J[i]);
+  if(![sumAbsRegionalResidual,sumAbsRegionalIntervalResidual,...systemIntervals,...systemCumulative].every(Number.isFinite))return blocked('Nonfinite temporal closure.');
   if(!stats||![mismatch,interfaceEnergyScale,systemResidual,stats.timeRms,stats.sampleRms].every(Number.isFinite))return blocked('Nonfinite interface or system energy arithmetic; conservation cannot be evaluated.');
   return{
     valid:true,status:'conditional-audit',schema:'foamlens/multiregion-energy-accounting/1',
@@ -239,7 +267,7 @@ function mecEvaluate(input={}){
       rmsPowerMismatchBasis:'sample-weighted (legacy); timeWeightedRmsPowerMismatch integrates squared piecewise-linear power over physical time',
       integratedMismatch:mismatch,relativeIntegratedMismatch:interfaceRelative,
       sourceRegions:regions.map(r=>r.name),basis:'signed outward interface power for each region; same physical interface manually confirmed'},
-    system:{residual:systemResidual,absoluteResidual:Math.abs(systemResidual)},
+    system:{residual:systemResidual,absoluteResidual:Math.abs(systemResidual),sumAbsRegionalResidual_J:sumAbsRegionalResidual,sumAbsRegionalIntervalResidual_J:sumAbsRegionalIntervalResidual,intervalResidual_J:systemIntervals,cumulativeResidual_J:systemCumulative},
     attestations:{...attest},warnings,
     limitations:[
       'This is a conditional balance based on manually verified interface normals/areas, storage completeness, and listed sources, not a certified OpenFOAM conservation proof.',
@@ -253,6 +281,16 @@ function mecEvaluate(input={}){
 }
 /* FOAMLENS_MULTIREGION_ENERGY_CORE_END */
 
+function mecClosureCsv(report){
+  if(!report?.valid||report.regions.length!==2)return '';
+  const head=['start_s','end_s',...['A','B'].flatMap(l=>['delta_storage_J','interface_out_J','boundary_out_J','source_in_J','residual_J','cumulative_residual_J','relative_residual'].map(k=>l+'_'+k)),'system_residual_J','system_cumulative_residual_J'];
+  const lines=[head.join(',')];
+  for(let i=0;i<report.grid.length-1;i++){
+    const rows=report.regions.map(r=>r.closure.intervals[i]);
+    lines.push([rows[0].start_s,rows[0].end_s,...rows.flatMap((v,j)=>[v.deltaStorage_J,v.interfaceOut_J,v.boundaryOut_J,v.sourceIn_J,v.residual_J,report.regions[j].closure.cumulativeResidual_J[i+1],v.relativeResidual??'']),report.system.intervalResidual_J[i],report.system.cumulativeResidual_J[i+1]].join(','))
+  }
+  return lines.join('\n')+'\n'
+}
 function mecUi(en,es){try{return typeof flUi==='function'?flUi(en,es):en}catch{return en}}
 function mecEsc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 let mecSources=[],mecReport=null;

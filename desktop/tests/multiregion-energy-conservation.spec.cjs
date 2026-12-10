@@ -240,3 +240,14 @@ const sparse=input();delete sparse.regions[0].inventory.t[1];assert(!lib.eval(sp
 const fake=input();fake.attestations={...agree,storageIsComplete:'false'};assert(!lib.eval(fake).valid);
 const sign=input();sign.regions[0].interfaceOrientation=true;assert(!lib.eval(sign).valid);
 console.log('Measured separate storage, stable component changes, multiple powers and independent provenance PASS');
+
+
+const cancelling=input();
+cancelling.regions[0].inventory.y=[100,100,88];
+const closure=lib.eval(cancelling);assert(closure.valid,closure.reason);near(closure.regions[0].residual,0);near(closure.regions[0].closure.intervals[0].residual_J,4);near(closure.regions[0].closure.intervals[1].residual_J,-4);near(closure.regions[0].closure.sumAbsIntervalResidual_J,8);near(closure.regions[0].closure.maxAbsIntervalResidual_J,4);assert.equal(closure.regions[0].closure.maxAbsIntervalIndex,0);assert.deepStrictEqual(closure.regions[0].closure.cumulativeResidual_J,[0,4,0]);near(closure.system.sumAbsRegionalIntervalResidual_J,8);assert.deepStrictEqual(closure.system.intervalResidual_J,[4,-4]);
+const spatialCancel=input();spatialCancel.regions[0].inventory.y=[100,100,100];spatialCancel.regions[1].inventory.y=[50,50,50];const sp=lib.eval(spatialCancel);assert(sp.valid,sp.reason);near(sp.system.residual,0);near(sp.system.sumAbsRegionalResidual_J,24);near(sp.system.sumAbsRegionalIntervalResidual_J,24);assert.deepStrictEqual(sp.system.intervalResidual_J,[0,0]);
+const empty=input();for(const region of empty.regions){region.inventory.y=[0,0,0];region.interfaceFlux.y=[0,0,0]}const z=lib.eval(empty);assert(z.valid,z.reason);assert.equal(z.regions[0].closure.intervals[0].relativeResidual,null);
+const csClosure=lib.eval(splitStorage);near(csClosure.regions[0].closure.intervals[0].deltaStorage_J,-4);near(csClosure.regions[0].closure.intervals[1].deltaStorage_J,-8);near(csClosure.regions[0].closure.sumAbsIntervalResidual_J,0);
+const closureCsv=new Function(source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),source.indexOf('function mecUi('))+';return mecClosureCsv')();
+const csv=closureCsv(closure).trim().split('\n');assert.equal(csv.length,3);assert.equal(csv[0].split(',').length,csv[1].split(',').length);assert(csv[1].endsWith(',4,4'));assert(csv[2].endsWith(',-4,0'));assert.equal(closureCsv({valid:false}),'');
+console.log('Temporal and interregion cancellation evidence, cumulative closure and CSV PASS');
