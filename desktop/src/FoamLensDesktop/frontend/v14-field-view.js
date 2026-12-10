@@ -2163,9 +2163,29 @@ async function fvLoadFrame(index=null,options={}){
     }
   }
 }
+function fvVectorPhysicalComponent(raw){
+  // Missing OpenFOAM vector coordinates are unknown, NEVER velocity zero.
+  // Number(null), Number(false), and Number('') all incorrectly become 0.
+  if(typeof raw==='number')return Number.isFinite(raw)?raw:NaN;
+  if(typeof raw!=='string'||!(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/).test(raw.trim()))return NaN;
+  const value=Number(raw);return Number.isFinite(value)?value:NaN
+}
 function fvVectorArray(parsed,count){
-  if(!parsed?.supported||parsed.kind!=='vector')return null;if(parsed.uniform){const v=(parsed.uniformValue||[]).map(Number);return v.length===3?Array.from({length:count},()=>v.slice()):null}
-  const a=(parsed.values||[]).map(v=>(v||[]).map(Number));return a.length===count&&a.every(v=>v.length>=3&&v.slice(0,3).every(Number.isFinite))?a:null
+  if(!parsed?.supported||parsed.kind!=='vector'||!Number.isSafeInteger(count)||count<0)return null;
+  if(parsed.uniform){
+    if(!Array.isArray(parsed.uniformValue)||parsed.uniformValue.length!==3)return null;
+    const v=parsed.uniformValue.map(fvVectorPhysicalComponent);
+    return v.every(Number.isFinite)?Array.from({length:count},()=>v.slice()):null
+  }
+  if(!Array.isArray(parsed.values)||parsed.values.length!==count)return null;
+  const out=[];
+  for(const components of parsed.values){
+    if(!components||typeof components.length!=='number'||components.length<3)return null;
+    const v=Array.from(components).slice(0,3).map(fvVectorPhysicalComponent);
+    if(v.length!==3||!v.every(Number.isFinite))return null;
+    out.push(v)
+  }
+  return out
 }
 function fvBuildLineBuffers(lines,range){
   const positions=[],colors=[],palette='turbo';for(const line of lines||[])for(let i=1;i<line.length;i++){for(const q of [line[i-1],line[i]]){positions.push(...q.p);const rgb=fvColorMap(q.speed,range.min,range.max,palette);colors.push(...rgb)}}
