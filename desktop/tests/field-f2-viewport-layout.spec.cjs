@@ -3,6 +3,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 const base=path.join(__dirname,'..','src','FoamLensDesktop','frontend');
 const moduleSrc=fs.readFileSync(path.join(base,'v24-field-f2-viewport-layout.js'),'utf8');
 const existing=fs.readFileSync(path.join(base,'v14-z-field-compare.js'),'utf8');
+const field=fs.readFileSync(path.join(base,'v14-field-view.js'),'utf8');
 const workspace=fs.readFileSync(path.join(base,'v18-context-help-resize.js'),'utf8');
 const native=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','Program.cs'),'utf8');
 const trusted=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','TrustedEmbeddedFrontendExtensions.cs'),'utf8');
@@ -36,16 +37,20 @@ const heightClipped={...fullTick,scrollHeight:45};
 const unmeasuredTick={...fullTick,clientWidth:0};
 assert(moduleSrc.includes('caption?.querySelectorAll?.('),'Audit the actual legend leaves');
 assert(moduleSrc.includes('textSamples,...pvClassify(snapshot)'),'Include leaf checks in local evidence');
-assert(moduleSrc.includes('.fcLegendTitle{white-space:normal;overflow:visible'),
-  'Full source field titles must be readable');
-assert(moduleSrc.includes('.fvLegendTitle,#fcViewGrid .fcViewportCaption .fvRegionLegendLabel'),
-  'Primary Field and individual region titles must not be ellipsized');
-assert(moduleSrc.includes('.fvPrimaryScale>strong{display:block;max-width:100%'),
-  'Original primary source name must wrap inside caption');
-assert(moduleSrc.includes('.fvRegionLegendBounds{flex-wrap:wrap'),
-  'Separate region bounds must be allowed to wrap');
-assert(moduleSrc.includes('.fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible'),
-  'Numeric scales must not display truncated ellipses');
+assert(existing.includes('.fcLegendTitle{font-size:9px;font-weight:850;margin-bottom:6px;white-space:normal;overflow:visible'),
+  'Owning Field comparison renderer must preserve complete field titles');
+assert(field.includes('.fvLegendTitle{font-weight:700;margin-bottom:7px;white-space:normal;overflow:visible'),
+  'Owning Field renderer must preserve complete source field names');
+assert(field.includes('.fvPrimaryScale>strong{display:block;max-width:100%'),
+  'Primary Field selector must wrap inside the caption');
+assert(field.includes('.fvRegionLegendBounds{display:flex;justify-content:space-between;flex-wrap:wrap'),
+  'Region bounds must wrap in the owning legend renderer');
+assert(field.includes('.fvLegendTicks>span{min-width:0;white-space:normal;overflow:visible'),
+  'Actual Field ticks must wrap complete source numbers');
+assert(existing.includes('.fcLegendTicks span{display:block;min-width:0;white-space:normal;overflow:visible'),
+  'B/C/D comparison tick numbers must not truncate');
+assert(!moduleSrc.includes('text-overflow:ellipsis;word-break:normal;overflow-wrap:normal'),
+  'The F2 layer must not reintroduce the original clipping defect');
 const empty={scene:rect(0,0,700,460),canvas:rect(0,0,700,460),
   overlays:[],buffer:f.buffer(700,460,1.25,875,575)};
 assert.equal(empty.buffer.matches,true);
