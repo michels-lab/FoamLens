@@ -377,7 +377,7 @@ function fvFaceCentroid(mesh,faceIndex){
   return n?[p[0]/n,p[1]/n,p[2]/n]:null
 }
 function fvSeedPatch(mesh,patchName,count=16){
-  count=fvClampSeedCount(count);const patches=(mesh?.boundaryPatches||[]).filter(p=>!fvIsProcessorPatch(p)),name=String(patchName||''),patch=patches.find(p=>String(p.name||'')===name)||patches.find(p=>String(p.sourceName||'')===name)||patches[0];if(!patch)return[];
+  count=fvClampSeedCount(count);const patches=(mesh?.boundaryPatches||[]).filter(p=>!fvIsProcessorPatch(p)),name=String(patchName||''),patch=name?(patches.find(p=>String(p.name||'')===name)||patches.find(p=>String(p.sourceName||'')===name)):patches[0];if(!patch)return[];
   const faces=[];for(let fi=Number(patch.startFace)||0;fi<(Number(patch.startFace)||0)+(Number(patch.nFaces)||0);fi++)faces.push(fi);if(!faces.length)return[];
   const diag=Math.hypot(...[0,1,2].map(a=>(mesh.boundsMax?.[a]||0)-(mesh.boundsMin?.[a]||0)))||1,eps=diag*1e-5,out=[];
   for(let i=0;i<count;i++){const fi=faces[Math.min(faces.length-1,Math.floor((i+.5)*faces.length/count))],p=fvFaceCentroid(mesh,fi);if(!p)continue;const owner=Number(mesh.owners?.[fi]),centers=mesh.cellCenters||[],c=owner>=0?[Number(centers[3*owner]),Number(centers[3*owner+1]),Number(centers[3*owner+2])]:null;
