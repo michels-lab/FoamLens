@@ -3016,8 +3016,13 @@ function profileOrientationLabel(axis){
   return tr('profileGeneric')
 }
 function profileTimeFromFile(file){
-  const parts=fileParts(file);
-  for(let i=parts.length-2;i>=0;i--){if(isTimeSegment(parts[i]))return {value:Number(parts[i]),label:parts[i]}}
+  const parts=fileParts(file),pp=parts.findIndex(x=>x.toLowerCase()==='postprocessing');
+  // An imported case folder can itself be numeric (e.g. Case/2026).
+  // Its name is NOT a measured OpenFOAM timestamp when there is no time
+  // under postProcessing; do not fabricate such a profile history.
+  const firstPhysicalFolder=pp>=0?pp+1:0;
+  for(let i=parts.length-2;i>=firstPhysicalFolder;i--)
+    if(isTimeSegment(parts[i]))return {value:Number(parts[i]),label:parts[i]};
   return {value:NaN,label:'—'}
 }
 function profileLineFromFile(file,axis){
@@ -3033,7 +3038,10 @@ function profileOutputPathFromFile(file){
   const parts=fileParts(file),pp=parts.findIndex(x=>x.toLowerCase()==='postprocessing');
   if(pp<0)return '';
   let ti=-1;for(let i=parts.length-2;i>pp;i--){if(isTimeSegment(parts[i])){ti=i;break}}
-  const end=ti>pp+1?ti:parts.length-1;
+  // postProcessing/0/line.xy and postProcessing/10/line.xy
+  // refer to the SAME ungrouped original set. The old "ti > pp + 1"
+  // condition incorrectly promoted the physical timestamp to a set name.
+  const end=ti>=0?ti:parts.length-1;
   return pathKey(parts.slice(pp+1,end))
 }
 function profileHeaderTokens(comments,width,pathHint){
@@ -4916,8 +4924,10 @@ function caseDescriptorFromFile(file){
   const caseRoot=parts.slice(0,pp);
   let timeIndex=-1;
   for(let i=parts.length-2;i>pp;i--){if(isTimeSegment(parts[i])){timeIndex=i;break}}
-  let outputEnd=timeIndex>pp+1?timeIndex-1:parts.length-2;
-  if(outputEnd<=pp)outputEnd=pp+1;
+  // The catalog and Time Series parser must agree on one source identity.
+  // With no named functionObject, the output key is postProcessing itself,
+  // never the physical time folder (0/10/20...). Preserve named nested sets.
+  const outputEnd=Math.max(pp,timeIndex>=0?timeIndex-1:parts.length-2);
   return {
     caseKey:pathKey(caseRoot),caseName:caseRoot[caseRoot.length-1]||'Case',caseRootPath:pathKey(caseRoot),
     outputKey:pathKey(parts.slice(0,outputEnd+1)),outputPath:pathKey(parts.slice(pp+1,outputEnd+1))
