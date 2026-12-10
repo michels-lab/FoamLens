@@ -6,6 +6,8 @@ on:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
       - 'desktop/tests/granada-177-g6-export-preflight.spec.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js'
+      - 'desktop/tests/hd-panel-bundle.test.cjs'
       - '.github/workflows/granada-177-g6-export-preflight.yml'
   workflow_dispatch:
 
@@ -27,6 +29,8 @@ jobs:
           node-version: '22'
       - name: Granada G6 real export source and reversible guard regressions
         run: node desktop/tests/granada-177-g6-export-preflight.spec.cjs
+      - name: Bundled HD panel source, manifest and corruption regressions
+        run: node desktop/tests/hd-panel-bundle.test.cjs
       - name: Original Ribbon / Export actions
         run: node desktop/tests/ribbon-ui.test.cjs
       - name: Reproducible scientific provenance
