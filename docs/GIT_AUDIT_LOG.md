@@ -1,3 +1,9 @@
+## 2026-12-10 — Granada continuation: one-ZIP HD export merged; verifiable ZIP import under CI
+
+- **Merged:** [#436](https://github.com/michels-lab/FoamLens/pull/436) exact head `f80b4c5` 5/5 workflow SUCCESS; native Windows and QuickCup [48578172891](https://github.com/michels-lab/FoamLens/actions/runs/48578172891), real WebView2/multipanel [48578172864](https://github.com/michels-lab/FoamLens/actions/runs/48578172864); merged commit `a4ef2d9fc07ac56f8068bc51bee21ae26ad09e1f`.
+- **New functional QA candidate:** [#437](https://github.com/michels-lab/FoamLens/pull/437) `ebec220a`: actual production STORE ZIP roundtrip read-only audit, CRC32 and SHA-256 checks, PNG pixel dimensions, matching source/physical-time receipts and standalone audit JSON; refuses download until full archive integrity passes; optional same-time enforcement for multi-3D thesis figures. Tests use generated synthetic 2×2 PNG, never private OpenFOAM fields.
+- First CI red in new negative fixture was test targeting filename offset, not PNG content; exact source cause corrected, no safety checks disabled. Remaining native CI and visual QA PENDING. Stable v1.8.27 unchanged. **53% → 53%, 8/15**, no release or physical acceptance. CAD #386/#405 strict red remains independent.
+
 ## 2026-12-10 — Granada HD/export and source-volume science convergence
 
 - **Source:** [PR #435](https://github.com/michels-lab/FoamLens/pull/435) HEAD `6f305f3f50f44480897624075020336832a848b8`; 5/5 applicable Actions PASS, exact Windows Installed/Portable and real QuickCup regression [48565158680 attempt 2](https://github.com/michels-lab/FoamLens/actions/runs/48565158680) PASS after first attempt's workspace-recovery seed smoke failure; merged into main `7f5e051e16bd4c03eedf8b586e93f9bc8cbee06a`. No fabricated physical validation.
