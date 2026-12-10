@@ -637,7 +637,7 @@ async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null){
 }
 let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
-function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value}
+function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value;const cancel=document.getElementById('meCancelPanelBundle');if(cancel){cancel.hidden=!(value&&mePanelBundleActive);cancel.disabled=!(value&&mePanelBundleActive)}}
 async function meExport(){
  if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);
  try{
@@ -686,11 +686,21 @@ function meBundleAddPanel(entries,manifest,source,index,records,budget=meBundleB
    sha256:receipt.image.sha256,width:receipt.figure.width,height:receipt.figure.height,
    caseName:receipt.panels[0].caseName||'',fieldName:receipt.panels[0].fieldName||'',time:receipt.panels[0].time??null});
 }
+
+function meBundleAbortIfRequested(requested){
+ if(requested===true)throw Error('Panel bundle cancelled; no partial ZIP was prepared')
+}
 /* FOAMLENS_BUNDLED_PANEL_ARCHIVE_END */
 
+let mePanelBundleActive=false,mePanelBundleCancelled=false;
+function meCancelPanelBundle(){
+ if(!mePanelBundleActive)return;
+ mePanelBundleCancelled=true;
+ meStatus(meUi('Cancelling panel bundle safely…','Cancelando el paquete de paneles de forma segura…'))
+}
 async function meExportPanelBundle(){
  if(meExportBusy||mePhotoBusy)return;
- meSetExportBusy(true);
+ mePanelBundleActive=true;mePanelBundleCancelled=false;meSetExportBusy(true);
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   if(typeof cgStoreZip!=='function'||typeof cgDownloadZip!=='function'||!globalThis.crypto?.subtle)
@@ -705,15 +715,17 @@ async function meExportPanelBundle(){
     build:meBuildIdentity(),sourceEvidence:'captured per panel; not proof of synchronized CFD times',
     privacy:'original case paths and numerical arrays excluded',panels:[]},entries=[];
   for(let i=0;i<sources.length;i++){
-   verify();const source=sources[i];
+   meBundleAbortIfRequested(mePanelBundleCancelled);verify();const source=sources[i];
    meStatus(meUi('Preparing verified ZIP panel ','Preparando panel ZIP verificado ')+(i+1)+' / '+sources.length);
    const result=await meComposeTransaction([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations},verify);
    try{
+    meBundleAbortIfRequested(mePanelBundleCancelled);
     const receipt=meFigureReceipt('individual-panel',result.canvas.width,result.canvas.height,result.receipts,
       {title:result.title,layout:result.layout,build:manifest.build,printDpi});
     const blob=await meEncodeFigurePng(result.canvas,printDpi);
+    meBundleAbortIfRequested(mePanelBundleCancelled);
     const records=await meScientificArchiveEntries(blob,receipt,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes));
-    meBundleAddPanel(entries,manifest,source,i,records);
+    meBundleAbortIfRequested(mePanelBundleCancelled);meBundleAddPanel(entries,manifest,source,i,records);
    }finally{meReleaseRaster(result.canvas)}
    verify();
   }
@@ -721,10 +733,10 @@ async function meExportPanelBundle(){
   if(entries.reduce((n,e)=>n+meBundleRecordBytes(e.data),0)+meBundleRecordBytes(manifestText)>meBundleBudgetBytes)
    throw Error('Encoded panel bundle exceeds temporary 128 MiB budget; export separately');
   entries.push({name:'manifest.json',data:manifestText});
-  verify();cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',cgStoreZip(entries));
+  meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',cgStoreZip(entries));
   meStatus(meUi('One local ZIP prepared with verified PNGs and provenance for ','ZIP local preparado con PNG y procedencia verificados para ')+manifest.panels.length+meUi(' panels',' paneles'))
  }catch(e){meStatus(String(e?.message||e),true)}
- finally{meSetExportBusy(false)}
+ finally{mePanelBundleActive=false;meSetExportBusy(false)}
 }
 
 async function meExportPanels(){
@@ -748,8 +760,8 @@ function meClose(){if(meExportBusy)return;document.getElementById('meDialog')?.c
 function meInstall(){
   if(document.getElementById('meDialog'))return;
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);
-  const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option><option value="4k">4K 3840×2160</option><option value="8k">8K 7680×4320</option><option value="custom">'+meUi('Custom pixels','Píxeles personalizados')+'</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div id="meCustomSize" class="meGrid" hidden style="margin-top:8px"><div class="field"><label>'+meUi('Width (px)','Ancho (px)')+'</label><input id="meCustomWidth" type="number" min="2" step="1" value="3840"></div><div class="field"><label>'+meUi('Height (px)','Alto (px)')+'</label><input id="meCustomHeight" type="number" min="2" step="1" value="2160"></div></div>'+mePrintDensityMarkup('meMultiPrintDpi')+'<div id="meSizeNote" class="smallnote" aria-live="polite"></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><fieldset style="margin:8px 0"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label><input id="meMultiScale" type="checkbox" checked> '+meUi('Color scales','Escalas de color')+'</label> <label><input id="meMultiTime" type="checkbox" checked> '+meUi('Physical time','Tiempo físico')+'</label> <label><input id="meMultiAxes" type="checkbox"> '+meUi('XYZ axes','Ejes XYZ')+'</label></fieldset><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="meMultiArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meExportPanelBundle" type="button">'+meUi('One verified ZIP of all panels','Un ZIP verificado de todos los paneles')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div></div>';document.body.appendChild(overlay);
-  document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle;document.getElementById('meRefresh').onclick=meRefreshSources;for(const id of ['mePreset','meCustomWidth','meCustomHeight','meMultiPrintDpi'])document.getElementById(id).addEventListener('input',meRefreshSize);meRefreshSize();
+  const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option><option value="4k">4K 3840×2160</option><option value="8k">8K 7680×4320</option><option value="custom">'+meUi('Custom pixels','Píxeles personalizados')+'</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div id="meCustomSize" class="meGrid" hidden style="margin-top:8px"><div class="field"><label>'+meUi('Width (px)','Ancho (px)')+'</label><input id="meCustomWidth" type="number" min="2" step="1" value="3840"></div><div class="field"><label>'+meUi('Height (px)','Alto (px)')+'</label><input id="meCustomHeight" type="number" min="2" step="1" value="2160"></div></div>'+mePrintDensityMarkup('meMultiPrintDpi')+'<div id="meSizeNote" class="smallnote" aria-live="polite"></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><fieldset style="margin:8px 0"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label><input id="meMultiScale" type="checkbox" checked> '+meUi('Color scales','Escalas de color')+'</label> <label><input id="meMultiTime" type="checkbox" checked> '+meUi('Physical time','Tiempo físico')+'</label> <label><input id="meMultiAxes" type="checkbox"> '+meUi('XYZ axes','Ejes XYZ')+'</label></fieldset><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="meMultiArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meExportPanelBundle" type="button">'+meUi('One verified ZIP of all panels','Un ZIP verificado de todos los paneles')+'</button><button class="btn" id="meCancelPanelBundle" type="button" hidden>'+meUi('Cancel ZIP batch','Cancelar paquete ZIP')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div></div>';document.body.appendChild(overlay);
+  document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle;document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle;document.getElementById('meRefresh').onclick=meRefreshSources;for(const id of ['mePreset','meCustomWidth','meCustomHeight','meMultiPrintDpi'])document.getElementById(id).addEventListener('input',meRefreshSize);meRefreshSize();
   window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,encodePng:meEncodeFigurePng,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels,exportPanelBundle:meExportPanelBundle}
 }
 meInstall();
