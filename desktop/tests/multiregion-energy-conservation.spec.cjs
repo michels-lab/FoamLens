@@ -217,3 +217,26 @@ for(const budget of [0,1,2.5,NaN,Infinity])assert(!lib.eval(input({maxPoints:bud
 const huge=input();huge.regions[0].interfaceFlux.unit='MW';huge.regions[0].interfaceFlux.y=[1e308,1e308,1e308];assert(!lib.eval(huge).valid);
 const overflow=input();overflow.regions[0].interfaceFlux.y=[1e308,1e308,1e308];assert(!lib.eval(overflow).valid);
 const tinyConflict=input();tinyConflict.regions[0].interfaceFlux.t=[0,1,1,3];tinyConflict.regions[0].interfaceFlux.y=[4,4,4+1e-12,4];assert(!lib.eval(tinyConflict).valid);
+
+
+const splitStorage=input();
+delete splitStorage.regions[0].inventory;
+splitStorage.regions[0].storageComponents=[
+ {kind:'sensible',series:mk('metal','J',[0,1,3],[1e18,1e18,1e18],{sourcePath:'postProcessing/metal/sensible.dat'})},
+ {kind:'latent',series:mk('metal','J',[0,1,3],[12,8,0],{sourcePath:'postProcessing/metal/latent.dat'})}
+];
+const cs=lib.eval(splitStorage);assert(cs.valid,cs.reason);near(cs.regions[0].deltaInventory,-12);near(cs.regions[0].residual,0);assert.equal(cs.regions[0].storageMode,'components');assert.equal(cs.regions[0].terms[1].change_J,-12);assert.equal(cs.regions[0].terms[0].provenance.role,'storage:sensible');assert.equal(cs.regions[0].terms[2].role,'interfaceOut');
+assert.equal(cs.regions[0].inventoryStart,cs.regions[0].inventoryEnd,'large constant storage hides small changes if summed first');
+const mixed=structuredClone(splitStorage);mixed.regions[0].inventory=mk('metal','J',[0,3],[100,88]);assert(!lib.eval(mixed).valid);
+const duplicatePart=structuredClone(splitStorage);duplicatePart.regions[0].storageComponents[1].kind='sensible';assert(!lib.eval(duplicatePart).valid);
+const wrongPart=structuredClone(splitStorage);wrongPart.regions[0].storageComponents[1].series.unit='W';assert(!lib.eval(wrongPart).valid);
+const multiple=input();multiple.regions[0].inventory.y=[100,93,79];multiple.regions[0].extras=[
+ {kind:'boundaryOut',orientation:1,series:mk('metal','W',[0,3],[2,2],{sourcePath:'outer1.dat',column:'Q'})},
+ {kind:'boundaryOut',orientation:-1,series:mk('metal','W',[0,3],[-3,-3],{sourcePath:'outer2.dat',column:'Q'})},
+ {kind:'sourceIn',orientation:1,series:mk('metal','W',[0,3],[2,2],{sourcePath:'heater.dat',column:'Q'})}
+];const multi=lib.eval(multiple);assert(multi.valid,multi.reason);near(multi.regions[0].intBoundary,15);near(multi.regions[0].intSources,6);near(multi.regions[0].residual,0);assert.equal(multi.regions[0].terms[3].orientation,-1);near(multi.regions[0].terms[3].integral_J,9);
+const alias=structuredClone(multiple);alias.regions[0].extras[1].series={...alias.regions[0].extras[0].series,field:'renamed'};assert(!lib.eval(alias).valid,'same actual source column must not be reused under another field label');
+const sparse=input();delete sparse.regions[0].inventory.t[1];assert(!lib.eval(sparse).valid);
+const fake=input();fake.attestations={...agree,storageIsComplete:'false'};assert(!lib.eval(fake).valid);
+const sign=input();sign.regions[0].interfaceOrientation=true;assert(!lib.eval(sign).valid);
+console.log('Measured separate storage, stable component changes, multiple powers and independent provenance PASS');

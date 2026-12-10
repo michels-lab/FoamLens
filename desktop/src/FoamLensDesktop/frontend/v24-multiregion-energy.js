@@ -65,7 +65,7 @@ function mecSource(s,expected,region,caseId){
   const dims=mecDimensions(s.dimensions,expected);
   if(dims==='invalid'||dims==='incompatible')return{ok:false,reason:'OpenFOAM dimensions contradict selected '+expected+' source'};
   const times=s.t||[],values=s.y||[];
-  if(!Array.isArray(times)||!Array.isArray(values)||times.length!==values.length||times.some((v,i)=>!Number.isFinite(mecFinite(v))||!Number.isFinite(mecFinite(values[i]))))
+  if(!Array.isArray(times)||!Array.isArray(values)||times.length!==values.length||Array.from(times,(v,i)=>!Number.isFinite(mecFinite(v))||!Number.isFinite(mecFinite(values[i]))).some(Boolean))
     return{ok:false,reason:'missing, invalid or unmatched measured readings; no interpolation across missing samples'};
   if(mecConflictingSamples(s))return{ok:false,reason:'conflicting energy values at duplicate or indistinguishable physical times'};
   const pairs=mecPhysicalPairs(s);if(pairs.length<2)return{ok:false,reason:'fewer than two finite physical-time source samples'};
@@ -131,42 +131,55 @@ function mecEvaluate(input={}){
   const blocked=(reason,missing=[])=>({valid:false,status:'not-evaluated',reason,missing,
     noExtrapolation:true,noCaseMutation:true,interfaceValidated:false});
   const regions=input.regions||[];
-  if(regions.length!==2||!regions[0]?.name||!regions[1]?.name||regions[0].name===regions[1].name)
+  if(!Array.isArray(regions)||regions.length!==2||!regions[0]?.name||!regions[1]?.name||regions[0].name===regions[1].name)
     return blocked('Select two different, source-identified physical regions.');
   if(mecCaseId(input.caseId)===null)return blocked('A source OpenFOAM case must be identified.');
   const id=mecCaseId(input.caseId),sources=[],byRegion=[],warnings=[];
   for(const reg of regions){
-    const row={name:reg.name,extras:[],sources:[]};
-    const stored=mecSource(reg.inventory,'J',reg.name,id);
+    const row={name:reg.name,storage:[],extras:[],sources:[]};
+    const componentMode=reg.storageComponents!==undefined;
+    if(componentMode&&(reg.inventory!=null||!Array.isArray(reg.storageComponents)||reg.storageComponents.length<1||reg.storageComponents.length>3))
+      return blocked(reg.name+': select either total inventory or separate storage components, not both.');
+    const storage=componentMode?reg.storageComponents:[{kind:'total',series:reg.inventory}];
+    const allowed=componentMode?['sensible','latent','other']:['total'],kinds=new Set();
+    for(const part of storage){
+      if(!allowed.includes(part?.kind)||kinds.has(part.kind))return blocked(reg.name+': duplicate or unknown storage component.');
+      kinds.add(part.kind);
+      const item=mecSource(part.series,'J',reg.name,id);
+      if(!item.ok)return blocked(reg.name+' '+part.kind+' storage: '+item.reason);
+      const bound={...item,kind:part.kind,orientation:1,provenance:{...item.provenance,role:'storage:'+part.kind,orientation:1}};
+      row.storage.push(bound);row.sources.push(bound);sources.push(bound)
+    }
     const interfaceFlux=mecSource(reg.interfaceFlux,'W',reg.name,id);
-    if(!stored.ok||!interfaceFlux.ok)return blocked(reg.name+': '+(!stored.ok?stored.reason:interfaceFlux.reason));
-    row.inventory=stored;row.interfaceFlux=interfaceFlux;
-    sources.push(stored,interfaceFlux);row.sources.push(stored,interfaceFlux);
-    const orientation=Number(reg.interfaceOrientation);
+    if(!interfaceFlux.ok)return blocked(reg.name+': '+interfaceFlux.reason);
+    const orientation=reg.interfaceOrientation;
     if(orientation!==1&&orientation!==-1)return blocked('Declare interface outward flux sign for '+reg.name+'.');
-    row.interfaceOrientation=orientation;
+    const iface={...interfaceFlux,kind:'interfaceOut',orientation,provenance:{...interfaceFlux.provenance,role:'interfaceOut',orientation}};
+    row.interfaceFlux=iface;row.sources.push(iface);sources.push(iface);
+    if(reg.extras!==undefined&&(!Array.isArray(reg.extras)||reg.extras.length>16))return blocked('Invalid or excessive additional power terms.');
     for(const extra of reg.extras||[]){
-      if(!['boundaryOut','sourceIn'].includes(extra.kind))return blocked('Unknown additional energy term role.');
+      if(!['boundaryOut','sourceIn'].includes(extra?.kind))return blocked('Unknown additional energy term role.');
       const item=mecSource(extra.series,'W',reg.name,id);
       if(!item.ok)return blocked(reg.name+' additional '+extra.kind+': '+item.reason);
-      const sign=Number(extra.orientation);if(sign!==1&&sign!==-1)return blocked('Declare direction for each additional power term.');
-      row.extras.push({...item,kind:extra.kind,orientation:sign});row.sources.push(item);sources.push(item)
+      const sign=extra.orientation;if(sign!==1&&sign!==-1)return blocked('Declare direction for each additional power term.');
+      const bound={...item,kind:extra.kind,orientation:sign,provenance:{...item.provenance,role:extra.kind,orientation:sign}};
+      row.extras.push(bound);row.sources.push(bound);sources.push(bound)
     }
     byRegion.push(row)
   }
   const unique=new Set(sources.map(s=>s.series));
   // A source can be materialized as separate objects after reimport. De-duplicate
   // by actual case/region/path/field/column, not only JavaScript object identity.
-  const evidenceKeys=sources.map(({provenance:d})=>[
-    d.caseId,d.region,d.sourcePath,d.field,d.column
-  ].join('|'));
+  const evidenceKeys=sources.map(({provenance:d})=>JSON.stringify([
+    d.caseId,d.region,d.sourcePath.replace(/\\/g,'/'),d.column||d.field
+  ]));
   if(unique.size!==sources.length||new Set(evidenceKeys).size!==evidenceKeys.length)
     return blocked('One measured source column was assigned to multiple energy terms; potential double counting.');
   const attest=input.attestations||{};
   const missing=[
-    ...(!attest.interfaceSameSurfaceAndNormals?['interface geometry/normal orientation']:[]),
-    ...(!attest.storageIsComplete?['energy inventory accounts for all storage modes']:[]),
-    ...(!attest.otherTermsComplete?['other boundaries and sources are fully listed or verified zero']:[])
+    ...(attest.interfaceSameSurfaceAndNormals!==true?['interface geometry/normal orientation']:[]),
+    ...(attest.storageIsComplete!==true?['energy inventory accounts for all storage modes']:[]),
+    ...(attest.otherTermsComplete!==true?['other boundaries and sources are fully listed or verified zero']:[])
   ];
   if(missing.length)return blocked('Required physical coverage declarations are missing.',missing);
   if(input.maxPoints!==undefined&&(!Number.isSafeInteger(input.maxPoints)||input.maxPoints<2))return blocked('Enter a whole operational time-point budget of at least two.');
@@ -174,33 +187,40 @@ function mecEvaluate(input={}){
   if(grid===false)return blocked('Physical-time grid exceeds the configured limit. Increase the limit; energy balance cannot discard measured time knots.');
   if(!grid||grid.length<2)return blocked('All selected energy terms need a common time interval with at least two times.');
   const rowData=byRegion.map(reg=>{
-    const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[];
+    const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[],termValues=reg.sources.map(()=>[]);
     let interpolatedSamples=0;
     for(const t of grid){
       let inv=0,iface=0,boundary=0,source=0;
       for(let j=0;j<reg.sources.length;j++){
-        const sample=mecSample(reg.sources[j].pairs,t);
+        const item=reg.sources[j],sample=mecSample(item.pairs,t);
         if(!sample||!Number.isFinite(sample.value))return null;
         if(sample.kind==='time-interpolated')interpolatedSamples++;
-        if(j===0)inv=sample.value;
-        else if(j===1)iface=sample.value*reg.interfaceOrientation;
-        else{const item=reg.extras[j-2];if(item.kind==='boundaryOut')boundary+=sample.value*item.orientation;else source+=sample.value*item.orientation}
+        const value=sample.value*item.orientation;termValues[j].push(value);
+        if(j<reg.storage.length)inv+=value;
+        else if(item.kind==='interfaceOut')iface=value;
+        else if(item.kind==='boundaryOut')boundary+=value;
+        else source+=value
       }
       if(![inv,iface,boundary,source].every(Number.isFinite))return null;
       inventory.push(inv);interfacePower.push(iface);boundaryPower.push(boundary);sourcePower.push(source)
     }
-    const deltaInventory=inventory.at(-1)-inventory[0],
+    // Difference each inventory before summation to retain small latent changes.
+    const terms=reg.sources.map((item,j)=>{
+      const values=termValues[j],storage=j<reg.storage.length;
+      return{role:item.provenance.role,orientation:item.orientation,provenance:item.provenance,values,
+        ...(storage?{start_J:values[0],end_J:values.at(-1),change_J:values.at(-1)-values[0]}:{integral_J:mecIntegral(grid,values)})}
+    });
+    const deltaInventory=terms.slice(0,reg.storage.length).reduce((n,x)=>n+x.change_J,0),
       intInterface=mecIntegral(grid,interfacePower),intBoundary=mecIntegral(grid,boundaryPower),
-      intSources=mecIntegral(grid,sourcePower),
-      residual=deltaInventory+intInterface+intBoundary-intSources,
-      absBudget=Math.abs(deltaInventory)+Math.abs(intInterface)+Math.abs(intBoundary)+Math.abs(intSources);
-    if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget].every(Number.isFinite))return null;
+      intSources=mecIntegral(grid,sourcePower),residual=deltaInventory+intInterface+intBoundary-intSources,
+      absBudget=terms.reduce((n,x)=>n+Math.abs(x.change_J??x.integral_J),0);
+    if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget,...terms.map(x=>x.change_J??x.integral_J)].every(Number.isFinite))return null;
     if(reg.sources.some(src=>src.dimensionEvidence==='missing'))
       warnings.push(reg.name+': dimensional exponents missing in at least one source (declared units validated; OpenFOAM dimensions not independently available).');
     return{name:reg.name,deltaInventory,intInterface,intBoundary,intSources,residual,
       relativeResidual:absBudget>0?Math.abs(residual)/absBudget:null,
       inventoryStart:inventory[0],inventoryEnd:inventory.at(-1),
-      interfacePower,boundaryPower,sourcePower,
+      inventory,interfacePower,boundaryPower,sourcePower,terms,storageMode:reg.storage[0].kind==='total'?'total':'components',
       provenance:reg.sources.map(s=>s.provenance),dimensions:reg.sources.map(s=>s.dimensionEvidence),
       interpolatedSamples}
   });
