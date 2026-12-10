@@ -62,3 +62,92 @@ test('bundle is wired into actual visible export UI, status and per-source reren
  for(const token of ["id=\"meExportPanelBundle\"", "id=\"meCancelPanelBundle\"", "document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle", "meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip(", "document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle", "exportPanelBundle:meExportPanelBundle", "await meComposeTransaction([source]", "await meScientificArchiveEntries(blob,receipt", "verify();cgDownloadZip("]) assert(source.includes(token),token);
 });
 console.log('Scientific panel batch archive source regressions PASS: '+assertions+' cases');
+
+
+// Production writer ↔ local read-only verifier. Synthetic raster is generated
+// in memory; these tests never access or alter an OpenFOAM research case.
+const crypto=require('node:crypto'),zlib=require('node:zlib');
+const cad=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v24-cad-surface-inspector.js'),'utf8');
+const writerStart=cad.indexOf('function cgCrc32('),writerEnd=cad.indexOf('function cgVisibleRegionBatch(',writerStart);
+assert(writerStart>=0&&writerEnd>writerStart,'Actual FoamLens stored ZIP writer unavailable');
+const {cgStoreZip,cgCrc32}=new Function(cad.slice(writerStart,writerEnd)+';return {cgStoreZip,cgCrc32}')();
+const crcStart=source.indexOf('const mePngCrcTable='),crcEnd=source.indexOf('async function meScientificArchiveEntries',crcStart);
+assert(crcStart>=0&&crcEnd>crcStart,'Native PNG CRC/dimension verifier absent');
+const {mePngCrcUpdate,mePngDimensions}=new Function(source.slice(crcStart,crcEnd)+';return {mePngCrcUpdate,mePngDimensions}')();
+const densityStart=source.indexOf('function mePrintDensityChunk('),densityEnd=source.indexOf('function mePrintDensityLabel(',densityStart);
+assert(densityStart>=0&&densityEnd>densityStart);
+const {meVerifyPrintDensity}=new Function(source.slice(densityStart,densityEnd)+';return {meVerifyPrintDensity}')();
+const auditStart=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_START */'),auditEnd=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */',auditStart);
+assert(auditStart>=0&&auditEnd>auditStart,'Local ZIP verifier must be production code');
+const {meZipStoredEntries,meAuditPanelZip}=new Function('mePngCrcUpdate','mePngDimensions','meVerifyPrintDensity','meBundleBudgetBytes',
+ source.slice(auditStart,auditEnd)+';return {meZipStoredEntries,meAuditPanelZip}')(
+ mePngCrcUpdate,mePngDimensions,meVerifyPrintDensity,meBundleBudgetBytes);
+const cryptDigest=async bytes=>crypto.createHash('sha256').update(bytes).digest();
+function pngChunk(type,payload){
+ const name=Buffer.from(type,'ascii'),head=Buffer.alloc(8),crc=Buffer.alloc(4);
+ head.writeUInt32BE(payload.length,0);name.copy(head,4);
+ crc.writeUInt32BE(cgCrc32(Buffer.concat([name,payload])),0);
+ return Buffer.concat([head,payload,crc])
+}
+function sourcePng(width=2,height=2,color=17){
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
+ const row=Buffer.alloc(1+width*4);for(let x=0;x<width;x++){row[1+4*x]=color;row[1+4*x+3]=255}
+ const raw=Buffer.concat(Array.from({length:height},()=>row));
+ return Uint8Array.from(Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ihdr),pngChunk('IDAT',zlib.deflateSync(raw)),pngChunk('IEND',Buffer.alloc(0))]))
+}
+function verifiedFixture(){
+ const figure=sourcePng(),sha=crypto.createHash('sha256').update(figure).digest('hex');
+ const manifest={schema:'foamlens/scientific-panel-bundle/1',panels:[]},entries=[];
+ const receipt={schema:'foamlens/scientific-figure-provenance/1',kind:'individual-panel',
+   figure:{width:2,height:2},panels:[{key:'primary',caseName:'Fixture A',fieldName:'T',time:20,
+     width:2,height:2,identity:{caseId:1,region:'metal',association:'volume',time:20},
+     annotations:{scale:false,time:true,axes:false}}],
+   image:{file:'figure.png',bytes:figure.byteLength,sha256:sha}};
+ meBundleAddPanel(entries,manifest,{key:'primary'},0,[
+  {name:'figure.png',data:figure},
+  {name:'provenance.json',data:JSON.stringify(receipt,null,2)+'\n'},
+  {name:'figure.png.sha256',data:sha+'  figure.png\n'}
+ ]);
+ return {manifest,entries,receipt,figure,sha,zip:()=>cgStoreZip([...entries,{name:'manifest.json',data:JSON.stringify(manifest,null,2)+'\n'}])}
+}
+async function auditRegressions(){
+ const good=verifiedFixture();
+ const report=await meAuditPanelZip(good.zip(),cryptDigest);
+ assert.equal(report.schema,'foamlens/local-figure-integrity-audit/1');
+ assert.equal(report.panelCount,1);assert.equal(report.panels[0].time,20);
+ assert.equal(report.panels[0].sha256,good.sha);
+ assert.equal(report.panels[0].width,2);
+ console.log('✓ actual FoamLens ZIP writer and independent SHA-256/PNG verifier roundtrip');
+ const zip=good.zip();
+ assert.equal(meZipStoredEntries(zip).size,4);
+ const corrupted=zip.slice();corrupted[50]^=1;
+ await assert.rejects(meAuditPanelZip(corrupted,cryptDigest),/ZIP CRC mismatch/);
+ console.log('✓ edited ZIP payload rejected despite intact manifest');
+ const wrong=verifiedFixture();
+ wrong.entries[0].data=sourcePng(2,2,99);
+ await assert.rejects(meAuditPanelZip(wrong.zip(),cryptDigest),/SHA-256 mismatch/);
+ console.log('✓ independently valid PNG substitution rejected cryptographically');
+ const mismatch=verifiedFixture();mismatch.manifest.panels[0].fieldName='U';
+ await assert.rejects(meAuditPanelZip(mismatch.zip(),cryptDigest),/receipt\/manifest mismatch/);
+ console.log('✓ wrong field identity rejected despite valid ZIP CRC');
+ const absent=verifiedFixture();
+ absent.entries.splice(2,1);
+ await assert.rejects(meAuditPanelZip(absent.zip(),cryptDigest),/incomplete scientific panel manifest/);
+ console.log('✓ missing selected panel evidence rejected');
+ const compressed=zip.slice();compressed[8]=8;
+ await assert.rejects(meAuditPanelZip(compressed,cryptDigest),/local and central headers disagree|unsupported compression/);
+ console.log('✓ unsupported compression cannot silently bypass verification');
+ const truncated=zip.slice(0,-7);
+ await assert.rejects(meAuditPanelZip(truncated,cryptDigest),/ZIP directory/);
+ console.log('✓ truncated archive rejected');
+ const misleading=verifiedFixture();misleading.manifest.panels[0].width=3;
+ await assert.rejects(meAuditPanelZip(misleading.zip(),cryptDigest),/receipt\/manifest mismatch/);
+ console.log('✓ silent resizing denied');
+ const badPath=verifiedFixture();badPath.entries[0].name='panels/../figure.png';
+ assert.throws(()=>badPath.zip(),/Unsafe or duplicate ZIP path/);
+ console.log('✓ original writer rejects traversal before ZIP publication');
+ assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
+ console.log('✓ bilingual local ZIP picker, report download and public API registered');
+ console.log('FoamLens HD local ZIP verifier regressions PASS: 10 independent source/negative cases');
+}
+auditRegressions().catch(error=>{console.error(error);process.exitCode=1});
