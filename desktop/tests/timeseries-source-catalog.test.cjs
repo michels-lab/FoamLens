@@ -1,6 +1,12 @@
 'use strict';
 const fs=require('fs'),path=require('path'),assert=require('assert');
 const source=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-dual-timeseries.js'),'utf8');
+const fieldWorkspace=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-zz-field-workspace.js'),'utf8');
+const timeStart=fieldWorkspace.indexOf('function fwPhysicalTime('),
+  timeEnd=fieldWorkspace.indexOf('function fwAdoptFieldNode(',timeStart);
+assert(timeStart>0&&timeEnd>timeStart,'Original Field physical-time owner missing');
+const fwPhysicalTimeIndex=new Function('window',
+  fieldWorkspace.slice(timeStart,timeEnd)+';return fwPhysicalTimeIndex;')({FoamLensRegionScene:null});
 new Function(source);
 const begin=source.indexOf('// Existing curves and available 3D OpenFOAM fields');
 const end=source.indexOf('function tsdRefreshTimeSeriesControls(){',begin);
@@ -11,10 +17,10 @@ const groups=(c,region)=>c.id==='same'&&region==='metal'?
   [{name:'T',kind:'scalar',times:[0,.2,.5]},{name:'U',kind:'vector',times:[0,.3]},{name:'dictionary',kind:'object',times:[0]}]:
   c.id==='same'&&region==='mold'?[{name:'T',kind:'scalar',times:[0,.2]}]:
   [{name:'alpha',kind:'scalar',times:[0,1]}];
-const catalog=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','console',
+const catalog=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','console','fwPhysicalTimeIndex',
   source.slice(begin,end)+';return{tsdSourceFieldCatalog,tsdUpdateSourceCatalog};')(
   ()=>cases,c=>c.id==='same'?['metal','mold']:[''],groups,
-  {getElementById:()=>null},()=>[],(en)=>en,console
+  {getElementById:()=>null},()=>[],(en)=>en,console,fwPhysicalTimeIndex
 );
 const list=catalog.tsdSourceFieldCatalog();
 assert.deepStrictEqual(list.map(x=>x.name),['T','U','T','alpha'],
@@ -36,10 +42,10 @@ const errorRegion=(c,region)=>{
   if(c.id==='same'&&region==='mold')throw new Error('Unavailable mold field metadata');
   return groups(c,region)
 };
-const partialCatalog=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','console',
+const partialCatalog=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','console','fwPhysicalTimeIndex',
   source.slice(begin,end)+';return{tsdSourceFieldCatalog,tsdUpdateSourceCatalog};')(
   ()=>cases,c=>c.id==='same'?['metal','mold']:[''],
-  errorRegion,{getElementById:()=>null},()=>[],en=>en,partialLogs
+  errorRegion,{getElementById:()=>null},()=>[],en=>en,partialLogs,fwPhysicalTimeIndex
 );
 const partial=partialCatalog.tsdSourceFieldCatalog();
 assert.deepStrictEqual(partial.map(x=>[x.caseId,x.region,x.name]),[
@@ -53,11 +59,11 @@ const partialStatus={textContent:'',setAttribute:()=>{}};
 const nodes={tsdSourceFieldCount:partialStatus,fwDataFieldHistories:{open:true},
   gr176HistoryCard:{},timeSeriesControls:{querySelector:()=>null}};
 let partialRefreshCount=0;
-const realStatus=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','fwRefreshFieldTsControls','console',
+const realStatus=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups','document','timeSeriesOptionsBase','tsdUi','fwRefreshFieldTsControls','console','fwPhysicalTimeIndex',
   source.slice(begin,end)+';return{tsdSourceFieldCatalog,tsdUpdateSourceCatalog};')(
   ()=>cases,c=>c.id==='same'?['metal','mold']:[''],errorRegion,
   {getElementById:id=>nodes[id]||null},()=>[{field:{canonical:'T'}}],en=>en,
-  ()=>{partialRefreshCount++},partialLogs
+  ()=>{partialRefreshCount++},partialLogs,fwPhysicalTimeIndex
 );
 realStatus.tsdUpdateSourceCatalog();
 assert.match(partialStatus.textContent,/Partial catalog: 1 case\/region source/);
@@ -78,10 +84,10 @@ const realGroups=c=>c.id==='B3'?[
   {name:'unphysical',kind:'scalar',times:[null,'',false,'-Infinity']}
 ]:[{name:'ghostT',kind:'scalar',times:['',null,false,'NaN']}];
 const realApi=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups',
-  'document','timeSeriesOptionsBase','tsdUi','console',
+  'document','timeSeriesOptionsBase','tsdUi','console','fwPhysicalTimeIndex',
   source.slice(begin,end)+';return {times:tsdIndexedPhysicalTimes,catalog:tsdSourceFieldCatalog};')(
   ()=>realCases,c=>[c.id==='B3'?'metal':c.id==='C3'?'mold':''],
-  realGroups,{getElementById:()=>null},()=>[],en=>en,{error(){}});
+  realGroups,{getElementById:()=>null},()=>[],en=>en,{error(){}},fwPhysicalTimeIndex);
 assert.deepStrictEqual(realApi.times(['0',0,'0.0',null,false,'',NaN,Infinity,'1e-2',.01]),
   {times:[0,.01],invalid:5},'Only explicit finite source time labels count');
 const physical=realApi.catalog();
@@ -117,10 +123,10 @@ const associationStatus={textContent:'',setAttribute(){}},associationNodes={
   fwDataFieldHistories:{open:false},gr176HistoryCard:{}
 };
 const associationApi=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups',
-  'document','timeSeriesOptionsBase','tsdUi','fwRefreshFieldTsControls','console',
+  'document','timeSeriesOptionsBase','tsdUi','fwRefreshFieldTsControls','console','fwPhysicalTimeIndex',
   source.slice(begin,end)+';return{tsdSourceFieldCatalog,tsdUpdateSourceCatalog}')(
   ()=>sameName,()=>['metal'],()=>mixedStorage,
-  {getElementById:id=>associationNodes[id]||null},()=>[],en=>en,()=>{},{error(){}});
+  {getElementById:id=>associationNodes[id]||null},()=>[],en=>en,()=>{},{error(){}},fwPhysicalTimeIndex);
 const associated=associationApi.tsdSourceFieldCatalog();
 assert.deepStrictEqual(associated.map(x=>[x.name,x.storage,x.kind]),[
   ['T','volume','scalar'],['T','surface','scalar'],['T','point','scalar']
@@ -142,5 +148,21 @@ assert.deepStrictEqual(realApi.times(['0.0',0,'-0.0','0e0','1E-2','1e-2']),
 assert.deepStrictEqual(realApi.times(['nan','Infinity','NaN','','   ',null,false]),
   {times:[],invalid:7},
   'Invalid metadata must not silently synthesize physical timestamps');
+assert.deepStrictEqual(realApi.times(['1','1.0000000000000001']),
+  {times:[],invalid:0,ambiguous:true},
+  'Original decimal strings that round to one float cannot become a single measured frame');
+assert.deepStrictEqual(realApi.times(['0','1e-999']),
+  {times:[0],invalid:1},
+  'Subnormal underflow cannot invent another t=0 sample');
+const collidedCatalog=new Function('fwFieldTsReadyCases','fvReadyRegions','fvFieldGroups',
+  'document','timeSeriesOptionsBase','tsdUi','console','fwPhysicalTimeIndex',
+  source.slice(begin,end)+';return tsdSourceFieldCatalog')(
+  ()=>[{id:'C',name:'Collision fixture'}],()=>['region'],
+  ()=>[{name:'T',storage:'volume',kind:'scalar',times:['1','1.0000000000000001']}],
+  {getElementById:()=>null},()=>[],en=>en,{error(){}},fwPhysicalTimeIndex);
+assert.deepStrictEqual(collidedCatalog(),[],
+  'Ambiguous OpenFOAM source must not be advertised as buildable');
+assert(collidedCatalog.issues.some(e=>e.stage==='ambiguous-time-precision'),
+  'Precision mismatch must remain visible as an original catalog issue');
 
 console.log('Time Series field source catalog PASS: 4 available real case/region fields, vector components, visible generation with zero existing curves.');
