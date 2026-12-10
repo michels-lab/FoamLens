@@ -660,7 +660,7 @@ function fwProfileTsRegion(s){
   // A path may contain two region names (nested case directories, archive
   // extraction, malformed import). The generic Data filter may choose its
   // first match for display; that is NOT scientific proof of source identity.
-  const parts=String(s.sourcePath||s.fileName||'').replace(/\\\\/g,'/').split('/');
+  const parts=String(s.sourcePath||s.fileName||'').replace(/\\/g,'/').split('/');
   const matching=known.filter(region=>region&&parts.includes(region));
   if(matching.length>1)return null;
   if(matching.length===1)return matching[0];
