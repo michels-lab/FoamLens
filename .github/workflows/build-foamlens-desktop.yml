@@ -417,6 +417,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/reproducible-export.test.cjs
 
+      - name: Test bundled HD scientific panel evidence
+        shell: pwsh
+        run: node desktop/tests/hd-panel-bundle.test.cjs
+
       - name: Test temporal alignment and quantitative differences
         shell: pwsh
         run: node desktop/tests/temporal-alignment.test.cjs
