@@ -266,3 +266,20 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert.throws(()=>vol.frame(f,null,[raw([1,3],'V','processor1')],vc));assert.throws(()=>vol.frame(f,null,[raw([1],'V')],vc));assert.throws(()=>vol.frame(f,null,[raw([1,-3],'V')],vc));
  console.log('Volume weighted source statistics and same-partition cell-volume evidence PASS');
 }
+
+
+{
+ const x=new Function(source.slice(first,last)+';return {witness:pePartitionWitness,check:peCheckPartitionWitness,projection:peStrictProjection,raw:peRawFieldDigest}')();
+ const base={name:'T',region:'metal',time:0,partition:'processor0',sourcePath:'p0/T'},other={...base,name:'V',partition:'processor1',sourcePath:'p1/V'};
+ const witness=x.witness({volumeFieldInventory:[base,other,{...other,region:'mold',partition:'processor2'},{...other,time:1,partition:'processor3'}]},'metal');
+ assert.throws(()=>x.check([base],0,witness),/processor1/);x.check([base,other],0,witness);x.check([{...base,partition:''}],0,witness);
+ const frame={kind:'vector',values:[[1e308,1e308,1e308],[1,0,0]],uniform:false,sourcePath:'U'};
+ const project=f=>({ok:true,values:f.values.map(v=>Math.hypot(...v)).filter(Number.isFinite)});
+ const large={...frame,values:[[1.7e308,1.7e308,1.7e308],[1,0,0]]};
+ assert.equal(project(large).values.length,1);assert.throws(()=>x.projection([large],'magnitude',project),/omitted/);
+ x.projection([frame],'magnitude',project);
+ const a={...frame,values:[[1,0,0],[2,0,0]]},b={...a,values:[[1,9,0],[2,0,0]]};
+ assert.notEqual(x.raw(0,[[a]]),x.raw(0,[[b]]));
+ assert.equal(x.raw(0,[[a]]),x.raw(0,[[a]]));
+ console.log('Cross-field processor witness, projection omission and full original vector replay PASS');
+}
