@@ -241,3 +241,28 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert(source.includes('physical population count unavailable'));
  console.log('One-pass source index, selected-statistic large frame, scaled mean/std/quantile PASS');
 }
+
+
+{
+ const vol=new Function(source.slice(first,last)+';return {stats:peVolumeStats,descriptor:peVolumeDescriptor,frame:peVolumeFrame}')();
+ const v=vol.stats([100,300],[1,3],'mean');assert.equal(v.mean,250);assert.equal(v.volume_m3,4);
+ assert.equal(vol.stats([100,300],[1,3],'median').median,300);
+ assert.equal(vol.stats([100,300],[1,3],'p25').p25,100);
+ assert(Math.abs(vol.stats([100,300],[1,3],'std').std-Math.sqrt(7500))<1e-10);
+ assert.equal(vol.stats([1,2],[0,1],'mean'),null);assert.equal(vol.stats([1,2],[1,-1],'mean'),null);
+ assert.equal(vol.stats([1,2],[1],'mean'),null);assert.equal(vol.stats([1,2],[1,Infinity],'mean'),null);
+ const volume={...T,name:'V',dimensions:['[0 3 0 0 0 0 0]']},vc={...cfg,subset:'whole',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'mean'};
+ assert(vol.descriptor(vc,T,volume).ok);assert(!vol.descriptor({...vc,volumeOrderConfirmed:false},T,volume).ok);assert(!vol.descriptor(vc,T,{...volume,region:'mold'}).ok);assert(!vol.descriptor(vc,T,{...volume,dimensions:T.dimensions}).ok);
+ const data=[{...obs[0],values:[100,300],weights:[1,3],total:2,totalVolumeM3:4}];
+ const result=api.assemble(vc,T,data,stats);assert(result.ok);assert.equal(result.rows[0].value,250);assert.equal(result.rows[0].selectedVolumeM3,4);assert.equal(result.rows[0].volumeFraction,1);assert.equal(result.rows[0].estimatesUnweighted,false);
+ assert(!api.assemble(vc,T,[{...data[0],weights:[0,3]}],stats).ok);
+ assert.notEqual(api.digest(data),api.digest([{...data[0],weights:[2,2]}]));
+ const raw=(values,sourcePath,partition='')=>({values,kind:'scalar',sourcePath,partition,time:0,uniform:false});
+ const f=[raw([100,300],'T')],w=[raw([1,3],'V')];
+ const frame=vol.frame(f,null,w,vc);assert.deepStrictEqual(frame.weights,[1,3]);assert.equal(frame.totalVolumeM3,4);assert.equal(frame.total,2);
+ const classify=(a,lo,hi)=>a>hi?'liquid':a>lo?'mushy':'solid';
+ const solid=vol.frame(f,[raw([.05,1],'alpha')],w,{...vc,subset:'solid'},classify);
+ assert.deepStrictEqual(solid.values,[100]);assert.deepStrictEqual(solid.weights,[1]);assert.equal(solid.totalVolumeM3,4);
+ assert.throws(()=>vol.frame(f,null,[raw([1,3],'V','processor1')],vc));assert.throws(()=>vol.frame(f,null,[raw([1],'V')],vc));assert.throws(()=>vol.frame(f,null,[raw([1,-3],'V')],vc));
+ console.log('Volume weighted source statistics and same-partition cell-volume evidence PASS');
+}
