@@ -1196,6 +1196,11 @@ test('original C/D vector rendering and source selectors belong to independent v
   'C/D atomic measured frame must include selected vector overlay before visible commit');
 });
 async function testOriginalIndependentExtraVectorRace(){
+  const clockStart=source.indexOf('function fcVectorClockForView('),
+    clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
+  assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
+  const clockSource=source.slice(clockStart,clockEnd);
+  const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
  const begin=source.indexOf('function fcExtraVectorVisibility('),
    end=source.indexOf('function fcExtraInvalidateFrame(',begin);
  assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
@@ -1203,19 +1208,19 @@ async function testOriginalIndependentExtraVectorRace(){
    fcExtra3Vector:{value:'W'},fcExtra3VectorRow:{hidden:true},
    fcExtra4Vector:{value:'V'},fcExtra4VectorRow:{hidden:true}
  };
- const states=[3,4].map(id=>({id,seq:20,vectorLoadSeq:0,
+ const states=[3,4].map(id=>({id,seq:20,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},
    mesh:{cellCount:1,boundsMin:[0,0,0],boundsMax:[1,1,1],cellCenters:[0,0,0]},
    renderer:{gl:{DYNAMIC_DRAW:1},vectorCount:0,lineCount:0},
    spatialHash:{},streamlines:[]}));
  let visual={vectors:true,streamlines:false};
- const load=new Function('fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
+ const load=new Function('fcPhysicalNumber','fcExtraDom','fcVisualFor','fcExtraRender','fcExtraCase',
    'fcExtraRegion','fcVectorFor','fcLoadSynchronizedVectors','fcMode','fcUi',
    'document','fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode',
    'fvVectorRoi','fvBuildVectorGlyphBuffers','fvUploadBuffer','fvStreamlineSeeds',
    'fvCreateMeshVectorSampler','fvCombineStreamline','fvPointInMesh',
    'fvFiniteRange','fvBuildLineBuffers',
-   source.slice(begin,end)+';return fcExtraUpdateVectors')(
-     (id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
+   clockSource+source.slice(begin,end)+';return fcExtraUpdateVectors')(
+     physicalNumber,(id,suffix)=>nodes['fcExtra'+id+suffix],()=>visual,
      state=>events.push(['draw',state.id,state.vectorSource]),
      state=>({id:'case'+state.id}),
      state=>state.id===3?'metal':'mold',
@@ -1230,11 +1235,11 @@ async function testOriginalIndependentExtraVectorRace(){
  // View C and D must not block one another or borrow A/B fields.
  const c=load(states[0],20,20),d=load(states[1],20,20);
  assert(pending.has('case3:W'));assert(pending.has('case4:V'));
- pending.get('case4:V')({ok:true,vectors:[[4,0,0]]});await d;
+ pending.get('case4:V')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});await d;
  nodes.fcExtra3Vector.value='Q';
  const cNew=load(states[0],20,20);
- pending.get('case3:Q')({ok:true,vectors:[[2,0,0]]});await cNew;
- pending.get('case3:W')({ok:true,vectors:[[1,0,0]]});await c;
+ pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});await cNew;
+ pending.get('case3:W')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});await c;
  assert.deepStrictEqual(states.map(s=>s.vectorSource),['Q','V']);
  assert.deepStrictEqual(states.map(s=>s.vectorValues[0][0]),[2,4]);
  assert.deepStrictEqual(events.filter(x=>x[0]==='draw').map(x=>x.slice(1)),[[4,'V'],[3,'Q']],
@@ -1260,6 +1265,11 @@ assert(source.includes('.fcStatsCells{display:grid;grid-template-columns:repeat(
   'Comparison scientific statistics must be legible in narrow viewports');
 
 async function testRealViewBVectorSourceRace(){
+  const clockStart=source.indexOf('function fcVectorClockForView('),
+    clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
+  assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
+  const clockSource=source.slice(clockStart,clockEnd);
+  const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
   // Execute the real B source async controller against two independently
   // completing original OpenFOAM vector loads. No clock or mesh data fabricated
   // beyond a minimal fixture; no source array is ever mutated.
@@ -1268,14 +1278,14 @@ async function testRealViewBVectorSourceRace(){
   assert(begin>=0&&end>begin,'Original B vector loader source missing');
   let selected='U',visual={vectors:true,streamlines:false};
   const requested=new Map(),uploads=[],rendered=[];
-  const state={seq:7,vectorLoadSeq:0,mesh:{cellCount:1},
+  const state={seq:7,vectorLoadSeq:0,sync:{ok:true,time:20,interpolated:false},mesh:{cellCount:1},
     renderer:{gl:{DYNAMIC_DRAW:9},vectorCount:0,lineCount:0}};
-  const load=new Function('fcState','fcVisualFor','fcCase','fcRegion','document',
+  const load=new Function('fcPhysicalNumber','fcState','fcVisualFor','fcCase','fcRegion','document',
     'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
     'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
     'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender',
-    source.slice(begin,end)+';return fcUpdateVectors')(
-      state,()=>visual,()=>({id:'B3'}),()=> 'metal',
+    clockSource+source.slice(begin,end)+';return fcUpdateVectors')(
+      physicalNumber,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
       {getElementById:id=>id==='fcVector'?{value:selected}:null},
       (c,region,name)=>({name}),
       (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
@@ -1286,9 +1296,9 @@ async function testRealViewBVectorSourceRace(){
   const oldRequest=load(20,7);
   selected='W';
   const newRequest=load(20,7);
-  requested.get('W')({ok:true,vectors:[[2,0,0]]});
+  requested.get('W')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
   await newRequest;
-  requested.get('U')({ok:true,vectors:[[1,0,0]]});
+  requested.get('U')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});
   await oldRequest;
   assert.equal(state.vectorSource,'W',
     'Late U from the same time cannot overwrite newly selected B vector W');
@@ -1301,11 +1311,31 @@ async function testRealViewBVectorSourceRace(){
   selected='U';const stale=load(20,7);
   visual={vectors:false,streamlines:false};
   await load(20,7);
-  requested.get('U')({ok:true,vectors:[[3,0,0]]});await stale;
+  requested.get('U')({ok:true,vectors:[[3,0,0]],sync:{ok:true,time:20}});await stale;
   assert.equal(state.renderer.vectorCount,0);
   assert.equal(state.renderer.lineCount,0);
   assert.equal(state.vectorValues,null,
     'Disabled overlays cannot restore a late field into hidden B');
+  // An OpenFOAM vector saved at a *nearby* physical frame may not be
+  // silently painted over scalar T at 20 s, even in nearest mode.
+  visual={vectors:true,streamlines:false};selected='Q';
+  const wrongTime=load(20,7);
+  requested.get('Q')({ok:true,vectors:[[99,0,0]],
+    sync:{ok:true,time:20+1e-12,exact:true}});
+  await wrongTime;
+  assert.equal(state.vectorValues,null,
+    'Vector values from a nearby but different physical time must not render');
+  assert.equal(state.renderer.vectorCount,0);
+  const clock=new Function('fcPhysicalNumber',
+    clockSource+';return {choose:fcVectorClockForView,match:fcVectorClockMatches}')(
+    physicalNumber);
+  assert.deepStrictEqual(clock.choose({sync:{ok:true,time:20,interpolated:false}}),
+    {ok:true,time:20,mode:'exact'});
+  assert.deepStrictEqual(clock.choose({sync:{ok:true,time:20.5,interpolated:true}}),
+    {ok:true,time:20.5,mode:'interpolate'});
+  assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20+1e-12}),false);
+  assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20}),true);
+
 }
 testRealViewBVectorSourceRace()
   .then(()=>console.log('Original View B async vector race and disabled overlay regressions PASS'))
