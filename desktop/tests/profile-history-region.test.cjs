@@ -45,6 +45,10 @@ async function run(){
  assert.equal(api.region(rows[0]),'metal');
  assert.equal(api.region(rows[2]),'mold');
  assert.equal(api.region(rows[4]),null);
+ assert.equal(api.region({...rows[0],sourcePath:'/B14/metal/mold/postProcessing/set/0/line.xy'}),null,
+  'Path mentioning two original regions cannot pass by first-match ordering');
+ assert.equal(api.region({...rows[0],region:'ghost'}),null,
+  'Explicit claimed region absent from real case discovery must fail closed');
  assert.equal(api.decode(api.token('mold|"b"')),'mold|"b"');
  const a=await api.build(1,1),b=await api.build(2,1);
  assert.deepEqual(a.t,[0,10]);assert.deepEqual(b.t,[0,10]);
