@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
+      - 'desktop/tests/profile-history-region.test.cjs'
+      - 'desktop/tests/profile-history-region-ui.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -12,6 +16,10 @@ on:
     branches: [main]
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
+      - 'desktop/tests/profile-history-region.test.cjs'
+      - 'desktop/tests/profile-history-region-ui.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -40,3 +48,5 @@ jobs:
           node desktop/tests/field-timeseries-association.test.cjs
           node desktop/tests/dual-timeseries.test.cjs
           node desktop/tests/timeseries-provenance.test.cjs
+          node desktop/tests/profile-history-region.test.cjs
+          node desktop/tests/profile-history-region-ui.test.cjs
