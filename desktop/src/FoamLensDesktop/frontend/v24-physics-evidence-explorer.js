@@ -3,7 +3,8 @@
  * phase classes, unit metadata and native OpenFOAM field ingestion.
  */
 /* FOAMLENS_PHYSICS_EXPLORER_CORE_START */
-const PE_STATS=['count','mean','median','p5','p25','p75','p95','min','max','std'];
+const PE_STATS=['count','mean','median','p5','p25','p75','p95','min','max','std','volume','volumeFraction'];
+const PE_VOLUME_STATS=['volume','volumeFraction'];
 const PE_TYPES=['field','phase','momentum'];
 const PE_SUBSETS=['whole','liquid','mushy','solid'];
 function peFinite(raw){
@@ -50,6 +51,7 @@ function peValidate(config,descriptor,alphaDescriptor){
   if(!descriptor.times?.length)return fail('No real physical file times for this field.');
   if(!PE_SUBSETS.includes(config.subset))return fail('Unknown phase subset.');
   if(!PE_STATS.includes(config.statistic))return fail('Unsupported source statistic.');
+  if(PE_VOLUME_STATS.includes(config.statistic)&&config.weighting!=='volume')return fail('Volume and volume fraction require original cell-volume weighting.');
   if(!['value','magnitude','x','y','z'].includes(config.component))return fail('Unsupported vector/scalar component.');
   if(descriptor.kinds.length>1||descriptor.dimensions.length>1)return fail('Field kind or physical dimensions vary across selected sources.');
   const kind=descriptor.kinds[0]||'unknown';
@@ -126,7 +128,7 @@ function peVolumeFrame(fieldSet,phaseSet,volumeSet,config,classify){
 }
 function peAccumulator(config,descriptor,stats){
   if(!descriptor)return{ok:false,reason:'No original OpenFOAM source',rows:[]};
-  if(!PE_STATS.includes(config.statistic))return{ok:false,reason:'Invalid statistic',rows:[]};
+  if(!PE_STATS.includes(config.statistic)||PE_VOLUME_STATS.includes(config.statistic)&&config.weighting!=='volume')return{ok:false,reason:'Invalid statistic or missing volume weighting',rows:[]};
   const rows=[],excluded=[],expected=new Set(descriptor.times),attempted=new Set();
   let duplicate=false;
   function add(record){
@@ -144,12 +146,14 @@ function peAccumulator(config,descriptor,stats){
     if(invalid){excluded.push({time:physicalTime,reason:invalid+' invalid original cell values (not silently omitted)'});return}
     const values=Array.from(record.values,peFinite),
       known=record.countKnown!==false&&Number.isSafeInteger(record.total)&&record.total>=values.length;
-    if(!values.length&&!(known&&record.total>0&&config.statistic==='count'&&config.subset!=='whole')){
+    if(!values.length&&!(known&&record.total>0&&(config.statistic==='count'||PE_VOLUME_STATS.includes(config.statistic))&&config.subset!=='whole')){
       excluded.push({time:physicalTime,reason:'no usable aligned cell measurements for selected statistic'});return
     }
     const weighted=config.weighting==='volume';
-    const summary=weighted?(values.length?peVolumeStats(values,record.weights,config.statistic):{count:0,volume_m3:0}):values.length?stats(values,known?record.total:null,config.statistic):{count:0};
+    const summary=weighted?(values.length?peVolumeStats(values,record.weights,PE_VOLUME_STATS.includes(config.statistic)?'count':config.statistic):{count:0,volume_m3:0}):values.length?stats(values,known?record.total:null,config.statistic):{count:0};
     if(weighted&&(!known||!summary||!Number.isFinite(record.totalVolumeM3)||record.totalVolumeM3<=0||summary.volume_m3>record.totalVolumeM3*(1+1e-12))){excluded.push({time:physicalTime,reason:'invalid or missing source cell-volume evidence'});return}
+    if(weighted&&config.statistic==='volume')summary.volume=summary.volume_m3;
+    if(weighted&&config.statistic==='volumeFraction')summary.volumeFraction=Math.min(1,summary.volume_m3/record.totalVolumeM3);
     if(!Number.isFinite(summary[config.statistic])||(config.statistic==='count'&&!known)){excluded.push({time:physicalTime,reason:'statistic unavailable'});return}
     rows.push({timeS:physicalTime,statistic:config.statistic,value:summary[config.statistic],
       nCells:known?summary.count:null,sampleValues:values.length,
@@ -168,7 +172,7 @@ function peAccumulator(config,descriptor,stats){
     caseId:config.caseId,caseName:config.caseName||'',type:config.type,field:config.field,
     region:config.region,component:config.component,subset:config.subset,
     thresholds:config.subset==='whole'?null:{low:peFinite(config.low),high:peFinite(config.high)},
-    statistic:config.statistic,weighting:config.weighting==='volume'?'volume':'cell',volumeField:config.weighting==='volume'?config.volumeField:null,volumeOrderConfirmed:config.weighting==='volume'&&config.volumeOrderConfirmed===true,dimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
+    statistic:config.statistic,weighting:config.weighting==='volume'?'volume':'cell',volumeField:config.weighting==='volume'?config.volumeField:null,volumeOrderConfirmed:config.weighting==='volume'&&config.volumeOrderConfirmed===true,dimensions:config.statistic==='volume'?'[0 3 0 0 0 0 0]':config.statistic==='volumeFraction'||config.statistic==='count'?'[0 0 0 0 0 0 0]':descriptor.dimensions.length===1?descriptor.dimensions[0]:null,sourceDimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
     role:descriptor.role,physicalWindowS:{from:descriptor.times[0],to:descriptor.times.at(-1)},rows,excluded,
     observations:[
       config.weighting==='volume'?'Volume-weighted descriptive statistics use original positive cell volumes at exact field time; quantiles are inverse weighted empirical CDF. Cell ordering is user-confirmed, not independently certified.':'Results are unweighted descriptive statistics of the original available cell values, not physical volume-weighted averages.',
@@ -497,7 +501,7 @@ function peChart(r){
   ctx.fillStyle='#aebccc';ctx.font='11px sans-serif';
   ctx.fillText(x0.toPrecision(5)+' s',xmin,height-9);
   ctx.fillText(x1.toPrecision(5)+' s',Math.max(xmin,xmax-85),height-9);
-  ctx.fillText('Source points only · no temporal interpolation',xmin+7,15)
+  ctx.fillText((r.statistic==='volume'?'m³':r.statistic==='volumeFraction'?'volume fraction':r.statistic)+' · exact source points',xmin+7,15)
 }
 async function peRun(){
   peInvalidate('Loading source OpenFOAM fields at exact written times…');
@@ -588,7 +592,7 @@ function peInstall(){
    '<div class="field"><label>Original mapped variable</label><select id="peField"></select></div>'+
    '<div class="field"><label>Component</label><select id="peComponent"></select></div>'+
    '<div class="field"><label>Spatial subset</label><select id="peSubset"></select></div>'+
-   '<div class="field"><label>Statistic</label><select id="peStatistic">'+PE_STATS.map(x=>peOption(x,x)).join('')+'</select></div>'+
+   '<div class="field"><label>Statistic</label><select id="peStatistic">'+PE_STATS.map(x=>peOption(x,x==='volume'?peUi('Selected volume [m³]','Volumen seleccionado [m³]'):x==='volumeFraction'?peUi('Selected volume fraction [0–1]','Fracción volumétrica seleccionada [0–1]'):x)).join('')+'</select></div>'+
    '<div class="field"><label>'+peUi('Weighting','Ponderación')+'</label><select id="peWeighting"><option value="cell">'+peUi('Cell count','Por celda')+'</option><option value="volume">'+peUi('Original cell volume','Volumen original de celda')+'</option></select></div>'+
    '<div class="field"><label>'+peUi('Original cell-volume field','Campo original de volumen')+'</label><select id="peVolumeField"></select></div>'+
    '<label><input type="checkbox" id="peVolumeConfirm"> '+peUi('I verified same mesh and cell ordering for the volume and analyzed fields.','Verifiqué la misma malla y orden de celdas para el volumen y campos analizados.')+'</label>'+

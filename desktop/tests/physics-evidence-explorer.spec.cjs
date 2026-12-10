@@ -283,3 +283,15 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert.equal(x.raw(0,[[a]]),x.raw(0,[[a]]));
  console.log('Cross-field processor witness, projection omission and full original vector replay PASS');
 }
+
+
+{
+ const vc={...cfg,subset:'solid',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'volumeFraction'};
+ const row={...obs[0],values:[300],weights:[1],total:2,totalVolumeM3:4},empty={...obs[1],values:[],weights:[],total:2,totalVolumeM3:4};
+ const ratio=api.assemble(vc,T,[row,empty],stats);assert(ratio.ok);assert.deepStrictEqual(ratio.rows.map(r=>r.value),[.25,0]);assert.equal(ratio.dimensions,'[0 0 0 0 0 0 0]');assert.equal(ratio.sourceDimensions,T.dimensions[0]);
+ const volume=api.assemble({...vc,statistic:'volume'},T,[row,empty],stats);assert(volume.ok);assert.deepStrictEqual(volume.rows.map(r=>r.value),[1,0]);assert.equal(volume.dimensions,'[0 3 0 0 0 0 0]');
+ assert(!api.assemble({...vc,weighting:'cell'},T,[row,empty],stats).ok);
+ assert(!api.validate({...vc,weighting:'cell'},T,alpha).ok);
+ assert(!api.assemble({...vc,statistic:'mean'},T,[empty],stats).ok);
+ console.log('Volume and volume fraction time series retain zero-phase frames with correct dimensions PASS');
+}
