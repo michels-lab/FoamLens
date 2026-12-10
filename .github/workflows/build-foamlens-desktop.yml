@@ -656,6 +656,14 @@ jobs:
         shell: pwsh
         run: node desktop/tests/field-timeseries-association.test.cjs
 
+      - name: Verify physical region, coordinate and provenance of original profile histories
+        shell: pwsh
+        run: node desktop/tests/profile-history-region.test.cjs
+
+      - name: Verify independent region selectors for profile time histories
+        shell: pwsh
+        run: node desktop/tests/profile-history-region-ui.test.cjs
+
       - name: Sample original A–D 3D spatial profiles with independent cases and real physical times
         shell: pwsh
         run: node desktop/tests/field-multiview-profile-source.test.cjs
