@@ -1229,7 +1229,7 @@ async function testOriginalIndependentExtraVectorRace(){
      (c,g,r)=>new Promise(resolve=>pending.set(c.id+':'+g.name,resolve)),
      ()=>'exact',(en)=>en,{getElementById:()=>null},
      ()=>1,()=>1,()=>'magnitude',()=>null,
-     (m,v)=>({positions:[v[0][0],0,0],colors:[0,0,0]}),
+     (m,v)=>{if(v[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[v[0][0],0,0],colors:[0,0,0]}},
      (renderer,key,data)=>events.push(['upload',renderer,key,[...data]]),
      ()=>[],()=>null,()=>[],()=>true,()=>({valid:false}),
      ()=>({positions:[],colors:[]}),()=>{hashBuilds++;return {originalMeshIndex:hashBuilds}});
@@ -1272,6 +1272,20 @@ async function testOriginalIndependentExtraVectorRace(){
  assert.equal(states[0].vectorValues,null);
  assert.equal(nodes.fcExtra3VectorRow.hidden,true,
    'C controls must stay contextual when vector overlays are inactive');
+ // A malformed OPTIONAL derived vector may not erase a correctly loaded scalar
+ // field (or its physical time) from C/D: the renderer remains exportable.
+ visual={vectors:true,streamlines:false};
+ const scalarMesh=states[0].mesh;states[0].fieldValues=[273.15];states[0].time=20;
+ const badOverlay=load(states[0],20,20);
+ pending.get('case3:Q')({ok:true,vectors:[[-123,0,0]],sync:{ok:true,time:20}});
+ await badOverlay;
+ assert.equal(states[0].mesh,scalarMesh);
+ assert.deepStrictEqual(states[0].fieldValues,[273.15]);
+ assert.equal(states[0].time,20);
+ assert.equal(states[0].renderer.vectorCount,0);
+ assert.equal(states[0].renderer.lineCount,0);
+ assert(states[0].vectorIssue.includes('invalid glyph geometry'),
+   'C must report the unavailable overlay without inventing or clearing scalar physics');
 }
 testOriginalIndependentExtraVectorRace().then(
   ()=>console.log('Original C/D vector-source independent async race PASS')
@@ -1310,7 +1324,7 @@ async function testRealViewBVectorSourceRace(){
       (c,region,name)=>({name}),
       (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
       ()=> 'exact',()=>1,()=>1,()=> 'magnitude',()=>null,
-      (mesh,vectors)=>({positions:[vectors[0][0],0,0],colors:[0,0,0]}),
+      (mesh,vectors)=>{if(vectors[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[vectors[0][0],0,0],colors:[0,0,0]}},
       (r,key,data)=>uploads.push({key,data:[...data]}),
       ()=>rendered.push(state.vectorSource));
   const oldRequest=load(20,7);
@@ -1355,6 +1369,16 @@ async function testRealViewBVectorSourceRace(){
     {ok:true,time:20.5,mode:'interpolate'});
   assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20+1e-12}),false);
   assert.equal(clock.match({sync:{ok:true,time:20}},{ok:true,time:20}),true);
+  // Optional vector glyph failures must not discard B's original scalar T.
+  const originalMesh=state.mesh;state.fieldValues=[400];state.time=20;
+  selected='F';const corruptedOverlay=load(20,7);
+  requested.get('F')({ok:true,vectors:[[-123,0,0]],sync:{ok:true,time:20}});
+  await corruptedOverlay;
+  assert.equal(state.mesh,originalMesh);
+  assert.deepStrictEqual(state.fieldValues,[400]);
+  assert.equal(state.time,20);
+  assert.equal(state.renderer.vectorCount,0);
+  assert(state.vectorIssue.includes('invalid glyph geometry'));
   assert.equal(clock.match({sync:{ok:true,time:0}},{ok:true,time:-0}),true,
     'IEEE-754 sign of physical zero must not hide a real OpenFOAM t=0 vector');
 
