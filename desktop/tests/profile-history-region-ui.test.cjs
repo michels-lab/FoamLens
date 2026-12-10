@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const src=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','v14-zz-field-workspace.js'),'utf8');
 function extract(a,b){const i=src.indexOf(a),j=src.indexOf(b,i);assert.ok(i>=0&&j>i,'Missing owner '+a);return src.slice(i,j)}
 const original=extract('function fwProfileSeriesAll(','function fwRefreshProbeTsSlot(')+
- ';return {region:fwProfileTsRegion,token:fwProfileTsRegionToken,decode:fwProfileTsRegionValue,refresh:fwRefreshProfileTsSlot};';
+ ';return {region:fwProfileTsRegion,token:fwProfileTsRegionToken,decode:fwProfileTsRegionValue,setToken:fwProfileTsSetToken,setDecode:fwProfileTsSetValue,refresh:fwRefreshProfileTsSlot};';
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function decode(v){return String(v??'').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')}
 function select(){let v='',html='',options=[];return{
@@ -66,6 +66,26 @@ async function run(){
  assert.match(nodes.fwTsProfileMeta1.textContent,/ambiguous regions/);
  nodes.fwTsProfileCase1.value='B14';api.refresh(1,true);
  assert.equal(nodes.fwTsProfileRegion1.disabled,false);
+
+ assert.equal(nodes.fwTsProfilePosition1.disabled,false);
+ // Source paths with no postProcessing grouping must appear in the real
+ // selection and preserve the independent empty-string source identity.
+ rows.push({...seriesRow('B14','metal',0,88),profileOutputPath:'',sourcePath:'/B14/metal/0/ungrouped.xy'});
+ rows.push({...seriesRow('B14','metal',10,89),profileOutputPath:'set|special "a"',sourcePath:'/B14/metal/10/special.xy'});
+ nodes.fwTsProfileRegion1.value=api.token('metal');api.refresh(1,true);
+ const encodedSets=nodes.fwTsProfileSet1.options.map(x=>x.value);
+ assert(encodedSets.includes(api.setToken('')));
+ assert(encodedSets.includes(api.setToken('set')));
+ assert(encodedSets.includes(api.setToken('set|special "a"')));
+ assert.equal(api.setDecode(api.setToken('set|special "a"')),'set|special "a"');
+ nodes.fwTsProfileSet1.value=api.setToken('');
+ api.refresh(1,true);
+ assert.equal(nodes.fwTsProfileSet1.value,api.setToken(''));
+ assert.equal(nodes.fwTsProfilePosition1.disabled,false);
+ assert.match(nodes.fwTsProfileSet1.innerHTML,/Ungrouped original profile files/);
+ nodes.fwTsProfileSet1.value=api.setToken('set|special "a"');
+ api.refresh(1,true);
+ assert.equal(nodes.fwTsProfileSet1.value,api.setToken('set|special "a"'));
  assert.equal(nodes.fwTsProfilePosition1.disabled,false);
  console.log('PASS: source-owned bilingual profile region selectors and two independent slot DOM transactions');
 }
