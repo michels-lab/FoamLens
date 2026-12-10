@@ -652,17 +652,18 @@ function fwProfileTsRegion(s){
   if(!s)return null;
   const c=typeof caseById==='function'?caseById(s.caseId):null;
   const known=Array.isArray(c?.discovery?.regions)?c.discovery.regions.map(String):[];
-  const explicit=s.region??s.regionName??s.field?.region;
-  if(explicit!=null){
-    const declared=String(explicit);
-    return !known.length||known.includes(declared)?declared:null
-  }
-  // A path may contain two region names (nested case directories, archive
-  // extraction, malformed import). The generic Data filter may choose its
-  // first match for display; that is NOT scientific proof of source identity.
+  // Resolve ORIGINAL file identity before honoring optional imported labels.
+  // A stale/mislabeled 'metal' row pointing to mold (or an ambiguous path)
+  // cannot become a plausible but scientifically false Time Series curve.
   const parts=String(s.sourcePath||s.fileName||'').replace(/\\/g,'/').split('/');
   const matching=known.filter(region=>region&&parts.includes(region));
   if(matching.length>1)return null;
+  const explicit=s.region??s.regionName??s.field?.region;
+  if(explicit!=null){
+    const declared=String(explicit);
+    return (!known.length||known.includes(declared))&&
+      (!matching.length||matching[0]===declared)?declared:null
+  }
   if(matching.length===1)return matching[0];
   if(known.length===1)return known[0];
   if(known.length>1)return null;
