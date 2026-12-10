@@ -373,16 +373,18 @@ async function testRasterFailureOwnership(){
  assert.deepStrictEqual([src.width,src.height,out.width,out.height],[8,6,1,1]);
  const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
  const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
- const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
- ()=>()=>{},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:1,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{throw Error('panel failed')},c=>{c.width=c.height=1},s=>s,{});
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState','meRequirePanelTimeMatch','meTimePolicy',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:1,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{throw Error('panel failed')},c=>{c.width=c.height=1},s=>s,{},()=>{},()=>false);
  await assert.rejects(()=>compose([{key:'primary'}],{preset:{w:800,h:600},layout:{cols:1,rows:1}}),/panel failed/);
  assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
  const e=multipanel.indexOf('async function meEncodeFigurePng('),f=multipanel.indexOf('async function meCapturePhoto(',e);
  const calls=[],encoded={type:'image/png'};
- const encode=new Function('meVerifyPngBlob','meApplyPrintDensity',multipanel.slice(e,f)+';return meEncodeFigurePng')(
- async(blob,w,h)=>{calls.push(['verify',w,h]);assert.strictEqual(blob,encoded)},async(blob,dpi)=>{calls.push(['dpi',dpi]);return blob});
+ const encode=new Function('meVerifyPngBlob','meApplyPrintDensity','meDecodePngBlob',multipanel.slice(e,f)+';return meEncodeFigurePng')(
+ async(blob,w,h)=>{calls.push(['verify',w,h]);assert.strictEqual(blob,encoded)},
+ async(blob,dpi)=>{calls.push(['dpi',dpi]);return blob},
+ async(blob,w,h)=>{calls.push(['decode',w,h]);assert.strictEqual(blob,encoded)});
  assert.strictEqual(await encode({width:800,height:600,toBlob:fn=>fn(encoded)},600),encoded);
- assert.deepStrictEqual(calls,[['verify',800,600],['dpi',600]]);
+ assert.deepStrictEqual(calls,[['dpi',600],['verify',800,600],['decode',800,600]]);
 }
 testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and shared encoder PASS')).catch(e=>{console.error(e);process.exitCode=1});
 
@@ -422,8 +424,8 @@ async function testFigureDriftCleanup(){
  const c=multipanel.indexOf('async function meCompose('),d=multipanel.indexOf('async function meDownloadCanvas(',c);
  const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(){}})};
  let checks=0,draws=0;
- const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState',multipanel.slice(c,d)+';return meCompose')(
- ()=>()=>{checks++;if(draws===1)throw Error('source drift')},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:2,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{draws++;return {}},c=>{c.width=c.height=1},s=>s,{});
+ const compose=new Function('meFreezeFigureSources','mePhotoOptions','meMultiFlags','meFigureSize','meResolveLayout','document','mePhotoLegendText','meDrawPanel','meReleaseRaster','meUi','meState','meRequirePanelTimeMatch','meTimePolicy',multipanel.slice(c,d)+';return meCompose')(
+ ()=>()=>{checks++;if(draws===1)throw Error('source drift')},x=>x,()=>({}),(w,h)=>({w,h}),()=>({cols:2,rows:1}),{createElement:()=>canvas,getElementById:()=>null},()=>{},async()=>{draws++;return {}},c=>{c.width=c.height=1},s=>s,{},()=>{},()=>false);
  await assert.rejects(()=>compose([{key:'a'},{key:'b'}],{preset:{w:1200,h:800},layout:{cols:2,rows:1},verifySources:()=>{}}),/source drift/);
  assert.equal(draws,1);assert.equal(checks,3);assert.deepStrictEqual([canvas.width,canvas.height],[1,1]);
 }

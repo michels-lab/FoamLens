@@ -356,8 +356,20 @@ async function meScientificArchiveEntries(blob,receipt,digest){
 function meBuildIdentity(){return typeof flBuildIdentity==='function'?flBuildIdentity():'FoamLens (version unavailable)'}
 async function meDownloadScientificArchive(blob,name,receipt){
  if(typeof cgStoreZip!=='function'||typeof cgDownloadZip!=='function'||!globalThis.crypto?.subtle)throw Error(meUi('Local ZIP/SHA-256 unavailable; uncheck provenance archive to export PNG','ZIP/SHA-256 local no disponible; desmarca el archivo de procedencia para exportar PNG'));
- const entries=await meScientificArchiveEntries(blob,receipt,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes));
- cgDownloadZip(name.replace(/\.png$/i,'.zip'),cgStoreZip(entries))
+ const digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes);
+ const entries=await meScientificArchiveEntries(blob,receipt,digest);
+ const provenance=entries.find(e=>e.name==='provenance.json');
+ if(!provenance||typeof provenance.data!=='string')throw Error('Missing captured scientific provenance');
+ const hash=new Uint8Array(await digest(new TextEncoder().encode(provenance.data)));
+ if(hash.byteLength!==32)throw Error('Scientific figure provenance digest unavailable');
+ entries.push({name:'provenance.json.sha256',data:Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')+'  provenance.json\n'});
+ const zip=cgStoreZip(entries);
+ // The original writer's complete ZIP and actual decompressed PNG pixels must
+ // pass the same independent import transaction before any download.
+ const audit=await meAuditFigureZip(zip,digest);
+ if(audit.panelCount!==receipt.panels.length||audit.figureKind!==receipt.kind||
+    audit.provenanceIntegrity!=='sha256-verified')throw Error('Scientific figure ZIP integrity verification failed');
+ cgDownloadZip(name.replace(/\.png$/i,'.zip'),zip)
 }
 // Check the browser encoder's actual IHDR and terminal IEND without a
 // second full-size PNG allocation. Archive path still validates every chunk.
@@ -390,8 +402,11 @@ function meArchiveEnabled(id){return document.getElementById(id)?.checked===true
 async function meEncodeFigurePng(canvas,printDpi=null){
  const width=canvas.width,height=canvas.height;
  let blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
- await meVerifyPngBlob(blob,width,height);
  blob=await meApplyPrintDensity(blob,printDpi);
+ // Validate the final bytes, including any pHYs print-density metadata;
+ // a structural CRC pass is not proof an HD scientific PNG is renderable.
+ await meVerifyPngBlob(blob,width,height);
+ await meDecodePngBlob(blob,width,height);
  return blob
 }
 async function meCapturePhoto(view,longEdge,background,options={}){
@@ -409,10 +424,9 @@ async function meCapturePhoto(view,longEdge,background,options={}){
  return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
 async function meSavePhoto(){
- if(mePhotoBusy)return;
+ if(meScientificTransactionBusy())return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
  try{
-  if(meExportBusy)throw Error(meUi('Finish multipanel export first','Termina primero la exportación multipanel'));
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
   const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,printDpi=document.getElementById('mePhotoPrintDpi')?.value;
   const {descriptor:d,size,blob,receipt}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
@@ -499,6 +513,42 @@ function meSources(){
  }
  return meOrderVisibleSources(out,id=>document.getElementById(id))
 }
+
+/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_START */
+// Optional exact physical-time label equality; no implicit camera/solver synchronization.
+function mePanelTimeEvidence(sources){
+ const fields=(sources||[]).filter(s=>s&&s.type!=='plot'),values=fields.map(s=>s.time),
+  valid=values.every(t=>typeof t==='number'&&Number.isFinite(t)),
+  times=valid?[...new Set(values)].sort((a,b)=>a-b):[];
+ return {fieldPanels:fields.length,plotPanels:(sources||[]).length-fields.length,
+  status:!fields.length?'no-field':!valid?'unknown':times.length===1?'matched':'mixed',times}
+}
+function meRequirePanelTimeMatch(sources,required){
+ const evidence=mePanelTimeEvidence(sources);
+ if(required===true&&evidence.fieldPanels>1&&evidence.status!=='matched')
+  throw Error(meUi('Selected 3D views do not share an exact physical time. Uncheck matching time to export independently.',
+    'Las vistas 3D no comparten un tiempo físico exacto. Desmarca la coincidencia para exportarlas independientemente.'));
+ return evidence
+}
+function meTimePolicy(){return document.getElementById('meMultiRequireTime')?.checked===true}
+function meRefreshTimeEvidence(){
+ const el=document.getElementById('meMultiTimeEvidence'),list=document.getElementById('meSourceList');
+ if(!el||!list)return;
+ const checked=new Set([...list.querySelectorAll('input[data-me-source]:checked')].map(x=>x.value));
+ const evidence=mePanelTimeEvidence((meState.lastSources||[]).filter(x=>checked.has(String(x.key))));
+ el.textContent=(evidence.status==='mixed'
+    ?meUi('Different physical times: ','Tiempos físicos diferentes: ')+evidence.times.join(', ')+' s'
+    :evidence.status==='matched'
+    ?meUi('Matching labeled 3D time: ','Tiempo 3D indicado coincidente: ')+evidence.times[0]+' s'
+    :evidence.status==='unknown'
+    ?meUi('Source physical time unavailable','No está disponible el tiempo físico original')
+    :meUi('No multi-view time requirement','Sin requisito temporal multivista'))+
+   meUi(' · Time labels do not prove data synchronization.',
+    ' · Coincidir en tiempo no demuestra sincronización de los datos.');
+ el.classList.toggle('error',['mixed','unknown'].includes(evidence.status))
+}
+/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_END */
+
 function meSelectedSources(){
  const all=meSources(),list=document.getElementById('meSourceList'),checks=[...document.querySelectorAll('#meSourceList input[data-me-source]:checked')].map(x=>x.value);
  const initialized=list?.dataset.initialized==='true',selected=meSelection(all,checks,initialized);
@@ -616,6 +666,7 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
   return panelReceipt
 }
 async function meCompose(sources=meSelectedSources(),options={}){
+ meRequirePanelTimeMatch(sources,meTimePolicy());
  return meComposeTransaction(sources,options,meFreezeFigureSources(sources))
 }
 async function meComposeTransaction(sources,options,verify){
@@ -639,7 +690,7 @@ let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
 function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value;const cancel=document.getElementById('meCancelPanelBundle');if(cancel){cancel.hidden=!(value&&mePanelBundleActive);cancel.disabled=!(value&&mePanelBundleActive);cancel.style.display=value&&mePanelBundleActive?'':'none'}}
 async function meExport(){
- if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);
+ if(meScientificTransactionBusy())return;meSetExportBusy(true);
  try{
   meStatus(meUi('Rendering selected panels…','Renderizando paneles seleccionados…'));
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
@@ -692,6 +743,232 @@ function meBundleAbortIfRequested(requested){
 }
 /* FOAMLENS_BUNDLED_PANEL_ARCHIVE_END */
 
+/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_START */
+// Local, read-only integrity audit for FoamLens's own STORE-only ZIP format.
+// Not a signature, source-field checksum, CFD validation, or case importer.
+function meZipStoredEntries(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.byteLength<22||bytes.byteLength>meBundleBudgetBytes)
+  throw Error('ZIP outside the safe 128 MiB local verification budget');
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),end=bytes.byteLength-22,u16=o=>d.getUint16(o,true),u32=o=>d.getUint32(o,true);
+ if(u32(end)!==0x06054b50||u16(end+4)!==0||u16(end+6)!==0||
+    u16(end+8)!==u16(end+10)||u16(end+20)!==0)throw Error('Unsupported or incomplete ZIP directory');
+ const count=u16(end+10),start=u32(end+16),directorySize=u32(end+12);
+ if(count<2||count>1001||start+directorySize!==end||start>end)throw Error('Invalid ZIP size, entries or directory');
+ const files=new Map();let local=0,pos=start;
+ for(let i=0;i<count;i++){
+  if(pos+46>end||u32(pos)!==0x02014b50)throw Error('Invalid ZIP central directory');
+  const flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),packed=u32(pos+20),size=u32(pos+24),
+   namelen=u16(pos+28),extra=u16(pos+30),comment=u16(pos+32),disk=u16(pos+34),offset=u32(pos+42);
+  if(flags!==0||method!==0||packed!==size||!namelen||extra||comment||disk||offset!==local||
+     pos+46+namelen>end||local+30+namelen+size>start)throw Error('ZIP contains unsupported compression or inconsistent offsets');
+  const label=bytes.subarray(pos+46,pos+46+namelen);
+  if(!label.every(x=>x>=0x20&&x<=0x7e))throw Error('ZIP contains unsafe filenames');
+  const name=String.fromCharCode(...label);
+  if(name.startsWith('/')||name.includes('\\')||name.includes('..')||
+     !/^[A-Za-z0-9_./-]+$/.test(name)||files.has(name))throw Error('ZIP contains unsafe or duplicate paths');
+  if(u32(local)!==0x04034b50||u16(local+6)!==0||u16(local+8)!==0||
+     u32(local+14)!==crc||u32(local+18)!==size||u32(local+22)!==size||
+     u16(local+26)!==namelen||u16(local+28)!==0||
+     !label.every((x,j)=>bytes[local+30+j]===x))throw Error('ZIP local and central headers disagree');
+  const content=bytes.subarray(local+30+namelen,local+30+namelen+size);
+  if(((mePngCrcUpdate(0xffffffff,content)^0xffffffff)>>>0)!==crc)throw Error('ZIP CRC mismatch: '+name);
+  files.set(name,content);
+  local+=30+namelen+size;pos+=46+namelen
+ }
+ if(pos!==end||local!==start)throw Error('ZIP contains hidden or trailing local entries');
+ return files
+}
+
+// A valid PNG signature, CRC, IHDR and hash are not sufficient: the compressed
+// pixels must actually decode in the embedded Windows browser. Decode each
+// panel sequentially and release its raster before proceeding to the next.
+async function meDecodePngBlob(blob,width,height){
+ if(!blob||blob.type!=='image/png'||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
+    width<2||height<2||width*height>67108864)
+  throw Error('PNG decoded raster exceeds the safe 256 MiB RGBA working budget');
+ if(typeof createImageBitmap!=='function')throw Error('Native PNG decoder unavailable; cannot validate export pixels');
+ let bitmap=null;
+ try{
+  bitmap=await createImageBitmap(blob);
+  if(bitmap.width!==width||bitmap.height!==height)
+   throw Error('Decoded PNG size does not match original scientific figure');
+ }catch(e){throw Error('PNG pixels cannot be decoded as an intact scientific image: '+String(e?.message||e))}
+ finally{bitmap?.close?.()}
+}
+async function meDecodePngPixels(bytes,width,height){
+ if(!(bytes instanceof Uint8Array))throw Error('Invalid PNG encoded bytes');
+ return meDecodePngBlob(new Blob([bytes],{type:'image/png'}),width,height)
+}
+
+async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
+ if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)throw Error('Local SHA-256 or PNG decode audit unavailable');
+ if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
+  throw Error('ZIP exceeds the safe 128 MiB input budget');
+ const bytes=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
+ if(bytes.byteLength>meBundleBudgetBytes)throw Error('ZIP exceeds 128 MiB; verify a smaller local archive');
+ const files=meZipStoredEntries(bytes),decoder=new TextDecoder('utf-8',{fatal:true});
+ const text=name=>{const data=files.get(name);if(!data)throw Error('Missing scientific ZIP entry: '+name);return decoder.decode(data)};
+ let manifest;try{manifest=JSON.parse(text('manifest.json'))}catch{throw Error('Missing or unreadable panel bundle manifest')}
+ if(manifest?.schema!=='foamlens/scientific-panel-bundle/1'||!Array.isArray(manifest.panels)||!manifest.panels.length||
+    manifest.panels.length>333||files.size!==1+3*manifest.panels.length)throw Error('Invalid or incomplete scientific panel manifest');
+ const seen=new Set(),result=[];
+ for(let i=0;i<manifest.panels.length;i++){
+  const p=manifest.panels[i],key=p?.key;
+  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(key)||seen.has(key))throw Error('Duplicate or unsafe scientific panel identity');
+  seen.add(key);
+  const base='panels/'+String(i+1).padStart(2,'0')+'-'+key+'/',img=base+'figure.png',prov=base+'provenance.json',sha=base+'figure.png.sha256';
+  if(p.image!==img||p.provenance!==prov||!files.has(img)||!files.has(sha)||!files.has(prov)||
+     !/^[a-f0-9]{64}$/.test(p.sha256||''))throw Error('Selected panel files or checksum are missing');
+  const pixels=files.get(img);let receipt;
+  try{receipt=JSON.parse(text(prov))}catch{throw Error('Invalid scientific provenance for '+key)}
+  if(receipt?.schema!=='foamlens/scientific-figure-provenance/1'||receipt.kind!=='individual-panel'||
+     receipt.panels?.length!==1||receipt.panels[0]?.key!==key||
+     receipt.image?.file!=='figure.png'||receipt.image?.bytes!==pixels.byteLength||
+     receipt.image?.sha256!==p.sha256||receipt.figure?.width!==p.width||receipt.figure?.height!==p.height||
+     (receipt.panels[0].caseName||'')!==(p.caseName||'')||
+     (receipt.panels[0].fieldName||'')!==(p.fieldName||'')||
+     (receipt.panels[0].time??null)!==(p.time??null)||
+     text(sha)!==p.sha256+'  figure.png\n')throw Error('Scientific receipt/manifest mismatch: '+key);
+  const dims=mePngDimensions(pixels);
+  if(dims.width!==p.width||dims.height!==p.height||dims.width!==receipt.panels[0].width||
+     dims.height!==receipt.panels[0].height)throw Error('PNG resolution differs from captured evidence: '+key);
+  meVerifyPrintDensity(pixels,receipt.figure.printDensity);
+  // Version 1 bundles from #436 predate provenance hashes. Preserve read-only
+  // compatibility but label their metadata as UNVERIFIED, never certified.
+  let provenanceIntegrity='legacy-unhashed';
+  if(p.provenanceSha256!==undefined){
+   if(!/^[a-f0-9]{64}$/.test(p.provenanceSha256))throw Error('Invalid scientific provenance SHA-256: '+key);
+   const phash=new Uint8Array(await digest(files.get(prov)));
+   if(phash.length!==32||Array.from(phash,x=>x.toString(16).padStart(2,'0')).join('')!==p.provenanceSha256)
+    throw Error('Scientific provenance SHA-256 mismatch: '+key);
+   provenanceIntegrity='sha256-verified'
+  }
+  const hash=new Uint8Array(await digest(pixels));
+  if(hash.byteLength!==32||Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==p.sha256)
+   throw Error('PNG SHA-256 mismatch: '+key);
+  await decodeImage(pixels,dims.width,dims.height);
+  result.push({key,caseName:p.caseName||'',fieldName:p.fieldName||'',time:p.time??null,provenanceIntegrity,
+    width:dims.width,height:dims.height,sha256:p.sha256,
+    annotationFlags:receipt.panels[0].annotations?{
+     scale:receipt.panels[0].annotations.scale===true,
+     time:receipt.panels[0].annotations.time===true,
+     axes:receipt.panels[0].annotations.axes===true}:null});
+  progress(i+1,manifest.panels.length)
+ }
+ const archiveHash=new Uint8Array(await digest(bytes));
+ if(archiveHash.byteLength!==32)throw Error('Unable to verify complete ZIP SHA-256');
+ return {schema:'foamlens/local-figure-integrity-audit/1',verifiedAt:new Date().toISOString(),
+   archive:{bytes:bytes.byteLength,sha256:Array.from(archiveHash,x=>x.toString(16).padStart(2,'0')).join('')},
+   panelCount:result.length,panels:result,integrity:'CRC-32 ZIP/PNG and SHA-256 PNG; provenance SHA-256 when present',
+   limitations:'Self-contained checksum audit only; not a digital signature, experimental validation, or proof that independently captured physical times are synchronized.'}
+}
+
+// Scientific PHOTO and COMPOSITE archives use the same ZIP+PNG integrity contract
+// as the HD batch. Three-entry old archives remain readable but their provenance
+// is explicitly NOT independently hash-verified.
+async function meAuditFigureZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
+ if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)
+  throw Error('Scientific figure ZIP requires SHA-256 and PNG decoding');
+ if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
+  throw Error('Scientific figure ZIP exceeds the 128 MiB verification budget');
+ const bytes=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
+ const files=meZipStoredEntries(bytes),required=['figure.png','provenance.json','figure.png.sha256'];
+ if(![3,4].includes(files.size)||required.some(name=>!files.has(name))||
+    (files.size===4&&!files.has('provenance.json.sha256')))
+  throw Error('Invalid original scientific figure ZIP contents');
+ const read=name=>new TextDecoder('utf-8',{fatal:true}).decode(files.get(name));
+ let receipt;try{receipt=JSON.parse(read('provenance.json'))}catch{throw Error('Invalid scientific figure receipt')}
+ const png=files.get('figure.png'),image=receipt?.image;
+ if(receipt?.schema!=='foamlens/scientific-figure-provenance/1'||
+    !['photo','multipanel','individual-panel'].includes(receipt.kind)||
+    !Array.isArray(receipt.panels)||!receipt.panels.length||
+    new Set(receipt.panels.map(p=>p?.key)).size!==receipt.panels.length||
+    receipt.panels.some(p=>typeof p?.key!=='string'||!p.key||p.key.length>64)||
+    !Number.isSafeInteger(receipt.figure?.width)||!Number.isSafeInteger(receipt.figure?.height)||
+    image?.file!=='figure.png'||image?.mime!=='image/png'||image?.bytes!==png.length||
+    !/^[a-f0-9]{64}$/.test(image?.sha256||'')||
+    read('figure.png.sha256')!==image.sha256+'  figure.png\n')
+  throw Error('Scientific image receipt and checksum do not match');
+ const dimensions=mePngDimensions(png);
+ if(dimensions.width!==receipt.figure.width||dimensions.height!==receipt.figure.height)
+  throw Error('Scientific figure PNG dimensions do not match receipt');
+ meVerifyPrintDensity(png,receipt.figure.printDensity);
+ const actual=new Uint8Array(await digest(png));
+ if(actual.length!==32||Array.from(actual,x=>x.toString(16).padStart(2,'0')).join('')!==image.sha256)
+  throw Error('Scientific figure PNG SHA-256 mismatch');
+ let provenanceIntegrity='legacy-unhashed';
+ if(files.has('provenance.json.sha256')){
+  const declared=read('provenance.json.sha256'),hash=new Uint8Array(await digest(files.get('provenance.json')));
+  if(hash.length!==32||declared!==Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')+'  provenance.json\n')
+   throw Error('Scientific figure provenance SHA-256 mismatch');
+  provenanceIntegrity='sha256-verified'
+ }
+ await decodeImage(png,dimensions.width,dimensions.height);
+ progress(receipt.panels.length,receipt.panels.length);
+ const archiveHash=new Uint8Array(await digest(bytes));
+ if(archiveHash.length!==32)throw Error('Unable to digest the verified figure ZIP');
+ return {schema:'foamlens/local-figure-integrity-audit/1',verifiedAt:new Date().toISOString(),
+  figureKind:receipt.kind,provenanceIntegrity,panelCount:receipt.panels.length,
+  figure:{width:dimensions.width,height:dimensions.height,
+   printDensity:receipt.figure.printDensity||null},
+  archive:{bytes:bytes.byteLength,sha256:Array.from(archiveHash,x=>x.toString(16).padStart(2,'0')).join('')},
+  panels:receipt.panels.map(p=>({key:p.key,type:p.type||'',caseName:p.caseName||'',
+   fieldName:p.fieldName||'',time:Number.isFinite(p.time)?p.time:null,
+   width:Number.isSafeInteger(p.width)?p.width:null,
+   height:Number.isSafeInteger(p.height)?p.height:null,
+   composedFigureWidth:dimensions.width,composedFigureHeight:dimensions.height,
+   sha256:image.sha256,
+   provenanceIntegrity,annotationFlags:p.annotations?{
+    scale:p.annotations.scale===true,time:p.annotations.time===true,axes:p.annotations.axes===true}:null})),
+  integrity:'ZIP CRC and PNG CRC, PNG SHA-256 and rendered image decode; provenance hash when present',
+  limitations:'Self-consistency only: no external digital signature, numerical field authenticity, physical synchronization, or experimental validation.'}
+}
+async function meAuditScientificZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
+ if(!file)throw Error('Select a scientific ZIP first');
+ if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
+  throw Error('Scientific ZIP exceeds the 128 MiB local verification budget');
+ const bytes=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
+ const files=meZipStoredEntries(bytes);
+ return files.has('manifest.json')?meAuditPanelZip(bytes,digest,progress,decodeImage):
+  meAuditFigureZip(bytes,digest,progress,decodeImage)
+}
+
+/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */
+
+let meZipAuditBusy=false,meLastZipAudit=null;
+// One application-level scientific image transaction: no concurrent audit,
+// photo or ZIP export may overwrite the shared receipt/status or source state.
+function meScientificTransactionBusy(){return mePhotoBusy||meExportBusy||meZipAuditBusy}
+async function meVerifySelectedPanelZip(file){
+ if(meScientificTransactionBusy()||!file)return;
+ const status=document.getElementById('meZipAuditStatus'),save=document.getElementById('meZipAuditSave'),input=document.getElementById('meZipAuditInput');
+ meZipAuditBusy=true;meLastZipAudit=null;save.hidden=true;save.disabled=true;input.disabled=true;
+ try{
+  if(file.size>meBundleBudgetBytes)throw Error(meUi('ZIP exceeds 128 MiB; use a smaller exported bundle','El ZIP supera 128 MiB; usa un paquete más pequeño'));
+  if(!globalThis.crypto?.subtle)throw Error('Local SHA-256 unavailable');
+  status.textContent=meUi('Checking ZIP integrity locally…','Verificando integridad del ZIP localmente…');
+  const audit=await meAuditScientificZip(file,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes),
+   (n,total)=>{status.textContent=meUi('Verified ','Verificados ')+n+' / '+total});
+  meLastZipAudit=audit;
+  status.textContent=meUi('Integrity verified for ','Integridad verificada para ')+audit.panelCount+meUi(' panels',' paneles')+'\n'+
+    audit.panels.map(p=>p.key+' · '+p.caseName+' · '+p.fieldName+
+     (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px').join('\n')+'\n'+
+    (audit.panels.some(p=>p.provenanceIntegrity==='legacy-unhashed')?
+     meUi('Legacy archive: provenance JSON has no independent SHA-256.\n','Archivo antiguo: el JSON de procedencia no tiene SHA-256 independiente.\n'):'')+
+    meUi('This checks files and provenance, NOT the physical simulation.','Esto comprueba archivos y procedencia, NO la simulación física.');
+  save.hidden=false;save.disabled=false
+ }catch(e){status.textContent=meUi('ZIP verification failed: ','Verificación ZIP fallida: ')+String(e?.message||e)}
+ finally{meZipAuditBusy=false;input.disabled=false}
+}
+function meDownloadZipAudit(){
+ if(!meLastZipAudit)return;
+ const data=JSON.stringify(meLastZipAudit,null,2)+'\n',url=URL.createObjectURL(new Blob([data],{type:'application/json'})),
+   a=document.createElement('a');
+ try{a.href=url;a.download='FoamLens_panel_integrity_audit.json';document.body.appendChild(a);a.click()}
+ finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),2500)}
+}
+
+
 let mePanelBundleActive=false,mePanelBundleCancelled=false;
 function meCancelPanelBundle(){
  if(!mePanelBundleActive)return;
@@ -699,7 +976,7 @@ function meCancelPanelBundle(){
  meStatus(meUi('Cancelling panel bundle safely…','Cancelando el paquete de paneles de forma segura…'))
 }
 async function meExportPanelBundle(){
- if(meExportBusy||mePhotoBusy)return;
+ if(meScientificTransactionBusy())return;
  mePanelBundleActive=true;mePanelBundleCancelled=false;meSetExportBusy(true);
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
@@ -707,6 +984,7 @@ async function meExportPanelBundle(){
    throw Error(meUi('Local ZIP and SHA-256 are unavailable; export panels separately','ZIP y SHA-256 locales no disponibles; exporta los paneles por separado'));
   const sources=meSelectedSources();
   if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
+  meRequirePanelTimeMatch(sources,meTimePolicy());
   const verify=meFreezeFigureSources(sources),printDpi=document.getElementById('meMultiPrintDpi')?.value,
     annotations=meMultiFlags(),base=mePreset(),
     panelPreset={...base,...(base.key==='custom'||base.key==='4k'||base.key==='8k'
@@ -725,7 +1003,12 @@ async function meExportPanelBundle(){
     const blob=await meEncodeFigurePng(result.canvas,printDpi);
     meBundleAbortIfRequested(mePanelBundleCancelled);
     const records=await meScientificArchiveEntries(blob,receipt,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes));
+    const provenanceBytes=new TextEncoder().encode(records.find(r=>r.name==='provenance.json').data);
+    const provenanceHash=new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',provenanceBytes));
+    if(provenanceHash.byteLength!==32)throw Error('Scientific provenance digest unavailable');
     meBundleAbortIfRequested(mePanelBundleCancelled);meBundleAddPanel(entries,manifest,source,i,records);
+    manifest.panels[manifest.panels.length-1].provenanceSha256=
+      Array.from(provenanceHash,x=>x.toString(16).padStart(2,'0')).join('');
    }finally{meReleaseRaster(result.canvas)}
    verify();
   }
@@ -733,17 +1016,33 @@ async function meExportPanelBundle(){
   if(entries.reduce((n,e)=>n+meBundleRecordBytes(e.data),0)+meBundleRecordBytes(manifestText)>meBundleBudgetBytes)
    throw Error('Encoded panel bundle exceeds temporary 128 MiB budget; export separately');
   entries.push({name:'manifest.json',data:manifestText});
-  meBundleAbortIfRequested(mePanelBundleCancelled);verify();cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',cgStoreZip(entries));
+  meBundleAbortIfRequested(mePanelBundleCancelled);verify();
+  // Verify the exact assembled ZIP, not only its constituent PNGs, BEFORE
+  // offering a download. A partial or mismatched archive must never escape.
+  const zipBytes=cgStoreZip(entries);
+  meStatus(meUi('Verifying complete scientific ZIP…','Verificando ZIP científico completo…'));
+  const completedAudit=await meAuditPanelZip(zipBytes,bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes),
+    (n,total)=>{meBundleAbortIfRequested(mePanelBundleCancelled);
+      meStatus(meUi('Verifying ZIP panel ','Verificando panel ZIP ')+n+' / '+total)});
+  meBundleAbortIfRequested(mePanelBundleCancelled);verify();
+  if(completedAudit.panels.length!==manifest.panels.length||completedAudit.panels.some(p=>p.provenanceIntegrity!=='sha256-verified'))
+   throw Error('New scientific ZIP was not fully verified; refusing to deliver it');
+  cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);
+  meLastZipAudit=completedAudit;
+  const auditStatus=document.getElementById('meZipAuditStatus'),saveAudit=document.getElementById('meZipAuditSave');
+  if(auditStatus)auditStatus.textContent=meUi('New export verified: ','Nueva exportación verificada: ')+completedAudit.panelCount+meUi(' panels',' paneles');
+  if(saveAudit){saveAudit.hidden=false;saveAudit.disabled=false}
   meStatus(meUi('One local ZIP prepared with verified PNGs and provenance for ','ZIP local preparado con PNG y procedencia verificados para ')+manifest.panels.length+meUi(' panels',' paneles'))
  }catch(e){meStatus(String(e?.message||e),true)}
  finally{mePanelBundleActive=false;meSetExportBusy(false)}
 }
 
 async function meExportPanels(){
- if(meExportBusy||mePhotoBusy)return;meSetExportBusy(true);let prepared=0;
+ if(meScientificTransactionBusy())return;meSetExportBusy(true);let prepared=0;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const sources=meSelectedSources();if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
+  meRequirePanelTimeMatch(sources,meTimePolicy());
   const verifySources=meFreezeFigureSources(sources),archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,annotations=meMultiFlags(),base=mePreset(),panelPreset={...base,...(base.key==='custom'||base.key==='4k'||base.key==='8k'?{w:base.w,h:base.h}:{w:Math.max(1800,Math.round(base.w*.75)),h:Math.max(1200,Math.round(base.h*.75))}),key:base.key+'-panel'};
   for(let i=0;i<sources.length;i++){meStatus(meUi('Rendering panel ','Renderizando panel ')+(i+1)+' / '+sources.length);const source=sources[i],result=await meComposeTransaction([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations},verifySources);try{const receipt=archive?meFigureReceipt('individual-panel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png',receipt,printDpi);prepared++}finally{meReleaseRaster(result.canvas)}}
   meStatus((archive?meUi('Individual provenance ZIPs prepared: ','ZIP individuales con procedencia preparados: '):meUi('Individual PNGs prepared for download: ','PNG individuales preparados para descargar: '))+prepared)
@@ -752,7 +1051,7 @@ async function meExportPanels(){
 function meStatus(text,error=false){const e=document.getElementById('meStatus');if(!e)return;e.textContent=String(text||'');e.classList.toggle('error',!!error)}
 function meRefreshSources(){
   const list=document.getElementById('meSourceList');if(!list)return;const old=new Set([...list.querySelectorAll('input:checked')].map(x=>x.value)),sources=meSources();meState.lastSources=sources;
-  list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(Number.isFinite(Number(s.time))?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true'
+  list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(Number.isFinite(Number(s.time))?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true';meRefreshTimeEvidence()
 }
 function meRefreshSize(){const row=document.getElementById('meCustomSize'),note=document.getElementById('meSizeNote');if(!row||!note)return;const custom=document.getElementById('mePreset')?.value==='custom';row.hidden=!custom;row.style.display=custom?'grid':'none';try{const {w,h}=mePreset();note.textContent=w+' × '+h+' px · '+meUi('raw canvas','lienzo sin comprimir')+' ~'+Math.ceil(w*h*4/1048576)+' MiB'+mePrintDensityLabel(w,h,document.getElementById('meMultiPrintDpi')?.value);note.classList.remove('error')}catch(e){note.textContent=String(e.message||e);note.classList.add('error')}}
 function meOpen(){meInstall();const panel=document.getElementById('meDialog');panel?.classList.add('open');meState.open=true;const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized;meRefreshSources();meRefreshSize();meStatus('')}
@@ -760,8 +1059,8 @@ function meClose(){if(meExportBusy)return;document.getElementById('meDialog')?.c
 function meInstall(){
   if(document.getElementById('meDialog'))return;
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);
-  const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option><option value="4k">4K 3840×2160</option><option value="8k">8K 7680×4320</option><option value="custom">'+meUi('Custom pixels','Píxeles personalizados')+'</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div id="meCustomSize" class="meGrid" hidden style="margin-top:8px"><div class="field"><label>'+meUi('Width (px)','Ancho (px)')+'</label><input id="meCustomWidth" type="number" min="2" step="1" value="3840"></div><div class="field"><label>'+meUi('Height (px)','Alto (px)')+'</label><input id="meCustomHeight" type="number" min="2" step="1" value="2160"></div></div>'+mePrintDensityMarkup('meMultiPrintDpi')+'<div id="meSizeNote" class="smallnote" aria-live="polite"></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><fieldset style="margin:8px 0"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label><input id="meMultiScale" type="checkbox" checked> '+meUi('Color scales','Escalas de color')+'</label> <label><input id="meMultiTime" type="checkbox" checked> '+meUi('Physical time','Tiempo físico')+'</label> <label><input id="meMultiAxes" type="checkbox"> '+meUi('XYZ axes','Ejes XYZ')+'</label></fieldset><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="meMultiArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meExportPanelBundle" type="button">'+meUi('One verified ZIP of all panels','Un ZIP verificado de todos los paneles')+'</button><button class="btn" id="meCancelPanelBundle" type="button" hidden style="display:none">'+meUi('Cancel ZIP batch','Cancelar paquete ZIP')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div></div>';document.body.appendChild(overlay);
-  document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle;document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle;document.getElementById('meRefresh').onclick=meRefreshSources;for(const id of ['mePreset','meCustomWidth','meCustomHeight','meMultiPrintDpi'])document.getElementById(id).addEventListener('input',meRefreshSize);meRefreshSize();
-  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,encodePng:meEncodeFigurePng,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels,exportPanelBundle:meExportPanelBundle}
+  const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option><option value="4k">4K 3840×2160</option><option value="8k">8K 7680×4320</option><option value="custom">'+meUi('Custom pixels','Píxeles personalizados')+'</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div id="meCustomSize" class="meGrid" hidden style="margin-top:8px"><div class="field"><label>'+meUi('Width (px)','Ancho (px)')+'</label><input id="meCustomWidth" type="number" min="2" step="1" value="3840"></div><div class="field"><label>'+meUi('Height (px)','Alto (px)')+'</label><input id="meCustomHeight" type="number" min="2" step="1" value="2160"></div></div>'+mePrintDensityMarkup('meMultiPrintDpi')+'<div id="meSizeNote" class="smallnote" aria-live="polite"></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><fieldset style="margin:8px 0"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label><input id="meMultiScale" type="checkbox" checked> '+meUi('Color scales','Escalas de color')+'</label> <label><input id="meMultiTime" type="checkbox" checked> '+meUi('Physical time','Tiempo físico')+'</label> <label><input id="meMultiAxes" type="checkbox"> '+meUi('XYZ axes','Ejes XYZ')+'</label></fieldset><label style="display:flex;align-items:center;gap:8px;margin:8px 0"><input id="meMultiRequireTime" type="checkbox"> '+meUi('Require identical physical time in all selected 3D views','Exigir el mismo tiempo físico en todas las vistas 3D seleccionadas')+'</label><div id="meMultiTimeEvidence" class="smallnote" role="status"></div><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="meMultiArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meExportPanelBundle" type="button">'+meUi('One verified ZIP of all panels','Un ZIP verificado de todos los paneles')+'</button><button class="btn" id="meCancelPanelBundle" type="button" hidden style="display:none">'+meUi('Cancel ZIP batch','Cancelar paquete ZIP')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div><section class="surfaceCard" style="margin-top:12px;padding:10px"><div class="field"><label for="meZipAuditInput">'+meUi('Verify an exported scientific ZIP (photo, composition or panels)','Verificar un ZIP científico exportado (foto, composición o paneles)')+'</label><input type="file" id="meZipAuditInput" accept=".zip,application/zip"></div><pre id="meZipAuditStatus" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;font-size:12px"></pre><button id="meZipAuditSave" class="btn" type="button" hidden disabled>'+meUi('Save integrity report JSON','Guardar informe de integridad JSON')+'</button></section></div>';document.body.appendChild(overlay);
+  document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle;document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle;document.getElementById('meZipAuditInput').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)meVerifySelectedPanelZip(file)};document.getElementById('meZipAuditSave').onclick=meDownloadZipAudit;document.getElementById('meSourceList').addEventListener('change',meRefreshTimeEvidence);document.getElementById('meRefresh').onclick=meRefreshSources;for(const id of ['mePreset','meCustomWidth','meCustomHeight','meMultiPrintDpi'])document.getElementById(id).addEventListener('input',meRefreshSize);meRefreshSize();
+  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,encodePng:meEncodeFigurePng,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels,exportPanelBundle:meExportPanelBundle,verifyPanelZip:meAuditScientificZip}
 }
 meInstall();
