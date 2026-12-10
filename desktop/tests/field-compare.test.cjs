@@ -1317,7 +1317,7 @@ async function testRealViewBVectorSourceRace(){
   const load=new Function('fcPhysicalNumber','fcState','fcVisualFor','fcCase','fcRegion','document',
     'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
     'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
-    'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender',
+    'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender','fcUi',
     clockSource+source.slice(begin,end)+';return fcUpdateVectors')(
       physicalNumber,state,()=>visual,()=>({id:'B3'}),()=> 'metal',
       {getElementById:id=>id==='fcVector'?{value:selected}:null},
@@ -1326,7 +1326,7 @@ async function testRealViewBVectorSourceRace(){
       ()=> 'exact',()=>1,()=>1,()=> 'magnitude',()=>null,
       (mesh,vectors)=>{if(vectors[0][0]===-123)throw Error('invalid glyph geometry');return{positions:[vectors[0][0],0,0],colors:[0,0,0]}},
       (r,key,data)=>uploads.push({key,data:[...data]}),
-      ()=>rendered.push(state.vectorSource));
+      ()=>rendered.push(state.vectorSource),en=>en);
   const oldRequest=load(20,7);
   selected='W';
   const newRequest=load(20,7);
