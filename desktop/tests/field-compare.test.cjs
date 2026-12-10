@@ -1199,6 +1199,63 @@ test('original C/D vector rendering and source selectors belong to independent v
  assert(frame.includes("await fcExtraUpdateVectors(state,target,seq);if(seq!==state.seq)return;"),
   'C/D atomic measured frame must include selected vector overlay before visible commit');
 });
+test('original independent B/C/D vector density, seeds and contextual controls never read A settings',()=>{
+ const start=source.indexOf('function fcVectorSettings('),end=source.indexOf('function fcSyncVisualUi(',start);
+ assert(start>0&&end>start,'Real shared vector owner function missing');
+ const opts={
+   fvVectorResolution:'2400',fvVectorScale:'3',fvSeedAxis:'x',fvSeedCount:'100',
+   fvSeedMode:'patch',fvSeedPatch:'wall',fvStreamDirection:'backward',
+   fcView2VectorResolution:'150',fcView2VectorScale:'1.7',
+   fcView2VectorLengthMode:'normalized',fcView2SeedMode:'line',
+   fcView2SeedAxis:'y',fcView2SeedCount:'7',fcView2StreamDirection:'forward',
+   fcExtra3VectorResolution:'600',fcExtra3VectorScale:'0.6',fcExtra3SeedAxis:'z',
+   fcExtra3SeedCount:'33',fcExtra3SeedMode:'box',fcExtra3StreamDirection:'both'
+ };
+ const node={};for(const [id,value] of Object.entries(opts))node[id]={value};
+ const toggles={},makeNode=id=>({hidden:true,classList:{toggle:(cls,hide)=>{toggles[id]=hide}}});
+ for(const id of ['fcVectorRow','fcView2VectorSettings','fcExtra3VectorRow','fcExtra3VectorSettings'])node[id]=makeNode(id);
+ let linked=false,visual={vectors:true,streamlines:false};
+ const doc={getElementById:id=>node[id]||null};
+ const o=new Function('document','fcVisualsSynced','fvAdaptiveVectorGlyphTarget',
+  'fvVectorGlyphTarget','fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi','fcUi','fcVisualFor',
+  source.slice(start,end)+';return {style:fcVectorSettings,markup:fcVectorSettingsMarkup,context:fcVectorControlVisibility}')(
+    doc,()=>linked,()=>280,()=>2400,()=>3,()=> 'magnitude',()=>({enabled:true}),en=>en,()=>visual);
+ const mesh={boundsMin:[0,0,0],boundsMax:[2,2,2],cellCount:500};
+ const b=o.style('fcView2',mesh),c=o.style('fcExtra3',mesh);
+ assert.equal(b.target,150);assert.equal(c.target,600);
+ assert.equal(b.scale,1.7);assert.equal(c.scale,.6);
+ assert.equal(b.lengthMode,'normalized');assert.equal(c.lengthMode,'magnitude');
+ assert.equal(b.axis,'y');assert.equal(c.axis,'z');
+ assert.equal(b.mode,'line');assert.equal(c.mode,'box');
+ assert.equal(b.count,7);assert.equal(c.count,33);
+ assert.equal(b.direction,'forward');assert.equal(c.direction,'both');
+ assert.equal(b.roi,null);assert.equal(c.roi,null);
+ assert(!o.markup('fcExtra3').includes('fvSeedAxis'), 'C/D HTML must not bind A seed axis');
+ assert(o.markup('fcExtra3').includes('id="fcExtra3SeedAxis"'));
+ assert(o.markup('fcView2').includes('id="fcView2VectorResolution"'));
+ o.context({},'fcView2');o.context({},'fcExtra3');
+ assert.equal(node.fcVectorRow.hidden,false);assert.equal(node.fcExtra3VectorRow.hidden,false);
+ assert.equal(node.fcView2VectorSettings.hidden,false);assert.equal(node.fcExtra3VectorSettings.hidden,false);
+ visual={vectors:false,streamlines:false};
+ o.context({},'fcView2');o.context({},'fcExtra3');
+ assert.equal(node.fcVectorRow.hidden,true);assert.equal(node.fcExtra3VectorSettings.hidden,true);
+ // Only the intentional Link visual settings switch may use A controls.
+ linked=true;visual={vectors:true,streamlines:true};
+ const syncB=o.style('fcView2',mesh),syncC=o.style('fcExtra3',mesh);
+ assert.equal(syncB.target,2400);assert.equal(syncC.target,2400);
+ assert.equal(syncB.count,100);assert.equal(syncC.mode,'patch');
+ assert.equal(syncB.axis,'x');assert.equal(syncB.roi.enabled,true);
+ o.context({},'fcView2');assert.equal(node.fcView2VectorSettings.hidden,true);
+ assert.equal(node.fcVectorRow.hidden,false);
+ linked=false;node.fcView2SeedCount.value='999999';node.fcView2VectorScale.value='NaN';
+ const invalid=o.style('fcView2',mesh);
+ assert.equal(invalid.count,400,'Excess original seed count must not cause unbounded integration');
+ assert.equal(invalid.scale,1,'Invalid numeric UI must not poison glyph geometry');
+ assert(source.includes("fcVectorSettings('fcView2',mesh)")&&source.includes("fcVectorSettings('fcExtra'+state.id,mesh)"),
+  'Real renderers must use own viewport settings, not merely show decorative controls');
+ assert(source.includes("fcVectorSettingsMarkup('fcView2')")&&source.includes("fcVectorSettingsMarkup('fcExtra'+id)"),
+  'Both original viewport UI constructors must install own controls');
+});
 async function testOriginalIndependentExtraVectorRace(){
   const clockStart=source.indexOf('function fcVectorClockForView('),
     clockEnd=source.indexOf('function fcRefreshVectorSource(',clockStart);
