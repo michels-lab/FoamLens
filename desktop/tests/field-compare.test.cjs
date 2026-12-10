@@ -1061,6 +1061,49 @@ test('atomic staged multiregion source frames never clear a visible viewport dur
     'Linked playback must preserve the last complete B canvas while loading');
 });
 
+test('View B vector source follows its own original case and rejects ambiguous cell vectors',()=>{
+  const begin=source.indexOf('function fcVectorFor(c,region,name){'),
+    end=source.indexOf('// A C/D frame',begin);
+  assert(begin>0&&end>begin,'Original View B vector source owner must remain discoverable');
+  const caseA={id:'A'},caseB={id:'B'},caseEmpty={id:'empty'};
+  const groups={A:[{name:'U',kind:'vector',storage:'volume'}],
+    B:[{name:'W',kind:'vector',storage:'volume'},{name:'Q',kind:'vector',storage:'volume'}],
+    empty:[]};
+  const select={value:'',disabled:false,innerHTML:''};
+  const primary={value:'U'},nodes={fcVector:select,fvVector:primary};
+  const sourceCode=source.slice(begin,end)+';return {fcVectorFor,fcRefreshVectorSource}';
+  const api=new Function('fvFieldGroups','document','fcUi','fcEsc','fcExtraSetOptionMarkup',sourceCode)(
+    c=>groups[c?.id]||[],
+    {getElementById:id=>nodes[id]||null},en=>en,String,
+    (node,markup)=>{node.innerHTML=markup;
+      const values=[...markup.matchAll(/<option value="([^"]*)"/g)].map(m=>m[1]);
+      if(!values.includes(node.value))node.value=values[0]||''
+    });
+  api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'W','B must pick its own case vector when A U does not exist');
+  assert.equal(primary.value,'U','B source selection must not modify A');
+  select.value='Q';api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'Q','B own vector choice survives refresh and frame update');
+  assert.equal(api.fcVectorFor(caseB,'metal','Q'),groups.B[1]);
+  groups.B.push({...groups.B[0]});
+  api.fcRefreshVectorSource(caseB,'metal');
+  assert.equal(select.value,'Q','Ambiguous W must not displace valid independent Q');
+  assert.strictEqual(api.fcVectorFor(caseB,'metal','W'),null,
+    'Duplicate original cell vector arrays are not first-wins');
+  api.fcRefreshVectorSource(caseEmpty,'metal');
+  assert.equal(select.disabled,true,'No vector source must be a disabled, honest control');
+  assert.equal(select.value,'');
+  api.fcRefreshVectorSource(caseA,'metal');
+  assert.equal(select.value,'U','B can explicitly choose U when it exists in its own case');
+  const loader=source.slice(source.indexOf('async function fcUpdateVectors('),
+    source.indexOf('function fcSameQuantity('));
+  assert(loader.includes("document.getElementById('fcVector')?.value"),
+    'View B arrows and streamlines must NOT read A fvVector source');
+  assert(loader.includes('vectorRequest!==fcState.vectorLoadSeq'),
+    'Out-of-order vector responses on one physical timestep must be discarded');
+  assert(source.includes('id="fcVector"')&&source.includes("getElementById('fcVector').addEventListener('change'"),
+    'The original field comparison workspace must expose and wire the B selector');
+});
 console.log('FoamLens 3D difference field regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
 
