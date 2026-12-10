@@ -89,6 +89,17 @@ function pvClassify(sample){
       if(overlap>36)issues.push({type:'overlapping-overlays',severity:'error',a:a.name,b:overlays[j].name,areaCssPx2:Math.round(overlap)})
     }
   }
+  // A fitting legend container can still hide numeric descendants as ellipses.
+  // Diagnose the rendered source-backed leaves rather than only their parent.
+  for(const label of sample.textSamples||[]){
+    const width=Number(label.clientWidth),scrollWidth=Number(label.scrollWidth);
+    const height=Number(label.clientHeight),scrollHeight=Number(label.scrollHeight);
+    if(![width,scrollWidth,height,scrollHeight].every(Number.isFinite)||width<=0||height<=0)
+      issues.push({type:'scientific-label-unmeasured',severity:'warning',kind:label.kind,index:label.index});
+    else if(scrollWidth>width+1||scrollHeight>height+1)
+      issues.push({type:'scientific-label-clipped',severity:'error',kind:label.kind,index:label.index,
+        horizontal:scrollWidth>width+1,vertical:scrollHeight>height+1});
+  }
   if(sample.buffer&&!sample.buffer.matches)
     issues.push({type:'transient-canvas-buffer-size',severity:'warning',
       expected:sample.buffer.expected,actual:sample.buffer.actual});
@@ -317,8 +328,17 @@ function pvMeasure(viewport){
   const annotations=captionPieces.filter(([label])=>label!=='field-legend'||
     !dock?.contains(caption?.querySelector('.fvLegend')))
     .map(([label,sel])=>pvSampleOverlay(caption,sel,label)).filter(Boolean);
+  // Record geometry only: never persist the field name, values or raw case path.
+  const textSamples=Array.from(caption?.querySelectorAll?.(
+    '.fcLegendTitle,.fcLegendTicks span,.fvLegendTicks span,.fvRegionLegendBounds span,.fcLegendDelta')||[])
+    .filter(node=>{const style=window.getComputedStyle?.(node),rect=node.getBoundingClientRect?.();
+      return rect&&rect.width>0&&rect.height>0&&style?.display!=='none'&&style?.visibility!=='hidden'})
+    .map((node,index)=>({index,kind:node.classList?.contains('fcLegendTitle')?'legend-title':
+      node.classList?.contains('fcLegendDelta')?'range-delta':'range-tick',
+      clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,
+      clientHeight:node.clientHeight,scrollHeight:node.scrollHeight}));
   const snapshot={scene:pvRect(scene?.getBoundingClientRect()),canvas:pvRect(r),
-    caption:pvRect(caption?.getBoundingClientRect()),overlays,annotations,
+    caption:pvRect(caption?.getBoundingClientRect()),overlays,annotations,textSamples,
     buffer:r?pvBuffer(r.width,r.height,dpr,canvas.width,canvas.height):null};
   return{id:viewport.id,view:pvViews[viewport.id],
     sceneCssPx:snapshot.scene?{width:snapshot.scene.width,height:snapshot.scene.height}:null,
@@ -326,7 +346,7 @@ function pvMeasure(viewport){
     canvasPhysicalPx:snapshot.buffer?.actual??null,
     canvasExpectedPhysicalPx:snapshot.buffer?.expected??null,
     overlays:overlays.map(x=>({name:x.name,rect:x.rect})),
-    annotations:annotations.map(x=>({name:x.name,rect:x.rect})),...pvClassify(snapshot)}
+    annotations:annotations.map(x=>({name:x.name,rect:x.rect})),textSamples,...pvClassify(snapshot)}
 }
 function pvAudit(){
   const grid=pvEl('fcViewGrid'),
@@ -602,7 +622,10 @@ function pvStyles(){
     '#fcViewGrid .pvViewport .fcViewportScene .fcLegend{max-height:calc(100% - 136px);overflow:auto;box-sizing:border-box}',
     '#fcViewGrid .fcViewportCaption .fvLegend,#fcViewGrid .fcViewportCaption .fcLegend,#fcViewGrid .fcViewportCaption .fvRegionScaleDock{min-width:0;max-width:100%;width:100%;box-sizing:border-box}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks,#fcViewGrid .fcViewportCaption .fcLegendTicks{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums;font-size:clamp(10px,1vw,12px)}',
-    '#fcViewGrid .fcViewportCaption .fvLegendTicks>span,#fcViewGrid .fcViewportCaption .fcLegendTicks>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal;overflow-wrap:normal}',
+    // Original CSS truncated scientific numbers, so make the caption grow instead.
+    '#fcViewGrid .fcViewportCaption .fvLegendTicks>span,#fcViewGrid .fcViewportCaption .fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;overflow-wrap:anywhere;line-height:1.45}',
+    '#fcViewGrid .fcViewportCaption .fcLegendTitle{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.45}',
+    '#fcViewGrid .fcViewportCaption .fvRegionLegendBounds{flex-wrap:wrap;gap:4px 10px;white-space:normal;overflow:visible;overflow-wrap:anywhere}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:nth-child(2),#fcViewGrid .fcViewportCaption .fcLegendTicks>span:nth-child(2){text-align:center}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:last-child,#fcViewGrid .fcViewportCaption .fcLegendTicks>span:last-child{text-align:right}',
     '#fcViewGrid .pvViewport.pvCompact .fcViewportScene .fvRegionScaleDock{top:110px;bottom:auto;max-height:calc(100% - 125px)}',
