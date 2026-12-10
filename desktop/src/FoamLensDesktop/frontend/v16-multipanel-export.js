@@ -645,10 +645,23 @@ async function meRenderSourceCanvas(source,w,h,options={}){
  }
  return meRender3DCanvas(source,w,h,options)
 }
+// Figure labels are properties of the ORIGINAL source, not the order in
+// which the user selected or rearranged panels. Never call View B "A".
+function mePanelIdentityLabel(source){
+ const key=String(source?.key||'');
+ if(key==='primary')return 'A';
+ if(key==='difference')return 'Δ';
+ if(key==='plot')return meUi('Plot','Gráfica');
+ const view=/^view(\d+)$/.exec(key),number=view?Number(view[1]):NaN;
+ if(Number.isSafeInteger(number)&&number>=2&&number<=26)
+   return String.fromCharCode(64+number);
+ throw Error('Unknown original scientific panel identity: '+key)
+}
 async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
   const pad=Math.max(18,Math.round(w*.025)),header=Math.max(58,Math.round(h*.095)),footer=Math.max(68,Math.round(h*.12));
   ctx.fillStyle='#ffffff';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#d8dde4';ctx.lineWidth=2;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
-  ctx.fillStyle='#13202d';ctx.font='700 '+Math.max(20,Math.round(h*.032))+'px Arial';ctx.textBaseline='middle';mePhotoLegendText(ctx,String.fromCharCode(65+index)+'. '+String(source.title||source.key||meUi('Panel','Panel')),x+pad,y+header*.48,w-2*pad);
+  ctx.fillStyle='#13202d';ctx.font='700 '+Math.max(20,Math.round(h*.032))+'px Arial';ctx.textBaseline='middle';
+  mePhotoLegendText(ctx,mePanelIdentityLabel(source)+' · '+String(source.title||source.key||meUi('Panel','Panel')),x+pad,y+header*.48,w-2*pad);
   const bodyY=y+header,bodyH=h-header-footer,src=await meRenderSourceCanvas(source,w-2*pad,bodyH,{...flags,preserveAspect:true});
   if(!src)throw Error('Selected panel could not be rendered');
   const panelReceipt=src.meReceipt||{key:source.key,type:'plot',title:source.title,width:src.width,height:src.height};

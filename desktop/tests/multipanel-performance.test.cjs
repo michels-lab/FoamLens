@@ -41,10 +41,61 @@ test('multi-panel export exposes thesis paper presentation and layout presets',(
 
 test('multi-panel export preserves per-panel labels time and scientific ranges',()=>{
   for(const token of [
-    "String.fromCharCode(65+index)",'source.caseName','source.fieldName',
+    "mePanelIdentityLabel(source)",'source.caseName','source.fieldName',
     'mePhotoDrawLabels(out,layout,flags,descriptor,legends)','mePhotoLegends(native.key,native.state,descriptor)','out.meReceipt'
   ])assert(multipanel.includes(token),'Missing scientific figure annotation token: '+token);
 });
+
+test('a reordered/single scientific panel retains the original A/B/C/D/Delta/Plot identity',()=>{
+  const begin=multipanel.indexOf('function mePanelIdentityLabel(source){'),
+    end=multipanel.indexOf('async function meDrawPanel(',begin);
+  assert(begin>0&&end>begin,'Production source-based title resolver is missing');
+  const en=new Function('meUi',multipanel.slice(begin,end)+';return mePanelIdentityLabel')(
+    en=>en);
+  const es=new Function('meUi',multipanel.slice(begin,end)+';return mePanelIdentityLabel')(
+    (en,es)=>es);
+  const keys=['view2','primary','view4','difference','view3','plot'];
+  assert.deepStrictEqual(keys.map(key=>en({key})),['B','A','D','Δ','C','Plot'],
+    'Export order must not silently relabel panels as A/B/C/D');
+  assert.deepStrictEqual(keys.map(key=>es({key})),['B','A','D','Δ','C','Gráfica']);
+  assert.throws(()=>en({key:'invalid'}),/Unknown original scientific panel identity/);
+  assert.throws(()=>en({key:'view0'}),/Unknown original scientific panel identity/);
+  const draw=multipanel.slice(end,multipanel.indexOf('async function meCompose(',end));
+  assert(draw.includes('mePanelIdentityLabel(source)'),
+    'Actual rasterized panel title must use original selected viewport identity');
+  assert(!draw.includes('String.fromCharCode(65+index)'),
+    'Ordinal chart position is NOT an original OpenFOAM source identity');
+});
+async function testRealReorderedPanelTitle(){
+  const begin=multipanel.indexOf('function mePanelIdentityLabel(source){'),
+    drawStart=multipanel.indexOf('async function meDrawPanel(',begin),
+    end=multipanel.indexOf('async function meCompose(',drawStart);
+  const label=new Function('meUi',multipanel.slice(begin,drawStart)+';return mePanelIdentityLabel')(
+    (en)=>en);
+  const text=[];
+  const draw=new Function('mePanelIdentityLabel','mePhotoLegendText','meUi',
+    'meRenderSourceCanvas','meReleaseRaster',
+    multipanel.slice(drawStart,end)+';return meDrawPanel')(
+    label,(ctx,title)=>text.push(title),(en)=>en,
+    async(source)=>({width:600,height:400,meReceipt:{key:source.key}}),()=>{});
+  const ctx={fillRect(){},strokeRect(){},fillText(){},drawImage(){}};
+  await draw(ctx,{key:'view2',type:'3d',title:'C14 · T',caseName:'C14',
+    fieldName:'T'},0,0,1000,800,0,1,{});
+  assert.match(text[0],/^B · C14 · T$/,
+    'Real one-panel B raster must be labeled B even when it is first in output');
+  text.length=0;
+  await draw(ctx,{key:'difference',type:'difference',title:'3D Difference',
+    caseName:'Δ',fieldName:'T'},0,0,1000,800,1,2,{});
+  assert.match(text[0],/^Δ · 3D Difference$/,
+    'Reordered Δ must not be mistaken for arbitrary index B');
+  text.length=0;
+  await draw(ctx,{key:'plot',type:'plot',title:'Spatial profile'},
+    0,0,1000,800,2,3,{});
+  assert.match(text[0],/^Plot · Spatial profile$/,
+    'Plot panel must never inherit View C identity');
+}
+testRealReorderedPanelTitle().then(()=>console.log('Original scientific panel caption raster regression PASS'))
+  .catch(e=>{console.error(e);process.exitCode=1});
 
 test('3D multipanel export rerenders WebGL sources at requested pixel dimensions and restores the viewport',()=>{
   for(const token of [
