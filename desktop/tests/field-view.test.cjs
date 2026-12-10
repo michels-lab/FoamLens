@@ -531,6 +531,9 @@ test('boundary-patch seeding uses actual patch faces and nudges seeds inward',()
   const seeds=api.fvSeedPatch(mesh,'wall',4);
   assert.equal(seeds.length,4);
   assert(seeds.every(p=>p[2]>0&&p[2]<1e-3),'patch seeds were not nudged into the owner cell');
+  assert.deepStrictEqual(api.fvSeedPatch(mesh,'missing-wall',4),[],
+    'A missing original OpenFOAM patch cannot silently seed the first unrelated patch');
+  assert.deepStrictEqual(api.fvStreamlineSeeds(mesh,{mode:'patch',patch:'missing-wall',count:4}),[]);
 });
 
 test('streamline direction and physical path-length controls are enforced',()=>{
