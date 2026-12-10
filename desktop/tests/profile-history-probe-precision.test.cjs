@@ -14,7 +14,7 @@ async function run(){
  const mesh={cellCount:2,cellCenters:[0.499999999,0,0,0.500000001,0,0],
    boundsMin:[0,0,0],boundsMax:[1,1,1]};
  const point={id:'view1',caseId:'B14',region:'metal',view:1,point:[0.499999999,0,0]};
- const epoch={fieldTsSeq:1},series=[];let reads=0;
+ const epoch={fieldTsSeq:1},series=[];let reads=0,holdFrame=false,releaseFrame=null;
  const build=new Function('fwFieldTsCase','fwFieldTsRegion','fwFieldTsGroup','document',
  'fwProbeChoices','fwPhysicalTimes','fwState','fvLoadFrameData',
  'fwMeasuredNumber','fwUi','pmUnitFromDimensions','fvAssociationLabel',
@@ -22,8 +22,14 @@ async function run(){
  ()=>c,()=>'metal',()=>g,
  {getElementById:id=>({fwTsComponent1:{value:'value'},fwTsProbe1:{value:'view1'}})[id]||null},
  ()=>[point],times=>times,epoch,async(_c,_g,_r,t)=>{
-   reads++;return{mesh,storage:'volume',fieldValues:[100+t,900+t],
-     parsed:{dimensions:'[0 0 0 1 0 0 0]'}}
+   reads++;
+   const data={mesh,storage:'volume',fieldValues:[100+t,900+t],
+     parsed:{dimensions:'[0 0 0 1 0 0 0]'}};
+   if(holdFrame){
+     holdFrame=false;
+     return new Promise(resolve=>{releaseFrame=()=>resolve(data)})
+   }
+   return data
  },x=>typeof x==='number'&&Number.isFinite(x)?x:NaN,
  en=>en,()=> 'K',()=> 'Cells',()=>true,()=>[],()=>true,series,String);
  const a=await build(1,1);
@@ -45,7 +51,27 @@ async function run(){
  point.region='metal';epoch.fieldTsSeq=2;
  assert.equal(await build(1,1),null);
  assert.equal(reads,6,'Invalid/cancelled source cannot perform new OpenFOAM I/O');
- console.log('PASS original Probe history: exact physical XYZ, distinct source cells, spatial evidence, region and cancellation');
+ // A user moving/re-pinning the real Probe while the first frame is pending
+ // must never create an apparently valid history from a different XYZ.
+ epoch.fieldTsSeq=3;holdFrame=true;
+ const moved=build(1,3);
+ assert.equal(typeof releaseFrame,'function');
+ point.point=[0.500000001,0,0];
+ releaseFrame();
+ assert.equal(await moved,null,'Stale source read must be discarded on XYZ change');
+ assert.equal(reads,7,'No second frame read after source XYZ changed');
+ point.point=[0.499999999,0,0];epoch.fieldTsSeq=4;holdFrame=true;
+ const changedRegion=build(1,4);
+ point.region='mold';releaseFrame();
+ assert.equal(await changedRegion,null,'Same XYZ in a different region cannot finish the old curve');
+ assert.equal(reads,8);
+ point.region='metal';epoch.fieldTsSeq=5;holdFrame=true;
+ const changedView=build(1,5);
+ point.view=2;releaseFrame();
+ assert.equal(await changedView,null,'Probe reassigned to a different view cancels source I/O');
+ assert.equal(reads,9);
+ point.view=1;
+ console.log('PASS original Probe history: exact XYZ, two original mesh cells, asynchronous XYZ/region/view cancellation');
 }
 module.exports={run};
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1});
