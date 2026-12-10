@@ -1,3 +1,7 @@
+## 2026-12-10 — Addendum raíz de View A, #443 SHA 7a1ad0e
+
+- El controlador A de vectores iniciaba lecturas asíncronas sin un epoch vectorial independiente. Al cambiar U→W en el mismo frame, el resultado antiguo podía reemplazar GPU y etiquetas; al avanzar T, viejas flechas podían mostrarse antes de que el nuevo archivo U terminara. Se corrigió en `v14-field-view.js`: epoch por origen, invalidación de glyphs antes de I/O, comparación de timestamp exacto, limpieza opcional de fallo sin descartar T/phase/mesh/t = 20 s. Regresiones de funciones reales `testOriginalViewAExactVectorTime` y `testOriginalViewAVectorSourceEpoch` PASS (V8). Último head [#443](https://github.com/michels-lab/FoamLens/pull/443) `7a1ad0eff4f68c2b1979601affa922f261de8efe` con 6 workflows SHA exacto en cola; ninguna fusión/publicación de esta rama. Sin alterar casos científicos originales, 53% (8/15).
+
 ## 2026-12-10 — Granada de convergencia #442/#444 y reparación científica #443
 
 - **Fuente integrada:** #442 `59b7509faa772ed56de7aab3b319db0ed27f1975` 7/7 workflows success, merge `d36526e851ada0282cb2ceeb34496f7e7627cb86`; colisiones numéricas de etiquetas OpenFOAM ahora fallan cerradas. #444 `2cd3cdfd67493d33790743cd9e774aa45c179749` 5/5 workflows success, Windows QuickCup/Setup/Portable aprobado, merge `4eb200c8ed63431c516bbac292375879fcfe6e52`; la posición exportada no sustituye identidad A/B/C/D ni Δ del panel.
