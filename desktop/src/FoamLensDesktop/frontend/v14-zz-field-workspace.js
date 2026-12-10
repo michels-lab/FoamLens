@@ -693,26 +693,41 @@ function fwProfileTsSelection(slot){
     position:fwPhysicalTime(document.getElementById('fwTsProfilePosition'+slot)?.value)
   }
 }
+// One original field and spatial coordinate system must own all physical
+// profile times. UI selection and the eventual atomic builder share this
+// scientific identity; neither may infer units from only the first row.
+function fwProfileTsPhysicalIdentity(row){
+  return JSON.stringify([
+    String(row?.field?.dimensions||'').trim().replace(/\s+/g,' '),
+    String(row?.field?.unit||''),
+    String(row?.profileCoordUnit||''),
+    String(row?.profileAxis||'')
+  ])
+}
 function fwProfilePositionBounds(rows){
-  // Scientific coordinate extrema belong to the original loaded profiles.
-  // Avoid Math.min(...coordinates): large genuine OpenFOAM profiles overflow
-  // the JavaScript call stack before a selector can show its physical domain.
-  let min=Infinity,max=-Infinity,count=0;
+  // The physically selectable domain is the INTERSECTION across original
+  // time frames. The former union advertised coordinates not supported by
+  // all times, and converted an apparently valid selection into a partial
+  // time history without the user knowing in advance.
+  let min=-Infinity,max=Infinity,count=0,frames=0;
   for(const row of rows||[]){
     const coordinates=row?.t;
-    // A string such as "0.02" is NOT a spatial coordinate array: iterating
-    // its characters would invent points at 0 and 2 meters.
     if(!Array.isArray(coordinates)&&
-      !(ArrayBuffer.isView(coordinates)&&Number.isSafeInteger(coordinates.length)))continue;
+      !(ArrayBuffer.isView(coordinates)&&Number.isSafeInteger(coordinates.length)))
+      return{min:NaN,max:NaN,count,frames,reason:'missing-frame-coordinates'};
+    let frameMin=Infinity,frameMax=-Infinity,finite=0;
     for(const raw of coordinates){
       const value=fwMeasuredNumber(raw);
       if(!Number.isFinite(value))continue;
-      if(value<min)min=value;
-      if(value>max)max=value;
-      count++
+      frameMin=Math.min(frameMin,value);frameMax=Math.max(frameMax,value);
+      count++;finite++
     }
+    if(!finite)return{min:NaN,max:NaN,count,frames,reason:'missing-frame-coordinates'};
+    min=Math.max(min,frameMin);max=Math.min(max,frameMax);frames++
   }
-  return count?{min,max,count}:{min:NaN,max:NaN,count:0}
+  if(!frames)return{min:NaN,max:NaN,count,frames,reason:'empty-source'};
+  if(min>max)return{min:NaN,max:NaN,count,frames,reason:'no-common-domain'};
+  return{min,max,count,frames,reason:''}
 }
 function fwRefreshProfileTsSlot(slot,preserve=true){
   const cSel=document.getElementById('fwTsProfileCase'+slot),
@@ -767,7 +782,11 @@ function fwRefreshProfileTsSlot(slot,preserve=true){
   lineSel.innerHTML=lines.map(([k,v])=>'<option value="'+fvEsc(k)+'">'+fvEsc(v)+'</option>').join('')||'<option value="">—</option>';
   if(lines.some(([k])=>k===old.line))lineSel.value=old.line;
   filtered=filtered.filter(row=>(row.profileLineKey||row.profileLine||'')===lineSel.value);
-  const bounds=fwProfilePositionBounds(filtered),xmin=bounds.min,xmax=bounds.max,
+  const comparable=filtered.every(row=>fwProfileTsPhysicalIdentity(row)===
+    fwProfileTsPhysicalIdentity(filtered[0]));
+  const bounds=comparable?fwProfilePositionBounds(filtered):
+    {min:NaN,max:NaN,reason:'incompatible-source'};
+  const xmin=bounds.min,xmax=bounds.max,
     unit=filtered.find(row=>row.profileCoordUnit)?.profileCoordUnit||'';
   if(Number.isFinite(xmin)&&Number.isFinite(xmax)){
     pos.disabled=!enabled;pos.min=String(xmin);pos.max=String(xmax);pos.step='any';
@@ -781,7 +800,13 @@ function fwRefreshProfileTsSlot(slot,preserve=true){
   if(meta){
     meta.textContent=(Number.isFinite(xmin)?
       fwUi('Available position','Posición disponible')+': '+fvFmt(xmin)+'–'+fvFmt(xmax)+(unit?' '+unit:''):
-      fwUi('No resolved profile source','No hay fuente de perfil identificada'))+
+      bounds.reason==='incompatible-source'?
+        fwUi('Mixed original profile units, dimensions or coordinate axes; no position inferred',
+          'Unidades, dimensiones o ejes incompatibles entre perfiles originales; no se infiere posición'):
+      bounds.reason==='no-common-domain'?
+        fwUi('No common spatial coordinate across original times',
+          'No hay coordenada espacial común entre los tiempos originales'):
+        fwUi('No resolved profile source','No hay fuente de perfil identificada'))+
       (unresolved?' · '+unresolved+' '+fwUi(
         'profile source(s) have ambiguous regions and are excluded, not merged',
         'fuente(s) de perfil tienen regiones ambiguas y quedan excluidas, sin combinarse'):'');
@@ -972,10 +997,7 @@ async function fwBuildProfileHistory(slot,seq){
   // Each row belongs to one physical region and one coordinate direction.
   // Equal line labels in mold/metal or X/Y profiles do not imply equivalence.
   const first=rows[0];
-  const identity=row=>[String(row.field?.dimensions||'').trim().replace(/\s+/g,' '),
-    String(row.field?.unit||''),String(row.profileCoordUnit||''),
-    String(row.profileAxis||'')].join('|');
-  if(rows.some(row=>identity(row)!==identity(first)))
+  if(rows.some(row=>fwProfileTsPhysicalIdentity(row)!==fwProfileTsPhysicalIdentity(first)))
     throw new Error(fwUi(
       'Profile units, dimensions, coordinate units or axes differ across physical times.',
       'Las unidades, dimensiones, unidades de coordenadas o ejes del perfil difieren entre tiempos físicos.'));
