@@ -378,8 +378,8 @@ internal sealed class NativeWorkspaceMetadata
                     ReadEnvelope(store.FileFor(layout.Key) + ".previous", layout.Key)?.Value != layout.Good)
                     throw new Exception("F2 native two-copy publication failed: " + layout.Key);
                 File.WriteAllText(store.FileFor(layout.Key), "synthetic damaged F2 geometry");
-                if (store.ReadAll()[layout.Key] is not { Status: "recovered", Value: var recovered } ||
-                    recovered != layout.Good)
+                if (store.ReadAll()[layout.Key] is not { Status: "recovered", Value: var recoveredLayout } ||
+                    recoveredLayout != layout.Good)
                     throw new Exception("F2 native recovery failed: " + layout.Key);
                 store.Write(layout.Key, initial.Token, layout.Good);
                 if (store.ReadAll()[layout.Key] is not { Status: "current", Value: var restored } ||
