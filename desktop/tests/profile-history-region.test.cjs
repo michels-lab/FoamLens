@@ -73,7 +73,7 @@ async function run(){
  const coreStart=dual.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_START */');
  const coreEnd=dual.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_END */',coreStart);
  assert.ok(coreStart>=0&&coreEnd>coreStart);
- const scientificEvidence=new Function(dual.slice(coreStart,coreEnd)+';return tsdSourceEvidence;')([a],a.field.canonical);
+ const scientificEvidence=new Function(dual.slice(coreStart,coreEnd)+';return tsdSourceEvidence;')()([a],a.field.canonical);
  assert.equal(scientificEvidence.missingSource,false,
   'Derived histories with original profile file references are NOT missing source evidence');
  assert.equal(scientificEvidence.sources.length,2);
