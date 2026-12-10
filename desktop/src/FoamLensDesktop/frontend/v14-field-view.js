@@ -1507,7 +1507,13 @@ function fvCurrentFieldGroup(){
   // A duplicate within one association is also ambiguous; no .find-first.
   return resolved.length===1?resolved[0]:null
 }
-function fvVectorGroup(){const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',name=document.getElementById('fvVector')?.value||'';return fvFieldGroups(c,r,'vector','volume').find(g=>g.name===name)}
+function fvVectorGroup(){
+ const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',
+   name=document.getElementById('fvVector')?.value||'';
+ const matches=fvFieldGroups(c,r,'vector','volume').filter(g=>g.name===name);
+ // Never pick a random original cell-vector array with the same field name.
+ return name&&matches.length===1?matches[0]:null
+}
 function fvMeshCacheKey(c,g){
   if(g?.decomposed)return[String(c?.id??''),g?.region||'','decomposed',g?.time??'constant',...(g.parts||[]).map(p=>String(p.partition)+':'+fvMeshCacheKey(c,p.snapshot))].join('|');
   return[String(c?.id??''),g?.partition||'',g?.region||'',g?.time??'constant',g?.sourcePaths?.points||'',g?.sourcePaths?.faces||'',g?.sourcePaths?.owner||'',g?.sourcePaths?.neighbour||'',g?.sourcePaths?.boundary||''].join('|')
