@@ -297,7 +297,7 @@ async function exportTransactionRegressions(){
 
 
 function verifiedSingleFigure(kind='photo'){
- const f=verifiedFixture(),receipt={...f.receipt,kind};
+ const f=verifiedFixture(),receipt={...f.receipt,kind,image:{...f.receipt.image,mime:'image/png'}};
  const entries=[
   {name:'figure.png',data:f.figure},
   {name:'provenance.json',data:JSON.stringify(receipt,null,2)+'\n'},
