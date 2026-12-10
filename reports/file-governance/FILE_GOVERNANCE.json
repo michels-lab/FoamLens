@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "536f58330cffac780effcd4b6cc311cdba0d9e68f26d68fbd9e03c708d7e8646",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "6f7a6ea57628e0fdd5812c09515f36b0ca20354e1b7446d0f0a521e18b36fdfc",
+  "evidence_fingerprint": "83c64ca1b05015be35835f3c251279d67f1d1e70b938e7f9dc6726feccad62da",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -777,7 +778,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9fef066080e3d5ea761eb0f36b11e0861d34fab9"
+      "blob": "0b4a47233b920543d11310ee20deedc3710471ec"
     },
     {
       "path": "desktop/src/FoamLensDesktop/OpenFoamBoundarySupport.cs",
@@ -812,7 +813,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5970751b9a0bab2a48f08b08549f08fc2208a465"
+      "blob": "99cbc2cccaf176d9644aa081e4f7159241cc3f85"
     },
     {
       "path": "desktop/src/FoamLensDesktop/app.manifest",
@@ -2233,7 +2234,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "adcce040789ef0dbc8a658af1e97993fd9d6120f"
+      "blob": "f7706c0e22d6ff789b5425168af5c81eb3bc93ce"
     },
     {
       "path": "desktop/tests/workspace-ux.test.cjs",
@@ -4267,6 +4268,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "c9801772462a80a5",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/NativeWorkspaceMetadata.cs, desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js, desktop/tests/workspace-recovery.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
