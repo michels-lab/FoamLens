@@ -201,6 +201,9 @@ function mePhotoSource(view){
   const association=document.getElementById(prefix+'Field')?.selectedOptions?.[0]?.dataset?.storage;
   const actual=owner.fieldStorage??owner.storage??'';
   if(association&&association!==actual)throw Error(meUi('Source association changed','Cambió la asociación del campo'));
+  if(owner.vectorPending===true)throw Error(meUi(
+    'Vector overlay is still loading; capture after the original source settles',
+    'La superposición vectorial sigue cargando; captura cuando se estabilice la fuente original'));
   const r=owner.renderer;
   if(r&&((Number(r.vectorCount)||0)>0||(Number(r.lineCount)||0)>0)){
    const chosen=document.getElementById(prefix==='fv'?'fvVector':prefix==='fc'?'fcVector':prefix+'Vector')?.value||'';
@@ -505,7 +508,7 @@ function meFieldIdentity(state){
  return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',
    time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null,
    vector:{source:state.vectorSource||state.vectorName||'',time:Number.isFinite(vectorTime)?vectorTime:null,
-     request:state.vectorLoadSeq??null,issue:state.vectorIssue||'',
+     request:state.vectorLoadSeq??null,pending:state.vectorPending===true,issue:state.vectorIssue||'',
      glyphVertices:Number(render?.vectorCount)||0,lineVertices:Number(render?.lineCount)||0,
      loaded:!!state.vectorValues}}
 }
