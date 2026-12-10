@@ -1297,11 +1297,14 @@ async function testOriginalIndependentExtraVectorRace(){
      ()=>({positions:[],colors:[]}),()=>{hashBuilds++;return {originalMeshIndex:hashBuilds}});
  // View C and D must not block one another or borrow A/B fields.
  const c=load(states[0],20,20),d=load(states[1],20,20);
+ assert.equal(states[0].vectorPending,true);assert.equal(states[1].vectorPending,true);
  assert(pending.has('case3:W'));assert(pending.has('case4:V'));
  pending.get('case4:V')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});await d;
+ assert.equal(states[1].vectorPending,false);assert.equal(states[0].vectorPending,true);
  nodes.fcExtra3Vector.value='Q';
  const cNew=load(states[0],20,20);
  pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});await cNew;
+ assert.equal(states[0].vectorPending,false);
  pending.get('case3:W')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});await c;
  assert.deepStrictEqual(states.map(s=>s.vectorSource),['Q','V']);
  assert.deepStrictEqual(states.map(s=>s.vectorValues[0][0]),[2,4]);
@@ -1391,12 +1394,15 @@ async function testRealViewBVectorSourceRace(){
       (r,key,data)=>uploads.push({key,data:[...data]}),
       ()=>rendered.push(state.vectorSource),en=>en);
   const oldRequest=load(20,7);
+  assert.equal(state.vectorPending,true);
   selected='W';
   const newRequest=load(20,7);
   requested.get('W')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
   await newRequest;
+  assert.equal(state.vectorPending,false);
   requested.get('U')({ok:true,vectors:[[1,0,0]],sync:{ok:true,time:20}});
   await oldRequest;
+  assert.equal(state.vectorPending,false,'Late B response may not reopen or close newer request');
   assert.equal(state.vectorSource,'W',
     'Late U from the same time cannot overwrite newly selected B vector W');
   assert.deepStrictEqual(state.vectorValues,[[2,0,0]]);
