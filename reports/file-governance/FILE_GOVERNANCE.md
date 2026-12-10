@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findings: 3.
+Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findings: 2.
 
 ## File roles
 
@@ -29,7 +29,6 @@ Tracked: 608; classified: 604; readable documents: 173; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js, desktop/tests/physics-evidence-explorer.spec.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 74617c523671381e)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
