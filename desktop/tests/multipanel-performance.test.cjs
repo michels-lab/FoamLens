@@ -521,7 +521,7 @@ async function testHDOriginalVectorFidelity(){
    vectorSource:'W',vectorSync:{ok:true,time:20},vectorValues:[[1,0,0]],
    renderer:{gl,vectorCount:4,lineCount:0}});
  const A=state('A3'),B=state('B3'),C={...state('C3'),id:3};
- A.fieldStorage='volume';A.vectorName='U';A.vectorTime=20;
+ A.fieldStorage='volume';delete A.vectorSource;A.vectorName='U';A.vectorTime=20;
  B.differenceRenderer={gl};
  const nodes={fcExtra3Canvas:canvas,fcCanvas:canvas,fvCanvas:canvas,
    fcDifferenceCanvas:canvas,fcExtra3Vector:{value:'W'},fcVector:{value:'W'},fvVector:{value:'U'}};
