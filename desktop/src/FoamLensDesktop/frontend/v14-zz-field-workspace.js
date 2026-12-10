@@ -949,14 +949,40 @@ async function fwBuildProbeFieldHistory(slot,seq){
   if(!fwProbeMatchesFieldSource(probe,c,region))
     throw new Error(fwUi('The pinned Probe belongs to a different physical case or region. Select its exact case and region first.',
       'El Probe fijado pertenece a otro caso o región física. Selecciona primero su caso y región exactos.'));
+  // Take a physical XYZ snapshot BEFORE any asynchronous frame I/O.
+  // Otherwise moving/re-pinning the view while frames load would combine
+  // values from several different mesh locations under one scientific curve.
+  const xyz=Array.isArray(probe.point)&&probe.point.length===3?probe.point.map(Number):null;
+  if(!xyz||!xyz.every(Number.isFinite))throw new Error(fwUi(
+    'The pinned Probe has no valid original XYZ coordinate.',
+    'El Probe fijado no tiene coordenadas XYZ originales válidas.'));
+  const originalView=String(probe.view??'');
+  const sameOriginalProbe=()=>{
+    const live=fwProbeChoices().find(d=>d.id===probeId);
+    return !!live&&fwProbeMatchesFieldSource(live,c,region)&&
+      String(live.view??'')===originalView&&
+      Array.isArray(live.point)&&live.point.length===3&&
+      live.point.every((v,i)=>Number(v)===xyz[i])
+  };
   const times=fwPhysicalTimes(group.times),x=[],y=[];let parsed0=null,maxDistance=0,frameDimensions=null;
   if(!times.length)throw new Error(fwUi('No valid OpenFOAM physical times for this Probe history.','No hay tiempos físicos OpenFOAM válidos para esta historia de Probe.'));
-  for(let i=0;i<times.length;i++){if(seq!==fwState.fieldTsSeq)return null;const data=await fvLoadFrameData(c,group,region,times[i],component,{includeBoundary:false});if(seq!==fwState.fieldTsSeq)return null;frameDimensions=fwFieldTsRequireDimensions(frameDimensions,data.parsed);parsed0=parsed0||data.parsed;const sample=fwSampleFieldAtPoint(data,probe.point);if(Number.isFinite(sample.value)){x.push(times[i]);y.push(sample.value);maxDistance=Math.max(maxDistance,Number(sample.distance)||0)}fwFieldTsReportProgress(slot,i+1,times.length,seq,'probe');if(i%3===2)await new Promise(r=>setTimeout(r,0))}
+  for(let i=0;i<times.length;i++){
+    if(seq!==fwState.fieldTsSeq||!sameOriginalProbe())return null;
+    const data=await fvLoadFrameData(c,group,region,times[i],component,{includeBoundary:false});
+    if(seq!==fwState.fieldTsSeq||!sameOriginalProbe())return null;
+    frameDimensions=fwFieldTsRequireDimensions(frameDimensions,data.parsed);
+    parsed0=parsed0||data.parsed;
+    const sample=fwSampleFieldAtPoint(data,xyz);
+    if(Number.isFinite(sample.value)){
+      x.push(times[i]);y.push(sample.value);
+      maxDistance=Math.max(maxDistance,Number(sample.distance)||0)
+    }
+    fwFieldTsReportProgress(slot,i+1,times.length,seq,'probe');
+    if(i%3===2)await new Promise(r=>setTimeout(r,0))
+  }
+  if(seq!==fwState.fieldTsSeq||!sameOriginalProbe())return null;
   if(!x.length)throw new Error(fwUi('The selected Probe position does not intersect usable field data through time.','La posición del Probe seleccionado no intersecta datos utilizables del campo a través del tiempo.'));
-  // Exact binary64 input coordinates, not rounded display precision. A probe
-  // moved 1e-9 m must never silently reuse the prior history/source key.
-  const xyz=probe.point.map(Number),
-    key=JSON.stringify(['field3d-probe-history',String(c.id),String(region),
+  const key=JSON.stringify(['field3d-probe-history',String(c.id),String(region),
       fwFieldTsGroupToken(group),String(component),String(probeId),xyz]),
     base=fwFieldTsField(group,component,'mean',parsed0),
     assoc=group.storage?' · '+fvAssociationLabel(group.storage):'',
@@ -964,12 +990,12 @@ async function fwBuildProbeFieldHistory(slot,seq){
       display:String(group.name)+(component!=='value'?' · '+component:'')+assoc+' · Probe '+String(probe.view),
       quantity:'field3d_probe_'+group.name+'_'+String(group.storage||'')+'_'+component,
       original:'OpenFOAM 3D field sampled at fixed XYZ'};
-  const existing=(series||[]).find(s=>s.fieldHistoryKey===key),loc='XYZ '+probe.point.map(fvFmt).join(', ');
+  const existing=(series||[]).find(s=>s.fieldHistoryKey===key),loc='XYZ '+xyz.map(fvFmt).join(', ');
   const fieldHistoryEvidence=fwFieldTsHistoryEvidence(c,region,group,component,'probe',times,x,frameDimensions,null);
   fieldHistoryEvidence.probePoint=[...xyz];
   fieldHistoryEvidence.maxNearestElementDistance=Number.isFinite(maxDistance)?maxDistance:null;
   fieldHistoryEvidence.spatialSampling={method:'nearest-source-element',coordinateReference:'native-openfoam-mesh'};
-  const update={caseId:c.id,caseName:c.name,region,field,probe:'View '+probe.view,location:loc,t:x,y,visible:true,probePoint:[...probe.point],fieldHistoryEvidence};
+  const update={caseId:c.id,caseName:c.name,region,field,probe:'View '+probe.view,location:loc,t:x,y,visible:true,probePoint:[...xyz],fieldHistoryEvidence};
   return existing?{...existing,...update}:
     {datasetType:'timeseries',fileName:'3D Probe field history',sourcePath:'derived:'+key,
       color:null,width:2.2,dash:c.dash||'solid',opacity:1,axis:'Auto',customLabel:'',
