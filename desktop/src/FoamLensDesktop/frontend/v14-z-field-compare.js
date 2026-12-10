@@ -1624,6 +1624,16 @@ function fcVectorFor(c,region,name){
 }
 // Vector glyphs and streamlines belong to View B's OWN original case/region.
 // Source identity is not inherited from the A viewport's vector dropdown.
+function fcVectorClockForView(state){
+ const scalar=state?.sync,physicalTime=fcPhysicalNumber(scalar?.time);
+ if(!scalar?.ok||!Number.isFinite(physicalTime))return{ok:false,reason:'scalar-physical-time-unavailable'};
+ return{ok:true,time:physicalTime,mode:scalar.interpolated===true?'interpolate':'exact'}
+}
+function fcVectorClockMatches(state,vectorSync){
+ // Original OpenFOAM time identity is stricter than numeric closeness.
+ const target=fcPhysicalNumber(state?.sync?.time),actual=fcPhysicalNumber(vectorSync?.time);
+ return vectorSync?.ok===true&&Number.isFinite(target)&&Number.isFinite(actual)&&Object.is(target,actual)
+}
 function fcRefreshVectorSource(c,region,elementId='fcVector'){
  const select=document.getElementById(elementId);if(!select)return;
  const before=select.value;
@@ -1912,10 +1922,14 @@ async function fcUpdateVectors(targetTime,seq){
   const c=fcCase(),region=fcRegion(),name=document.getElementById('fcVector')?.value||'',
     g=fcVectorFor(c,region,name);
   if(!g){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
-  const loaded=await fcLoadSynchronizedVectors(c,g,region,targetTime,mesh,fcMode());
+  const clock=fcVectorClockForView(fcState);
+  if(!clock.ok){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcState.vectorSource='';fcState.vectorSync=null;fcRender();return}
+  const loaded=await fcLoadSynchronizedVectors(c,g,region,clock.time,mesh,clock.mode);
   if(seq!==fcState.seq||vectorRequest!==fcState.vectorLoadSeq)return;
-  if(!loaded.ok){r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcRender();return}
-  const vectors=loaded.vectors;fcState.vectorValues=vectors;fcState.vectorSource=name;
+  if(!loaded.ok||!fcVectorClockMatches(fcState,loaded.sync)){
+    r.vectorCount=0;r.lineCount=0;fcState.vectorValues=null;fcState.streamlines=[];fcState.vectorSource='';fcState.vectorSync=null;fcRender();return
+  }
+  const vectors=loaded.vectors;fcState.vectorValues=vectors;fcState.vectorSource=name;fcState.vectorSync=loaded.sync;
   if(showV){const target=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,lengthMode=typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude',roi=typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null,glyph=fvBuildVectorGlyphBuffers(mesh,vectors,target,scale,{lengthMode,roi});fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);r.vectorCount=glyph.positions.length/3}else r.vectorCount=0;
   if(showS){
     const mode=document.getElementById('fvSeedMode')?.value||'plane',axis=document.getElementById('fvSeedAxis')?.value||'x',count=Number(document.getElementById('fvSeedCount')?.value)||16,position=Number(document.getElementById('fvSeedPosition')?.value)||.5,patch=document.getElementById('fvSeedPatch')?.value||'',direction=document.getElementById('fvStreamDirection')?.value||'both',diag=Math.hypot(mesh.boundsMax[0]-mesh.boundsMin[0],mesh.boundsMax[1]-mesh.boundsMin[1],mesh.boundsMax[2]-mesh.boundsMin[2])||1,step=diag*Math.max(.0005,Number(document.getElementById('fvStreamStepPct')?.value||.45)/100),maxSteps=Math.max(10,Math.min(5000,Math.round(Number(document.getElementById('fvStreamMaxSteps')?.value)||300))),maxLength=diag*Math.max(1,Number(document.getElementById('fvStreamMaxLengthPct')?.value)||200)/100,seeds=fvStreamlineSeeds(mesh,{mode,axis,count,position,patch}),streamSampler=fvCreateMeshVectorSampler(mesh,fcState.spatialHash,vectors),lines=[];
@@ -2089,16 +2103,22 @@ async function fcExtraUpdateVectors(state,target,seq){
  const r=state.renderer,mesh=state.mesh;if(!r||!mesh)return;
  const request=++state.vectorLoadSeq,visual=fcVisualFor(state,'fcExtra'+state.id);
  const render=()=>fcExtraRender(state);
- const clear=()=>{r.vectorCount=0;r.lineCount=0;state.vectorValues=null;state.streamlines=[];state.vectorSource='';render()};
+ const clear=()=>{r.vectorCount=0;r.lineCount=0;state.vectorValues=null;state.streamlines=[];state.vectorSource='';state.vectorSync=null;render()};
  fcExtraVectorVisibility(state);
  if(!visual.vectors&&!visual.streamlines){state.vectorIssue='';clear();return}
  const c=fcExtraCase(state),region=fcExtraRegion(state),
    name=fcExtraDom(state.id,'Vector')?.value||'',group=fcVectorFor(c,region,name);
  if(!group){state.vectorIssue=fcUi('No unique original cell-vector source in this view','No hay fuente vectorial de celdas única para esta vista');clear();return}
- const loaded=await fcLoadSynchronizedVectors(c,group,region,target,mesh,fcMode());
+ const clock=fcVectorClockForView(state);
+ if(!clock.ok){state.vectorIssue=fcUi('Scalar physical time unavailable for vector overlay','Tiempo físico escalar no disponible para vectores');clear();return}
+ const loaded=await fcLoadSynchronizedVectors(c,group,region,clock.time,mesh,clock.mode);
  if(seq!==state.seq||request!==state.vectorLoadSeq||state.mesh!==mesh)return;
- if(!loaded.ok){state.vectorIssue=fcUi('Vector source unavailable: ','Fuente vectorial no disponible: ')+String(loaded.reason||'invalid source');clear();return}
- const vectors=loaded.vectors;state.vectorValues=vectors;state.vectorSource=name;state.vectorIssue='';
+ if(!loaded.ok||!fcVectorClockMatches(state,loaded.sync)){
+   state.vectorIssue=fcUi('No vector at the displayed scalar physical time','No hay vector en el tiempo físico escalar mostrado')+
+     (loaded.reason?' · '+String(loaded.reason):'');clear();return
+ }
+ const vectors=loaded.vectors;state.vectorValues=vectors;state.vectorSource=name;
+ state.vectorSync=loaded.sync;state.vectorIssue='';
  if(visual.vectors){
    const targetCount=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,
      scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,
@@ -2141,7 +2161,7 @@ function fcExtraInvalidateFrame(state,message){
   ++state.seq;++state.vectorLoadSeq;state._fcFrameHold=0;state._fcGroupHold=0;
   if(state.renderer)for(const key of ['surfaceCount','edgeCount','sliceCount','isoCount','faceFieldCount','vectorCount','lineCount','probeCount'])state.renderer[key]=0;
   fcPhysicalRelease(state);
-  state.mesh=null;state.geometryUpload=null;state.spatialHash=null;state.vectorValues=null;state.vectorSource='';state.vectorIssue='';state.streamlines=[];state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
+  state.mesh=null;state.geometryUpload=null;state.spatialHash=null;state.vectorValues=null;state.vectorSource='';state.vectorSync=null;state.vectorIssue='';state.streamlines=[];state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
   fcBlankInvalidFieldViewport(fcExtraDom(state.id,'Canvas'),state.renderer,
     fcExtraDom(state.id,'Viewport'));
   fcExtraUpdateLabel(state);
