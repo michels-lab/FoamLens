@@ -330,10 +330,12 @@ function pvMeasure(viewport){
     .map(([label,sel])=>pvSampleOverlay(caption,sel,label)).filter(Boolean);
   // Record geometry only: never persist the field name, values or raw case path.
   const textSamples=Array.from(caption?.querySelectorAll?.(
-    '.fcLegendTitle,.fcLegendTicks span,.fvLegendTicks span,.fvRegionLegendBounds span,.fcLegendDelta')||[])
+    '.fcLegendTitle,.fvLegendTitle,.fvRegionLegendLabel,.fcLegendTicks span,.fvLegendTicks span,.fvRegionLegendBounds span,.fcLegendDelta')||[])
     .filter(node=>{const style=window.getComputedStyle?.(node),rect=node.getBoundingClientRect?.();
-      return rect&&rect.width>0&&rect.height>0&&style?.display!=='none'&&style?.visibility!=='hidden'})
+      return !!rect&&style?.display!=='none'&&style?.visibility!=='hidden'})
     .map((node,index)=>({index,kind:node.classList?.contains('fcLegendTitle')?'legend-title':
+      node.classList?.contains('fvLegendTitle')?'legend-title':
+      node.classList?.contains('fvRegionLegendLabel')?'region-title':
       node.classList?.contains('fcLegendDelta')?'range-delta':'range-tick',
       clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,
       clientHeight:node.clientHeight,scrollHeight:node.scrollHeight}));
@@ -624,7 +626,8 @@ function pvStyles(){
     '#fcViewGrid .fcViewportCaption .fvLegendTicks,#fcViewGrid .fcViewportCaption .fcLegendTicks{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums;font-size:clamp(10px,1vw,12px)}',
     // Original CSS truncated scientific numbers, so make the caption grow instead.
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span,#fcViewGrid .fcViewportCaption .fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;overflow-wrap:anywhere;line-height:1.45}',
-    '#fcViewGrid .fcViewportCaption .fcLegendTitle{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.45}',
+    '#fcViewGrid .fcViewportCaption .fcLegendTitle,#fcViewGrid .fcViewportCaption .fvLegendTitle,#fcViewGrid .fcViewportCaption .fvRegionLegendLabel{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;line-height:1.45}',
+    '#fcViewGrid .fcViewportCaption .fvPrimaryScale>strong{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}',
     '#fcViewGrid .fcViewportCaption .fvRegionLegendBounds{flex-wrap:wrap;gap:4px 10px;white-space:normal;overflow:visible;overflow-wrap:anywhere}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:nth-child(2),#fcViewGrid .fcViewportCaption .fcLegendTicks>span:nth-child(2){text-align:center}',
     '#fcViewGrid .fcViewportCaption .fvLegendTicks>span:last-child,#fcViewGrid .fcViewportCaption .fcLegendTicks>span:last-child{text-align:right}',
