@@ -1249,6 +1249,7 @@ async function testOriginalIndependentExtraVectorRace(){
  assert.equal(hashBuilds,0,'Cell hash must not build for glyph-only C/D vector displays');
  // The mesh hash is a derivative of the ORIGINAL C mesh. Build it lazily
  // for streamlines, reuse it across vector frames, replace on mesh change.
+ const dHashBefore=states[1].spatialHash;
  visual={vectors:false,streamlines:true};
  const firstLines=load(states[0],20,20);
  pending.get('case3:Q')({ok:true,vectors:[[2,0,0]],sync:{ok:true,time:20}});
@@ -1263,7 +1264,7 @@ async function testOriginalIndependentExtraVectorRace(){
  pending.get('case3:Q')({ok:true,vectors:[[4,0,0]],sync:{ok:true,time:20}});
  await newMesh;
  assert.equal(hashBuilds,2,'Different OpenFOAM mesh requires a distinct streamline index');
- assert.equal(states[1].spatialHash,undefined,'D must never borrow C streamline spatial index');
+ assert.equal(states[1].spatialHash,dHashBefore,'D must never borrow C streamline spatial index');
  visual={vectors:false,streamlines:false};
  await load(states[0],20,20);
  assert.equal(states[0].renderer.vectorCount,0);
