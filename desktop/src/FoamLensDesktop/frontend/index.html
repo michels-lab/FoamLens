@@ -3021,8 +3021,15 @@ function profileTimeFromFile(file){
   // Its name is NOT a measured OpenFOAM timestamp when there is no time
   // under postProcessing; do not fabricate such a profile history.
   const firstPhysicalFolder=pp>=0?pp+1:0;
-  for(let i=parts.length-2;i>=firstPhysicalFolder;i--)
-    if(isTimeSegment(parts[i]))return {value:Number(parts[i]),label:parts[i]};
+  for(let i=parts.length-2;i>=firstPhysicalFolder;i--){
+    const label=parts[i];if(!isTimeSegment(label))continue;
+    const value=Number(label),mantissa=label.split(/[eE]/,1)[0].replace(/[+.-]/g,'');
+    // A nonzero OpenFOAM time such as 1e-999 must NOT become physical t=0
+    // through IEEE-754 underflow; 1e309 must not become Infinity. Preserve
+    // its literal origin label, but exclude the invalid time from histories.
+    const safe=Number.isFinite(value)&&(value!==0||!/[1-9]/.test(mantissa));
+    return {value:safe?value:NaN,label}
+  }
   return {value:NaN,label:'—'}
 }
 function profileLineFromFile(file,axis){
