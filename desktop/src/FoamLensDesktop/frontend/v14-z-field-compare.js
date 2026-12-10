@@ -538,7 +538,7 @@ function fcVisualFor(state,prefix='fcView2'){
   return state.visual
 }
 function fcSyncVisualUi(){
-  const independent=!fcVisualsSynced();document.getElementById('fcView2Visuals')?.classList.toggle('hidden',!independent);for(const state of fcExtraViews)fcExtraDom(state.id,'Visuals')?.classList.toggle('hidden',!independent)
+  const independent=!fcVisualsSynced();document.getElementById('fcView2Visuals')?.classList.toggle('hidden',!independent);for(const state of fcExtraViews){fcExtraDom(state.id,'Visuals')?.classList.toggle('hidden',!independent);fcExtraVectorVisibility(state)}
 }
 function fcUnit(parsed){
   try{return parsed?.dimensions&&typeof pmUnitFromDimensions==='function'?pmUnitFromDimensions(parsed.dimensions):''}catch{return''}
@@ -1624,8 +1624,8 @@ function fcVectorFor(c,region,name){
 }
 // Vector glyphs and streamlines belong to View B's OWN original case/region.
 // Source identity is not inherited from the A viewport's vector dropdown.
-function fcRefreshVectorSource(c,region){
- const select=document.getElementById('fcVector');if(!select)return;
+function fcRefreshVectorSource(c,region,elementId='fcVector'){
+ const select=document.getElementById(elementId);if(!select)return;
  const before=select.value;
  const groups=c?fvFieldGroups(c,region,'vector','volume'):[];
  const counts=new Map();
@@ -1983,7 +1983,14 @@ function fcExtraRender(state,exportSize=null){
   const visual=fcVisualFor(state,'fcExtra'+state.id),opacity=visual.opacity,showEdges=visual.edges,showSlice=visual.slice,showIso=visual.iso,interior=state.storage!=='surface';
   const showPrimary=fcPhysicalFor(state).choices.get(state.region)?.visible!==false;
   fcPhysicalRenderLayers(state,visual,fcPrimaryDrawCommands(state,r,visual,state.storage));
-  if(showPrimary&&visual.edges){gl.depthMask(false);try{fvBindDraw(r,r.edgePos,r.edgeColor,r.edgeCount,gl.LINES,Math.min(1,opacity+.08))}finally{gl.depthMask(true)}}
+  if(showPrimary&&(visual.edges||visual.vectors||visual.streamlines)){
+    gl.depthMask(false);
+    try{
+      if(visual.edges)fvBindDraw(r,r.edgePos,r.edgeColor,r.edgeCount,gl.LINES,Math.min(1,opacity+.08));
+      if(visual.vectors)fvBindDraw(r,r.vectorPos,r.vectorColor,r.vectorCount,gl.LINES,1);
+      if(visual.streamlines)fvBindDraw(r,r.linePos,r.lineColor,r.lineCount,gl.LINES,1)
+    }finally{gl.depthMask(true)}
+  }
   fcPhysicalOverlayFor(String(state.id),state,canvas,fcExtraMvp(state,canvas),fcCameraFor(state,state.mesh));
   fcPhysicalCaption(state,String(state.id));
   fcUpdateProbeOverlay(fcExtraDom(state.id,'Viewport'),canvas,'fcExtra'+state.id+'ProbeMarker',state.probe,fcExtraMvp(state,canvas));
@@ -2009,7 +2016,11 @@ function fcExtraUpload(state,data){
     fvUploadBuffer(r,'edgeColor',fvConstantColors(b.edgePositions.length/3,[.12,.16,.22]));
     geometry={mesh,renderer:r,surfaceCount:b.surfacePositions.length/3,
       edgeCount:b.edgePositions.length/3,faceTriangles:null,faceCount:0,graySurface:false};
-    state.geometryUpload=geometry
+    state.geometryUpload=geometry;
+    state.spatialHash=fvBuildSpatialHash(mesh.cellCenters,mesh.boundsMin,mesh.boundsMax,mesh.cellCount);
+    // Old C/D vector buffers belong to the OLD native mesh: invalidate.
+    ++state.vectorLoadSeq;r.vectorCount=0;r.lineCount=0;
+    state.vectorValues=null;state.streamlines=[]
   }
   r.surfaceCount=geometry.surfaceCount;r.edgeCount=geometry.edgeCount;
   state.storage=data.storage;const visual=fcVisualFor(state,'fcExtra'+state.id);
@@ -2060,18 +2071,77 @@ function fcExtraRefreshSelectors(state,preserve=true){
   else if(eligible.some(c=>String(c.id)===String(document.getElementById('fvCase')?.value||'')))caseSel.value=String(document.getElementById('fvCase').value);
   else if(eligible.length)caseSel.value=String(eligible[0].id);
   const selected=fcExtraCase(state),regions=typeof fvReadyRegions==='function'?fvReadyRegions(selected):[],oldRegion=preserve?regionSel.value:'';fcExtraSetOptionMarkup(regionSel,regions.map(r=>'<option value="'+fcEsc(r)+'">'+fcEsc(r||fcUi('Default region','Región predeterminada'))+'</option>').join('')||'<option value="">—</option>',!preserve);if(regions.includes(oldRegion))regionSel.value=oldRegion;else if(regions.includes(document.getElementById('fvRegion')?.value||''))regionSel.value=document.getElementById('fvRegion').value;
+  fcRefreshVectorSource(selected,regionSel.value||'','fcExtra'+state.id+'Vector');
   const groups=fvFieldGroups(selected,regionSel.value||'',null,'any').filter(g=>['scalar','vector'].includes(g.kind)),oldField=preserve?fieldSel.value:'',oldAssociation=preserve&&typeof fcSelectedAssociation==='function'?fcSelectedAssociation(fieldSel):'';fcExtraSetOptionMarkup(fieldSel,groups.map(g=>'<option value="'+fcEsc(g.name)+'" data-storage="'+fcEsc(g.storage||'')+'">'+fcEsc(g.name)+' · '+fcEsc(g.kind)+' · '+fcEsc(fvAssociationLabel(g.storage))+'</option>').join('')||'<option value="">—</option>',!preserve);if(oldField&&groups.some(g=>g.name===oldField&&(!oldAssociation||String(g.storage||'')===oldAssociation))){fieldSel.value=oldField;if(oldAssociation)for(const option of fieldSel.options||[])if(option.value===oldField&&option.dataset?.storage===oldAssociation){option.selected=true;break}}else if(groups.some(g=>g.name===document.getElementById('fvField')?.value))fieldSel.value=document.getElementById('fvField').value;
   const selectedStorage=fcSelectedAssociation(fieldSel),
     group=groups.find(g=>g.name===fieldSel.value&&String(g.storage||'')===selectedStorage)||
       (!selectedStorage?groups.find(g=>g.name===fieldSel.value):null),components=fvFieldComponents(group),oldComp=preserve?compSel.value:'';fcExtraSetOptionMarkup(compSel,components.map(o=>'<option value="'+fcEsc(o.v)+'">'+fcEsc(o.t)+'</option>').join(''),!preserve);if(oldComp&&components.some(o=>o.v===oldComp))compSel.value=oldComp;else if(components.some(o=>o.v===(document.getElementById('fvComponent')?.value||'value')))compSel.value=document.getElementById('fvComponent')?.value||'value';
   state.caseId=caseSel.value;state.region=regionSel.value;state.fieldName=fieldSel.value;state.component=compSel.value;fcExtraUpdateLabel(state);fcScheduleToolbarSync()
 }
+// Original C/D OpenFOAM vector overlay controller. No View A field, case,
+// region or vector dropdown may determine a C/D vector data source.
+function fcExtraVectorVisibility(state){
+ const row=fcExtraDom(state.id,'VectorRow');
+ if(row){const visual=fcVisualFor(state,'fcExtra'+state.id);
+   row.hidden=!visual.vectors&&!visual.streamlines}
+}
+async function fcExtraUpdateVectors(state,target,seq){
+ const r=state.renderer,mesh=state.mesh;if(!r||!mesh)return;
+ const request=++state.vectorLoadSeq,visual=fcVisualFor(state,'fcExtra'+state.id);
+ const render=()=>fcExtraRender(state);
+ const clear=()=>{r.vectorCount=0;r.lineCount=0;state.vectorValues=null;state.streamlines=[];state.vectorSource='';render()};
+ fcExtraVectorVisibility(state);
+ if(!visual.vectors&&!visual.streamlines){state.vectorIssue='';clear();return}
+ const c=fcExtraCase(state),region=fcExtraRegion(state),
+   name=fcExtraDom(state.id,'Vector')?.value||'',group=fcVectorFor(c,region,name);
+ if(!group){state.vectorIssue=fcUi('No unique original cell-vector source in this view','No hay fuente vectorial de celdas única para esta vista');clear();return}
+ const loaded=await fcLoadSynchronizedVectors(c,group,region,target,mesh,fcMode());
+ if(seq!==state.seq||request!==state.vectorLoadSeq||state.mesh!==mesh)return;
+ if(!loaded.ok){state.vectorIssue=fcUi('Vector source unavailable: ','Fuente vectorial no disponible: ')+String(loaded.reason||'invalid source');clear();return}
+ const vectors=loaded.vectors;state.vectorValues=vectors;state.vectorSource=name;state.vectorIssue='';
+ if(visual.vectors){
+   const targetCount=typeof fvVectorGlyphTarget==='function'?fvVectorGlyphTarget(mesh):280,
+     scale=typeof fvVectorGlyphScale==='function'?fvVectorGlyphScale():1,
+     lengthMode=typeof fvVectorLengthMode==='function'?fvVectorLengthMode():'magnitude',
+     roi=typeof fvVectorRoi==='function'?fvVectorRoi(mesh):null,
+     glyph=fvBuildVectorGlyphBuffers(mesh,vectors,targetCount,scale,{lengthMode,roi});
+   fvUploadBuffer(r,'vectorPos',glyph.positions,r.gl.DYNAMIC_DRAW);
+   fvUploadBuffer(r,'vectorColor',glyph.colors,r.gl.DYNAMIC_DRAW);
+   r.vectorCount=glyph.positions.length/3
+ }else r.vectorCount=0;
+ if(visual.streamlines){
+   const seedMode=document.getElementById('fvSeedMode')?.value||'plane',
+     axis=document.getElementById('fvSeedAxis')?.value||'x',
+     count=Number(document.getElementById('fvSeedCount')?.value)||16,
+     position=Number(document.getElementById('fvSeedPosition')?.value)||.5,
+     patch=document.getElementById('fvSeedPatch')?.value||'',
+     direction=document.getElementById('fvStreamDirection')?.value||'both',
+     diag=Math.hypot(mesh.boundsMax[0]-mesh.boundsMin[0],mesh.boundsMax[1]-mesh.boundsMin[1],mesh.boundsMax[2]-mesh.boundsMin[2])||1,
+     step=diag*Math.max(.0005,Number(document.getElementById('fvStreamStepPct')?.value||.45)/100),
+     maxSteps=Math.max(10,Math.min(5000,Math.round(Number(document.getElementById('fvStreamMaxSteps')?.value)||300))),
+     maxLength=diag*Math.max(1,Number(document.getElementById('fvStreamMaxLengthPct')?.value)||200)/100,
+     seeds=fvStreamlineSeeds(mesh,{mode:seedMode,axis,count,position,patch}),
+     sampler=fvCreateMeshVectorSampler(mesh,state.spatialHash,vectors),lines=[];
+   for(const seed of seeds){
+     const line=fvCombineStreamline(seed,state.spatialHash,mesh.cellCenters,vectors,mesh.boundsMin,mesh.boundsMax,
+       {direction,step,maxSteps,maxLength,
+        insideTest:point=>fvPointInMesh(mesh,point,state.spatialHash),sampleVector:sampler});
+     if(line.length>2)lines.push(line)
+   }
+   const speeds=lines.flatMap(line=>line.map(point=>point.speed)),
+     range=fvFiniteRange(speeds),buffers=fvBuildLineBuffers(lines,range.valid?range:{min:0,max:1});
+   fvUploadBuffer(r,'linePos',buffers.positions,r.gl.DYNAMIC_DRAW);
+   fvUploadBuffer(r,'lineColor',buffers.colors,r.gl.DYNAMIC_DRAW);
+   r.lineCount=buffers.positions.length/3;state.streamlines=lines
+ }else{r.lineCount=0;state.streamlines=[]}
+ render()
+}
 function fcExtraInvalidateFrame(state,message){
   // A past measured frame must not survive a missing physical timestamp in UI or exports.
-  ++state.seq;state._fcFrameHold=0;state._fcGroupHold=0;
+  ++state.seq;++state.vectorLoadSeq;state._fcFrameHold=0;state._fcGroupHold=0;
   if(state.renderer)for(const key of ['surfaceCount','edgeCount','sliceCount','isoCount','faceFieldCount','vectorCount','lineCount','probeCount'])state.renderer[key]=0;
   fcPhysicalRelease(state);
-  state.mesh=null;state.geometryUpload=null;state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
+  state.mesh=null;state.geometryUpload=null;state.spatialHash=null;state.vectorValues=null;state.vectorSource='';state.vectorIssue='';state.streamlines=[];state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
   fcBlankInvalidFieldViewport(fcExtraDom(state.id,'Canvas'),state.renderer,
     fcExtraDom(state.id,'Viewport'));
   fcExtraUpdateLabel(state);
@@ -2097,9 +2167,10 @@ async function fcExtraRefreshFrame(state,selectorsReady=false){
       return
     }
     const sync=data.sync;state.caseId=c.id;state.region=region;state.fieldName=field;state.component=component;state.time=sync.time;state.delta=sync.delta;state.sync=sync;fcExtraUpload(state,data);fcExtraUpdateLabel(state);fcPhysicalMenu(String(state.id));
+    await fcExtraUpdateVectors(state,target,seq);if(seq!==state.seq)return;
     await fcPhysicalLoad(state,c,region,state.time,()=>fcExtraRender(state));
     if(seq!==state.seq)return;
-    if(status)status.textContent=fcSyncText(sync)}catch(e){
+    if(status)status.textContent=fcSyncText(sync)+(state.vectorIssue?' · '+state.vectorIssue:'')}catch(e){
     // On fast playback the older frame may reject after a newer C/D upload.
     // Only the still-current request is allowed to clear the viewport.
     if(seq!==state.seq)return;
@@ -2133,15 +2204,15 @@ function fcExtraAdd(){
   // DOM hosts exist: the old order silently consumed slots on premature clicks.
   const controls=document.getElementById('fcExtraControls'),grid=document.getElementById('fcViewGrid');
   if(!controls||!grid)return false;
-  let id=3;while(fcExtraViews.some(v=>v.id===id))id++;const state={id,seq:0,renderer:null,mesh:null,fieldValues:null,fieldParsed:null,range:null,videoRangeOverride:null,geometryUpload:null,time:NaN,delta:NaN,caseId:null,region:'',fieldName:'',component:'value',storage:'volume',probe:null,camera:null,visual:null,sync:null};fcExtraViews.push(state);
-  const card=document.createElement('div');card.id='fcExtra'+id+'Controls';card.className='fcExtraCard';card.innerHTML='<div class="fcExtraHead"><b>'+fcUi('View','Vista')+' '+id+'</b><button class="btn tiny" type="button" id="fcExtra'+id+'Remove">×</button></div><div class="row2"><div class="field"><label>'+fcUi('Case','Caso')+'</label><select id="fcExtra'+id+'Case"></select></div><div class="field"><label>'+fcUi('Region','Región')+'</label><select id="fcExtra'+id+'Region"></select></div></div><div class="row2"><div class="field"><label>'+fcUi('Field','Variable')+'</label><select id="fcExtra'+id+'Field"></select></div><div class="field"><label>'+fcUi('Component','Componente')+'</label><select id="fcExtra'+id+'Component"></select></div></div><div class="fcExtraVisuals hidden" id="fcExtra'+id+'Visuals"><div class="row2"><div class="field"><label>'+fcUi('Colormap','Mapa de color')+'</label><select id="fcExtra'+id+'Palette"><option value="viridis">Viridis</option><option value="turbo">Turbo</option><option value="coolwarm">Cool–warm</option></select></div><div class="field"><label>'+fcUi('Opacity','Opacidad')+'</label><input id="fcExtra'+id+'Opacity" type="range" min=".05" max="1" step=".05" value=".92"></div></div><div class="fvChecks"><label class="inlineCheck"><input id="fcExtra'+id+'Surface" type="checkbox" checked> '+fcUi('Surface','Superficie')+'</label><label class="inlineCheck"><input id="fcExtra'+id+'Edges" type="checkbox" checked> '+fcUi('Edges','Aristas')+'</label><label class="inlineCheck"><input id="fcExtra'+id+'Slice" type="checkbox"> Slice</label><label class="inlineCheck"><input id="fcExtra'+id+'Iso" type="checkbox"> Iso</label></div></div><div class="smallnote" id="fcExtra'+id+'Status"></div>';controls.appendChild(card);
+  let id=3;while(fcExtraViews.some(v=>v.id===id))id++;const state={id,seq:0,vectorLoadSeq:0,vectorValues:null,vectorSource:'',vectorIssue:'',streamlines:[],spatialHash:null,renderer:null,mesh:null,fieldValues:null,fieldParsed:null,range:null,videoRangeOverride:null,geometryUpload:null,time:NaN,delta:NaN,caseId:null,region:'',fieldName:'',component:'value',storage:'volume',probe:null,camera:null,visual:null,sync:null};fcExtraViews.push(state);
+  const card=document.createElement('div');card.id='fcExtra'+id+'Controls';card.className='fcExtraCard';card.innerHTML='<div class="fcExtraHead"><b>'+fcUi('View','Vista')+' '+id+'</b><button class="btn tiny" type="button" id="fcExtra'+id+'Remove">×</button></div><div class="row2"><div class="field"><label>'+fcUi('Case','Caso')+'</label><select id="fcExtra'+id+'Case"></select></div><div class="field"><label>'+fcUi('Region','Región')+'</label><select id="fcExtra'+id+'Region"></select></div></div><div class="row2"><div class="field"><label>'+fcUi('Field','Variable')+'</label><select id="fcExtra'+id+'Field"></select></div><div class="field"><label>'+fcUi('Component','Componente')+'</label><select id="fcExtra'+id+'Component"></select></div></div><div class="field" id="fcExtra'+id+'VectorRow" hidden><label>'+fcUi('Cell vector for this view','Vector de celdas de esta vista')+'</label><select id="fcExtra'+id+'Vector"></select></div><div class="fcExtraVisuals hidden" id="fcExtra'+id+'Visuals"><div class="row2"><div class="field"><label>'+fcUi('Colormap','Mapa de color')+'</label><select id="fcExtra'+id+'Palette"><option value="viridis">Viridis</option><option value="turbo">Turbo</option><option value="coolwarm">Cool–warm</option></select></div><div class="field"><label>'+fcUi('Opacity','Opacidad')+'</label><input id="fcExtra'+id+'Opacity" type="range" min=".05" max="1" step=".05" value=".92"></div></div><div class="fvChecks"><label class="inlineCheck"><input id="fcExtra'+id+'Surface" type="checkbox" checked> '+fcUi('Surface','Superficie')+'</label><label class="inlineCheck"><input id="fcExtra'+id+'Edges" type="checkbox" checked> '+fcUi('Edges','Aristas')+'</label><label class="inlineCheck"><input id="fcExtra'+id+'Slice" type="checkbox"> Slice</label><label class="inlineCheck"><input id="fcExtra'+id+'Iso" type="checkbox"> Iso</label><label class="inlineCheck"><input id="fcExtra'+id+'Vectors" type="checkbox"> '+fcUi('Vectors','Vectores')+'</label><label class="inlineCheck"><input id="fcExtra'+id+'Streamlines" type="checkbox"> '+fcUi('Streamlines','Líneas de corriente')+'</label></div></div><div class="smallnote" id="fcExtra'+id+'Status"></div>';controls.appendChild(card);
   const viewport=document.createElement('div');viewport.id='fcExtra'+id+'Viewport';viewport.className='fvViewport fcViewport';viewport.innerHTML='<canvas id="fcExtra'+id+'Canvas" aria-label="Synchronized multi-view OpenFOAM field visualization"></canvas><div class="fcTimeBadge" id="fcExtra'+id+'TimeBadge">View '+id+' · —</div><div class="fcViewLabel" id="fcExtra'+id+'Label"></div><div class="fcLegend hidden" id="fcExtra'+id+'Legend"></div>';grid.appendChild(viewport);const difference=grid.querySelector('#fcDifferenceViewport');if(difference)grid.appendChild(difference);fcComposeViewport(viewport);fcAddViewportToolbar(viewport,id);fcRestoreViewportOrder(grid);
   fcExtraDom(id,'Remove').onclick=()=>fcExtraRemove(id);for(const suffix of ['Case','Region','Field','Component'])fcExtraDom(id,suffix).addEventListener('change',()=>{
     fcStopIndependentPlayback(id);
     state.probe=null;
     fcExtraRefreshSelectors(state,true);fcExtraRefreshFrame(state,true)
   });
-  for(const suffix of ['Palette','Opacity','Surface','Edges','Slice','Iso'])fcExtraDom(id,suffix)?.addEventListener(suffix==='Opacity'?'input':'change',()=>{state.visual=null;if(state.mesh&&state.fieldValues&&state.range)fcExtraUpload(state,{mesh:state.mesh,storage:state.storage,fieldValues:state.fieldValues,parsed:state.fieldParsed,range:state.range});else fcExtraRender(state)});fcSyncVisualUi();const extraCanvas=fcExtraDom(id,'Canvas');fcDriveSharedCamera(extraCanvas,state,()=>state.mesh,()=>fcExtraRender(state));fcInstallViewProbe(extraCanvas,()=>({mesh:state.mesh,values:state.fieldValues,storage:state.storage,mvp:()=>fcExtraMvp(state,extraCanvas),setProbe:hit=>{state.probe=hit},render:()=>fcExtraRender(state)}));
+  for(const suffix of ['Palette','Opacity','Surface','Edges','Slice','Iso','Vectors','Streamlines'])fcExtraDom(id,suffix)?.addEventListener(suffix==='Opacity'?'input':'change',()=>{state.visual=null;if(state.mesh&&state.fieldValues&&state.range)fcExtraUpload(state,{mesh:state.mesh,storage:state.storage,fieldValues:state.fieldValues,parsed:state.fieldParsed,range:state.range});else fcExtraRender(state);if(suffix==='Vectors'||suffix==='Streamlines')fcExtraUpdateVectors(state,fcIndependentTimeTarget(state),state.seq).catch(e=>{const status=fcExtraDom(id,'Status');if(status)status.textContent=String(e?.message||e)});fcExtraVectorVisibility(state)});fcExtraDom(id,'Vector').addEventListener('change',()=>fcExtraUpdateVectors(state,fcIndependentTimeTarget(state),state.seq).catch(e=>{const status=fcExtraDom(id,'Status');if(status)status.textContent=String(e?.message||e)}));fcSyncVisualUi();const extraCanvas=fcExtraDom(id,'Canvas');fcDriveSharedCamera(extraCanvas,state,()=>state.mesh,()=>fcExtraRender(state));fcInstallViewProbe(extraCanvas,()=>({mesh:state.mesh,values:state.fieldValues,storage:state.storage,mvp:()=>fcExtraMvp(state,extraCanvas),setProbe:hit=>{state.probe=hit},render:()=>fcExtraRender(state)}));
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>fcExtraRender(state)).observe(viewport);fcExtraRefreshSelectors(state,false);fcExtraRefreshFrame(state,true);fcUpdateLayout();fcScheduleToolbarSync();return true
 }
 // Granada Field G6: one explicit action copies ONLY the authoritative case,
