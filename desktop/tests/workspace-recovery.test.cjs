@@ -141,9 +141,10 @@ console.log('Native recovery wiring and exact series identity guards PASS (sourc
 
 const workspaceKey='foamlens.workspace.recovery.v1';
 const invalidWorkspace=setup({[workspaceKey]:{status:'missing',token:null,value:null}});
-invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}}));
+assert.throws(()=>invalidWorkspace.win.localStorage.setItem(workspaceKey,JSON.stringify({format:'FoamLens Workspace',schemaVersion:2,ui:{},cases:[null],seriesState:[],findings:{pinned:[],dismissed:[]},phaseMomentum:{}})),/Invalid FoamLens durable metadata/);
 assert.equal(invalidWorkspace.outgoing.length,0);
-assert(invalidWorkspace.win.FoamLensDurableMetadata.status().failed);
+assert.equal(invalidWorkspace.win.localStorage.getItem(workspaceKey),null,'Rejected workspace must not corrupt browser state');
+assert.equal(invalidWorkspace.win.FoamLensDurableMetadata.status().failed,false,'Rejected write is not native corruption');
 assert(recovery.includes('const priorApply=applyWorkspacePayload;'));
 assert(recovery.includes('window.FoamLensSessionState?.clear?.();schedule()'));
 console.log('Explicit backup repair, nested metadata validation and workspace override guards PASS');
@@ -372,8 +373,10 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   const category='foamlens.analysis.category.v1';
   for(const invalid of ['0x20','0b10','0o10','Infinity','1,000','\u00a020','-1','100001','']){
     const a=setup({[width]:{status:'missing',token:null,value:null}});
-    a.win.localStorage.setItem(width,invalid);
-    assert.equal(a.outgoing.length,0);assert(a.win.FoamLensDurableMetadata.status().failed);
+    assert.throws(()=>a.win.localStorage.setItem(width,invalid),/Invalid FoamLens durable metadata/);
+    assert.equal(a.outgoing.length,0);
+    assert.equal(a.win.localStorage.getItem(width),null,'Invalid width must not be stored');
+    assert.equal(a.win.FoamLensDurableMetadata.status().failed,false,'Healthy native store must not be poisoned');
   }
   for(const valid of ['0',' 125.5 ','1e2','+.5','100000']){
     const a=setup({[width]:{status:'missing',token:null,value:null}});
@@ -381,11 +384,38 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   }
   for(const invalid of ['x\u0085','x\u009f','x\u007f','x\n']){
     const a=setup({[category]:{status:'missing',token:null,value:null}});
-    a.win.localStorage.setItem(category,invalid);assert.equal(a.outgoing.length,0);
+    assert.throws(()=>a.win.localStorage.setItem(category,invalid),/Invalid FoamLens durable metadata/);
+    assert.equal(a.outgoing.length,0);
+    assert.equal(a.win.localStorage.getItem(category),null);
   }
   const a=setup({[category]:{status:'missing',token:null,value:null}});
   a.win.localStorage.setItem(category,'Térmico');assert.equal(a.outgoing[0].value,'Térmico');
-  console.log('Native/browser metadata lexical parity PASS');
+  // A malformed write cannot erase a verified scientific view or consume its
+  // compare-and-swap token; a later valid edit remains fully operational.
+  const layoutKey='foamlens.field.f2.viewheights.v1';
+  const initial=JSON.stringify({schema:1,heights:{fvViewport:480,fcViewport:500}});
+  const updated=JSON.stringify({schema:1,heights:{fvViewport:600,fcViewport:550}});
+  const c=setup({[layoutKey]:{status:'current',token:'native-generation',value:initial}});
+  const invalidLayout=JSON.stringify({schema:1,heights:{fvViewport:'corrupt'}});
+  assert.throws(()=>c.win.localStorage.setItem(layoutKey,invalidLayout),/Invalid FoamLens durable metadata/);
+  assert.equal(c.win.localStorage.getItem(layoutKey),initial);
+  assert.equal(c.win.FoamLensDurableMetadata.backup().verifiedNativeValues[layoutKey],initial);
+  assert.equal(c.win.FoamLensDurableMetadata.status().failed,false);
+  assert.equal(c.outgoing.length,0);
+  c.win.localStorage.setItem(layoutKey,updated);
+  assert.equal(c.outgoing[0].expected,'native-generation');
+  assert.equal(c.outgoing[0].value,updated);
+  c.ack(c.outgoing[0]);
+  assert.equal(c.win.FoamLensDurableMetadata.status().waiting,false);
+  assert.equal(c.win.FoamLensDurableMetadata.status().failed,false);
+  const d=setup({[layoutKey]:{status:'current',token:'native-generation',value:initial}});
+  d.win.localStorage.setItem(layoutKey,updated);
+  assert.throws(()=>d.win.localStorage.setItem(layoutKey,invalidLayout),/Invalid FoamLens durable metadata/);
+  assert.equal(d.win.localStorage.getItem(layoutKey),updated,'Pending valid edit must survive invalid attempts');
+  assert.equal(d.outgoing.length,1,'Invalid attempt must not interrupt valid pending CAS');
+  d.ack(d.outgoing[0]);
+  assert.equal(d.win.FoamLensDurableMetadata.status().waiting,false);
+  console.log('Native/browser metadata lexical parity and transactional invalid-write recovery PASS');
 }
 
 // Actual SHA-256 with Node's WebCrypto, using the exact functions embedded

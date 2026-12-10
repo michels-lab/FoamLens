@@ -83,6 +83,10 @@
   }
   // Explicit removal is a durable tombstone. A cache/profile clear is not.
   proto.setItem=function(key,value){const owned=this===storage&&states.has(String(key));if(owned&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;
+    // Validate BEFORE touching WebView2. A rejected scientific/workspace
+    // snapshot must not replace the last known-good browser generation or
+    // poison an otherwise healthy native store.
+    if(owned&&!valid(String(key),String(value)))throw new TypeError('Invalid FoamLens durable metadata. Original workspace preserved.');
     try{write.call(this,key,value)}catch(e){if(owned){failed=true;notify()}throw e}if(owned)queue(String(key),String(value))};
   proto.removeItem=function(key){if(this===storage&&states.has(String(key))&&(importing||rollbackFailed||win.FoamLensMetadataReloading))return;remove.call(this,key);if(this===storage&&states.has(String(key)))queue(String(key),null)};
   // Clearing disposable browser cache is never a durable tombstone.
