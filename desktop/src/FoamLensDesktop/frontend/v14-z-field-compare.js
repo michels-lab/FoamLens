@@ -2031,7 +2031,9 @@ function fcExtraUpload(state,data){
     geometry={mesh,renderer:r,surfaceCount:b.surfacePositions.length/3,
       edgeCount:b.edgePositions.length/3,faceTriangles:null,faceCount:0,graySurface:false};
     state.geometryUpload=geometry;
-    state.spatialHash=fvBuildSpatialHash(mesh.cellCenters,mesh.boundsMin,mesh.boundsMax,mesh.cellCount);
+    // Index cell centers only for a requested streamline, never on 128+
+    // scalar frames or when vectors are rendered as independent glyphs.
+    state.spatialHash=null;state.spatialHashMesh=null;
     // Old C/D vector buffers belong to the OLD native mesh: invalidate.
     ++state.vectorLoadSeq;r.vectorCount=0;r.lineCount=0;
     state.vectorValues=null;state.streamlines=[]
@@ -2130,6 +2132,10 @@ async function fcExtraUpdateVectors(state,target,seq){
    r.vectorCount=glyph.positions.length/3
  }else r.vectorCount=0;
  if(visual.streamlines){
+   if(state.spatialHashMesh!==mesh||!state.spatialHash){
+     state.spatialHash=fvBuildSpatialHash(mesh.cellCenters,mesh.boundsMin,mesh.boundsMax,mesh.cellCount);
+     state.spatialHashMesh=mesh
+   }
    const seedMode=document.getElementById('fvSeedMode')?.value||'plane',
      axis=document.getElementById('fvSeedAxis')?.value||'x',
      count=Number(document.getElementById('fvSeedCount')?.value)||16,
@@ -2161,7 +2167,7 @@ function fcExtraInvalidateFrame(state,message){
   ++state.seq;++state.vectorLoadSeq;state._fcFrameHold=0;state._fcGroupHold=0;
   if(state.renderer)for(const key of ['surfaceCount','edgeCount','sliceCount','isoCount','faceFieldCount','vectorCount','lineCount','probeCount'])state.renderer[key]=0;
   fcPhysicalRelease(state);
-  state.mesh=null;state.geometryUpload=null;state.spatialHash=null;state.vectorValues=null;state.vectorSource='';state.vectorSync=null;state.vectorIssue='';state.streamlines=[];state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
+  state.mesh=null;state.geometryUpload=null;state.spatialHash=null;state.spatialHashMesh=null;state.vectorValues=null;state.vectorSource='';state.vectorSync=null;state.vectorIssue='';state.streamlines=[];state.fieldValues=null;state.fieldParsed=null;state.range=null;state.time=NaN;state.delta=NaN;state.sync=null;state.probe=null;
   fcBlankInvalidFieldViewport(fcExtraDom(state.id,'Canvas'),state.renderer,
     fcExtraDom(state.id,'Viewport'));
   fcExtraUpdateLabel(state);
