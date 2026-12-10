@@ -1632,7 +1632,7 @@ function fcVectorClockForView(state){
 function fcVectorClockMatches(state,vectorSync){
  // Original OpenFOAM time identity is stricter than numeric closeness.
  const target=fcPhysicalNumber(state?.sync?.time),actual=fcPhysicalNumber(vectorSync?.time);
- return vectorSync?.ok===true&&Number.isFinite(target)&&Number.isFinite(actual)&&Object.is(target,actual)
+ return vectorSync?.ok===true&&Number.isFinite(target)&&Number.isFinite(actual)&&target===actual
 }
 function fcRefreshVectorSource(c,region,elementId='fcVector'){
  const select=document.getElementById(elementId);if(!select)return;
