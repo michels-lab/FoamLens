@@ -448,6 +448,22 @@ testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and sha
  const scene={choices:new Map([['mold',{visible:true,component:'value'}]]),layers:new Map([['mold',layer]])};
  const controls=[['fvSlice','x',false]],snap=()=>api.snapshot(camera,1.5,visual,scene,state,controls);
  const original=snap();assert(api.same(original,snap()));
+ state.vectorName='U';state.vectorTime=20;state.vectorLoadSeq=8;
+ state.vectorValues=[[1,0,0]];state.streamlines=[];
+ state.renderer.vectorCount=12;state.renderer.lineCount=0;
+ const vectorFrame=snap();assert(!api.same(original,vectorFrame));
+ for(const [obj,key,value] of [
+   [state,'vectorName','W'],[state,'vectorTime',21],
+   [state,'vectorLoadSeq',9],[state,'vectorValues',[[2,0,0]]],
+   [state,'vectorIssue','unknown original U'],
+   [state.renderer,'vectorCount',14],[state.renderer,'lineCount',2]]){
+  const before=obj[key];obj[key]=value;
+  assert(!api.same(vectorFrame,snap()),'HD source freeze missed '+key);
+  obj[key]=before;assert(api.same(vectorFrame,snap()))
+ }
+ for(const key of ['vectorName','vectorTime','vectorLoadSeq','vectorValues','streamlines'])delete state[key];
+ delete state.renderer.vectorCount;delete state.renderer.lineCount;
+ assert(api.same(original,snap()));
  for(const [o,k,v] of [[camera,'yaw',2],[camera.target,0,4],[visual,'opacity',.5],[scene.choices.get('mold'),'visible',false],[layer,'sourceTime',21],[layer.paintRange,'max',4],[state.renderer.photoPaint.range,'max',5],[state,'fieldValues',[1,2]],[layer,'mesh',{}],[controls[0],2,true]]){
   const old=o[k];o[k]=v;assert(!api.same(original,snap()),'Figure transaction missed '+k);o[k]=old;assert(api.same(original,snap()))
  }
