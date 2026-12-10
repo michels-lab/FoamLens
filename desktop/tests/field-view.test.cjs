@@ -3214,7 +3214,12 @@ async function testOriginalViewAVectorSourceEpoch(){
        glyphCount:1,requested:50,eligibleCount:1,lengthMode:'magnitude',roi:{enabled:false}}),
      (r,key,data)=>upload.push([key,[...data]]),x=>String(x)
    );
- const old=load(20,9);chosen='W';const latest=load(20,9);
+ const old=load(20,9);
+ assert.equal(state.renderer.vectorCount,0,
+   'The OLD velocity arrows must disappear before the new physical-frame vector read resolves');
+ assert.equal(state.renderer.lineCount,0);
+ assert.equal(state.vectorValues,null);
+ chosen='W';const latest=load(20,9);
  pending.get('W').resolve({vectors:[[4,0,0]]});await latest;
  pending.get('U').resolve({vectors:[[1,0,0]]});await old;
  assert.equal(state.vectorName,'W');
