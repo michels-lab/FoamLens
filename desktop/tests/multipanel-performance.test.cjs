@@ -712,3 +712,35 @@ async function testOriginalAtomicHdPanelBatch(){
 testOriginalAtomicHdPanelBatch().then(
  ()=>console.log('Original A-D 4K individual PNG/ZIP batch atomicity, late-drift rejection and raster cleanup PASS')
 ).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testAsyncOriginalHdSourceGuard(){
+ const a=multipanel.indexOf('async function meDownloadCanvas('),b=multipanel.indexOf('let meExportBusy=false;',a);
+ assert(a>0&&b>a,'Original download-after-encoding function is required');
+ const outputs=[];let drift=false;
+ const writer=new Function('meEncodeFigurePng','meDownloadScientificArchive','meDownloadPngBlob',
+  multipanel.slice(a,b)+';return meDownloadCanvas')(
+   async()=>{drift=true;return{type:'image/png',size:200}},
+   async()=>outputs.push('zip'),async()=>outputs.push('png'));
+ await assert.rejects(writer({width:100,height:100},'fig.png',null,null,
+  ()=>{if(drift)throw Error('original scene changed')}),
+  /original scene changed/);
+ assert.deepEqual(outputs,[],'No PNG after asynchronous source drift');
+ const aa=multipanel.indexOf('async function meDownloadScientificArchive('),
+  bb=multipanel.indexOf('function meDownloadPngBlob(',aa);
+ assert(aa>0&&bb>aa);
+ drift=false;
+ const archive=new Function('meBuildScientificArchive','cgDownloadZip',
+  multipanel.slice(aa,bb)+';return meDownloadScientificArchive')(
+   async()=>{drift=true;return new Uint8Array([1])},()=>outputs.push('zip'));
+ await assert.rejects(archive({type:'image/png'},'fig.png',{},
+  ()=>{if(drift)throw Error('source changed during ZIP audit')}),
+  /source changed during ZIP audit/);
+ assert.deepEqual(outputs,[],'No ZIP after asynchronous source drift');
+ assert(multipanel.includes('return {...result,verify}'),'Composition validator lost');
+ assert(multipanel.includes('printDpi,result.verify)'),'Multi-panel final validator lost');
+ assert(multipanel.includes('annotations,verify,receipt:'),'Photo final validator lost');
+}
+testAsyncOriginalHdSourceGuard().then(
+ ()=>console.log('Original PNG/ZIP final asynchronous source-drift guards PASS')
+).catch(e=>{console.error(e);process.exitCode=1});
