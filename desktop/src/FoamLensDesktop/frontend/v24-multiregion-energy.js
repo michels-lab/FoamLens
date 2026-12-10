@@ -65,7 +65,7 @@ function mecSource(s,expected,region,caseId){
   const dims=mecDimensions(s.dimensions,expected);
   if(dims==='invalid'||dims==='incompatible')return{ok:false,reason:'OpenFOAM dimensions contradict selected '+expected+' source'};
   const times=s.t||[],values=s.y||[];
-  if(!Array.isArray(times)||!Array.isArray(values)||times.length!==values.length||times.some((v,i)=>!Number.isFinite(mecFinite(v))||!Number.isFinite(mecFinite(values[i]))))
+  if(!Array.isArray(times)||!Array.isArray(values)||times.length!==values.length||Array.from(times,(v,i)=>!Number.isFinite(mecFinite(v))||!Number.isFinite(mecFinite(values[i]))).some(Boolean))
     return{ok:false,reason:'missing, invalid or unmatched measured readings; no interpolation across missing samples'};
   if(mecConflictingSamples(s))return{ok:false,reason:'conflicting energy values at duplicate or indistinguishable physical times'};
   const pairs=mecPhysicalPairs(s);if(pairs.length<2)return{ok:false,reason:'fewer than two finite physical-time source samples'};
@@ -127,46 +127,82 @@ function mecPowerStats(t,y){
   }
   return{max,timeRms:max*Math.sqrt(Math.min(1,Math.max(0,weighted))),sampleRms:max*Math.sqrt(Math.min(1,squares/y.length))}
 }
+// Interval closure retains the signed local balance before time cancellation.
+// Every term is already aligned to the exact physical-time grid.
+function mecClosureHistory(grid,terms){
+  const intervals=[],cumulative=[0];let sum=0,correction=0,absSum=0,maxAbs=0,maxAbsIndex=null;
+  for(let i=1;i<grid.length;i++){
+    const dt=grid[i]-grid[i-1];if(!(dt>0)||!Number.isFinite(dt))return null;
+    const pieces=terms.map(t=>({role:t.role,energy_J:t.role.startsWith('storage:')?t.values[i]-t.values[i-1]:(.5*t.values[i-1]+.5*t.values[i])*dt}));
+    if(pieces.some(p=>!Number.isFinite(p.energy_J)))return null;
+    const storage=pieces.filter(p=>p.role.startsWith('storage:')).reduce((n,p)=>n+p.energy_J,0),
+      interfaceOut=pieces.filter(p=>p.role==='interfaceOut').reduce((n,p)=>n+p.energy_J,0),
+      boundaryOut=pieces.filter(p=>p.role==='boundaryOut').reduce((n,p)=>n+p.energy_J,0),
+      sourceIn=pieces.filter(p=>p.role==='sourceIn').reduce((n,p)=>n+p.energy_J,0),
+      residual=storage+interfaceOut+boundaryOut-sourceIn,
+      scale=pieces.reduce((n,p)=>n+Math.abs(p.energy_J),0);
+    const adjusted=residual-correction,next=sum+adjusted;correction=(next-sum)-adjusted;sum=next;
+    absSum+=Math.abs(residual);
+    if(![storage,interfaceOut,boundaryOut,sourceIn,residual,scale,sum,absSum].every(Number.isFinite))return null;
+    if(maxAbsIndex===null||Math.abs(residual)>maxAbs){maxAbs=Math.abs(residual);maxAbsIndex=i-1}
+    intervals.push({start_s:grid[i-1],end_s:grid[i],deltaStorage_J:storage,interfaceOut_J:interfaceOut,boundaryOut_J:boundaryOut,sourceIn_J:sourceIn,residual_J:residual,relativeResidual:scale?Math.abs(residual)/scale:null});
+    cumulative.push(sum)
+  }
+  return{intervals,cumulativeResidual_J:cumulative,sumAbsIntervalResidual_J:absSum,maxAbsIntervalResidual_J:maxAbs,maxAbsIntervalIndex:maxAbsIndex,netResidual_J:sum,meaning:'piecewise-linear power integration and per-component inventory differences over exact common-time knots'}
+}
 function mecEvaluate(input={}){
   const blocked=(reason,missing=[])=>({valid:false,status:'not-evaluated',reason,missing,
     noExtrapolation:true,noCaseMutation:true,interfaceValidated:false});
   const regions=input.regions||[];
-  if(regions.length!==2||!regions[0]?.name||!regions[1]?.name||regions[0].name===regions[1].name)
+  if(!Array.isArray(regions)||regions.length!==2||!regions[0]?.name||!regions[1]?.name||regions[0].name===regions[1].name)
     return blocked('Select two different, source-identified physical regions.');
   if(mecCaseId(input.caseId)===null)return blocked('A source OpenFOAM case must be identified.');
   const id=mecCaseId(input.caseId),sources=[],byRegion=[],warnings=[];
   for(const reg of regions){
-    const row={name:reg.name,extras:[],sources:[]};
-    const stored=mecSource(reg.inventory,'J',reg.name,id);
+    const row={name:reg.name,storage:[],extras:[],sources:[]};
+    const componentMode=reg.storageComponents!==undefined;
+    if(componentMode&&(reg.inventory!=null||!Array.isArray(reg.storageComponents)||reg.storageComponents.length<1||reg.storageComponents.length>3))
+      return blocked(reg.name+': select either total inventory or separate storage components, not both.');
+    const storage=componentMode?reg.storageComponents:[{kind:'total',series:reg.inventory}];
+    const allowed=componentMode?['sensible','latent','other']:['total'],kinds=new Set();
+    for(const part of storage){
+      if(!allowed.includes(part?.kind)||kinds.has(part.kind))return blocked(reg.name+': duplicate or unknown storage component.');
+      kinds.add(part.kind);
+      const item=mecSource(part.series,'J',reg.name,id);
+      if(!item.ok)return blocked(reg.name+' '+part.kind+' storage: '+item.reason);
+      const bound={...item,kind:part.kind,orientation:1,provenance:{...item.provenance,role:'storage:'+part.kind,orientation:1}};
+      row.storage.push(bound);row.sources.push(bound);sources.push(bound)
+    }
     const interfaceFlux=mecSource(reg.interfaceFlux,'W',reg.name,id);
-    if(!stored.ok||!interfaceFlux.ok)return blocked(reg.name+': '+(!stored.ok?stored.reason:interfaceFlux.reason));
-    row.inventory=stored;row.interfaceFlux=interfaceFlux;
-    sources.push(stored,interfaceFlux);row.sources.push(stored,interfaceFlux);
-    const orientation=Number(reg.interfaceOrientation);
+    if(!interfaceFlux.ok)return blocked(reg.name+': '+interfaceFlux.reason);
+    const orientation=reg.interfaceOrientation;
     if(orientation!==1&&orientation!==-1)return blocked('Declare interface outward flux sign for '+reg.name+'.');
-    row.interfaceOrientation=orientation;
+    const iface={...interfaceFlux,kind:'interfaceOut',orientation,provenance:{...interfaceFlux.provenance,role:'interfaceOut',orientation}};
+    row.interfaceFlux=iface;row.sources.push(iface);sources.push(iface);
+    if(reg.extras!==undefined&&(!Array.isArray(reg.extras)||reg.extras.length>16))return blocked('Invalid or excessive additional power terms.');
     for(const extra of reg.extras||[]){
-      if(!['boundaryOut','sourceIn'].includes(extra.kind))return blocked('Unknown additional energy term role.');
+      if(!['boundaryOut','sourceIn'].includes(extra?.kind))return blocked('Unknown additional energy term role.');
       const item=mecSource(extra.series,'W',reg.name,id);
       if(!item.ok)return blocked(reg.name+' additional '+extra.kind+': '+item.reason);
-      const sign=Number(extra.orientation);if(sign!==1&&sign!==-1)return blocked('Declare direction for each additional power term.');
-      row.extras.push({...item,kind:extra.kind,orientation:sign});row.sources.push(item);sources.push(item)
+      const sign=extra.orientation;if(sign!==1&&sign!==-1)return blocked('Declare direction for each additional power term.');
+      const bound={...item,kind:extra.kind,orientation:sign,provenance:{...item.provenance,role:extra.kind,orientation:sign}};
+      row.extras.push(bound);row.sources.push(bound);sources.push(bound)
     }
     byRegion.push(row)
   }
   const unique=new Set(sources.map(s=>s.series));
   // A source can be materialized as separate objects after reimport. De-duplicate
   // by actual case/region/path/field/column, not only JavaScript object identity.
-  const evidenceKeys=sources.map(({provenance:d})=>[
-    d.caseId,d.region,d.sourcePath,d.field,d.column
-  ].join('|'));
+  const evidenceKeys=sources.map(({provenance:d})=>JSON.stringify([
+    d.caseId,d.region,d.sourcePath.replace(/\\/g,'/'),d.column||d.field
+  ]));
   if(unique.size!==sources.length||new Set(evidenceKeys).size!==evidenceKeys.length)
     return blocked('One measured source column was assigned to multiple energy terms; potential double counting.');
   const attest=input.attestations||{};
   const missing=[
-    ...(!attest.interfaceSameSurfaceAndNormals?['interface geometry/normal orientation']:[]),
-    ...(!attest.storageIsComplete?['energy inventory accounts for all storage modes']:[]),
-    ...(!attest.otherTermsComplete?['other boundaries and sources are fully listed or verified zero']:[])
+    ...(attest.interfaceSameSurfaceAndNormals!==true?['interface geometry/normal orientation']:[]),
+    ...(attest.storageIsComplete!==true?['energy inventory accounts for all storage modes']:[]),
+    ...(attest.otherTermsComplete!==true?['other boundaries and sources are fully listed or verified zero']:[])
   ];
   if(missing.length)return blocked('Required physical coverage declarations are missing.',missing);
   if(input.maxPoints!==undefined&&(!Number.isSafeInteger(input.maxPoints)||input.maxPoints<2))return blocked('Enter a whole operational time-point budget of at least two.');
@@ -174,33 +210,41 @@ function mecEvaluate(input={}){
   if(grid===false)return blocked('Physical-time grid exceeds the configured limit. Increase the limit; energy balance cannot discard measured time knots.');
   if(!grid||grid.length<2)return blocked('All selected energy terms need a common time interval with at least two times.');
   const rowData=byRegion.map(reg=>{
-    const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[];
+    const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[],termValues=reg.sources.map(()=>[]);
     let interpolatedSamples=0;
     for(const t of grid){
       let inv=0,iface=0,boundary=0,source=0;
       for(let j=0;j<reg.sources.length;j++){
-        const sample=mecSample(reg.sources[j].pairs,t);
+        const item=reg.sources[j],sample=mecSample(item.pairs,t);
         if(!sample||!Number.isFinite(sample.value))return null;
         if(sample.kind==='time-interpolated')interpolatedSamples++;
-        if(j===0)inv=sample.value;
-        else if(j===1)iface=sample.value*reg.interfaceOrientation;
-        else{const item=reg.extras[j-2];if(item.kind==='boundaryOut')boundary+=sample.value*item.orientation;else source+=sample.value*item.orientation}
+        const value=sample.value*item.orientation;termValues[j].push(value);
+        if(j<reg.storage.length)inv+=value;
+        else if(item.kind==='interfaceOut')iface=value;
+        else if(item.kind==='boundaryOut')boundary+=value;
+        else source+=value
       }
       if(![inv,iface,boundary,source].every(Number.isFinite))return null;
       inventory.push(inv);interfacePower.push(iface);boundaryPower.push(boundary);sourcePower.push(source)
     }
-    const deltaInventory=inventory.at(-1)-inventory[0],
+    // Difference each inventory before summation to retain small latent changes.
+    const terms=reg.sources.map((item,j)=>{
+      const values=termValues[j],storage=j<reg.storage.length;
+      return{role:item.provenance.role,orientation:item.orientation,provenance:item.provenance,values,
+        ...(storage?{start_J:values[0],end_J:values.at(-1),change_J:values.at(-1)-values[0]}:{integral_J:mecIntegral(grid,values)})}
+    });
+    const deltaInventory=terms.slice(0,reg.storage.length).reduce((n,x)=>n+x.change_J,0),
       intInterface=mecIntegral(grid,interfacePower),intBoundary=mecIntegral(grid,boundaryPower),
-      intSources=mecIntegral(grid,sourcePower),
-      residual=deltaInventory+intInterface+intBoundary-intSources,
-      absBudget=Math.abs(deltaInventory)+Math.abs(intInterface)+Math.abs(intBoundary)+Math.abs(intSources);
-    if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget].every(Number.isFinite))return null;
+      intSources=mecIntegral(grid,sourcePower),residual=deltaInventory+intInterface+intBoundary-intSources,
+      absBudget=terms.reduce((n,x)=>n+Math.abs(x.change_J??x.integral_J),0);
+    if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget,...terms.map(x=>x.change_J??x.integral_J)].every(Number.isFinite))return null;
+    const closure=mecClosureHistory(grid,terms);if(!closure)return null;
     if(reg.sources.some(src=>src.dimensionEvidence==='missing'))
       warnings.push(reg.name+': dimensional exponents missing in at least one source (declared units validated; OpenFOAM dimensions not independently available).');
     return{name:reg.name,deltaInventory,intInterface,intBoundary,intSources,residual,
       relativeResidual:absBudget>0?Math.abs(residual)/absBudget:null,
       inventoryStart:inventory[0],inventoryEnd:inventory.at(-1),
-      interfacePower,boundaryPower,sourcePower,
+      inventory,interfacePower,boundaryPower,sourcePower,terms,closure,storageMode:reg.storage[0].kind==='total'?'total':'components',
       provenance:reg.sources.map(s=>s.provenance),dimensions:reg.sources.map(s=>s.dimensionEvidence),
       interpolatedSamples}
   });
@@ -211,6 +255,10 @@ function mecEvaluate(input={}){
     interfaceEnergyScale=Math.abs(rowData[0].intInterface)+Math.abs(rowData[1].intInterface),
     interfaceRelative=interfaceEnergyScale>0?Math.abs(mismatch)/interfaceEnergyScale:null;
   const systemResidual=rowData.reduce((n,row)=>n+row.residual,0);
+  const sumAbsRegionalResidual=rowData.reduce((n,row)=>n+Math.abs(row.residual),0),sumAbsRegionalIntervalResidual=rowData.reduce((n,row)=>n+row.closure.sumAbsIntervalResidual_J,0);
+  const systemIntervals=rowData[0].closure.intervals.map((v,i)=>v.residual_J+rowData[1].closure.intervals[i].residual_J);
+  const systemCumulative=rowData[0].closure.cumulativeResidual_J.map((v,i)=>v+rowData[1].closure.cumulativeResidual_J[i]);
+  if(![sumAbsRegionalResidual,sumAbsRegionalIntervalResidual,...systemIntervals,...systemCumulative].every(Number.isFinite))return blocked('Nonfinite temporal closure.');
   if(!stats||![mismatch,interfaceEnergyScale,systemResidual,stats.timeRms,stats.sampleRms].every(Number.isFinite))return blocked('Nonfinite interface or system energy arithmetic; conservation cannot be evaluated.');
   return{
     valid:true,status:'conditional-audit',schema:'foamlens/multiregion-energy-accounting/1',
@@ -219,7 +267,7 @@ function mecEvaluate(input={}){
       rmsPowerMismatchBasis:'sample-weighted (legacy); timeWeightedRmsPowerMismatch integrates squared piecewise-linear power over physical time',
       integratedMismatch:mismatch,relativeIntegratedMismatch:interfaceRelative,
       sourceRegions:regions.map(r=>r.name),basis:'signed outward interface power for each region; same physical interface manually confirmed'},
-    system:{residual:systemResidual,absoluteResidual:Math.abs(systemResidual)},
+    system:{residual:systemResidual,absoluteResidual:Math.abs(systemResidual),sumAbsRegionalResidual_J:sumAbsRegionalResidual,sumAbsRegionalIntervalResidual_J:sumAbsRegionalIntervalResidual,intervalResidual_J:systemIntervals,cumulativeResidual_J:systemCumulative},
     attestations:{...attest},warnings,
     limitations:[
       'This is a conditional balance based on manually verified interface normals/areas, storage completeness, and listed sources, not a certified OpenFOAM conservation proof.',
@@ -233,26 +281,64 @@ function mecEvaluate(input={}){
 }
 /* FOAMLENS_MULTIREGION_ENERGY_CORE_END */
 
+function mecClosureCsv(report){
+  if(!report?.valid||report.regions.length!==2)return '';
+  const head=['start_s','end_s',...['A','B'].flatMap(l=>['delta_storage_J','interface_out_J','boundary_out_J','source_in_J','residual_J','cumulative_residual_J','relative_residual'].map(k=>l+'_'+k)),'system_residual_J','system_cumulative_residual_J'];
+  const lines=[head.join(',')];
+  for(let i=0;i<report.grid.length-1;i++){
+    const rows=report.regions.map(r=>r.closure.intervals[i]);
+    lines.push([rows[0].start_s,rows[0].end_s,...rows.flatMap((v,j)=>[v.deltaStorage_J,v.interfaceOut_J,v.boundaryOut_J,v.sourceIn_J,v.residual_J,report.regions[j].closure.cumulativeResidual_J[i+1],v.relativeResidual??'']),report.system.intervalResidual_J[i],report.system.cumulativeResidual_J[i+1]].join(','))
+  }
+  return lines.join('\n')+'\n'
+}
 function mecUi(en,es){try{return typeof flUi==='function'?flUi(en,es):en}catch{return en}}
 function mecEsc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
-let mecSources=[],mecReport=null;
+let mecSources=[],mecReport=null,mecReportBindings=[];
 function mecEl(id){return document.getElementById(id)}
 function mecInvalidate(){
-  mecReport=null;
-  for(const id of ['mecExportJson','mecExportCsv']){const b=mecEl(id);if(b)b.disabled=true}
+  mecReport=null;mecReportBindings=[];
+  for(const id of ['mecExportJson','mecExportCsv','mecExportClosureCsv']){const b=mecEl(id);if(b)b.disabled=true}
   const report=mecEl('mecResult');if(report)report.textContent='';
+}
+function mecInvalidateMapping(){
+  mecInvalidate();
+  for(const name of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage']){const el=mecEl(name);if(el)el.checked=false}
+}
+const mecExtraFields=['Boundary','Boundary2','Boundary3','Source','Source2','Source3'];
+const mecStorageFields=['Sensible','Latent','OtherStorage'];
+function mecStorageMode(l){
+  const components=mecEl('mec'+l+'StorageMode')?.value==='components';
+  const total=mecEl('mec'+l+'Inventory'),group=mecEl('mec'+l+'Components');
+  if(total)total.disabled=components;
+  if(group)group.hidden=!components;
+  for(const field of mecStorageFields){const el=mecEl('mec'+l+field);if(el)el.disabled=!components}
+  mecInvalidateMapping()
+}
+function mecDescribeSeries(s){
+  const d=eaDescriptor(s),unit=String(s.field?.unit||'').trim();
+  return{source:s,caseId:mecCaseId(s.caseId),region:d.region||'',field:d.fieldName,sourcePath:d.sourcePath,unit,dimensions:String(s.field?.dimensions||''),
+    derived:s.derived===true,column:String(d.column??''),patch:d.patch||'',patches:Array.isArray(d.patches)?d.patches.map(String):[],
+    functionObject:d.functionObject||'',operation:d.operation||'',t:s.t,y:s.y,kind:mecUnit(unit)?.dimension||null}
+}
+function mecDescriptorKey(s){
+  return JSON.stringify([s.caseId,s.region,s.field,s.sourcePath,s.unit,s.dimensions,s.derived,s.column,s.patch,s.patches,s.functionObject,s.operation,s.kind])
+}
+function mecBinding(s){
+  return {source:s.source,key:mecDescriptorKey(s),times:Array.from(s.t),values:Array.from(s.y)}
+}
+function mecBindingCurrent(binding){
+  if(!Array.isArray(series)||!series.includes(binding.source))return false;
+  const now=mecDescribeSeries(binding.source);
+  return mecDescriptorKey(now)===binding.key&&Array.isArray(now.t)&&Array.isArray(now.y)&&now.t.length===binding.times.length&&now.y.length===binding.values.length&&
+    binding.times.every((v,i)=>Object.is(v,now.t[i]))&&binding.values.every((v,i)=>Object.is(v,now.y[i]))
 }
 function mecSeriesIndex(){
   const selected=mecCaseId(mecEl('mecCase')?.value);
   if(selected===null)return[];
-  return (typeof eaCaseSeries==='function'?eaCaseSeries(selected):[]).map(s=>{
-    const d=eaDescriptor(s),unit=String(s.field?.unit||'').trim();
-    return{source:s,caseId:mecCaseId(s.caseId),region:d.region||'',
-      field:d.fieldName,sourcePath:d.sourcePath,unit,dimensions:String(s.field?.dimensions||''),
-      derived:s.derived===true,column:String(d.column||''),patch:d.patch||'',patches:d.patches||[],
-      functionObject:d.functionObject||'',operation:d.operation||'',t:s.t,y:s.y,kind:mecUnit(unit)?.dimension||null}
-  }).filter(s=>s.caseId!==null&&s.region&&s.sourcePath&&!s.derived&&s.kind&&mecPhysicalPairs(s).length>=2)
+  return (typeof eaCaseSeries==='function'?eaCaseSeries(selected):[]).map(mecDescribeSeries)
+    .filter(s=>s.caseId!==null&&s.region&&s.sourcePath&&!s.derived&&s.kind&&mecPhysicalPairs(s).length>=2)
 }
+
 function mecOptions(rows,kind){
   return'<option value="">'+mecEsc(mecUi('Choose measured source','Elige serie medida'))+'</option>'+
     rows.filter(({item})=>item.kind===kind).map(({index,item})=>
@@ -265,8 +351,11 @@ function mecUpdateSources(force=false){
   // A refresh cannot reuse an old index after a new OpenFOAM import or case switch.
   // If the exact source objects are unchanged, preserve user selections.
   if(!force&&latest.length===mecSources.length&&
-     latest.every((item,i)=>item.source===mecSources[i].source))return;
-  mecInvalidate();mecSources=latest;
+     latest.every((item,i)=>item.source===mecSources[i].source&&mecDescriptorKey(item)===mecDescriptorKey(mecSources[i])&&item.t===mecSources[i].t&&item.y===mecSources[i].y)){
+    if(mecReport&&!mecReportBindings.every(mecBindingCurrent))mecInvalidateMapping();
+    return
+  }
+  mecInvalidateMapping();mecSources=latest;
   const groups=[...new Set(mecSources.map(s=>s.region))].sort();
   for(const letter of ['A','B']){
     const region=mecEl('mecRegion'+letter);
@@ -277,11 +366,11 @@ function mecUpdateSources(force=false){
   mecRefreshSelectors()
 }
 function mecRefreshSelectors(){
-  mecInvalidate();
+  mecInvalidateMapping();
   for(const l of ['A','B']){
     const name=mecEl('mecRegion'+l)?.value||'',
       rows=mecSources.map((item,index)=>({item,index})).filter(x=>x.item.region===name);
-    for(const [suffix,kind] of [['Inventory','J'],['Interface','W'],['Boundary','W'],['Source','W']]){
+    for(const [suffix,kind] of [['Inventory','J'],['Interface','W'],...mecStorageFields.map(f=>[f,'J']),...mecExtraFields.map(f=>[f,'W'])]){
       const select=mecEl('mec'+l+suffix),old=select.value;
       select.innerHTML=mecOptions(rows,kind);
       if(rows.some(x=>String(x.index)===old&&x.item.kind===kind))select.value=old
@@ -294,22 +383,34 @@ function mecReadSelection(id,optional=false){
   const idx=Number(value);
   if(value===''||!Number.isSafeInteger(idx)||idx<0)return undefined;
   const item=mecSources[idx];if(!item||!(Array.isArray(series)&&series.includes(item.source)))return undefined;
-  return item
+  const now=mecDescribeSeries(item.source);
+  if(mecDescriptorKey(now)!==mecDescriptorKey(item)||now.t!==item.t||now.y!==item.y)return undefined;
+  return now
 }
 function mecRun(){
   mecInvalidate();
   const caseId=mecCaseId(mecEl('mecCase')?.value),data=[];
   for(const suffix of ['A','B']){
-    const name=mecEl('mecRegion'+suffix)?.value,
-      inv=mecReadSelection('mec'+suffix+'Inventory'),int=mecReadSelection('mec'+suffix+'Interface');
-    if(!name||!inv||!int){mecEl('mecStatus').textContent='Select a real region and its measured J inventory and W interface flux for both sides.';return}
-    const extras=[];
-    for(const [field,kind] of [['Boundary','boundaryOut'],['Source','sourceIn']]){
-      const s=mecReadSelection('mec'+suffix+field,true);
-      if(s)extras.push({kind,series:s,orientation:Number(mecEl('mec'+suffix+field+'Sign').value)})
-      else if(s===undefined){mecEl('mecStatus').textContent='A selected energy source is missing from the current case; refresh.';return}
+    const name=mecEl('mecRegion'+suffix)?.value,int=mecReadSelection('mec'+suffix+'Interface');
+    const components=mecEl('mec'+suffix+'StorageMode').value==='components';
+    const inv=components?null:mecReadSelection('mec'+suffix+'Inventory');
+    if(!name||!int||(!components&&!inv)){mecEl('mecStatus').textContent=mecUi('Select real regions, measured J inventory and W interface powers.','Selecciona regiones reales, inventario medido en J y potencias de interfaz en W.');return}
+    const storageComponents=[];
+    if(components){
+      for(const [field,kind] of [['Sensible','sensible'],['Latent','latent'],['OtherStorage','other']]){
+        const selected=mecReadSelection('mec'+suffix+field,true);
+        if(selected===undefined){mecEl('mecStatus').textContent=mecUi('A selected storage source is missing; refresh.','Falta una fuente de almacenamiento seleccionada; actualiza.');return}
+        if(selected)storageComponents.push({kind,series:selected})
+      }
+      if(!storageComponents.length){mecEl('mecStatus').textContent=mecUi('Select at least one measured storage component.','Selecciona al menos un componente medido de almacenamiento.');return}
     }
-    data.push({name,inventory:inv,interfaceFlux:int,
+    const extras=[];
+    for(const field of mecExtraFields){
+      const kind=field.startsWith('Boundary')?'boundaryOut':'sourceIn',selected=mecReadSelection('mec'+suffix+field,true);
+      if(selected)extras.push({kind,series:selected,orientation:Number(mecEl('mec'+suffix+field+'Sign').value)});
+      else if(selected===undefined){mecEl('mecStatus').textContent=mecUi('A selected energy source is missing; refresh.','Falta una fuente energética seleccionada; actualiza.');return}
+    }
+    data.push({name,...(components?{storageComponents}:{inventory:inv}),interfaceFlux:int,
       interfaceOrientation:Number(mecEl('mec'+suffix+'InterfaceSign').value),extras})
   }
   const attestations={
@@ -320,6 +421,7 @@ function mecRun(){
   const report=mecEvaluate({caseId,regions:data,attestations,maxPoints:Number(mecEl('mecMaxPoints').value)});
   if(!report.valid){mecEl('mecStatus').textContent=report.reason+(report.missing?.length?' · '+report.missing.join('; '):'');return}
   mecReport=report;
+  mecReportBindings=data.flatMap(r=>[...(r.storageComponents?r.storageComponents.map(c=>c.series):[r.inventory]),r.interfaceFlux,...r.extras.map(e=>e.series)]).map(mecBinding);
   mecEl('mecStatus').textContent=mecUi('Conditional accounting across actual shared physical time: ',
     'Balance condicionado en tiempo físico compartido: ')+report.commonTimeRange.start+'–'+report.commonTimeRange.end+' s';
   const fmt=n=>n===null||!Number.isFinite(n)?'not available':n.toLocaleString(undefined,{maximumSignificantDigits:7});
@@ -332,8 +434,15 @@ function mecRun(){
     '<p>Interface mismatch: ∫(A outward + B outward) dt = '+mecEsc(fmt(report.interface.integratedMismatch))+
     ' J · Time-weighted RMS mismatch = '+mecEsc(fmt(report.interface.timeWeightedRmsPowerMismatch))+' W · system residual = '+
     mecEsc(fmt(report.system.residual))+' J</p>'+
+    '<h4>'+mecEsc(mecUi('Individual measured terms','Términos medidos individuales'))+'</h4>'+
+    '<div class="extTableWrap"><table><thead><tr>'+[mecUi('Region','Región'),mecUi('Role','Función'),mecUi('Source column','Columna fuente'),mecUi('Signed energy change / integral [J]','Cambio / integral de energía con signo [J]')].map(v=>'<th>'+mecEsc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    report.regions.flatMap(r=>r.terms.map(t=>'<tr>'+[r.name,t.role,t.provenance.sourcePath+' · '+(t.provenance.column||t.provenance.field),fmt(t.change_J??t.integral_J)].map(v=>'<td>'+mecEsc(v)+'</td>').join('')+'</tr>')).join('')+'</tbody></table></div>'+
+    '<h4>'+mecEsc(mecUi('Temporal closure (cancellation diagnostic)','Cierre temporal (diagnóstico de cancelación)'))+'</h4>'+
+    '<div class="extTableWrap"><table><thead><tr>'+[mecUi('Region','Región'),mecUi('Sum of absolute interval residuals [J]','Suma de residuos absolutos por intervalo [J]'),mecUi('Maximum absolute interval residual [J]','Máximo residuo absoluto por intervalo [J]'),mecUi('Worst interval [s]','Peor intervalo [s]')].map(v=>'<th>'+mecEsc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    report.regions.map(r=>{const p=r.closure.intervals[r.closure.maxAbsIntervalIndex];return '<tr>'+[r.name,fmt(r.closure.sumAbsIntervalResidual_J),fmt(r.closure.maxAbsIntervalResidual_J),p?fmt(p.start_s)+' – '+fmt(p.end_s):'—'].map(v=>'<td>'+mecEsc(v)+'</td>').join('')+'</tr>'}).join('')+'</tbody></table></div>'+
+    '<p>'+mecEsc(mecUi('Sum of absolute regional residuals','Suma de residuos regionales absolutos'))+' = '+mecEsc(fmt(report.system.sumAbsRegionalResidual_J))+' J · '+mecEsc(mecUi('Sum of absolute regional interval residuals','Suma de residuos regionales absolutos por intervalo'))+' = '+mecEsc(fmt(report.system.sumAbsRegionalIntervalResidual_J))+' J</p>'+
     '<p class="smallnote">'+mecEsc([...report.warnings,...report.limitations].join(' '))+'</p>';
-  mecEl('mecExportJson').disabled=false;mecEl('mecExportCsv').disabled=false
+  mecEl('mecExportJson').disabled=false;mecEl('mecExportCsv').disabled=false;mecEl('mecExportClosureCsv').disabled=false
 }
 function mecDownload(name,body,mime){
   if(typeof downloadText==='function'){downloadText(name,body,mime);return}
@@ -342,7 +451,11 @@ function mecDownload(name,body,mime){
 }
 function mecExport(kind){
   if(!mecReport)return;
+  if(mecCaseId(mecEl('mecCase')?.value)!==mecReport.caseId||!mecReportBindings.length||!mecReportBindings.every(mecBindingCurrent)){
+    mecInvalidateMapping();mecEl('mecStatus').textContent=mecUi('Source data or identity changed; reevaluate before exporting.','Cambió la fuente o su identidad; vuelve a evaluar antes de exportar.');return
+  }
   const report=mecReport;
+  if(kind==='closure')return mecDownload('FoamLens_multiregion_interval_closure.csv',mecClosureCsv(report),'text/csv');
   if(kind==='json')return mecDownload('FoamLens_multiregion_energy.json',JSON.stringify({...report,exportedAt:new Date().toISOString()},null,2),'application/json');
   const lines=['time_s,interface_out_A_W,interface_out_B_W,interface_mismatch_W'];
   report.grid.forEach((t,i)=>lines.push([t,report.regions[0].interfacePower[i],report.regions[1].interfacePower[i],
@@ -352,15 +465,18 @@ function mecExport(kind){
 function mecInstall(){
   const host=mecEl('paTools');if(!host||mecEl('mecPanel'))return;
   const panel=document.createElement('details');panel.id='mecPanel';panel.className='extSection';
-  const selection=l=>'<div class="extGrid2">'+
-    '<div class="field"><label>Actual region '+l+'</label><select id="mecRegion'+l+'"></select></div>'+
-    '<div class="field"><label>Stored energy [J] — measured total inventory</label><select id="mec'+l+'Inventory"></select></div>'+
-    '<div class="field"><label>Interface power [W] — same physical surface</label><select id="mec'+l+'Interface"></select></div>'+
-    '<div class="field"><label>Interface measured sign</label><select id="mec'+l+'InterfaceSign"><option value="1">As recorded: outward-positive</option><option value="-1">Invert: inward-positive</option></select></div>'+
-    '<div class="field"><label>Other boundary power [W] (optional)</label><select id="mec'+l+'Boundary"></select></div>'+
-    '<div class="field"><label>Other boundary measured sign</label><select id="mec'+l+'BoundarySign"><option value="1">As recorded: outward-positive</option><option value="-1">Invert: inward-positive</option></select></div>'+
-    '<div class="field"><label>Volumetric/source power [W] (optional)</label><select id="mec'+l+'Source"></select></div>'+
-    '<div class="field"><label>Source measured sign</label><select id="mec'+l+'SourceSign"><option value="1">As recorded: inward-positive heating</option><option value="-1">Invert: outward-positive cooling</option></select></div></div>';
+  const label=(en,es)=>mecEsc(mecUi(en,es));
+  const selection=l=>{
+    const sign=(field,source)=>'<div class="field"><label>'+label('Measured sign','Signo medido')+'</label><select id="mec'+l+field+'Sign"><option value="1">'+label(source?'As recorded: inward-positive heating':'As recorded: outward-positive',source?'Registrado: calentamiento positivo entrante':'Registrado: salida positiva')+'</option><option value="-1">'+label(source?'Invert: outward-positive cooling':'Invert: inward-positive',source?'Invertir: enfriamiento positivo saliente':'Invertir: entrada positiva')+'</option></select></div>';
+    const field=(id,en,es)=>'<div class="field"><label>'+label(en,es)+'</label><select id="mec'+l+id+'"></select></div>';
+    return '<div class="extGrid2">'+field('RegionUnused','Actual region '+l,'Región real '+l).replace('mec'+l+'RegionUnused','mecRegion'+l)+
+    '<div class="field"><label>'+label('Storage representation','Representación del almacenamiento')+'</label><select id="mec'+l+'StorageMode"><option value="total">'+label('Measured total [J]','Total medido [J]')+'</option><option value="components">'+label('Measured components [J]','Componentes medidos [J]')+'</option></select></div>'+
+    field('Inventory','Stored energy [J] — measured total inventory','Energía almacenada [J] — inventario total medido')+
+    '<div id="mec'+l+'Components" hidden>'+field('Sensible','Sensible inventory [J] (optional)','Inventario sensible [J] (opcional)')+field('Latent','Latent inventory [J] (optional)','Inventario latente [J] (opcional)')+field('OtherStorage','Other storage [J] (optional)','Otro almacenamiento [J] (opcional)')+'</div>'+
+    field('Interface','Interface power [W] — same physical surface','Potencia de interfaz [W] — misma superficie física')+sign('Interface',false)+'</div>'+
+    '<details><summary>'+label('Additional boundary and source terms (optional)','Términos adicionales de frontera y fuente (opcionales)')+'</summary><div class="extGrid2">'+
+    mecExtraFields.map((id,i)=>field(id,(i<3?'Other boundary power ':'Source power ')+(i%3+1)+' [W]',(i<3?'Otra potencia de frontera ':'Potencia de fuente ')+(i%3+1)+' [W]')+sign(id,i>=3)).join('')+'</div></details>'
+  };
   panel.innerHTML='<summary><strong data-fl-en="Granada · Multi-region energy accounting" data-fl-es="Granada · Balance energético multirregión">Granada · Multi-region energy accounting</strong></summary>'+
     '<div class="extSectionBody"><p class="smallnote">Read-only conditional interface/energy balance from physically integrated OpenFOAM postProcessing [J, W] sources. Regions and normals must be verified. This is separate from the automatic energy-flux decomposition audit.</p>'+
     '<div class="extGrid2"><div class="field"><label>OpenFOAM case</label><select id="mecCase"></select></div>'+
@@ -372,7 +488,8 @@ function mecInstall(){
     '<div class="extActions"><button class="btn soft" type="button" id="mecRefresh">Refresh measured source catalog</button>'+
     '<button class="btn primary" type="button" id="mecCalculate">Evaluate conditional conservation</button>'+
     '<button class="btn soft" type="button" id="mecExportJson" disabled>Export evidence JSON</button>'+
-    '<button class="btn soft" type="button" id="mecExportCsv" disabled>Export interface CSV</button></div>'+
+    '<button class="btn soft" type="button" id="mecExportCsv" disabled>Export interface CSV</button>'+
+    '<button class="btn soft" type="button" id="mecExportClosureCsv" disabled>'+label('Export interval closure CSV','Exportar cierre por intervalo CSV')+'</button></div>'+
     '<p id="mecStatus" class="smallnote" aria-live="polite"></p><div id="mecResult"></div></div>';
   host.append(panel);
   const fillCases=()=>{
@@ -386,8 +503,10 @@ function mecInstall(){
   mecEl('mecCase').addEventListener('change',()=>mecUpdateSources(true));
   for(const l of ['A','B']){
     mecEl('mecRegion'+l).addEventListener('change',mecRefreshSelectors);
-    for(const name of ['Inventory','Interface','InterfaceSign','Boundary','BoundarySign','Source','SourceSign'])
-      mecEl('mec'+l+name).addEventListener('change',mecInvalidate)
+    mecEl('mec'+l+'StorageMode').addEventListener('change',()=>mecStorageMode(l));
+    for(const name of ['Inventory','Interface','InterfaceSign',...mecStorageFields,...mecExtraFields.flatMap(f=>[f,f+'Sign'])])
+      mecEl('mec'+l+name).addEventListener('change',mecInvalidateMapping);
+    mecStorageMode(l)
   }
   for(const name of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])
     mecEl(name).addEventListener('change',mecInvalidate);
@@ -395,6 +514,7 @@ function mecInstall(){
   mecEl('mecRefresh').onclick=refresh;mecEl('mecCalculate').onclick=mecRun;
   mecEl('mecExportJson').onclick=()=>mecExport('json');
   mecEl('mecExportCsv').onclick=()=>mecExport('csv');
+  mecEl('mecExportClosureCsv').onclick=()=>mecExport('closure');
   panel.addEventListener('toggle',()=>{if(panel.open)refresh()});
   try{if(typeof flApplyBilingualText==='function')flApplyBilingualText(panel)}catch{}
   refresh()

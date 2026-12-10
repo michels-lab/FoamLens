@@ -217,3 +217,70 @@ for(const budget of [0,1,2.5,NaN,Infinity])assert(!lib.eval(input({maxPoints:bud
 const huge=input();huge.regions[0].interfaceFlux.unit='MW';huge.regions[0].interfaceFlux.y=[1e308,1e308,1e308];assert(!lib.eval(huge).valid);
 const overflow=input();overflow.regions[0].interfaceFlux.y=[1e308,1e308,1e308];assert(!lib.eval(overflow).valid);
 const tinyConflict=input();tinyConflict.regions[0].interfaceFlux.t=[0,1,1,3];tinyConflict.regions[0].interfaceFlux.y=[4,4,4+1e-12,4];assert(!lib.eval(tinyConflict).valid);
+
+
+const splitStorage=input();
+delete splitStorage.regions[0].inventory;
+splitStorage.regions[0].storageComponents=[
+ {kind:'sensible',series:mk('metal','J',[0,1,3],[1e18,1e18,1e18],{sourcePath:'postProcessing/metal/sensible.dat'})},
+ {kind:'latent',series:mk('metal','J',[0,1,3],[12,8,0],{sourcePath:'postProcessing/metal/latent.dat'})}
+];
+const cs=lib.eval(splitStorage);assert(cs.valid,cs.reason);near(cs.regions[0].deltaInventory,-12);near(cs.regions[0].residual,0);assert.equal(cs.regions[0].storageMode,'components');assert.equal(cs.regions[0].terms[1].change_J,-12);assert.equal(cs.regions[0].terms[0].provenance.role,'storage:sensible');assert.equal(cs.regions[0].terms[2].role,'interfaceOut');
+assert.equal(cs.regions[0].inventoryStart,cs.regions[0].inventoryEnd,'large constant storage hides small changes if summed first');
+const mixed=structuredClone(splitStorage);mixed.regions[0].inventory=mk('metal','J',[0,3],[100,88]);assert(!lib.eval(mixed).valid);
+const duplicatePart=structuredClone(splitStorage);duplicatePart.regions[0].storageComponents[1].kind='sensible';assert(!lib.eval(duplicatePart).valid);
+const wrongPart=structuredClone(splitStorage);wrongPart.regions[0].storageComponents[1].series.unit='W';assert(!lib.eval(wrongPart).valid);
+const multiple=input();multiple.regions[0].inventory.y=[100,93,79];multiple.regions[0].extras=[
+ {kind:'boundaryOut',orientation:1,series:mk('metal','W',[0,3],[2,2],{sourcePath:'outer1.dat',column:'Q'})},
+ {kind:'boundaryOut',orientation:-1,series:mk('metal','W',[0,3],[-3,-3],{sourcePath:'outer2.dat',column:'Q'})},
+ {kind:'sourceIn',orientation:1,series:mk('metal','W',[0,3],[2,2],{sourcePath:'heater.dat',column:'Q'})}
+];const multi=lib.eval(multiple);assert(multi.valid,multi.reason);near(multi.regions[0].intBoundary,15);near(multi.regions[0].intSources,6);near(multi.regions[0].residual,0);assert.equal(multi.regions[0].terms[3].orientation,-1);near(multi.regions[0].terms[3].integral_J,9);
+const alias=structuredClone(multiple);alias.regions[0].extras[1].series={...alias.regions[0].extras[0].series,field:'renamed'};assert(!lib.eval(alias).valid,'same actual source column must not be reused under another field label');
+const sparse=input();delete sparse.regions[0].inventory.t[1];assert(!lib.eval(sparse).valid);
+const fake=input();fake.attestations={...agree,storageIsComplete:'false'};assert(!lib.eval(fake).valid);
+const sign=input();sign.regions[0].interfaceOrientation=true;assert(!lib.eval(sign).valid);
+console.log('Measured separate storage, stable component changes, multiple powers and independent provenance PASS');
+
+
+const cancelling=input();
+cancelling.regions[0].inventory.y=[100,100,88];
+const closure=lib.eval(cancelling);assert(closure.valid,closure.reason);near(closure.regions[0].residual,0);near(closure.regions[0].closure.intervals[0].residual_J,4);near(closure.regions[0].closure.intervals[1].residual_J,-4);near(closure.regions[0].closure.sumAbsIntervalResidual_J,8);near(closure.regions[0].closure.maxAbsIntervalResidual_J,4);assert.equal(closure.regions[0].closure.maxAbsIntervalIndex,0);assert.deepStrictEqual(closure.regions[0].closure.cumulativeResidual_J,[0,4,0]);near(closure.system.sumAbsRegionalIntervalResidual_J,8);assert.deepStrictEqual(closure.system.intervalResidual_J,[4,-4]);
+const spatialCancel=input();spatialCancel.regions[0].inventory.y=[100,100,100];spatialCancel.regions[1].inventory.y=[50,50,50];const sp=lib.eval(spatialCancel);assert(sp.valid,sp.reason);near(sp.system.residual,0);near(sp.system.sumAbsRegionalResidual_J,24);near(sp.system.sumAbsRegionalIntervalResidual_J,24);assert.deepStrictEqual(sp.system.intervalResidual_J,[0,0]);
+const empty=input();for(const region of empty.regions){region.inventory.y=[0,0,0];region.interfaceFlux.y=[0,0,0]}const z=lib.eval(empty);assert(z.valid,z.reason);assert.equal(z.regions[0].closure.intervals[0].relativeResidual,null);
+const csClosure=lib.eval(splitStorage);near(csClosure.regions[0].closure.intervals[0].deltaStorage_J,-4);near(csClosure.regions[0].closure.intervals[1].deltaStorage_J,-8);near(csClosure.regions[0].closure.sumAbsIntervalResidual_J,0);
+const closureCsv=new Function(source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),source.indexOf('function mecUi('))+';return mecClosureCsv')();
+const csv=closureCsv(closure).trim().split('\n');assert.equal(csv.length,3);assert.equal(csv[0].split(',').length,csv[1].split(',').length);assert(csv[1].endsWith(',4,4'));assert(csv[2].endsWith(',-4,0'));assert.equal(closureCsv({valid:false}),'');
+console.log('Temporal and interregion cancellation evidence, cumulative closure and CSV PASS');
+
+
+{
+ const ids=new Map(),el=id=>{if(!ids.has(id))ids.set(id,{value:'',checked:true,disabled:false,hidden:false,textContent:'',innerHTML:''});return ids.get(id)};
+ const begin=source.indexOf('function mecUi('),finish=source.indexOf('if(document.readyState',begin);
+ const ui=new Function('document','series','cases',source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),finish)+';return {mode:mecStorageMode,run:mecRun,invalidate:mecInvalidateMapping,setSources:v=>{mecSources=v},report:()=>mecReport}')({getElementById:el},[],[]);
+ el('mecAStorageMode').value='components';ui.mode('A');
+ assert(el('mecAInventory').disabled);assert.equal(el('mecAComponents').hidden,false);assert(!el('mecASensible').disabled);assert(!el('mecConfirmStorage').checked);
+ el('mecAStorageMode').value='total';el('mecConfirmInterface').checked=true;ui.mode('A');
+ assert(!el('mecAInventory').disabled);assert(el('mecAComponents').hidden);assert(el('mecALatent').disabled);assert(!el('mecConfirmInterface').checked);
+ for(const token of ['mecExtraFields','mecStorageFields','mecExportClosureCsv','mecInvalidateMapping','mecClosureCsv(report)','r.closure.sumAbsIntervalResidual_J'])assert(source.includes(token));
+ console.log('Storage representation switch and stale physical confirmation reset PASS');
+}
+
+
+{
+ const ids=new Map(),el=id=>{if(!ids.has(id))ids.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',innerHTML:''});return ids.get(id)};
+ const raw=input().regions.flatMap(r=>[r.inventory,r.interfaceFlux]).map(s=>({...s,field:{unit:s.unit,dimensions:s.dimensions}}));
+ const desc=s=>({region:s.region,fieldName:'energy',sourcePath:s.sourcePath,column:'Q',patch:'interface',patches:['interface'],functionObject:'source',operation:'sum'});
+ const downloads=[],finish=source.indexOf('if(document.readyState');
+ const ui=new Function('document','series','cases','eaDescriptor','downloadText',source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),finish)+';return {run:mecRun,export:mecExport,setSources:v=>{mecSources=v},describe:mecDescribeSeries,report:()=>mecReport,read:mecReadSelection}')({getElementById:el},raw,[],desc,(...args)=>downloads.push(args));
+ el('mecCase').value='19';el('mecMaxPoints').value='20000';
+ for(const [l,i] of [['A',0],['B',2]]){
+  el('mecRegion'+l).value=raw[i].region;el('mec'+l+'StorageMode').value='total';el('mec'+l+'Inventory').value=String(i);el('mec'+l+'Interface').value=String(i+1);el('mec'+l+'InterfaceSign').value='1'
+ }
+ for(const id of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])el(id).checked=true;
+ ui.setSources(raw.map(ui.describe));ui.run();assert(ui.report()?.valid);assert.equal(el('mecExportClosureCsv').disabled,false);
+ ui.export('closure');assert.equal(downloads.length,1);assert(downloads[0][0].endsWith('interval_closure.csv'));
+ raw[0].y[1]=95;ui.export('json');assert.equal(downloads.length,1);assert.equal(ui.report(),null);assert(el('mecExportJson').disabled);assert(!el('mecConfirmStorage').checked);
+ raw[0].sourcePath='changed.dat';assert.equal(ui.read('mecAInventory'),undefined);
+ ui.setSources(raw.map(ui.describe));for(const id of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])el(id).checked=true;ui.run();assert(ui.report()?.valid);raw.pop();ui.export('csv');assert.equal(downloads.length,1);assert.equal(ui.report(),null);
+ console.log('UI source identity and in-place sample mutation reject stale evidence exports PASS');
+}
