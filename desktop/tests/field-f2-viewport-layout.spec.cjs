@@ -3,6 +3,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 const base=path.join(__dirname,'..','src','FoamLensDesktop','frontend');
 const moduleSrc=fs.readFileSync(path.join(base,'v24-field-f2-viewport-layout.js'),'utf8');
 const existing=fs.readFileSync(path.join(base,'v14-z-field-compare.js'),'utf8');
+const field=fs.readFileSync(path.join(base,'v14-field-view.js'),'utf8');
 const workspace=fs.readFileSync(path.join(base,'v18-context-help-resize.js'),'utf8');
 const native=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','Program.cs'),'utf8');
 const trusted=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','TrustedEmbeddedFrontendExtensions.cs'),'utf8');
@@ -28,10 +29,40 @@ assert.equal(f.overlap(rect(0,0,60,40),rect(30,20,60,40)),600);
 assert.equal(f.overlap(rect(0,0,60,40),rect(100,100,50,50)),0);
 assert.equal(f.within(rect(0,0,500,400),rect(3,3,450,300)),true);
 assert.equal(f.within(rect(0,0,500,400),rect(-20,3,450,300)),false);
+// Historical defect: parent caption fits but the leaf physical color tick
+// is silently ellipsized. Detect it without inventing the field value.
+const fullTick={index:0,kind:'range-tick',clientWidth:82,scrollWidth:82,clientHeight:29,scrollHeight:29};
+const clippedTick={...fullTick,scrollWidth:140};
+const heightClipped={...fullTick,scrollHeight:45};
+const unmeasuredTick={...fullTick,clientWidth:0};
+assert(moduleSrc.includes('caption?.querySelectorAll?.('),'Audit the actual legend leaves');
+assert(moduleSrc.includes('textSamples,...pvClassify(snapshot)'),'Include leaf checks in local evidence');
+assert(existing.includes('.fcLegendTitle{font-size:9px;font-weight:850;margin-bottom:6px;white-space:normal;overflow:visible'),
+  'Owning Field comparison renderer must preserve complete field titles');
+assert(field.includes('.fvLegendTitle{font-weight:700;margin-bottom:7px;white-space:normal;overflow:visible'),
+  'Owning Field renderer must preserve complete source field names');
+assert(field.includes('.fvPrimaryScale>strong{display:block;max-width:100%'),
+  'Primary Field selector must wrap inside the caption');
+assert(field.includes('.fvRegionLegendBounds{display:flex;justify-content:space-between;flex-wrap:wrap'),
+  'Region bounds must wrap in the owning legend renderer');
+assert(field.includes('.fvLegendTicks>span{min-width:0;white-space:normal;overflow:visible'),
+  'Actual Field ticks must wrap complete source numbers');
+assert(existing.includes('.fcLegendTicks span{display:block;min-width:0;white-space:normal;overflow:visible'),
+  'B/C/D comparison tick numbers must not truncate');
+assert(!moduleSrc.includes('text-overflow:ellipsis;word-break:normal;overflow-wrap:normal'),
+  'The F2 layer must not reintroduce the original clipping defect');
 const empty={scene:rect(0,0,700,460),canvas:rect(0,0,700,460),
   overlays:[],buffer:f.buffer(700,460,1.25,875,575)};
 assert.equal(empty.buffer.matches,true);
 assert.equal(f.check(empty).state,'no-observed-conflict');
+assert.equal(f.check({...empty,textSamples:[fullTick]}).state,'no-observed-conflict');
+assert.equal(f.check({...empty,textSamples:[clippedTick]}).state,'layout-conflict');
+assert(f.check({...empty,textSamples:[clippedTick]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.horizontal));
+assert(f.check({...empty,textSamples:[heightClipped]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
+assert.equal(f.check({...empty,textSamples:[unmeasuredTick]}).state,'review');
+assert(f.check({...empty,textSamples:[{...fullTick,clientHeight:0}]}).issues.some(x=>
+  x.type==='scientific-label-unmeasured'),'No false pass for measured zero-height scientific legend');
+
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1400,920)}).state,'no-observed-conflict');
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1500,920)}).state,'review');
 assert(f.check({...empty,canvas:rect(0,0,900,460)}).issues.some(x=>x.type==='canvas-clipped'));
@@ -247,4 +278,51 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
  }
  assert(moduleSrc.includes('minimized:[...pvFloatMinimized]'));
  console.log('Eight floating resize directions: '+checks+' combinations PASS');
+}
+
+
+// Runtime-derived DOM regression: viewport audit measures individual legend
+// nodes even when their parent caption dimensions remain within the viewport.
+{
+  const startMeasure=moduleSrc.indexOf('function pvSampleOverlay(scene,query,name){');
+  const endMeasure=moduleSrc.indexOf('function pvAudit(){',startMeasure);
+  assert(startMeasure>=0&&endMeasure>startMeasure,'Must execute real viewport measuring code');
+  const actual=new Function('window','pvViews','pvRect','pvBuffer','pvClassify',
+    moduleSrc.slice(startMeasure,endMeasure)+';return pvMeasure')(
+      {devicePixelRatio:1,getComputedStyle:()=>({display:'block',visibility:'visible'})},
+      f.views,f.rect,f.buffer,f.check);
+  const leaf={
+    classList:{contains:()=>false},
+    getBoundingClientRect:()=>rect(0,460,82,29),
+    clientWidth:82,scrollWidth:132,clientHeight:29,scrollHeight:29
+  };
+  const caption={
+    getBoundingClientRect:()=>rect(0,460,700,90),
+    querySelector:()=>null,
+    querySelectorAll:selector=>selector.includes('.fcLegendTicks span')?[leaf]:[]
+  };
+  const canvas={width:700,height:460,getBoundingClientRect:()=>rect(0,0,700,460)};
+  const scene={
+    getBoundingClientRect:()=>rect(0,0,700,460),
+    querySelector:selector=>selector==='canvas'?canvas:null
+  };
+  const viewport={id:'fvViewport',
+    querySelector:selector=>selector==='.fcViewportScene'?scene:
+      selector==='.fcViewportCaption'?caption:null};
+  const bad=actual(viewport);
+  assert.equal(bad.view,'A');
+  assert.equal(bad.state,'layout-conflict');
+  assert.equal(bad.textSamples.length,1);
+  assert(bad.issues.some(x=>x.type==='scientific-label-clipped'&&x.horizontal));
+  assert(!JSON.stringify(bad).includes('caseName'),'Keep local measurement metadata anonymous');
+  leaf.scrollWidth=82;
+  const good=actual(viewport);
+  assert.equal(good.state,'no-observed-conflict');
+  assert.equal(good.textSamples[0].scrollWidth,82);
+  leaf.scrollHeight=40;
+  assert(actual(viewport).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
+  leaf.scrollHeight=29;leaf.clientWidth=0;
+  assert(actual(viewport).issues.some(x=>x.type==='scientific-label-unmeasured'),
+    'Visible parent with collapsed numeric leaf is not a clean scientific figure');
+  console.log('Scientific legend leaf DOM regression PASS: horizontal/vertical truncation and restored full number');
 }
