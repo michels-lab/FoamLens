@@ -55,6 +55,14 @@ async function run(){
    'Single Windows separators must preserve original mold region');
  assert.equal(api.region({...rows[0],sourcePath:'B14\\metal\\mold\\postProcessing\\0\\line.xy'}),null,
    'Windows paths with both physical regions must remain ambiguous');
+ // An imported explicit label cannot override its genuine original
+ // region directory, including when the path itself is ambiguous.
+ assert.equal(api.region({...rows[0],region:'metal'}),'metal');
+ assert.equal(api.region({...rows[0],region:'mold'}),null,
+   'A false mold label on an original metal file must not enter mold history');
+ assert.equal(api.region({...rows[0],region:'metal',
+   sourcePath:'/B14/metal/mold/postProcessing/set/0/line.xy'}),null,
+   'Even a matching label cannot resolve two contradictory source directories');
  assert.equal(api.region({...rows[0],region:'ghost'}),null,
   'Explicit claimed region absent from real case discovery must fail closed');
  assert.equal(api.decode(api.token('mold|"b"')),'mold|"b"');
