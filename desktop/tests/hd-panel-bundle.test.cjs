@@ -79,8 +79,8 @@ assert(densityStart>=0&&densityEnd>densityStart);
 const {meVerifyPrintDensity}=new Function(source.slice(densityStart,densityEnd)+';return {meVerifyPrintDensity}')();
 const auditStart=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_START */'),auditEnd=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */',auditStart);
 assert(auditStart>=0&&auditEnd>auditStart,'Local ZIP verifier must be production code');
-const {meZipStoredEntries,meAuditPanelZip}=new Function('mePngCrcUpdate','mePngDimensions','meVerifyPrintDensity','meBundleBudgetBytes',
- source.slice(auditStart,auditEnd)+';return {meZipStoredEntries,meAuditPanelZip}')(
+const {meZipStoredEntries,meAuditPanelZip:meAuditPanelZipSource,meDecodePngPixels}=new Function('mePngCrcUpdate','mePngDimensions','meVerifyPrintDensity','meBundleBudgetBytes',
+ source.slice(auditStart,auditEnd)+';return {meZipStoredEntries,meAuditPanelZip,meDecodePngPixels}')(
  mePngCrcUpdate,mePngDimensions,meVerifyPrintDensity,meBundleBudgetBytes);
 const cryptDigest=async bytes=>crypto.createHash('sha256').update(bytes).digest();
 function pngChunk(type,payload){
@@ -89,14 +89,33 @@ function pngChunk(type,payload){
  crc.writeUInt32BE(cgCrc32(Buffer.concat([name,payload])),0);
  return Buffer.concat([head,payload,crc])
 }
+
+// The Node suite decodes actual compressed RGBA8 pixels instead of returning a
+// mock 'valid' result. Runtime WebView2 uses createImageBitmap from the same
+// production meDecodePngPixels function.
+async function decodeRealPngPixels(bytes,width,height){
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let pos=8;const idats=[];
+ while(pos+12<=bytes.length){
+  const len=d.getUint32(pos),type=d.getUint32(pos+4);
+  if(type===0x49444154)idats.push(Buffer.from(bytes.subarray(pos+8,pos+8+len)));
+  if(type===0x49454e44)break;
+  pos+=12+len
+ }
+ assert(idats.length>0,'Missing PNG IDAT');
+ const expected=(1+width*4)*height;
+ const decoded=zlib.inflateSync(Buffer.concat(idats),{maxOutputLength:expected+1});
+ assert.equal(decoded.length,expected,'PNG decompression must produce complete scanlines');
+}
+const meAuditPanelZip=(file,digest,progress)=>meAuditPanelZipSource(file,digest,progress,decodeRealPngPixels);
 function sourcePng(width=2,height=2,color=17){
  const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
  const row=Buffer.alloc(1+width*4);for(let x=0;x<width;x++){row[1+4*x]=color;row[1+4*x+3]=255}
  const raw=Buffer.concat(Array.from({length:height},()=>row));
  return Uint8Array.from(Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ihdr),pngChunk('IDAT',zlib.deflateSync(raw)),pngChunk('IEND',Buffer.alloc(0))]))
 }
-function verifiedFixture(){
- const figure=sourcePng(),sha=crypto.createHash('sha256').update(figure).digest('hex');
+function verifiedFixture(figure=sourcePng()){
+ const sha=crypto.createHash('sha256').update(figure).digest('hex');
  const manifest={schema:'foamlens/scientific-panel-bundle/1',panels:[]},entries=[];
  const receipt={schema:'foamlens/scientific-figure-provenance/1',kind:'individual-panel',
    figure:{width:2,height:2},panels:[{key:'primary',caseName:'Fixture A',fieldName:'T',time:20,
@@ -129,6 +148,16 @@ async function auditRegressions(){
  await assert.rejects(meAuditPanelZip(wrong.zip(),cryptDigest),/SHA-256 mismatch/);
  console.log('✓ independently valid PNG substitution rejected cryptographically');
 
+ const hd=Buffer.alloc(13);hd.writeUInt32BE(2,0);hd.writeUInt32BE(2,4);hd[8]=8;hd[9]=6;
+ const unreadable=Uint8Array.from(Buffer.concat([
+  Buffer.from([137,80,78,71,13,10,26,10]),
+  pngChunk('IHDR',hd),pngChunk('IDAT',Buffer.from([1,2,3])),pngChunk('IEND',Buffer.alloc(0))
+ ]));
+ const badDeflate=verifiedFixture(unreadable);
+ await assert.rejects(meAuditPanelZip(badDeflate.zip(),cryptDigest),/invalid|incorrect|unknown|header|end of file|unexpected/i);
+ console.log('✓ structurally consistent, correctly hashed PNG with invalid compressed pixels cannot be exported');
+
+
  const alteredMetadata=verifiedFixture();
  const changed=JSON.parse(alteredMetadata.entries[1].data);
  changed.panels[0].identity.region='mold'; // Same PNG, altered scientific metadata.
@@ -160,7 +189,7 @@ async function auditRegressions(){
  assert.throws(()=>badPath.zip(),/Unsafe or duplicate ZIP path/);
  console.log('✓ original writer rejects traversal before ZIP publication');
  assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
- assert(source.includes('manifest.panels[manifest.panels.length-1].provenanceSha256=')&&source.includes("provenanceIntegrity='legacy-unhashed'"));
+ assert(source.includes('manifest.panels[manifest.panels.length-1].provenanceSha256=')&&source.includes("provenanceIntegrity='legacy-unhashed'")&&source.includes('decodeImage(pixels,dims.width,dims.height)'));
  const assembled=source.indexOf('const zipBytes=cgStoreZip(entries);');
  const auditBeforeDownload=source.indexOf('const completedAudit=await meAuditPanelZip(zipBytes,');
  const download=source.indexOf("cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);");
@@ -170,7 +199,7 @@ async function auditRegressions(){
    source.includes('meLastZipAudit=completedAudit'),'Cancellation and integrity evidence must follow the audit');
 
  console.log('✓ bilingual local ZIP picker, report download and public API registered');
- console.log('FoamLens HD local ZIP verifier regressions PASS: 12 source, corruption and legacy-provenance cases');
+ console.log('FoamLens HD local ZIP verifier regressions PASS: 13 source, corruption, pixel-decode and legacy-provenance cases');
 }
 
 const clockStart=source.indexOf('/* FOAMLENS_MULTIPANEL_TIME_CONSISTENCY_START */');
