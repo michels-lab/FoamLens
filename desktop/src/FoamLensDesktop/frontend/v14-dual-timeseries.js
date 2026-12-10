@@ -407,6 +407,18 @@ function tsdUpdateScientificEvidence(){
           ': '+resampled+' · '+tsdUi('No temporal interpolation','Sin interpolación temporal');
         group.appendChild(sampling)
       }
+      if(h.sourceKind==='probe'){
+        const probe=document.createElement('div'),xyz=h.probePoint;
+        const valid=Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite);
+        const separation=h.maxNearestElementDistance;
+        probe.textContent=tsdUi('3D Probe spatial sampling','Muestreo espacial de Probe 3D')+
+          ': '+tsdUi('nearest original mesh element','elemento original de malla más cercano')+
+          ' · XYZ: '+(valid?xyz.map(String).join(', '):tsdUi('unverified','sin verificar'))+
+          ' · '+tsdUi('maximum distance in mesh coordinates','distancia máxima en coordenadas de malla')+
+          ': '+(Number.isFinite(separation)&&separation>=0?String(separation):tsdUi('unavailable','no disponible'))+
+          ' · '+tsdUi('No temporal interpolation','Sin interpolación temporal');
+        group.appendChild(probe)
+      }
     }
     entry(tsdUi('Original case/region sources','Casos/regiones originales'),e.origins.slice(0,6));
     if(e.origins.length>6)entry(tsdUi('Additional case/region sources','Casos/regiones adicionales'),[String(e.origins.length-6)]);
