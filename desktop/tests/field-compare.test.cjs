@@ -1110,3 +1110,55 @@ for(const name of passed)console.log('  ✓ '+name);
 assert(source.includes('function fcComposeViewport('),'Multi-view scene/caption ownership missing');
 assert(source.includes('.fcStatsCells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))'),
   'Comparison scientific statistics must be legible in narrow viewports');
+
+async function testRealViewBVectorSourceRace(){
+  // Execute the real B source async controller against two independently
+  // completing original OpenFOAM vector loads. No clock or mesh data fabricated
+  // beyond a minimal fixture; no source array is ever mutated.
+  const begin=source.indexOf('async function fcUpdateVectors('),
+    end=source.indexOf('function fcSameQuantity()',begin);
+  assert(begin>=0&&end>begin,'Original B vector loader source missing');
+  let selected='U',visual={vectors:true,streamlines:false};
+  const requested=new Map(),uploads=[],rendered=[];
+  const state={seq:7,vectorLoadSeq:0,mesh:{cellCount:1},
+    renderer:{gl:{DYNAMIC_DRAW:9},vectorCount:0,lineCount:0}};
+  const load=new Function('fcState','fcVisualFor','fcCase','fcRegion','document',
+    'fcVectorFor','fcLoadSynchronizedVectors','fcMode','fvVectorGlyphTarget',
+    'fvVectorGlyphScale','fvVectorLengthMode','fvVectorRoi',
+    'fvBuildVectorGlyphBuffers','fvUploadBuffer','fcRender',
+    source.slice(begin,end)+';return fcUpdateVectors')(
+      state,()=>visual,()=>({id:'B3'}),()=> 'metal',
+      {getElementById:id=>id==='fcVector'?{value:selected}:null},
+      (c,region,name)=>({name}),
+      (c,group)=>new Promise(resolve=>requested.set(group.name,resolve)),
+      ()=> 'exact',()=>1,()=>1,()=> 'magnitude',()=>null,
+      (mesh,vectors)=>({positions:[vectors[0][0],0,0],colors:[0,0,0]}),
+      (r,key,data)=>uploads.push({key,data:[...data]}),
+      ()=>rendered.push(state.vectorSource));
+  const oldRequest=load(20,7);
+  selected='W';
+  const newRequest=load(20,7);
+  requested.get('W')({ok:true,vectors:[[2,0,0]]});
+  await newRequest;
+  requested.get('U')({ok:true,vectors:[[1,0,0]]});
+  await oldRequest;
+  assert.equal(state.vectorSource,'W',
+    'Late U from the same time cannot overwrite newly selected B vector W');
+  assert.deepStrictEqual(state.vectorValues,[[2,0,0]]);
+  assert.deepStrictEqual(rendered,['W']);
+  assert.deepStrictEqual(uploads.filter(x=>x.key==='vectorPos')
+    .map(x=>x.data[0]),[2],'GPU uploads must contain ONLY latest B source');
+  // Switching off vectors while an older read is in flight also supersedes it.
+  visual={vectors:true,streamlines:false};
+  selected='U';const stale=load(20,7);
+  visual={vectors:false,streamlines:false};
+  await load(20,7);
+  requested.get('U')({ok:true,vectors:[[3,0,0]]});await stale;
+  assert.equal(state.renderer.vectorCount,0);
+  assert.equal(state.renderer.lineCount,0);
+  assert.equal(state.vectorValues,null,
+    'Disabled overlays cannot restore a late field into hidden B');
+}
+testRealViewBVectorSourceRace()
+  .then(()=>console.log('Original View B async vector race and disabled overlay regressions PASS'))
+  .catch(error=>{console.error(error);process.exitCode=1});
