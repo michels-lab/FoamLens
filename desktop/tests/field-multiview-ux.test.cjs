@@ -900,6 +900,7 @@ for(const fragment of [
     fcLoadSynchronizedData:(c,g,region,target)=>cPending.get(target).promise,
     fcExtraUpload:(state,data)=>{cUploads++;state.mesh=data.mesh},
     fcExtraUpdateLabel:()=>{},fcPhysicalMenu:()=>{},
+    fcExtraUpdateVectors:async()=>{},
     fcPhysicalLoad:async()=>{},fcExtraRender:()=>{},fcSyncText:()=> 'exact'
   };
   const loadC=create(source.slice(cStart,cEnd),'fcExtraRefreshFrame',cDeps);
