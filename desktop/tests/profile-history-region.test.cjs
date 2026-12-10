@@ -26,7 +26,7 @@ async function run(){
  const nodes={};
  for(const slot of [1,2]){
    const values={ProfileCase:'B14',ProfileRegion:slot===1?'"metal"':'"mold"',
-     ProfileSet:'set',ProfileField:'T',ProfileLine:'y20',ProfilePosition:'0.5'};
+     ProfileSet:'"set"',ProfileField:'T',ProfileLine:'y20',ProfilePosition:'0.5'};
    for(const [key,value] of Object.entries(values))
      nodes['fwTs'+key+slot]={value};
  }
@@ -80,6 +80,24 @@ async function run(){
  assert.ok(scientificEvidence.sources.every(p=>p.includes('/metal/')));
 
  assert.equal(a.field.unit,'K');assert.equal(b.field.unit,'°C');
+ // Ungrouped imported original profiles have an empty outputPath but still
+ // carry actual physical timestamps. They are valid source sets, not an
+ // invitation to invent a default postProcessing folder.
+ rows.push(
+  row('metal',0,[2,4],{profileOutputPath:'',field:{canonical:'alpha',unit:'-',dimensions:'[0 0 0 0 0 0 0]'},sourcePath:'/B14/metal/0/ungrouped.xy'}),
+  row('metal',10,[6,8],{profileOutputPath:'',field:{canonical:'alpha',unit:'-',dimensions:'[0 0 0 0 0 0 0]'},sourcePath:'/B14/metal/10/ungrouped.xy'})
+ );
+ nodes.fwTsProfileSet1.value='""';
+ nodes.fwTsProfileField1.value='alpha';
+ const ungrouped=await api.build(1,1);
+ assert.deepEqual(ungrouped.t,[0,10]);
+ assert.deepEqual(ungrouped.y,[3,7]);
+ assert.deepEqual(ungrouped.fieldHistoryEvidence.originalProfileSources.length,2);
+ assert.equal(ungrouped.fieldHistoryKey.includes('""'),true);
+ rows.pop();rows.pop();
+ nodes.fwTsProfileSet1.value='"set"';
+ nodes.fwTsProfileField1.value='T';
+
  nodes.fwTsProfilePosition1.value='0.500000000001';
  const nearby=await api.build(1,1);
  assert.notEqual(a.fieldHistoryKey,nearby.fieldHistoryKey,'12-digit spatial alias not allowed');
