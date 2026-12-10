@@ -201,7 +201,7 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
    let alive=true;assert((await x.scan(config,d,times,read,stats,()=>alive,()=>{alive=false})).cancelled);
    assert.equal(x.csv(scan.report).split('\n').length,times.length+2);
    const r={name:'T',region:'metal',time:0,partition:'processor0',sourcePath:'p0/0/T'},near={...r,time:1e-13,sourcePath:'p0/close/T'},c={volumeFieldInventory:[r,near]};
-   const load=async r=>({...r,supported:true,kind:'scalar',dimensions:d.dimensions[0],uniform:false,values:[1,2],count:2,declaredCount:2});
+   const load=async r=>({...r,supported:true,kind:'scalar',fieldClass:'volScalarField',object:r.name,dimensions:d.dimensions[0],uniform:false,values:[1,2],count:2,declaredCount:2});
    assert.equal((await x.load(c,d,0,load)).length,1);
    await assert.rejects(()=>x.load({volumeFieldInventory:[r,r]},d,0,load),/Ambiguous/);
    await assert.rejects(()=>x.load({volumeFieldInventory:[r,{...r,partition:'',sourcePath:'r/T'}]},d,0,load),/Mixed/);
@@ -240,4 +240,83 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert(source.includes('indexes={field:peSourceIndex(c,d)'));
  assert(source.includes('physical population count unavailable'));
  console.log('One-pass source index, selected-statistic large frame, scaled mean/std/quantile PASS');
+}
+
+
+{
+ const vol=new Function(source.slice(first,last)+';return {stats:peVolumeStats,descriptor:peVolumeDescriptor,frame:peVolumeFrame}')();
+ const v=vol.stats([100,300],[1,3],'mean');assert.equal(v.mean,250);assert.equal(v.volume_m3,4);
+ assert.equal(vol.stats([100,300],[1,3],'median').median,300);
+ assert.equal(vol.stats([100,300],[1,3],'p25').p25,100);
+ assert(Math.abs(vol.stats([100,300],[1,3],'std').std-Math.sqrt(7500))<1e-10);
+ assert.equal(vol.stats([1,2],[0,1],'mean'),null);assert.equal(vol.stats([1,2],[1,-1],'mean'),null);
+ assert.equal(vol.stats([1,2],[1],'mean'),null);assert.equal(vol.stats([1,2],[1,Infinity],'mean'),null);
+ const volume={...T,name:'V',dimensions:['[0 3 0 0 0 0 0]']},vc={...cfg,subset:'whole',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'mean'};
+ assert(vol.descriptor(vc,T,volume).ok);assert(!vol.descriptor({...vc,volumeOrderConfirmed:false},T,volume).ok);assert(!vol.descriptor(vc,T,{...volume,region:'mold'}).ok);assert(!vol.descriptor(vc,T,{...volume,dimensions:T.dimensions}).ok);
+ const data=[{...obs[0],values:[100,300],weights:[1,3],total:2,totalVolumeM3:4}];
+ const result=api.assemble(vc,T,data,stats);assert(result.ok);assert.equal(result.rows[0].value,250);assert.equal(result.rows[0].selectedVolumeM3,4);assert.equal(result.rows[0].volumeFraction,1);assert.equal(result.rows[0].estimatesUnweighted,false);
+ assert(!api.assemble(vc,T,[{...data[0],weights:[0,3]}],stats).ok);
+ assert.notEqual(api.digest(data),api.digest([{...data[0],weights:[2,2]}]));
+ const raw=(values,sourcePath,partition='')=>({values,kind:'scalar',sourcePath,partition,time:0,uniform:false});
+ const f=[raw([100,300],'T')],w=[raw([1,3],'V')];
+ const frame=vol.frame(f,null,w,vc);assert.deepStrictEqual(frame.weights,[1,3]);assert.equal(frame.totalVolumeM3,4);assert.equal(frame.total,2);
+ const classify=(a,lo,hi)=>a>hi?'liquid':a>lo?'mushy':'solid';
+ const solid=vol.frame(f,[raw([.05,1],'alpha')],w,{...vc,subset:'solid'},classify);
+ assert.deepStrictEqual(solid.values,[100]);assert.deepStrictEqual(solid.weights,[1]);assert.equal(solid.totalVolumeM3,4);
+ assert.throws(()=>vol.frame(f,null,[raw([1,3],'V','processor1')],vc));assert.throws(()=>vol.frame(f,null,[raw([1],'V')],vc));assert.throws(()=>vol.frame(f,null,[raw([1,-3],'V')],vc));
+ console.log('Volume weighted source statistics and same-partition cell-volume evidence PASS');
+}
+
+
+{
+ const x=new Function(source.slice(first,last)+';return {witness:pePartitionWitness,check:peCheckPartitionWitness,projection:peStrictProjection,raw:peRawFieldDigest}')();
+ const base={name:'T',region:'metal',time:0,partition:'processor0',sourcePath:'p0/T'},other={...base,name:'V',partition:'processor1',sourcePath:'p1/V'};
+ const witness=x.witness({volumeFieldInventory:[base,other,{...other,region:'mold',partition:'processor2'},{...other,time:1,partition:'processor3'}]},'metal');
+ assert.throws(()=>x.check([base],0,witness),/processor1/);x.check([base,other],0,witness);x.check([{...base,partition:''}],0,witness);
+ const frame={kind:'vector',values:[[1e308,1e308,1e308],[1,0,0]],uniform:false,sourcePath:'U'};
+ const project=f=>({ok:true,values:f.values.map(v=>Math.hypot(...v)).filter(Number.isFinite)});
+ const large={...frame,values:[[1.7e308,1.7e308,1.7e308],[1,0,0]]};
+ assert.equal(project(large).values.length,1);assert.throws(()=>x.projection([large],'magnitude',project),/omitted/);
+ x.projection([frame],'magnitude',project);
+ const a={...frame,values:[[1,0,0],[2,0,0]]},b={...a,values:[[1,9,0],[2,0,0]]};
+ assert.notEqual(x.raw(0,[[a]]),x.raw(0,[[b]]));
+ assert.equal(x.raw(0,[[a]]),x.raw(0,[[a]]));
+ console.log('Cross-field processor witness, projection omission and full original vector replay PASS');
+}
+
+
+{
+ const vc={...cfg,subset:'solid',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'volumeFraction'};
+ const row={...obs[0],values:[300],weights:[1],total:2,totalVolumeM3:4},empty={...obs[1],values:[],weights:[],total:2,totalVolumeM3:4};
+ const ratio=api.assemble(vc,T,[row,empty],stats);assert(ratio.ok);assert.deepStrictEqual(ratio.rows.map(r=>r.value),[.25,0]);assert.equal(ratio.dimensions,'[0 0 0 0 0 0 0]');assert.equal(ratio.sourceDimensions,T.dimensions[0]);
+ const volume=api.assemble({...vc,statistic:'volume'},T,[row,empty],stats);assert(volume.ok);assert.deepStrictEqual(volume.rows.map(r=>r.value),[1,0]);assert.equal(volume.dimensions,'[0 3 0 0 0 0 0]');
+ assert(!api.assemble({...vc,weighting:'cell'},T,[row,empty],stats).ok);
+ assert(!api.validate({...vc,weighting:'cell'},T,alpha).ok);
+ assert(!api.assemble({...vc,statistic:'mean'},T,[empty],stats).ok);
+ console.log('Volume and volume fraction time series retain zero-phase frames with correct dimensions PASS');
+}
+
+
+{
+ const html=fs.readFileSync(path.join(__dirname,'..','src','FoamLensDesktop','frontend','index.html'),'utf8');
+ const a=html.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_START */'),b=html.indexOf('/* FOAMLENS_PHASE_MOMENTUM_CORE_END */',a);
+ assert(a>=0&&b>a);
+ const parse=new Function(html.slice(a,b)+';return {parse:pmParseOpenFOAMFieldText,classify:pmClassifyPhase}')();
+ const read=new Function(source.slice(first,last)+';return {load:peLoadExact,frame:peVolumeFrame}')();
+ const V={...T,name:'V',dimensions:['[0 3 0 0 0 0 0]']};
+ const f=(name,dim,values,cls='volScalarField',object=name)=>'FoamFile { format ascii; class '+cls+'; object '+object+'; }\ndimensions '+dim+';\ninternalField nonuniform List<scalar> 2\n(\n'+values.join('\n')+'\n)\n;\n';
+ const rows=[{name:'T',region:'metal',time:0,partition:'',sourcePath:'case/0/metal/T',text:f('T',T.dimensions[0],[300,600])},{name:'V',region:'metal',time:0,partition:'',sourcePath:'case/0/metal/V',text:f('V',V.dimensions[0],[1,3])}];
+ const c={volumeFieldInventory:rows};
+ const load=async r=>({...parse.parse(r.text,r.sourcePath),time:r.time,region:r.region,partition:r.partition});
+ (async()=>{
+  const field=await read.load(c,T,0,load),volume=await read.load(c,V,0,load);
+  const frame=read.frame(field,null,volume,{...cfg,subset:'whole'},parse.classify);
+  const result=api.assemble({...cfg,subset:'whole',weighting:'volume',volumeField:'V',volumeOrderConfirmed:true,statistic:'mean'},T,[{time:0,ok:true,...frame,sources:rows.map(r=>r.sourcePath)}],stats);
+  assert(result.ok);assert(Math.abs(result.rows[0].value-525)<1e-10);
+  const wrongClass={...rows[1],text:f('V',V.dimensions[0],[1,3],'surfaceScalarField')};
+  await assert.rejects(()=>read.load({volumeFieldInventory:[wrongClass]},V,0,load),/identity/);
+  const wrongObject={...rows[1],text:f('V',V.dimensions[0],[1,3],'volScalarField','other')};
+  await assert.rejects(()=>read.load({volumeFieldInventory:[wrongObject]},V,0,load),/identity/);
+  console.log('Production OpenFOAM text parser plus weighted evidence: real class/object identity and analytical mean PASS');
+ })().catch(e=>{console.error(e);process.exitCode=1});
 }

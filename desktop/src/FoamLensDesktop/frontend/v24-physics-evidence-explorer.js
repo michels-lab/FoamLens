@@ -3,7 +3,8 @@
  * phase classes, unit metadata and native OpenFOAM field ingestion.
  */
 /* FOAMLENS_PHYSICS_EXPLORER_CORE_START */
-const PE_STATS=['count','mean','median','p5','p25','p75','p95','min','max','std'];
+const PE_STATS=['count','mean','median','p5','p25','p75','p95','min','max','std','volume','volumeFraction'];
+const PE_VOLUME_STATS=['volume','volumeFraction'];
 const PE_TYPES=['field','phase','momentum'];
 const PE_SUBSETS=['whole','liquid','mushy','solid'];
 function peFinite(raw){
@@ -50,6 +51,7 @@ function peValidate(config,descriptor,alphaDescriptor){
   if(!descriptor.times?.length)return fail('No real physical file times for this field.');
   if(!PE_SUBSETS.includes(config.subset))return fail('Unknown phase subset.');
   if(!PE_STATS.includes(config.statistic))return fail('Unsupported source statistic.');
+  if(PE_VOLUME_STATS.includes(config.statistic)&&config.weighting!=='volume')return fail('Volume and volume fraction require original cell-volume weighting.');
   if(!['value','magnitude','x','y','z'].includes(config.component))return fail('Unsupported vector/scalar component.');
   if(descriptor.kinds.length>1||descriptor.dimensions.length>1)return fail('Field kind or physical dimensions vary across selected sources.');
   const kind=descriptor.kinds[0]||'unknown';
@@ -68,9 +70,65 @@ function peValidate(config,descriptor,alphaDescriptor){
   }
   return{ok:true,reason:'',kind,unitEvidence:descriptor.dimensions.length===1?'sourced':'missing'};
 }
+// Volume weighting requires a real same-time cell-volume field and explicit
+// confirmation of mesh/cell ordering. No inferred geometry or resampling.
+function peVolumeDescriptor(config,descriptor,volume){
+  if(config.weighting!=='volume')return {ok:true};
+  if(config.volumeOrderConfirmed!==true)return {ok:false,reason:'Confirm original mesh and cell ordering of the volume field.'};
+  if(!volume||volume.name!==config.volumeField||volume.region!==descriptor.region||volume.kinds.length!==1||volume.kinds[0]!=='scalar'||volume.dimensions.length!==1||volume.dimensions[0].replace(/\s+/g,'')!=='[0300000]')return {ok:false,reason:'Select a same-region source scalar cell-volume field [0 3 0 0 0 0 0].'};
+  return {ok:true}
+}
+function peVolumeStats(values,weights,statistic){
+  if(!Array.isArray(values)||!Array.isArray(weights)||values.length!==weights.length||!values.length)return null;
+  let scale=0,wscale=0,min=Infinity,max=-Infinity;
+  for(let i=0;i<values.length;i++){
+    const x=values[i],w=weights[i];if(!Number.isFinite(x)||!Number.isFinite(w)||w<=0)return null;
+    scale=Math.max(scale,Math.abs(x));wscale=Math.max(wscale,w);min=Math.min(min,x);max=Math.max(max,x)
+  }
+  const sum=xs=>{let s=0,c=0;for(const x of xs){const n=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-n)+x:(x-n)+s;s=n}return s+c};
+  const normalized=weights.map(w=>w/wscale),total=sum(normalized),volume=total*wscale;
+  if(!Number.isFinite(volume)||volume<=0||normalized.some(w=>w<=0))return null;
+  const mean=Math.max(-1,Math.min(1,sum(values.map((x,i)=>(scale?x/scale:0)*normalized[i]))/total));
+  const out={count:values.length,volume_m3:volume};
+  if(statistic==='count')return out;
+  if(statistic==='mean')out.mean=mean*scale;
+  else if(statistic==='std')out.std=Math.sqrt(Math.max(0,Math.min(1,sum(values.map((x,i)=>{const d=(scale?x/scale:0)-mean;return normalized[i]*d*d}))/total)))*scale;
+  else if(statistic==='min'||statistic==='max')out[statistic]=statistic==='min'?min:max;
+  else{
+    const q={median:.5,p5:.05,p25:.25,p75:.75,p95:.95}[statistic];if(q===undefined)return null;
+    const rows=values.map((v,i)=>({v,w:normalized[i]})).sort((a,b)=>a.v-b.v);
+    let cum=0;out[statistic]=rows.at(-1).v;
+    for(const row of rows){cum+=row.w;if(cum>=q*total){out[statistic]=row.v;break}}
+  }
+  return out
+}
+function peVolumeFrame(fieldSet,phaseSet,volumeSet,config,classify){
+  if(!peSamePartitions(fieldSet,volumeSet)||phaseSet&&!peSamePartitions(fieldSet,phaseSet))throw Error('Field, phase and volume partition sets differ');
+  const values=[],weights=[],raw=peDigestBuilder();
+  let total=0,totalVolumeM3=0,correction=0;
+  const part=x=>String(x.partition||'');
+  for(const field of fieldSet){
+    const volume=volumeSet.find(x=>part(x)===part(field)),phase=phaseSet?.find(x=>part(x)===part(field)),sources=[field,volume,...(phase?[phase]:[])];
+    const counts=sources.filter(x=>!x.uniform).map(x=>x.values.length);
+    if(!counts.length||!counts[0]||counts.some(n=>n!==counts[0]))throw Error('Physical cell population unknown or inconsistent in volume-weighted partition');
+    const n=counts[0],at=(x,i)=>x.uniform?x.uniformValue:x.values[i];
+    total+=n;
+    for(let i=0;i<n;i++){
+      const f=at(field,i),value=field.kind==='scalar'?peFinite(f):config.component==='magnitude'?Math.hypot(...f.map(peFinite)):peFinite(f[['x','y','z'].indexOf(config.component)]);
+      const weight=peFinite(at(volume,i)),alpha=phase?peFinite(at(phase,i)):null;
+      if(!Number.isFinite(value)||!Number.isFinite(weight)||weight<=0||phase&&(!Number.isFinite(alpha)||alpha<0||alpha>1))throw Error('Invalid original field, phase or positive volume value');
+      const y=weight-correction,next=totalVolumeM3+y;correction=(next-totalVolumeM3)-y;totalVolumeM3=next;
+      if(!phase||classify(alpha,config.low,config.high)===config.subset){values.push(value);weights.push(weight)}
+    }
+    // Bind all source components, phases and weights, including excluded cells.
+    for(const x of sources)raw.add({time:x.time,ok:true,sources:[x.sourcePath],values:(x.uniform?[x.uniformValue]:x.values).flat(),issues:[part(x),x.kind,String(x.uniform),String(n)]})
+  }
+  if(!Number.isFinite(totalVolumeM3)||totalVolumeM3<=0)throw Error('Nonfinite total original cell volume');
+  return {values,weights,total,countKnown:true,totalVolumeM3,rawDigest:raw.finish()}
+}
 function peAccumulator(config,descriptor,stats){
   if(!descriptor)return{ok:false,reason:'No original OpenFOAM source',rows:[]};
-  if(!PE_STATS.includes(config.statistic))return{ok:false,reason:'Invalid statistic',rows:[]};
+  if(!PE_STATS.includes(config.statistic)||PE_VOLUME_STATS.includes(config.statistic)&&config.weighting!=='volume')return{ok:false,reason:'Invalid statistic or missing volume weighting',rows:[]};
   const rows=[],excluded=[],expected=new Set(descriptor.times),attempted=new Set();
   let duplicate=false;
   function add(record){
@@ -86,18 +144,22 @@ function peAccumulator(config,descriptor,stats){
     }
     let invalid=0;for(const x of record.values)if(!Number.isFinite(peFinite(x)))invalid++;
     if(invalid){excluded.push({time:physicalTime,reason:invalid+' invalid original cell values (not silently omitted)'});return}
-    const values=record.values.every(x=>typeof x==='number')?record.values:record.values.map(peFinite),
+    const values=Array.from(record.values,peFinite),
       known=record.countKnown!==false&&Number.isSafeInteger(record.total)&&record.total>=values.length;
-    if(!values.length&&!(known&&record.total>0&&config.statistic==='count'&&config.subset!=='whole')){
+    if(!values.length&&!(known&&record.total>0&&(config.statistic==='count'||PE_VOLUME_STATS.includes(config.statistic))&&config.subset!=='whole')){
       excluded.push({time:physicalTime,reason:'no usable aligned cell measurements for selected statistic'});return
     }
-    const summary=values.length?stats(values,known?record.total:null,config.statistic):{count:0};
+    const weighted=config.weighting==='volume';
+    const summary=weighted?(values.length?peVolumeStats(values,record.weights,PE_VOLUME_STATS.includes(config.statistic)?'count':config.statistic):{count:0,volume_m3:0}):values.length?stats(values,known?record.total:null,config.statistic):{count:0};
+    if(weighted&&(!known||!summary||!Number.isFinite(record.totalVolumeM3)||record.totalVolumeM3<=0||summary.volume_m3>record.totalVolumeM3*(1+1e-12))){excluded.push({time:physicalTime,reason:'invalid or missing source cell-volume evidence'});return}
+    if(weighted&&config.statistic==='volume')summary.volume=summary.volume_m3;
+    if(weighted&&config.statistic==='volumeFraction')summary.volumeFraction=Math.min(1,summary.volume_m3/record.totalVolumeM3);
     if(!Number.isFinite(summary[config.statistic])||(config.statistic==='count'&&!known)){excluded.push({time:physicalTime,reason:'statistic unavailable'});return}
     rows.push({timeS:physicalTime,statistic:config.statistic,value:summary[config.statistic],
       nCells:known?summary.count:null,sampleValues:values.length,
       totalCells:known?record.total:null,populationKnown:known,
       sources:[...new Set(sourcePaths.map(path=>path.trim()))],issues:record.issues||[],
-      estimatesUnweighted:true})
+      estimatesUnweighted:!weighted,...(weighted?{selectedVolumeM3:summary.volume_m3,totalVolumeM3:record.totalVolumeM3,volumeFraction:Math.min(1,summary.volume_m3/record.totalVolumeM3)}:{})})
   }
   function finish(){
   if(duplicate)return{ok:false,reason:'Duplicate source physical time makes evidence ambiguous.',rows:[]};
@@ -110,10 +172,10 @@ function peAccumulator(config,descriptor,stats){
     caseId:config.caseId,caseName:config.caseName||'',type:config.type,field:config.field,
     region:config.region,component:config.component,subset:config.subset,
     thresholds:config.subset==='whole'?null:{low:peFinite(config.low),high:peFinite(config.high)},
-    statistic:config.statistic,dimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
+    statistic:config.statistic,weighting:config.weighting==='volume'?'volume':'cell',volumeField:config.weighting==='volume'?config.volumeField:null,volumeOrderConfirmed:config.weighting==='volume'&&config.volumeOrderConfirmed===true,dimensions:config.statistic==='volume'?'[0 3 0 0 0 0 0]':config.statistic==='volumeFraction'||config.statistic==='count'?'[0 0 0 0 0 0 0]':descriptor.dimensions.length===1?descriptor.dimensions[0]:null,sourceDimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
     role:descriptor.role,physicalWindowS:{from:descriptor.times[0],to:descriptor.times.at(-1)},rows,excluded,
     observations:[
-      'Results are unweighted descriptive statistics of the original available cell values, not physical volume-weighted averages.',
+      config.weighting==='volume'?'Volume-weighted descriptive statistics use original positive cell volumes at exact field time; quantiles are inverse weighted empirical CDF. Cell ordering is user-confirmed, not independently certified.':'Results are unweighted descriptive statistics of the original available cell values, not physical volume-weighted averages.',
       'Physical times correspond to actual source field files. Unavailable times are reported, never interpolated or fabricated.',
       'A liquid/mushy/solid classification reflects the user-configured liquid fraction thresholds, not independently verified phase thermodynamics.',
       'Magnitude or component of mapped momentum fields is a sourced measurement, not proof that Darcy, buoyancy or pressure-gradient term is dominant.',
@@ -148,6 +210,23 @@ function peSourceIndex(c,d){
   }
   return index
 }
+// A decomposed field can have matching phase/volume partitions and still be
+// incomplete if all omit the same processor. Other original fields at the
+// exact region/time are independent witnesses; never invent missing paths.
+function pePartitionWitness(c,region){
+  const byTime=new Map();
+  for(const row of c?.volumeFieldInventory||[]){
+    const time=peFinite(row.time),part=String(row.partition||'');
+    if(String(row.region||'')!==region||!Number.isFinite(time)||!part)continue;
+    if(!byTime.has(time))byTime.set(time,new Set());byTime.get(time).add(part)
+  }
+  return byTime
+}
+function peCheckPartitionWitness(records,time,witness){
+  if(!records.length||!records.some(r=>String(r.partition||'')))return;
+  const present=new Set(records.map(r=>String(r.partition||''))),expected=witness?.get(time)||new Set();
+  if([...expected].some(p=>!present.has(p)))throw Error('Original decomposed field omits partition(s) evidenced by other source fields at this time: '+[...expected].filter(p=>!present.has(p)).join(', '));
+}
 function peExactRecords(c,d,time,index=null){
   const records=(index||peSourceIndex(c,d)).get(time)||[];
   const seen=new Set();let reconstructed=false,decomposed=false;
@@ -159,20 +238,21 @@ function peExactRecords(c,d,time,index=null){
   if(reconstructed&&decomposed)throw Error('Mixed reconstructed and decomposed source at one physical time');
   return records.slice().sort((a,b)=>String(a.partition||'').localeCompare(String(b.partition||''),undefined,{numeric:true}))
 }
-async function peLoadExact(c,d,time,load,alive=()=>true,index=null){
+async function peLoadExact(c,d,time,load,alive=()=>true,index=null,witness=null){
   const records=peExactRecords(c,d,time,index),out=[];
+  peCheckPartitionWitness(records,time,witness||pePartitionWitness(c,d.region));
   for(const r of records){
     if(!alive())throw Error('Source analysis cancelled');
     const x=await load(r);
     if(!alive())throw Error('Source analysis cancelled');
     if(!x?.supported||x.sourcePath!==r.sourcePath||peFinite(x.time)!==time||
        String(x.region||'')!==d.region||String(x.partition||'')!==String(r.partition||'')||
-       x.kind!==d.kinds[0]||(d.dimensions.length===1&&String(x.dimensions||'').replace(/\s+/g,'')!==d.dimensions[0].replace(/\s+/g,'')))
+       x.kind!==d.kinds[0]||x.fieldClass!==(x.kind==='scalar'?'volScalarField':'volVectorField')||x.object!==d.name||(d.dimensions.length===1&&String(x.dimensions||'').replace(/\s+/g,'')!==d.dimensions[0].replace(/\s+/g,'')))
       throw Error('Original field identity, kind, dimensions or parsed source unavailable: '+r.sourcePath);
-    const valid=v=>x.kind==='scalar'?Number.isFinite(peFinite(v)):Array.isArray(v)&&v.length===3&&v.every(a=>Number.isFinite(peFinite(a)));
+    const valid=v=>x.kind==='scalar'?Number.isFinite(peFinite(v)):Array.isArray(v)&&v.length===3&&Array.from(v,a=>Number.isFinite(peFinite(a))).every(Boolean);
     if(x.uniform){if(!valid(x.uniformValue))throw Error('Invalid uniform source values: '+r.sourcePath)}
     else if(!Array.isArray(x.values)||!Number.isSafeInteger(x.declaredCount)||x.declaredCount!==x.values.length||
-      x.count!==x.values.length||x.loadMeta?.closed===false||!x.values.every(valid))throw Error('Incomplete original cell list: '+r.sourcePath);
+      x.count!==x.values.length||x.loadMeta?.closed===false||!Array.from(x.values,valid).every(Boolean))throw Error('Incomplete original cell list: '+r.sourcePath);
     out.push(x)
   }
   return out
@@ -201,6 +281,19 @@ function peSelectedStats(values,total,statistic){
   const p=(count-1)*q,lo=Math.floor(p),hi=Math.ceil(p),w=p-lo;
   out[statistic]=sorted[lo]*(1-w)+sorted[hi]*w;return out
 }
+// Use the existing component projector, but reject any reduction in length
+// (e.g. finite components whose vector norm overflows). Otherwise filtering
+// an invalid vector could silently shift cell-to-phase correspondence.
+function peStrictProjection(set,component,project){
+  for(const x of set){const p=project(x,component);const expected=x.uniform?1:x.values.length;
+    if(!p?.ok||!Array.isArray(p.values)||p.values.length!==expected||!p.values.every(Number.isFinite))throw Error('Nonfinite or omitted original projected cells: '+x.sourcePath)
+  }
+}
+function peRawFieldDigest(time,sets){
+  const raw=peDigestBuilder();
+  for(const x of sets.flat())raw.add({time,ok:true,sources:[x.sourcePath],values:(x.uniform?[x.uniformValue]:x.values).flat(),issues:[String(x.partition||''),x.kind,String(x.uniform),String(x.count??'')]});
+  return raw.finish()
+}
 function peSamePartitions(a,b){
   const key=x=>String(x.partition||'');
   const aa=new Set(a.map(key)),bb=new Set(b.map(key));
@@ -208,9 +301,9 @@ function peSamePartitions(a,b){
 }
 function peCsv(report){
   const quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
-  const rows=[['time_s','status','statistic','value','selected_cells','total_cells','dimensions','case_id','region','field','component','subset','sources_json','issues_json']];
-  for(const r of report.rows)rows.push([r.timeS,'available',r.statistic,r.value,r.nCells,r.totalCells,report.dimensions,report.caseId,report.region,report.field,report.component,report.subset,JSON.stringify(r.sources),JSON.stringify(r.issues)]);
-  for(const r of report.excluded)rows.push([r.time,'unavailable',report.statistic,null,null,null,report.dimensions,report.caseId,report.region,report.field,report.component,report.subset,'[]',JSON.stringify([r.reason])]);
+  const rows=[['time_s','status','statistic','value','selected_cells','total_cells','dimensions','case_id','region','field','component','subset','sources_json','issues_json','weighting','volume_field','selected_volume_m3','total_volume_m3','volume_fraction']];
+  for(const r of report.rows)rows.push([r.timeS,'available',r.statistic,r.value,r.nCells,r.totalCells,report.dimensions,report.caseId,report.region,report.field,report.component,report.subset,JSON.stringify(r.sources),JSON.stringify(r.issues),report.weighting,report.volumeField,r.selectedVolumeM3,r.totalVolumeM3,r.volumeFraction]);
+  for(const r of report.excluded)rows.push([r.time,'unavailable',report.statistic,null,null,null,report.dimensions,report.caseId,report.region,report.field,report.component,report.subset,'[]',JSON.stringify([r.reason]),report.weighting,report.volumeField,null,null,null]);
   return rows.map(r=>r.map(quote).join(',')).join('\n')+'\n'
 }
 // An exported scientific report must still describe the exact ORIGINAL cell
@@ -236,7 +329,8 @@ function peDigestBuilder(){
     tag(JSON.stringify({time:record?.time??null,ok:record?.ok===true,
       reason:String(record?.reason||''),total:record?.total??null,
       countKnown:record?.countKnown===true,sources:record?.sources||[],
-      issues:record?.issues||[],rawDigest:record?.rawDigest||null}));
+      issues:record?.issues||[],rawDigest:record?.rawDigest||null,totalVolumeM3:record?.totalVolumeM3??null}));
+    const weights=record?.weights||[];tag(String(weights.length));for(const w of weights){bytes.setFloat64(0,peFinite(w),true);for(let k=0;k<8;k++)mix(bytes.getUint8(k))}
     const values=Array.isArray(record?.values)?record.values:[];
     count+=values.length;
     tag(String(values.length));
@@ -302,6 +396,12 @@ function peChoose(el,items,old){
   if(!el)return;el.innerHTML=items.map(([k,v])=>peOption(k,v)).join('');
   if(items.some(([k])=>String(k)===String(old)))el.value=old
 }
+function peWeightingControls(){
+  const weighted=peEl('peWeighting').value==='volume',old=peEl('peStatistic').value;
+  peEl('peVolumeControls').hidden=!weighted;peEl('peVolumeConfirmLabel').hidden=!weighted;
+  peChoose(peEl('peStatistic'),PE_STATS.filter(x=>weighted||!PE_VOLUME_STATS.includes(x)).map(x=>[x,x==='volume'?peUi('Selected volume [m³]','Volumen seleccionado [m³]'):x==='volumeFraction'?peUi('Selected volume fraction [0–1]','Fracción volumétrica seleccionada [0–1]'):x]),old);
+  if(!weighted)peEl('peVolumeConfirm').checked=false
+}
 function peRefresh(type='cases'){
   peInvalidate();
   const all=Array.isArray(cases)?cases:[];
@@ -327,6 +427,9 @@ function peRefresh(type='cases'){
     hasAlpha.dimensions.length===1&&hasAlpha.dimensions[0]==='[0 0 0 0 0 0 0]';
   const ss=peEl('peSubset'),selected=ss.value;
   peChoose(ss,[['whole','Whole material domain'],...(validAlpha?[['liquid','Liquid'],['mushy','Mushy'],['solid','Solid']]:[])],selected);
+  const volumes=c?peDescriptors(c,region,'field',mapping).filter(d=>d.kinds.length===1&&d.kinds[0]==='scalar'&&d.dimensions.length===1&&d.dimensions[0].replace(/\s+/g,'')==='[0300000]'):[];
+  peChoose(peEl('peVolumeField'),[['','Select original cell volume'],...volumes.map(d=>[d.name,d.name+' [m³]'])],peEl('peVolumeField')?.value);
+  peEl('peVolumeConfirm').checked=false;peWeightingControls();
   peEl('peStatus').textContent=c?('Detected '+peActiveDescriptors.length+
     ' distinct real source fields. '+(validAlpha?'Phase subsets available.':'Phase subsets unavailable: map a verified dimensionless liquid fraction.')):
     'Import a real case first. No synthetic fields.'
@@ -334,9 +437,19 @@ function peRefresh(type='cases'){
 async function peRead(c,descriptor,alpha,config,time,alive=()=>true,indexes={}){
   // Reuse the actual native/JS parser, bypass its metadata-only cache for auditable replay.
   const load=r=>pmLoadRecord(r,{fresh:true});
-  const fieldSet=await peLoadExact(c,descriptor,time,load,alive,indexes.field);
+  const fieldSet=await peLoadExact(c,descriptor,time,load,alive,indexes.field,indexes.witness);
   if(!fieldSet?.length)return{time,ok:false,reason:'source field missing at actual time'};
   const issues=[],records=[];
+  if(config.weighting==='volume'){
+    const v=indexes.volumeDescriptor;
+    if(!peVolumeDescriptor(config,descriptor,v).ok||!v.times.includes(time))return {time,ok:false,reason:'Original cell-volume field missing or unverified at exact time'};
+    const volumeSet=await peLoadExact(c,v,time,load,alive,indexes.volume,indexes.witness);
+    if(!volumeSet.length)return {time,ok:false,reason:'Original cell-volume field unavailable'};
+    const phaseSet=config.subset==='whole'?null:alpha&&alpha.times.includes(time)?await peLoadExact(c,alpha,time,load,alive,indexes.phase,indexes.witness):[];
+    if(phaseSet&&!phaseSet.length)return {time,ok:false,reason:'Exact phase source missing'};
+    return {time,ok:true,...peVolumeFrame(fieldSet,phaseSet,volumeSet,config,pmClassifyPhase),sources:[...fieldSet,...(phaseSet||[]),...volumeSet].map(f=>f.sourcePath),issues}
+  }
+  peStrictProjection(fieldSet,config.component,pmComponentValues);
   if(config.subset==='whole'){
     const aligned=pmAlignedComponents(fieldSet,config.component);
     issues.push(...aligned.issues);
@@ -348,13 +461,14 @@ async function peRead(c,descriptor,alpha,config,time,alive=()=>true,indexes={}){
     if(!known&&aligned.chunks.length>1)return{time,ok:false,reason:'Partition cell counts unknown; cannot combine uniform representatives with other cell populations'};
     if(!known)issues.push('Uniform source value; physical population count unavailable');
     return{time,ok:true,values:records,total:known?records.length:null,countKnown:known,
-      sources:fieldSet.map(f=>f.sourcePath).filter(Boolean),issues}
+      sources:fieldSet.map(f=>f.sourcePath).filter(Boolean),issues,rawDigest:peRawFieldDigest(time,[fieldSet])}
   }
   if(!alpha)return{time,ok:false,reason:'no dimensionless liquid fraction source'};
   if(!alpha.times.includes(time))return{time,ok:false,reason:'phase subset alphaL missing at requested physical time'};
-  const phaseSet=await peLoadExact(c,alpha,time,load,alive,indexes.phase);
+  const phaseSet=await peLoadExact(c,alpha,time,load,alive,indexes.phase,indexes.witness);
   if(!phaseSet?.length)return{time,ok:false,reason:'phase subset source missing'};
   if(!peSamePartitions(fieldSet,phaseSet))return{time,ok:false,reason:'Source and phase partition sets differ'};
+  peStrictProjection(phaseSet,'value',pmComponentValues);
   const aligned=pmAlignedComponents(fieldSet,config.component,phaseSet,'value');
   issues.push(...aligned.issues);
   if(issues.length)return{time,ok:false,reason:'Incomplete or unaligned source/phase partitions: '+issues.join('; ')};
@@ -362,6 +476,7 @@ async function peRead(c,descriptor,alpha,config,time,alive=()=>true,indexes={}){
   if(aligned.chunks.some(chunk=>chunk.b.some(v=>!Number.isFinite(peFinite(v))||peFinite(v)<0||peFinite(v)>1)))
     return{time,ok:false,reason:'Source liquid fractions outside [0, 1] or non-finite; phase membership cannot be inferred'};
   let total=0;const raw=peDigestBuilder();
+  raw.add({time,ok:true,values:[],sources:[],rawDigest:peRawFieldDigest(time,[fieldSet,phaseSet])});
   for(const chunk of aligned.chunks){
     // Include unselected values and phase membership in the source receipt.
     raw.add({time,ok:true,values:chunk.a,sources:[String(chunk.partition||'')],issues:['field']});
@@ -392,7 +507,7 @@ function peChart(r){
   ctx.fillStyle='#aebccc';ctx.font='11px sans-serif';
   ctx.fillText(x0.toPrecision(5)+' s',xmin,height-9);
   ctx.fillText(x1.toPrecision(5)+' s',Math.max(xmin,xmax-85),height-9);
-  ctx.fillText('Source points only · no temporal interpolation',xmin+7,15)
+  ctx.fillText((r.statistic==='volume'?'m³':r.statistic==='volumeFraction'?'volume fraction':r.statistic)+' · exact source points',xmin+7,15)
 }
 async function peRun(){
   peInvalidate('Loading source OpenFOAM fields at exact written times…');
@@ -402,13 +517,15 @@ async function peRun(){
     alpha=peDescriptors(c,region,'field',mapping).find(x=>x.name===mapping.liquidFraction),
     cfg={caseId:c.id,caseName:c.name,type,field,region,component:peEl('peComponent').value,
       statistic:peEl('peStatistic').value,subset:peEl('peSubset').value,
-      low:peEl('peLow').value,high:peEl('peHigh').value,from:peEl('peFrom').value,to:peEl('peTo').value};
+      low:peEl('peLow').value,high:peEl('peHigh').value,from:peEl('peFrom').value,to:peEl('peTo').value,weighting:peEl('peWeighting').value,volumeField:peEl('peVolumeField').value,volumeOrderConfirmed:peEl('peVolumeConfirm').checked};
   const checked=peValidate(cfg,d,alpha);
+  const volume=peDescriptors(c,region,'field',mapping).find(x=>x.name===cfg.volumeField),volumeCheck=checked.ok?peVolumeDescriptor(cfg,d,volume):checked;
+  if(!volumeCheck.ok){peEl('peStatus').textContent=volumeCheck.reason;return}
   if(!checked.ok){peEl('peStatus').textContent=checked.reason;return}
   const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel;
   let allTimes;try{allTimes=peWindow(d.times,cfg.from,cfg.to)}catch(e){peEl('peStatus').textContent=e.message;return}
   const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel,
-    indexes={field:peSourceIndex(c,d),phase:alpha?peSourceIndex(c,alpha):null};
+    indexes={field:peSourceIndex(c,d),phase:alpha?peSourceIndex(c,alpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
   peEl('peCancel').disabled=false;
   const scan=await peScan(cfg,d,allTimes,time=>peRead(c,d,alpha,cfg,time,alive,indexes),peSelectedStats,alive,
     (done,total)=>{peEl('peStatus').textContent=done+' / '+total+' original physical times analyzed'},
@@ -419,15 +536,15 @@ async function peRun(){
   const report=scan.report;
   if(!report.ok){peEl('peStatus').textContent=report.reason;return}
   peLast=report;peBound={case:c,inventory:c.volumeFieldInventory,model:c.discoveryModel,
-    descriptor:d,mapping,fieldSet:allTimes,alpha:alpha||null,config:cfg,
+    descriptor:d,mapping,fieldSet:allTimes,alpha:alpha||null,volume:volume||null,config:cfg,
     reportSignature:JSON.stringify(report),sourceDigest:scan.sourceDigest,report};
   const fmt=n=>Number(n).toLocaleString(undefined,{maximumSignificantDigits:7});
   peEl('peStatus').textContent=report.rows.length+' source point(s), '+report.excluded.length+
     ' unavailable time(s); observations only, not a physical-mechanism diagnosis.';
   peEl('peResult').innerHTML='<div class="extTableWrap"><table class="extTable"><thead><tr>'+
-    ['Physical time [s]','Statistic','Value','Physical cells','Sources'].map(x=>'<th>'+peEsc(x)+'</th>').join('')+
+    ['Physical time [s]','Statistic','Value','Physical cells','Selected volume [m³]','Volume fraction','Sources'].map(x=>'<th>'+peEsc(x)+'</th>').join('')+
     '</tr></thead><tbody>'+report.rows.slice(0,100).map(x=>'<tr>'+
-      [fmt(x.timeS),x.statistic,fmt(x.value),x.nCells??'Unknown',x.sources.join(', ')||'Source paths unavailable']
+      [fmt(x.timeS),x.statistic,fmt(x.value),x.nCells??'Unknown',x.selectedVolumeM3==null?'—':fmt(x.selectedVolumeM3),x.volumeFraction==null?'—':fmt(x.volumeFraction),x.sources.join(', ')||'Source paths unavailable']
       .map(y=>'<td>'+peEsc(y)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+ (report.rows.length>100?'<p class="smallnote">Preview: first 100 of '+report.rows.length+' rows; JSON/CSV includes all original rows.</p>':'')+
     (report.excluded.length?'<div class="smallnote">Unavailable times: '+peEsc(report.excluded.slice(0,30).map(x=>x.time+': '+x.reason).join('; ')+(report.excluded.length>30?' … full exclusions in export':''))+'</div>':'')+
     '<div class="smallnote"><b>Observations:</b> '+peEsc(report.observations.join(' '))+
@@ -440,7 +557,7 @@ async function peExport(format='json'){
   const current=peDescriptors(c,region,type,mapping).find(x=>x.name===peLast.field);
   const config={caseId:c?.id,caseName:c?.name,type,field:peEl('peField')?.value,
     region,component:peEl('peComponent')?.value,statistic:peEl('peStatistic')?.value,
-    subset:peEl('peSubset')?.value,low:peEl('peLow')?.value,high:peEl('peHigh')?.value,from:peEl('peFrom')?.value,to:peEl('peTo')?.value};
+    subset:peEl('peSubset')?.value,low:peEl('peLow')?.value,high:peEl('peHigh')?.value,from:peEl('peFrom')?.value,to:peEl('peTo')?.value,weighting:peEl('peWeighting')?.value,volumeField:peEl('peVolumeField')?.value,volumeOrderConfirmed:peEl('peVolumeConfirm')?.checked};
   if(c!==bound.case||c?.volumeFieldInventory!==bound.inventory||
       c?.discoveryModel!==bound.model||JSON.stringify(current)!==JSON.stringify(bound.descriptor)||
       JSON.stringify(mapping)!==JSON.stringify(bound.mapping)||
@@ -453,7 +570,9 @@ async function peExport(format='json'){
   const status=peEl('peStatus');
   if(status)status.textContent='Re-reading original OpenFOAM samples before scientific export…';
   const currentAlpha=peDescriptors(c,region,'field',mapping).find(x=>x.name===mapping.liquidFraction),
-    indexes={field:peSourceIndex(c,current),phase:currentAlpha?peSourceIndex(c,currentAlpha):null};
+    volume=peDescriptors(c,region,'field',mapping).find(x=>x.name===config.volumeField),
+    indexes={field:peSourceIndex(c,current),phase:currentAlpha?peSourceIndex(c,currentAlpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
+  if(config.weighting==='volume'&&JSON.stringify(volume||null)!==JSON.stringify(bound.volume)){peInvalidate('Original volume metadata changed; repeat analysis.');return}
   const check=await peReauditEvidence(bound,
     time=>peRead(c,current,currentAlpha,config,time,()=>token===peRequest&&peBound===bound,indexes),peSelectedStats,
     ()=>token===peRequest&&peBound===bound&&peSelectedCase()===c);
@@ -479,7 +598,10 @@ function peInstall(){
    '<div class="field"><label>Original mapped variable</label><select id="peField"></select></div>'+
    '<div class="field"><label>Component</label><select id="peComponent"></select></div>'+
    '<div class="field"><label>Spatial subset</label><select id="peSubset"></select></div>'+
-   '<div class="field"><label>Statistic</label><select id="peStatistic">'+PE_STATS.map(x=>peOption(x,x)).join('')+'</select></div>'+
+   '<div class="field"><label>Statistic</label><select id="peStatistic">'+PE_STATS.map(x=>peOption(x,x==='volume'?peUi('Selected volume [m³]','Volumen seleccionado [m³]'):x==='volumeFraction'?peUi('Selected volume fraction [0–1]','Fracción volumétrica seleccionada [0–1]'):x)).join('')+'</select></div>'+
+   '<div class="field"><label>'+peUi('Weighting','Ponderación')+'</label><select id="peWeighting"><option value="cell">'+peUi('Cell count','Por celda')+'</option><option value="volume">'+peUi('Original cell volume','Volumen original de celda')+'</option></select></div>'+
+   '<div class="field" id="peVolumeControls" hidden><label>'+peUi('Original cell-volume field','Campo original de volumen')+'</label><select id="peVolumeField"></select></div>'+
+   '<label id="peVolumeConfirmLabel" hidden><input type="checkbox" id="peVolumeConfirm"> '+peUi('I verified same mesh and cell ordering for the volume and analyzed fields.','Verifiqué la misma malla y orden de celdas para el volumen y campos analizados.')+'</label>'+
    '<div class="field"><label>Original physical source times</label><span class="smallnote">All selected exact field times; no interpolation</span></div>'+
    '<div class="field"><label>From [s] (optional)</label><input id="peFrom" type="number" step="any"></div>'+
    '<div class="field"><label>To [s] (optional)</label><input id="peTo" type="number" step="any"></div>'+
@@ -498,7 +620,8 @@ function peInstall(){
   for(const [id,scope] of [['peCase','cases'],['peRegion','field'],['peType','field'],['peField','component']]){
     peEl(id).addEventListener('change',()=>peRefresh(scope))
   }
-  for(const id of ['peComponent','peSubset','peStatistic','peLow','peHigh','peFrom','peTo'])
+  for(const id of ['peWeighting','peVolumeField'])peEl(id).addEventListener('change',()=>{peEl('peVolumeConfirm').checked=false;peWeightingControls();peInvalidate('Weighting changed; confirm source alignment and re-run.')});
+  for(const id of ['peComponent','peSubset','peStatistic','peLow','peHigh','peFrom','peTo','peVolumeConfirm'])
     peEl(id).addEventListener(['peLow','peHigh','peFrom','peTo'].includes(id)?'input':'change',
       ()=>peInvalidate('Inputs changed. Re-run source analysis before exporting.'));
   box.addEventListener('toggle',()=>{if(box.open){if(peLast)peChart(peLast);else peRefresh('cases')}});
