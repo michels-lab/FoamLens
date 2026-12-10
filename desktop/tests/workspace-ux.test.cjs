@@ -63,8 +63,13 @@ test('Granada: two-source spatial Time Series uses genuine decimal positions, no
   const time=new Function('window',field.slice(begin,end)+';return fwPhysicalTime')({FoamLensRegionScene:null});
   let raw='';
   const doc={getElementById:id=>id==='fwTsProfilePosition1'?{value:raw}:{value:'physical-source'}};
+  // Selection now owns reversible group tokens; compile that real source
+  // dependency instead of leaking a ReferenceError from an isolated slice.
+  const groupStart=field.indexOf('function fwProfileTsSetToken(');
+  const physicalIdentity=field.indexOf('function fwProfileTsPhysicalIdentity(',groupStart);
+  assert(groupStart>0&&physicalIdentity>groupStart);
   const select=new Function('document','fwPhysicalTime',
-    field.slice(positionStart,positionEnd)+';return fwProfileTsSelection')(doc,time);
+    field.slice(groupStart,physicalIdentity)+';return fwProfileTsSelection')(doc,time);
   for(const bad of ['', ' ', '0x10','0b1','1e999','NaN','Infinity']){
     raw=bad;
     assert(Number.isNaN(select(1).position),'Invalid spatial coordinate may not be silently sampled: '+bad);
@@ -83,14 +88,18 @@ test('Granada: spatial Time Series clears stale sample position when profile sou
   const start=field.indexOf('function fwRefreshProfileTsSlot('),end=field.indexOf('function fwRefreshProbeTsSlot(',start);
   assert(start>0&&end>start);
   let samples=[];
+  const decode=value=>String(value).replace(/&quot;/g,'"').replace(/&lt;/g,'<')
+    .replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+  const escape=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const makeSelect=()=>{
     let html='',value='';
     return {get innerHTML(){return html},set innerHTML(x){
-      html=String(x);const options=[...html.matchAll(/<option value="([^"]*)"/g)].map(m=>m[1]);
+      html=String(x);const options=[...html.matchAll(/<option value="([^"]*)"/g)].map(m=>decode(m[1]));
       if(!options.includes(value))value=options[0]||'';
     },get value(){return value},set value(x){value=String(x)}}
   };
-  const nodes=new Map(['fwTsProfileCase1','fwTsProfileSet1','fwTsProfileField1','fwTsProfileLine1']
+  const nodes=new Map(['fwTsProfileCase1','fwTsProfileRegion1','fwTsProfileSet1','fwTsProfileField1','fwTsProfileLine1']
     .map(id=>[id,makeSelect()]));
   const removed=[];
   const pos={value:'0.02',min:'0',max:'1',disabled:false,
@@ -100,12 +109,15 @@ test('Granada: spatial Time Series clears stale sample position when profile sou
   const begin=field.indexOf('function fwMeasuredNumber(');
   const numericEnd=field.indexOf('function fwPhysicalTime(',begin);
   const number=new Function(field.slice(begin,numericEnd)+';return fwMeasuredNumber')();
+  // Real physical-region resolver, reversible set tokens, and shared
+  // dimensions/domain preflight are dependencies of the actual refresh.
+  const resolver=field.indexOf('function fwProfileTsRegion(');
+  assert(resolver>0&&end>resolver);
   const refresh=new Function('document','fwProfileSeriesAll','fwMeasuredNumber','caseById',
     'fwUi','fvEsc','localizedFieldName','fvFmt',
-    field.slice(field.indexOf('function fwProfilePositionBounds(rows){'),end)+
-      ';return fwRefreshProfileTsSlot')(
+    field.slice(resolver,end)+';return fwRefreshProfileTsSlot')(
       {getElementById:id=>nodes.get(id)||null},()=>samples,number,
-      ()=>({name:'QuickCup'}),en=>en,String,x=>x.canonical,String);
+      ()=>({name:'QuickCup'}),en=>en,escape,x=>x.canonical,String);
   refresh(1);
   assert.equal(pos.value,'','Absent profile must not retain old physical coordinate');
   assert.strictEqual(pos.disabled,true);
@@ -129,16 +141,20 @@ test('Granada: physical profile bounds handle 300k original coordinates and reje
   const measured=new Function(field.slice(numberBegin,numberEnd)+';return fwMeasuredNumber')();
   const bounds=new Function('fwMeasuredNumber',field.slice(begin,end)+
     ';return fwProfilePositionBounds')(measured);
-  assert.deepStrictEqual(bounds([]),{min:NaN,max:NaN,count:0});
+  assert.deepStrictEqual(bounds([]),{min:NaN,max:NaN,count:0,frames:0,reason:'empty-source'});
   const originals=new Float64Array(300000).fill(0.02);
   originals[0]=0;originals[299999]=0.03;
   assert.deepStrictEqual(bounds([{t:originals},{t:[null,'','0x10','0.01',false,NaN]}]),
-    {min:0,max:0.03,count:300001});
+    {min:0.01,max:0.01,count:300001,frames:2,reason:''},
+    'A profile history must expose the common domain, NOT the union of unrelated source times');
   assert.deepStrictEqual(bounds([{t:[null,'',false,'0x10']}]),
-    {min:NaN,max:NaN,count:0});
+    {min:NaN,max:NaN,count:0,frames:0,reason:'missing-frame-coordinates'});
   assert.deepStrictEqual(bounds([{t:'0.02'},{t:1}]),
-    {min:NaN,max:NaN,count:0},
+    {min:NaN,max:NaN,count:0,frames:0,reason:'missing-frame-coordinates'},
     'Malformed textual/spurious source must not become character-by-character XYZ');
+  assert.deepStrictEqual(bounds([{t:[0,1]},{t:[2,3]}]),
+    {min:NaN,max:NaN,count:4,frames:2,reason:'no-common-domain'},
+    'No common physical coordinate is an explicit rejected source, not invented range');
 });
 
 test('Field Inspector closes with Escape and returns keyboard focus',()=>{
