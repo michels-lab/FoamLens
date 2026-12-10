@@ -644,9 +644,31 @@ function fwSampleFieldAtPoint(data,point){
   const q=fwNearestFlatIndex(mesh.cellCenters||[],Number(mesh.cellCount)||Math.floor((mesh.cellCenters?.length||0)/3),point);return{value:fwMeasuredNumber(values[q.index]),index:q.index,distance:Math.sqrt(q.d2)}
 }
 function fwProfileSeriesAll(){return (series||[]).filter(s=>datasetTypeOf(s)==='profile'&&Number.isFinite(fwPhysicalTime(s.profileTime)))}
+// A source's region is part of its physical identity, even when imported
+// profile sets, names, line keys and times are otherwise identical.
+// The imported profile parser does not store a region directly; use the
+// existing Data source-path resolver, but NEVER guess in a multi-region case.
+function fwProfileTsRegion(s){
+  if(!s)return null;
+  const explicit=s.region??s.regionName??s.field?.region;
+  if(explicit!=null)return String(explicit);
+  const c=typeof caseById==='function'?caseById(s.caseId):null;
+  const known=Array.isArray(c?.discovery?.regions)?c.discovery.regions.map(String):[];
+  const inferred=typeof seriesRegion==='function'?String(seriesRegion(s)??''):'';
+  if(inferred&&(!known.length||known.includes(inferred)))return inferred;
+  if(known.length===1)return known[0];
+  if(known.length>1)return null;
+  return '';
+}
+function fwProfileTsRegionToken(region){return JSON.stringify(String(region??''))}
+function fwProfileTsRegionValue(token){
+  try{const value=JSON.parse(String(token));return typeof value==='string'?value:null}
+  catch{return null}
+}
 function fwProfileTsSelection(slot){
   return{
     caseId:document.getElementById('fwTsProfileCase'+slot)?.value||'',
+    regionToken:document.getElementById('fwTsProfileRegion'+slot)?.value||'',
     set:document.getElementById('fwTsProfileSet'+slot)?.value||'',
     field:document.getElementById('fwTsProfileField'+slot)?.value||'',
     line:document.getElementById('fwTsProfileLine'+slot)?.value||'',
@@ -676,25 +698,73 @@ function fwProfilePositionBounds(rows){
   return count?{min,max,count}:{min:NaN,max:NaN,count:0}
 }
 function fwRefreshProfileTsSlot(slot,preserve=true){
-  const cSel=document.getElementById('fwTsProfileCase'+slot),setSel=document.getElementById('fwTsProfileSet'+slot),fieldSel=document.getElementById('fwTsProfileField'+slot),lineSel=document.getElementById('fwTsProfileLine'+slot),pos=document.getElementById('fwTsProfilePosition'+slot),meta=document.getElementById('fwTsProfileMeta'+slot);if(!cSel||!setSel||!fieldSel||!lineSel||!pos)return;
-  const all=fwProfileSeriesAll(),old={caseId:preserve?cSel.value:'',set:preserve?setSel.value:'',field:preserve?fieldSel.value:'',line:preserve?lineSel.value:'',position:preserve?fwMeasuredNumber(pos.value):NaN};
-  const caseMap=new Map();for(const s of all){const key=String(s.caseId??s.caseName??'');if(!caseMap.has(key))caseMap.set(key,{id:key,name:caseById(s.caseId)?.name||s.caseName||fwUi('Case','Caso')})}
-  const caseOpts=[...caseMap.values()];cSel.innerHTML=caseOpts.map(x=>'<option value="'+fvEsc(x.id)+'">'+fvEsc(x.name)+'</option>').join('')||'<option value="">—</option>';if(caseOpts.some(x=>x.id===old.caseId))cSel.value=old.caseId;
-  let filtered=all.filter(s=>String(s.caseId??s.caseName??'')===String(cSel.value));const sets=[...new Set(filtered.map(s=>s.profileOutputPath||'').filter(Boolean))].sort();setSel.innerHTML=sets.map(x=>'<option value="'+fvEsc(x)+'">'+fvEsc(x)+'</option>').join('')||'<option value="">—</option>';if(sets.includes(old.set))setSel.value=old.set;
-  filtered=filtered.filter(s=>(s.profileOutputPath||'')===setSel.value);const fields=[...new Map(filtered.map(s=>[s.field?.canonical,s.field])).values()].filter(Boolean);fieldSel.innerHTML=fields.map(x=>'<option value="'+fvEsc(x.canonical)+'">'+fvEsc(localizedFieldName(x))+(x.unit&&x.unit!=='-'?' ['+fvEsc(x.unit)+']':'')+'</option>').join('')||'<option value="">—</option>';if(fields.some(x=>x.canonical===old.field))fieldSel.value=old.field;
-  filtered=filtered.filter(s=>s.field?.canonical===fieldSel.value);const lines=[...new Map(filtered.map(s=>[s.profileLineKey||s.profileLine||'',s.profileLine||s.profileLineKey||'Profile'])).entries()];lineSel.innerHTML=lines.map(([k,v])=>'<option value="'+fvEsc(k)+'">'+fvEsc(v)+'</option>').join('')||'<option value="">—</option>';if(lines.some(([k])=>k===old.line))lineSel.value=old.line;
-  filtered=filtered.filter(s=>(s.profileLineKey||s.profileLine||'')===lineSel.value);const bounds=fwProfilePositionBounds(filtered),xmin=bounds.min,xmax=bounds.max,unit=filtered.find(s=>s.profileCoordUnit)?.profileCoordUnit||'';
+  const cSel=document.getElementById('fwTsProfileCase'+slot),
+    rSel=document.getElementById('fwTsProfileRegion'+slot),
+    setSel=document.getElementById('fwTsProfileSet'+slot),
+    fieldSel=document.getElementById('fwTsProfileField'+slot),
+    lineSel=document.getElementById('fwTsProfileLine'+slot),
+    pos=document.getElementById('fwTsProfilePosition'+slot),
+    meta=document.getElementById('fwTsProfileMeta'+slot);
+  if(!cSel||!rSel||!setSel||!fieldSel||!lineSel||!pos)return;
+  const enabled=slot===1||!!document.getElementById('fwTsEnable2')?.checked;
+  const all=fwProfileSeriesAll(),old={
+    caseId:preserve?cSel.value:'',regionToken:preserve?rSel.value:'',
+    set:preserve?setSel.value:'',field:preserve?fieldSel.value:'',
+    line:preserve?lineSel.value:'',
+    position:preserve?fwMeasuredNumber(pos.value):NaN
+  };
+  const caseMap=new Map();
+  for(const row of all){
+    const key=String(row.caseId??row.caseName??'');
+    if(!caseMap.has(key))caseMap.set(key,{
+      id:key,name:caseById(row.caseId)?.name||row.caseName||fwUi('Case','Caso')
+    })
+  }
+  const caseOpts=[...caseMap.values()];
+  cSel.innerHTML=caseOpts.map(x=>'<option value="'+fvEsc(x.id)+'">'+fvEsc(x.name)+'</option>').join('')||'<option value="">—</option>';
+  if(caseOpts.some(x=>x.id===old.caseId))cSel.value=old.caseId;
+  const byCase=all.filter(row=>String(row.caseId??row.caseName??'')===String(cSel.value));
+  const regions=[...new Set(byCase.map(fwProfileTsRegion).filter(r=>r!==null))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const unresolved=byCase.filter(row=>fwProfileTsRegion(row)===null).length;
+  rSel.innerHTML=regions.map(r=>'<option value="'+fvEsc(fwProfileTsRegionToken(r))+'">'+
+    fvEsc(r||fwUi('Default region','Región predeterminada'))+'</option>').join('')||
+    '<option value="null">'+fwUi('Unresolved source region','Región de origen sin identificar')+'</option>';
+  if(regions.some(r=>fwProfileTsRegionToken(r)===old.regionToken))rSel.value=old.regionToken;
+  rSel.disabled=!enabled||!regions.length;
+  const region=fwProfileTsRegionValue(rSel.value);
+  let filtered=byCase.filter(row=>region!==null&&fwProfileTsRegion(row)===region);
+  const sets=[...new Set(filtered.map(row=>row.profileOutputPath||'').filter(Boolean))].sort();
+  setSel.innerHTML=sets.map(x=>'<option value="'+fvEsc(x)+'">'+fvEsc(x)+'</option>').join('')||'<option value="">—</option>';
+  if(sets.includes(old.set))setSel.value=old.set;
+  filtered=filtered.filter(row=>(row.profileOutputPath||'')===setSel.value);
+  const fields=[...new Map(filtered.map(row=>[row.field?.canonical,row.field])).values()].filter(Boolean);
+  fieldSel.innerHTML=fields.map(x=>'<option value="'+fvEsc(x.canonical)+'">'+fvEsc(localizedFieldName(x))+
+    (x.unit&&x.unit!=='-'?' ['+fvEsc(x.unit)+']':'')+'</option>').join('')||'<option value="">—</option>';
+  if(fields.some(x=>x.canonical===old.field))fieldSel.value=old.field;
+  filtered=filtered.filter(row=>row.field?.canonical===fieldSel.value);
+  const lines=[...new Map(filtered.map(row=>[row.profileLineKey||row.profileLine||'',row.profileLine||row.profileLineKey||'Profile'])).entries()];
+  lineSel.innerHTML=lines.map(([k,v])=>'<option value="'+fvEsc(k)+'">'+fvEsc(v)+'</option>').join('')||'<option value="">—</option>';
+  if(lines.some(([k])=>k===old.line))lineSel.value=old.line;
+  filtered=filtered.filter(row=>(row.profileLineKey||row.profileLine||'')===lineSel.value);
+  const bounds=fwProfilePositionBounds(filtered),xmin=bounds.min,xmax=bounds.max,
+    unit=filtered.find(row=>row.profileCoordUnit)?.profileCoordUnit||'';
   if(Number.isFinite(xmin)&&Number.isFinite(xmax)){
-    pos.disabled=false;pos.min=String(xmin);pos.max=String(xmax);pos.step='any';
-    if(Number.isFinite(old.position)&&old.position>=xmin&&old.position<=xmax)pos.value=String(old.position);
-    else pos.value=String((xmin+xmax)/2)
+    pos.disabled=!enabled;pos.min=String(xmin);pos.max=String(xmax);pos.step='any';
+    if(Number.isFinite(old.position)&&old.position>=xmin&&old.position<=xmax)
+      pos.value=String(old.position);
+    else pos.value=String(xmin/2+xmax/2);
   }else{
-    // A source switch with no real spatial coordinates must not leave a
-    // seemingly valid stale sample location in the Time Series inspector.
     pos.value='';pos.disabled=true;
     pos.removeAttribute?.('min');pos.removeAttribute?.('max')
   }
-  if(meta)meta.textContent=Number.isFinite(xmin)?fwUi('Available position','Posición disponible')+': '+fvFmt(xmin)+'–'+fvFmt(xmax)+(unit?' '+unit:''):'—'
+  if(meta){
+    meta.textContent=(Number.isFinite(xmin)?
+      fwUi('Available position','Posición disponible')+': '+fvFmt(xmin)+'–'+fvFmt(xmax)+(unit?' '+unit:''):
+      fwUi('No resolved profile source','No hay fuente de perfil identificada'))+
+      (unresolved?' · '+unresolved+' '+fwUi(
+        'profile source(s) have ambiguous regions and are excluded, not merged',
+        'fuente(s) de perfil tienen regiones ambiguas y quedan excluidas, sin combinarse'):'');
+  }
 }
 function fwRefreshProbeTsSlot(slot,preserve=true){
   const sel=document.getElementById('fwTsProbe'+slot),meta=document.getElementById('fwTsProbeMeta'+slot);if(!sel)return;const old=preserve?sel.value:'',items=fwProbeChoices();
@@ -715,9 +785,9 @@ function fwEnsureFieldTsControls(){
         <div class="fwTsProbeOnly hidden" id="fwTsProbeWrap${slot}"><div class="field"><label>${fwUi('Pinned 3D probe','Probe 3D fijado')}</label><select id="fwTsProbe${slot}"></select></div><div class="smallnote" id="fwTsProbeMeta${slot}"></div></div>
       </div>
       <div class="fwTsProfileOnly hidden" id="fwTsProfileWrap${slot}">
-        <div class="row2"><div class="field"><label>${fwUi('Profile case','Caso del perfil')}</label><select id="fwTsProfileCase${slot}"></select></div><div class="field"><label>${fwUi('Profile set','Conjunto de perfiles')}</label><select id="fwTsProfileSet${slot}"></select></div></div>
-        <div class="row2"><div class="field"><label>${fwUi('Variable','Variable')}</label><select id="fwTsProfileField${slot}"></select></div><div class="field"><label>${fwUi('Profile / line','Perfil / línea')}</label><select id="fwTsProfileLine${slot}"></select></div></div>
-        <div class="field"><label>${fwUi('Position on profile','Posición en el perfil')}</label><input id="fwTsProfilePosition${slot}" type="number" step="any"></div>
+        <div class="row2"><div class="field"><label>${fwUi('Profile case','Caso del perfil')}</label><select id="fwTsProfileCase${slot}"></select></div><div class="field"><label>${fwUi('Profile region','Región del perfil')}</label><select id="fwTsProfileRegion${slot}"></select></div></div>
+        <div class="row2"><div class="field"><label>${fwUi('Profile set','Conjunto de perfiles')}</label><select id="fwTsProfileSet${slot}"></select></div><div class="field"><label>${fwUi('Variable','Variable')}</label><select id="fwTsProfileField${slot}"></select></div></div>
+        <div class="row2"><div class="field"><label>${fwUi('Profile / line','Perfil / línea')}</label><select id="fwTsProfileLine${slot}"></select></div><div class="field"><label>${fwUi('Position on profile','Posición en el perfil')}</label><input id="fwTsProfilePosition${slot}" type="number" step="any"></div></div>
         <div class="smallnote" id="fwTsProfileMeta${slot}"></div>
       </div>
     </div>`;
@@ -745,7 +815,7 @@ function fwEnsureFieldTsControls(){
     document.getElementById('fwTsComponent'+slot)?.addEventListener('change',schedule);
     document.getElementById('fwTsStat'+slot)?.addEventListener('change',schedule);
     document.getElementById('fwTsProbe'+slot)?.addEventListener('change',()=>{fwRefreshProbeTsSlot(slot,true);schedule()});
-    for(const id of ['fwTsProfileCase','fwTsProfileSet','fwTsProfileField','fwTsProfileLine'])document.getElementById(id+slot)?.addEventListener('change',()=>{fwRefreshProfileTsSlot(slot,true);schedule()});
+    for(const id of ['fwTsProfileCase','fwTsProfileRegion','fwTsProfileSet','fwTsProfileField','fwTsProfileLine'])document.getElementById(id+slot)?.addEventListener('change',()=>{fwRefreshProfileTsSlot(slot,true);schedule()});
     document.getElementById('fwTsProfilePosition'+slot)?.addEventListener('change',schedule)
   }
   document.getElementById('fwTsEnable2')?.addEventListener('change',()=>{fwRefreshFieldTsSlot(2,true,'enable');schedule()});
@@ -781,7 +851,7 @@ function fwRefreshFieldTsSlot(slot,preserve=true,reason=''){
   const cSel=document.getElementById('fwTsCase'+slot),rSel=document.getElementById('fwTsRegion'+slot),fSel=document.getElementById('fwTsField'+slot),compSel=document.getElementById('fwTsComponent'+slot),sourceSel=document.getElementById('fwTsSource'+slot);if(!cSel||!rSel||!fSel||!compSel||!sourceSel)return;
   const enabled=slot===1||!!document.getElementById('fwTsEnable2')?.checked,source=fwFieldTsSource(slot);
   sourceSel.disabled=!enabled;
-  for(const el of [cSel,rSel,fSel,compSel,document.getElementById('fwTsStat'+slot),document.getElementById('fwTsProbe'+slot),document.getElementById('fwTsProfileCase'+slot),document.getElementById('fwTsProfileSet'+slot),document.getElementById('fwTsProfileField'+slot),document.getElementById('fwTsProfileLine'+slot),document.getElementById('fwTsProfilePosition'+slot)])if(el)el.disabled=!enabled;
+  for(const el of [cSel,rSel,fSel,compSel,document.getElementById('fwTsStat'+slot),document.getElementById('fwTsProbe'+slot),document.getElementById('fwTsProfileCase'+slot),document.getElementById('fwTsProfileRegion'+slot),document.getElementById('fwTsProfileSet'+slot),document.getElementById('fwTsProfileField'+slot),document.getElementById('fwTsProfileLine'+slot),document.getElementById('fwTsProfilePosition'+slot)])if(el)el.disabled=!enabled;
   document.getElementById('fwTsFieldSource'+slot)?.classList.toggle('hidden',source==='profile');
   document.getElementById('fwTsStatWrap'+slot)?.classList.toggle('hidden',source!=='global');
   document.getElementById('fwTsProbeWrap'+slot)?.classList.toggle('hidden',source!=='probe');
@@ -855,28 +925,76 @@ async function fwBuildProbeFieldHistory(slot,seq){
       derivedKind:'field_history_workspace',fieldHistoryKey:key,...update}
 }
 async function fwBuildProfileHistory(slot,seq){
-  const q=fwProfileTsSelection(slot);if(!q.caseId||!q.set||!q.field||!q.line)return null;
-  if(!Number.isFinite(q.position))throw new Error(fwUi('Enter a valid position on the spatial profile before sampling its time history.','Introduce una posición válida en el perfil espacial antes de construir su historia temporal.'));
-  const rows=fwProfileSeriesAll().filter(s=>String(s.caseId??s.caseName??'')===String(q.caseId)&&(s.profileOutputPath||'')===q.set&&s.field?.canonical===q.field&&(s.profileLineKey||s.profileLine||'')===q.line).filter(s=>Number.isFinite(fwPhysicalTime(s.profileTime))).sort((a,b)=>fwPhysicalTime(a.profileTime)-fwPhysicalTime(b.profileTime));if(!rows.length)return null;
-  // All rows must describe the SAME original physical quantity and coordinate.
-  // Duplicate physical timestamps are ambiguous, not independent measurements.
+  const q=fwProfileTsSelection(slot);
+  if(!q.caseId||!q.set||!q.field||!q.line)return null;
+  const region=fwProfileTsRegionValue(q.regionToken);
+  if(region===null)throw new Error(fwUi(
+    'The profile source region is ambiguous. Select a region resolved from the original OpenFOAM case before building.',
+    'La región del perfil es ambigua. Selecciona una región identificada desde el caso OpenFOAM original antes de generar.'));
+  if(!Number.isFinite(q.position))throw new Error(fwUi(
+    'Enter a valid position on the spatial profile before sampling its time history.',
+    'Introduce una posición válida en el perfil espacial antes de construir su historia temporal.'));
+  const rows=fwProfileSeriesAll().filter(row=>
+    String(row.caseId??row.caseName??'')===String(q.caseId)&&
+    fwProfileTsRegion(row)===region&&
+    (row.profileOutputPath||'')===q.set&&row.field?.canonical===q.field&&
+    (row.profileLineKey||row.profileLine||'')===q.line
+  ).sort((a,b)=>fwPhysicalTime(a.profileTime)-fwPhysicalTime(b.profileTime));
+  if(!rows.length)throw new Error(fwUi(
+    'No original profile rows match this exact case/region/field/line source.',
+    'Ninguna fila de perfil original coincide con este caso/región/campo/línea.'));
+  // Each row belongs to one physical region and one coordinate direction.
+  // Equal line labels in mold/metal or X/Y profiles do not imply equivalence.
   const first=rows[0];
-  const identity=s=>[String(s.field?.dimensions||'').trim().replace(/\s+/g,' '),
-    String(s.field?.unit||''),String(s.profileCoordUnit||'')].join('|');
-  if(rows.some(s=>identity(s)!==identity(first)))
-    throw new Error(fwUi('Profile units, dimensions or coordinate units differ across physical times.',
-      'Las unidades, dimensiones o unidades de coordenadas del perfil difieren entre tiempos físicos.'));
-  if(rows.some((s,i)=>i>0&&fwPhysicalTime(s.profileTime)===fwPhysicalTime(rows[i-1].profileTime)))
-    throw new Error(fwUi('Duplicate physical profile times: choose an unambiguous source before building history.',
+  const identity=row=>[String(row.field?.dimensions||'').trim().replace(/\s+/g,' '),
+    String(row.field?.unit||''),String(row.profileCoordUnit||''),
+    String(row.profileAxis||'')].join('|');
+  if(rows.some(row=>identity(row)!==identity(first)))
+    throw new Error(fwUi(
+      'Profile units, dimensions, coordinate units or axes differ across physical times.',
+      'Las unidades, dimensiones, unidades de coordenadas o ejes del perfil difieren entre tiempos físicos.'));
+  if(rows.some((row,i)=>i>0&&fwPhysicalTime(row.profileTime)===fwPhysicalTime(rows[i-1].profileTime)))
+    throw new Error(fwUi(
+      'Duplicate physical profile times: choose an unambiguous source before building history.',
       'Tiempos físicos duplicados en perfiles: selecciona una fuente inequívoca antes de generar la historia.'));
-  const x=[],y=[];for(let i=0;i<rows.length;i++){if(seq!==fwState.fieldTsSeq)return null;const t=fwPhysicalTime(rows[i].profileTime);if(!Number.isFinite(t))continue;const pairs=playbackSpatialPairs(rows[i]),value=playbackSpatialValueAt(pairs,q.position);if(Number.isFinite(value)){x.push(t);y.push(value)}fwFieldTsReportProgress(slot,i+1,rows.length,seq,'profile');if(i%10===9)await new Promise(r=>setTimeout(r,0))}
-  if(!x.length)throw new Error(fwUi('The selected position is outside the available profile domain.','La posición seleccionada está fuera del dominio disponible del perfil.'));
-  const base=rows[0],unit=base.profileCoordUnit||'',key=['profile-history',q.caseId,q.set,q.field,q.line,Number(q.position).toPrecision(12)].join('|'),field={...base.field,canonical:'profile:'+base.field.canonical+':'+q.line+':'+Number(q.position).toPrecision(8),display:localizedFieldName(base.field)+' · '+(base.profileLine||q.line)+' @ '+fvFmt(q.position)+(unit?' '+unit:''),original:'Spatial profile sampled at fixed coordinate over physical time'};
-  const existing=(series||[]).find(s=>s.fieldHistoryKey===key),caseObj=caseById(base.caseId),
-    loc=(base.profileLine||q.line)+' @ '+fvFmt(q.position)+(unit?' '+unit:'');
-  const group={name:base.field?.canonical||q.field},caseSource={id:base.caseId,name:caseObj?.name||base.caseName||''};
-  const fieldHistoryEvidence=fwFieldTsHistoryEvidence(caseSource,base.region||'',group,'value','profile',rows.map(s=>fwPhysicalTime(s.profileTime)),x,String(base.field?.dimensions||'').trim().replace(/\s+/g,' '),null);
-  const update={caseId:base.caseId,caseName:caseObj?.name||base.caseName||'',field,location:loc,t:x,y,visible:true,fieldHistoryEvidence};
+  const x=[],y=[];
+  for(let i=0;i<rows.length;i++){
+    if(seq!==fwState.fieldTsSeq)return null;
+    const t=fwPhysicalTime(rows[i].profileTime);
+    if(!Number.isFinite(t))continue;
+    const pairs=playbackSpatialPairs(rows[i]),value=playbackSpatialValueAt(pairs,q.position);
+    if(Number.isFinite(value)){x.push(t);y.push(value)}
+    fwFieldTsReportProgress(slot,i+1,rows.length,seq,'profile');
+    if(i%10===9)await new Promise(r=>setTimeout(r,0))
+  }
+  if(!x.length)throw new Error(fwUi(
+    'The selected position is outside the available profile domain.',
+    'La posición seleccionada está fuera del dominio disponible del perfil.'));
+  // JSON preserves reserved characters in arbitrary region names and the
+  // complete IEEE-754 coordinate; toPrecision(12) conflated distinct samples.
+  const key=JSON.stringify(['profile-history',String(q.caseId),region,q.set,q.field,q.line,String(q.position)]);
+  const base=first,unit=base.profileCoordUnit||'';
+  const field={...base.field,
+    canonical:'profile:'+JSON.stringify([String(base.field.canonical),region,q.line,String(q.position)]),
+    display:localizedFieldName(base.field)+' · '+(base.profileLine||q.line)+
+      ' @ '+fvFmt(q.position)+(unit?' '+unit:''),
+    original:'Spatial profile sampled at fixed coordinate over physical time'};
+  const existing=(series||[]).find(item=>item.fieldHistoryKey===key),
+    caseObj=caseById(base.caseId),
+    loc=(region?region+' · ':'')+(base.profileLine||q.line)+' @ '+
+      fvFmt(q.position)+(unit?' '+unit:'');
+  const group={name:base.field?.canonical||q.field},
+    caseSource={id:base.caseId,name:caseObj?.name||base.caseName||''};
+  const fieldHistoryEvidence=fwFieldTsHistoryEvidence(
+    caseSource,region,group,'value','profile',
+    rows.map(row=>fwPhysicalTime(row.profileTime)),x,
+    String(base.field?.dimensions||'').trim().replace(/\s+/g,' '),null);
+  fieldHistoryEvidence.originalProfileSources=[...new Set(rows.map(row=>
+    String(row.sourcePath||row.fileName||'').trim()).filter(Boolean))];
+  fieldHistoryEvidence.profileAxis=String(base.profileAxis||'');
+  fieldHistoryEvidence.profileCoordinate=q.position;
+  const update={caseId:base.caseId,caseName:caseObj?.name||base.caseName||'',
+    region,field,location:loc,t:x,y,visible:true,fieldHistoryEvidence};
   return existing?{...existing,...update}:
     {datasetType:'timeseries',fileName:'Profile time history',sourcePath:'derived:'+key,probe:null,
       color:null,width:2.2,dash:caseObj?.dash||base.dash||'solid',opacity:1,axis:'Auto',
