@@ -187,13 +187,36 @@ function mePhotoSource(view){
  if(!state||state._fvFrameHold||state._fvGroupHold||state._fcFrameHold||state._fcGroupHold||diff&&(fvState._fvFrameHold||fvState._fvGroupHold))throw Error(meUi('Wait for the original field frame to finish loading','Espera a que termine de cargar el campo original'));
  const descriptor=primary?window.FoamLensFieldView?.getVideoDescriptor?.():window.FoamLensFieldCompare?.getVideoDescriptors?.().find(v=>v.key===key);
  if(!descriptor||!descriptor.caseName||!descriptor.fieldName||!Number.isFinite(descriptor.time)||!state.mesh||!state.fieldValues?.length)throw Error(meUi('Load a valid original field and time first','Carga primero un campo y tiempo originales válidos'));
- if(primary){
-  for(const [id,value] of [['fvCase',state.caseId],['fvRegion',state.region],['fvField',state.fieldName],['fvComponent',state.component]]){
-   const el=document.getElementById(id);if(el&&String(el.value)!==String(value??''))throw Error(meUi('Source selection changed; wait for the current frame','La fuente cambió; espera el frame actual'))
+ // A, B, C and D must all agree with the currently displayed original
+ // OpenFOAM source selection. A-only checks used to permit stale B/C/D HD
+ // figures after changing their cases/regions/field associations.
+ const requireOwner=(owner,prefix)=>{
+  if(!owner)return;
+  for(const [suffix,value] of [['Case',owner.caseId],['Region',owner.region],['Field',owner.fieldName],['Component',owner.component]]){
+   const element=document.getElementById(prefix+suffix);
+   if(element&&String(element.value)!==String(value??''))
+    throw Error(meUi('Source selection changed; wait for the current frame',
+      'La fuente cambió; espera el frame actual'))
   }
-  const association=document.getElementById('fvField')?.selectedOptions?.[0]?.dataset?.storage;
-  if(association&&association!==state.fieldStorage)throw Error(meUi('Source association changed','Cambió la asociación del campo'))
- }
+  const association=document.getElementById(prefix+'Field')?.selectedOptions?.[0]?.dataset?.storage;
+  const actual=owner.fieldStorage??owner.storage??'';
+  if(association&&association!==actual)throw Error(meUi('Source association changed','Cambió la asociación del campo'));
+  if(owner.vectorPending===true)throw Error(meUi(
+    'Vector overlay is still loading; capture after the original source settles',
+    'La superposición vectorial sigue cargando; captura cuando se estabilice la fuente original'));
+  const r=owner.renderer;
+  if(r&&((Number(r.vectorCount)||0)>0||(Number(r.lineCount)||0)>0)){
+   const chosen=document.getElementById(prefix==='fv'?'fvVector':prefix==='fc'?'fcVector':prefix+'Vector')?.value||'';
+   const original=owner.vectorSource||owner.vectorName||'';
+   const time=owner.vectorSync?.time??owner.vectorTime;
+   if(!owner.vectorValues||!Number.isFinite(time)||time!==owner.time||(chosen&&chosen!==original))
+    throw Error(meUi('Visible vector does not match the selected source or physical time',
+      'El vector visible no corresponde a la fuente o tiempo físico seleccionado'))
+  }
+ };
+ if(primary)requireOwner(state,'fv');
+ else if(diff){requireOwner(fvState,'fv');requireOwner(fcState,'fc')}
+ else requireOwner(state,key==='view2'?'fc':'fcExtra'+state.id);
  const src=document.getElementById(descriptor.canvasId),gl=(diff?state.differenceRenderer:state.renderer)?.gl,rect=src?.getBoundingClientRect();
  if(!gl||!rect||rect.width<=0||rect.height<=0||gl.isContextLost?.())throw Error(meUi('Open the selected 3D viewport first','Abre primero la vista 3D seleccionada'));
  const vp=gl.getParameter(gl.MAX_VIEWPORT_DIMS),rb=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),tx=gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -414,11 +437,19 @@ async function meCapturePhoto(view,longEdge,background,options={}){
  // Capture physical annotation sources and projected geometry synchronously with the exact frame.
  const legends=flags.scale?mePhotoLegends(source.key,source.state,source.descriptor):[],layout=mePhotoLayout(size,legends.length,flags);
  const axes=flags.axes?mePhotoAxesMarkup(source.key,source.state,size,layout):null;
- const identity=meFieldIdentityForKey(source.key),capturedAt=new Date().toISOString(),descriptor={...source.descriptor};
+ const identity=meFieldIdentityForKey(source.key),capturedAt=new Date().toISOString(),descriptor={...source.descriptor},
+  current=meSources().find(item=>item.key===source.key);
+ if(!current)throw Error(meUi('Original figure source is no longer visible','La fuente original de la figura ya no está visible'));
+ const verify=meFreezeFigureSources([current]);verify();
  const image=mePhotoRaster(source,size,background);let blob;
- try{if(axes)await mePhotoDrawAxes(image,axes);
- mePhotoDrawLabels(image,layout,flags,descriptor,legends);
- blob=await meEncodeFigurePng(image,options.printDpi);
+ try{
+  if(axes)await mePhotoDrawAxes(image,axes);
+  verify();
+  mePhotoDrawLabels(image,layout,flags,descriptor,legends);
+  blob=await meEncodeFigurePng(image,options.printDpi);
+  // PNG encoding is asynchronous: a vector, region, camera or field may
+  // have changed AFTER the source's actual pixels were captured.
+  verify()
  }finally{meReleaseRaster(image)}
  const annotations={...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?descriptor.time:null};
  return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
@@ -472,7 +503,14 @@ function meSameDescriptor(expected,actual){
 }
 function meFieldIdentity(state){
  if(!state)return null;
- return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null}
+ const vectorTime=state.vectorSync?.time??state.vectorTime,
+  render=state.renderer;
+ return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',
+   time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null,
+   vector:{source:state.vectorSource||state.vectorName||'',time:Number.isFinite(vectorTime)?vectorTime:null,
+     request:state.vectorLoadSeq??null,pending:state.vectorPending===true,issue:state.vectorIssue||'',
+     glyphVertices:Number(render?.vectorCount)||0,lineVertices:Number(render?.lineCount)||0,
+     loaded:!!state.vectorValues}}
 }
 function meFieldIdentityForKey(key){
  if(key==='primary')return meFieldIdentity(fvState);
@@ -567,8 +605,10 @@ function meFigureSnapshot(camera,aspect,visual,scene,state,controls){
  const layers=ordered(scene?.layers),choices=ordered(scene?.choices);
  return {signature:JSON.stringify({camera:camera?{...scalar(camera,['yaw','pitch','distance','projection']),target:Array.from(camera.target||[])}:null,aspect,visual:scalar(visual,['palette','opacity','surface','edges','slice','iso','vectors','streamlines']),controls,
   choices:choices.map(([k,v])=>[k,scalar(v,['visible','field','storage','component','opacity','palette'])]),layers:layers.map(([k,v])=>[k,scalar(v,['region','field','storage','time','sourceTime','geometryOnly','palette','colored','surfaceCount','edgeCount','faceFieldCount']),range(v.paintRange)]),
-  paint:range(state?.renderer?.photoPaint?.range),palette:state?.renderer?.photoPaint?.palette,difference:range(state?.differenceRange)}),
-  refs:[state?.mesh,state?.fieldValues,state?.differenceValues,...layers.flatMap(([,v])=>[v.mesh,v.values,v.fieldValues])]}
+  paint:range(state?.renderer?.photoPaint?.range),palette:state?.renderer?.photoPaint?.palette,
+  vector:meFieldIdentity(state)?.vector,difference:range(state?.differenceRange)}),
+  refs:[state?.mesh,state?.fieldValues,state?.differenceValues,state?.vectorValues,state?.streamlines,
+    state?.renderer?.vectorPos,state?.renderer?.linePos,...layers.flatMap(([,v])=>[v.mesh,v.values,v.fieldValues])]}
 }
 function meSameFigureSnapshot(a,b){
  return a.signature===b.signature&&a.refs.length===b.refs.length&&a.refs.every((v,i)=>Object.is(v,b.refs[i]))
@@ -594,7 +634,15 @@ function meFreezeFigureSource(source){
  }
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const n=mePhotoSource(view),primary=n.key==='primary',difference=n.key==='difference',state=n.state;
- const controls=['fvSurface','fvEdges','fvSlice','fvIso','fvOpacity','fvSliceOpacity','fvIsoOpacity','fvVectors','fvStreamlines','fvSliceAxis','fvSlicePosition','fvIsoValue','fvPalette'].map(id=>{const el=document.getElementById(id);return [id,el?.value,el?.checked]});
+ const localPrefix=primary?'fv':n.key==='view2'||difference?'fcView2':'fcExtra'+state.id,
+  suffixes=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis','SeedCount',
+    'SeedPosition','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'],
+  ids=['fvSurface','fvEdges','fvSlice','fvIso','fvOpacity','fvSliceOpacity','fvIsoOpacity','fvVectors',
+    'fvStreamlines','fvSliceAxis','fvSlicePosition','fvIsoValue','fvPalette','fvVector','fvVectorResolution',
+    'fvVectorScale','fvVectorLengthMode','fvSeedMode','fvSeedAxis','fvSeedCount','fvSeedPosition',
+    'fvSeedPatch','fvStreamDirection','fvStreamStepPct','fvStreamMaxSteps','fvStreamMaxLengthPct',
+    ...(primary?[]:[localPrefix==='fcView2'?'fcVector':localPrefix+'Vector',...suffixes.map(x=>localPrefix+x)])],
+  controls=ids.map(id=>{const el=document.getElementById(id);return[id,el?.value,el?.checked]});
  return meFigureSnapshot(primary?state.camera:fcCameraFor(state,state.mesh),n.aspect,primary?null:fcVisualFor(state,n.key==='view2'||difference?'fcView2':'fcExtra'+state.id),difference?null:primary?fvRegionScene:fcPhysicalFor(state),state,controls)
 }
 function meFreezeFigureSources(sources){

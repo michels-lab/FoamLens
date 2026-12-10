@@ -448,6 +448,22 @@ testRasterFailureOwnership().then(()=>console.log('Failed raster cleanup and sha
  const scene={choices:new Map([['mold',{visible:true,component:'value'}]]),layers:new Map([['mold',layer]])};
  const controls=[['fvSlice','x',false]],snap=()=>api.snapshot(camera,1.5,visual,scene,state,controls);
  const original=snap();assert(api.same(original,snap()));
+ state.vectorName='U';state.vectorTime=20;state.vectorLoadSeq=8;
+ state.vectorValues=[[1,0,0]];state.streamlines=[];
+ state.renderer.vectorCount=12;state.renderer.lineCount=0;
+ const vectorFrame=snap();assert(!api.same(original,vectorFrame));
+ for(const [obj,key,value] of [
+   [state,'vectorName','W'],[state,'vectorTime',21],
+   [state,'vectorLoadSeq',9],[state,'vectorPending',true],[state,'vectorValues',[[2,0,0]]],
+   [state,'vectorIssue','unknown original U'],
+   [state.renderer,'vectorCount',14],[state.renderer,'lineCount',2]]){
+  const before=obj[key];obj[key]=value;
+  assert(!api.same(vectorFrame,snap()),'HD source freeze missed '+key);
+  obj[key]=before;assert(api.same(vectorFrame,snap()))
+ }
+ for(const key of ['vectorName','vectorTime','vectorLoadSeq','vectorPending','vectorValues','streamlines'])delete state[key];
+ delete state.renderer.vectorCount;delete state.renderer.lineCount;
+ assert(api.same(original,snap()));
  for(const [o,k,v] of [[camera,'yaw',2],[camera.target,0,4],[visual,'opacity',.5],[scene.choices.get('mold'),'visible',false],[layer,'sourceTime',21],[layer.paintRange,'max',4],[state.renderer.photoPaint.range,'max',5],[state,'fieldValues',[1,2]],[layer,'mesh',{}],[controls[0],2,true]]){
   const old=o[k];o[k]=v;assert(!api.same(original,snap()),'Figure transaction missed '+k);o[k]=old;assert(api.same(original,snap()))
  }
@@ -491,3 +507,100 @@ testFigureDriftCleanup().then(()=>console.log('Figure transaction real compositi
  assert.throws(()=>size(16384,1,gpu),/raster allocation safety budget/);
  assert.deepStrictEqual(size(16384,4,gpu),{width:16384,height:4096});
 }
+
+
+async function testHDOriginalVectorFidelity(){
+ const a=multipanel.indexOf('function mePhotoSource(view){'),
+   b=multipanel.indexOf('let mePhotoView=',a);
+ assert(a>0&&b>a,'Original direct photo source owner missing');
+ const gl={MAX_VIEWPORT_DIMS:1,MAX_RENDERBUFFER_SIZE:2,MAX_TEXTURE_SIZE:3,
+   getParameter:id=>id===1?[8192,8192]:8192,isContextLost:()=>false};
+ const canvas={width:800,height:600,getBoundingClientRect:()=>({width:800,height:600})};
+ const state=caseId=>({caseId,region:'metal',fieldName:'T',
+   component:'value',storage:'volume',fieldValues:[300],time:20,mesh:{},
+   vectorSource:'W',vectorSync:{ok:true,time:20},vectorValues:[[1,0,0]],
+   renderer:{gl,vectorCount:4,lineCount:0}});
+ const A=state('A3'),B=state('B3'),C={...state('C3'),id:3};
+ A.fieldStorage='volume';delete A.vectorSource;A.vectorName='U';A.vectorTime=20;
+ B.differenceRenderer={gl};
+ const nodes={fcExtra3Canvas:canvas,fcCanvas:canvas,fvCanvas:canvas,
+   fcDifferenceCanvas:canvas,fcExtra3Vector:{value:'W'},fcVector:{value:'W'},fvVector:{value:'U'}};
+ for(const [prefix,owner] of [['fv',A],['fc',B],['fcExtra3',C]])for(const [suffix,value] of
+   [['Case',owner.caseId],['Region',owner.region],['Field','T'],['Component','value']]){
+   const name=prefix+suffix;nodes[name]={value};
+   if(suffix==='Field')nodes[name].selectedOptions=[{dataset:{storage:'volume'}}]
+ }
+ const descriptors=[
+   {key:'view3',canvasId:'fcExtra3Canvas',caseName:'C3',fieldName:'T',time:20},
+   {key:'view2',canvasId:'fcCanvas',caseName:'B3',fieldName:'T',time:20},
+   {key:'difference',canvasId:'fcDifferenceCanvas',caseName:'A−B',fieldName:'T',time:20}];
+ const photo=new Function('mePhotoKey','fvState','fcState','fcExtraViews',
+   'document','window','meUi',
+   multipanel.slice(a,b)+';return mePhotoSource')(
+     view=>view==='A'?'primary':view==='B'?'view2':view==='Δ'?'difference':'view3',
+     A,B,[C],{getElementById:id=>nodes[id]||null},
+     {FoamLensFieldCompare:{getVideoDescriptors:()=>descriptors}},en=>en);
+ assert.strictEqual(photo('3').src,canvas);
+ assert.strictEqual(photo('B').src,canvas);
+ C.vectorPending=true;assert.throws(()=>photo('3'),/Vector overlay is still loading/);
+ C.vectorPending=false;
+ B.vectorPending=true;assert.throws(()=>photo('B'),/Vector overlay is still loading/);
+ B.vectorPending=false;
+ nodes.fcExtra3Field.value='U';
+ assert.throws(()=>photo('3'),/Source selection changed/);
+ nodes.fcExtra3Field.value='T';
+ nodes.fcExtra3Field.selectedOptions[0].dataset.storage='surface';
+ assert.throws(()=>photo('3'),/Source association changed/);
+ nodes.fcExtra3Field.selectedOptions[0].dataset.storage='volume';
+ nodes.fcExtra3Vector.value='Q';
+ assert.throws(()=>photo('3'),/Visible vector does not match/);
+ nodes.fcExtra3Vector.value='W';
+ C.vectorSync={ok:true,time:19.9};
+ assert.throws(()=>photo('3'),/Visible vector does not match/);
+ C.vectorSync={ok:true,time:20};
+ nodes.fcCase.value='C3';
+ assert.throws(()=>photo('B'),/Source selection changed/);
+ nodes.fcCase.value='B3';
+ nodes.fvCase.value='wrong';
+ assert.throws(()=>photo('Δ'),/Source selection changed/);
+ nodes.fvCase.value='A3';
+ A.vectorPending=true;assert.throws(()=>photo('Δ'),/Vector overlay is still loading/);
+ A.vectorPending=false;
+ assert.strictEqual(photo('Δ').src,canvas);
+ 
+ // Original direct 4K/HD capture must fail closed if the field or
+ // vector state changes while PNG encoding is still asynchronous.
+ const ca=multipanel.indexOf('async function meCapturePhoto('),
+   cb=multipanel.indexOf('async function meSavePhoto(',ca);
+ assert(ca>0&&cb>ca);
+ let drift=false,checks=0,released=0,unblock,encoding=0;
+ const native={key:'primary',state:A,descriptor:{caseName:'A3',fieldName:'T',time:20},
+   aspect:1.5,limits:{width:8192,height:8192}};
+ const capture=new Function('mePhotoSource','mePhotoDimensions','mePhotoOptions',
+   'mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','meFieldIdentityForKey',
+   'meSources','meFreezeFigureSources','mePhotoRaster','mePhotoDrawAxes',
+   'mePhotoDrawLabels','meEncodeFigurePng','meReleaseRaster','meUi',
+   multipanel.slice(ca,cb)+';return meCapturePhoto')(
+    ()=>native,()=>({width:1200,height:800}),o=>o,()=>[],()=>({}),()=>null,
+    ()=>({vectorSource:'U'}),()=>[{key:'primary',type:'3d'}],
+    ()=>()=>{checks++;if(drift)throw Error('Original vector changed during photo')},
+    ()=>({width:1200,height:800}),async()=>{},()=>{},
+    ()=>{encoding++;return new Promise(resolve=>unblock=resolve)},
+    ()=>released++,en=>en);
+ const pending=capture('A',1200,'white',{});
+ assert.equal(encoding,1);assert.equal(checks,2);
+ drift=true;unblock({type:'image/png'});
+ await assert.rejects(pending,/Original vector changed during photo/);
+ assert.equal(released,1,'Aborted HD capture must release its full raster');
+ drift=false;checks=0;
+ const good=capture('A',1200,'white',{});
+ unblock({type:'image/png'});
+ const result=await good;
+ assert.equal(checks,3);
+ assert.equal(result.receipt.identity.vectorSource,'U');
+ assert.equal(result.size.width,1200);
+ assert.equal(released,2)
+}
+testHDOriginalVectorFidelity().then(
+ ()=>console.log('HD B/C/Δ original selectors, vector clocks and asynchronous PNG source freeze PASS')
+).catch(e=>{console.error(e);process.exitCode=1});
