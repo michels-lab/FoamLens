@@ -1503,8 +1503,9 @@ function fvCurrentFieldGroup(){
     matches=fvFieldGroups(c,r,null,'any').filter(g=>g.name===name);
   // Duplicate volume/surface/point names are distinct original OpenFOAM
   // fields. Never silently resolve their association by array order.
-  return association?matches.find(g=>String(g.storage||'')===association)||null:
-    matches.length===1?matches[0]:null
+  const resolved=association?matches.filter(g=>String(g.storage||'')===association):matches;
+  // A duplicate within one association is also ambiguous; no .find-first.
+  return resolved.length===1?resolved[0]:null
 }
 function fvVectorGroup(){const c=fvCase(),r=document.getElementById('fvRegion')?.value||'',name=document.getElementById('fvVector')?.value||'';return fvFieldGroups(c,r,'vector','volume').find(g=>g.name===name)}
 function fvMeshCacheKey(c,g){

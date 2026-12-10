@@ -232,6 +232,9 @@ test('Original Field A selector resolves same-named volume and surface fields by
   field.selectedOptions=[];
   assert.strictEqual(resolve(),null,'Missing association with duplicate source names is ambiguous');
   choices=[all[0]];assert.strictEqual(resolve(),all[0],'A unique legacy field remains compatible');
+  field.selectedOptions=[{value:'T',dataset:{storage:'volume'}}];
+  choices=[all[0],{...all[0],times:[10]}];
+  assert.strictEqual(resolve(),null,'Repeated same-name and same-association original field is ambiguous too');
   assert(fieldSource.includes('data-storage="\${fvEsc(g.storage||'),
     'Actual A dropdown must carry original volume/face/point metadata');
   assert(fieldSource.includes('oldAssociation')&&fieldSource.includes('choice.selected=true'),
