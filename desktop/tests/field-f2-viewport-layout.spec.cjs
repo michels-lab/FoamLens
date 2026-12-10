@@ -28,10 +28,30 @@ assert.equal(f.overlap(rect(0,0,60,40),rect(30,20,60,40)),600);
 assert.equal(f.overlap(rect(0,0,60,40),rect(100,100,50,50)),0);
 assert.equal(f.within(rect(0,0,500,400),rect(3,3,450,300)),true);
 assert.equal(f.within(rect(0,0,500,400),rect(-20,3,450,300)),false);
+// Historical defect: parent caption fits but the leaf physical color tick
+// is silently ellipsized. Detect it without inventing the field value.
+const fullTick={index:0,kind:'range-tick',clientWidth:82,scrollWidth:82,clientHeight:29,scrollHeight:29};
+const clippedTick={...fullTick,scrollWidth:140};
+const heightClipped={...fullTick,scrollHeight:45};
+const unmeasuredTick={...fullTick,clientWidth:0};
+assert(moduleSrc.includes('caption?.querySelectorAll?.('),'Audit the actual legend leaves');
+assert(moduleSrc.includes('textSamples,...pvClassify(snapshot)'),'Include leaf checks in local evidence');
+assert(moduleSrc.includes('.fcLegendTitle{white-space:normal;overflow:visible'),
+  'Full source field titles must be readable');
+assert(moduleSrc.includes('.fvRegionLegendBounds{flex-wrap:wrap'),
+  'Separate region bounds must be allowed to wrap');
+assert(moduleSrc.includes('.fcLegendTicks>span{min-width:0;white-space:normal;overflow:visible'),
+  'Numeric scales must not display truncated ellipses');
 const empty={scene:rect(0,0,700,460),canvas:rect(0,0,700,460),
   overlays:[],buffer:f.buffer(700,460,1.25,875,575)};
 assert.equal(empty.buffer.matches,true);
 assert.equal(f.check(empty).state,'no-observed-conflict');
+assert.equal(f.check({...empty,textSamples:[fullTick]}).state,'no-observed-conflict');
+assert.equal(f.check({...empty,textSamples:[clippedTick]}).state,'layout-conflict');
+assert(f.check({...empty,textSamples:[clippedTick]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.horizontal));
+assert(f.check({...empty,textSamples:[heightClipped]}).issues.some(x=>x.type==='scientific-label-clipped'&&x.vertical));
+assert.equal(f.check({...empty,textSamples:[unmeasuredTick]}).state,'review');
+
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1400,920)}).state,'no-observed-conflict');
 assert.equal(f.check({...empty,buffer:f.buffer(700,460,2,1500,920)}).state,'review');
 assert(f.check({...empty,canvas:rect(0,0,900,460)}).issues.some(x=>x.type==='canvas-clipped'));
