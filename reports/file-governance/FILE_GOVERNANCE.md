@@ -29,7 +29,7 @@ Tracked: 609; classified: 605; readable documents: 173; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 8a6fd1024e83eb7a)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID cf94b7148287e256)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

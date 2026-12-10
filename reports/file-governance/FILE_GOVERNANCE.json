@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "b72514041b5c790df4d0ed5234dac1fe3e73c0b664f34541a28121d32862e440",
-  "evidence_fingerprint": "3ff6d3a078fea4ae3b1e0c6fae4889b968112fe8fa064ba7cac276fc239a0e03",
+  "inventory_fingerprint": "3cfe75231b62f1b223e6b4f338a4dda6b55d3cb97bf2b322d813cfb8cde5287e",
+  "evidence_fingerprint": "cd2157690503b62be4c3cdac12f54205f7e568afaaa29a528a9df76cf4b75dac",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -610,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "b10c4601e85164d35469a5f5fe66f656e45a61d1"
+      "blob": "4144bb83734eea6a6056105975bd06abcc13d3b6"
     },
     {
       "path": ".michelslab/project.yml",
@@ -4269,11 +4269,11 @@
   ],
   "findings": [
     {
-      "id": "8a6fd1024e83eb7a",
+      "id": "cf94b7148287e256",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
