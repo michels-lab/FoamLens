@@ -918,7 +918,7 @@ async function fwBuildProbeFieldHistory(slot,seq){
       original:'OpenFOAM 3D field sampled at fixed XYZ'};
   const existing=(series||[]).find(s=>s.fieldHistoryKey===key),loc='XYZ '+probe.point.map(fvFmt).join(', ');
   const fieldHistoryEvidence=fwFieldTsHistoryEvidence(c,region,group,component,'probe',times,x,frameDimensions,null);
-  const update={caseId:c.id,caseName:c.name,field,probe:'View '+probe.view,location:loc,t:x,y,visible:true,probePoint:[...probe.point],fieldHistoryEvidence};
+  const update={caseId:c.id,caseName:c.name,region,field,probe:'View '+probe.view,location:loc,t:x,y,visible:true,probePoint:[...probe.point],fieldHistoryEvidence};
   return existing?{...existing,...update}:
     {datasetType:'timeseries',fileName:'3D Probe field history',sourcePath:'derived:'+key,
       color:null,width:2.2,dash:c.dash||'solid',opacity:1,axis:'Auto',customLabel:'',
@@ -1018,7 +1018,7 @@ async function fwBuildOneFieldHistory(slot,seq){
   const key=fwFieldTsSourceKey(c,region,group,component,stat),field=fwFieldTsField(group,component,stat,parsed0);
   const existing=(series||[]).find(s=>s.fieldHistoryKey===key);
   const fieldHistoryEvidence=fwFieldTsHistoryEvidence(c,region,group,component,'global',times,x,frameDimensions,stat);
-  const update={caseId:c.id,caseName:c.name,field,t:x,y,visible:true,location:region||'',dash:c.dash||existing?.dash||'solid',fieldHistoryEvidence};
+  const update={caseId:c.id,caseName:c.name,region,field,t:x,y,visible:true,location:region||'',dash:c.dash||existing?.dash||'solid',fieldHistoryEvidence};
   return existing?{...existing,...update}:
     {datasetType:'timeseries',fileName:'3D field history',sourcePath:'derived:'+key,probe:null,
       color:null,width:2.2,opacity:1,axis:'Auto',customLabel:'',
