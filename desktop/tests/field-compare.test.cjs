@@ -1200,7 +1200,7 @@ test('original C/D vector rendering and source selectors belong to independent v
   'C/D atomic measured frame must include selected vector overlay before visible commit');
 });
 test('original independent B/C/D vector density, seeds and contextual controls never read A settings',()=>{
- const start=source.indexOf('function fcVectorSettings('),end=source.indexOf('function fcSyncVisualUi(',start);
+ const start=source.indexOf('function fcVectorPatchChoices('),end=source.indexOf('function fcSyncVisualUi(',start);
  assert(start>0&&end>start,'Real shared vector owner function missing');
  const opts={
    fvVectorResolution:'2400',fvVectorScale:'3',fvSeedAxis:'x',fvSeedCount:'100',
@@ -1262,7 +1262,7 @@ async function testOriginalIndependentExtraVectorRace(){
   assert(clockStart>0&&clockEnd>clockStart,'Original shared physical-time vector contract missing');
   const clockSource=source.slice(clockStart,clockEnd);
   const physicalNumber=value=>typeof value==='number'&&Number.isFinite(value)?value:NaN;
- const styleSource=source.slice(source.indexOf('function fcVectorSettings('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorSettings(')));
+ const styleSource=source.slice(source.indexOf('function fcVectorPatchChoices('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorPatchChoices(')));
  const begin=source.indexOf('function fcExtraVectorVisibility('),
    end=source.indexOf('function fcExtraInvalidateFrame(',begin);
  assert(begin>=0&&end>begin,'Source-owned C/D vector streamlines pipeline missing');
@@ -1372,7 +1372,7 @@ async function testRealViewBVectorSourceRace(){
   // Execute the real B source async controller against two independently
   // completing original OpenFOAM vector loads. No clock or mesh data fabricated
   // beyond a minimal fixture; no source array is ever mutated.
-  const styleSource=source.slice(source.indexOf('function fcVectorSettings('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorSettings(')));
+  const styleSource=source.slice(source.indexOf('function fcVectorPatchChoices('),source.indexOf('function fcSyncVisualUi(',source.indexOf('function fcVectorPatchChoices(')));
   const begin=source.indexOf('async function fcUpdateVectors('),
     end=source.indexOf('function fcSameQuantity()',begin);
   assert(begin>=0&&end>begin,'Original B vector loader source missing');
