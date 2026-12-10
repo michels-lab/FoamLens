@@ -147,6 +147,14 @@ async function auditRegressions(){
  assert.throws(()=>badPath.zip(),/Unsafe or duplicate ZIP path/);
  console.log('✓ original writer rejects traversal before ZIP publication');
  assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
+ const assembled=source.indexOf('const zipBytes=cgStoreZip(entries);');
+ const auditBeforeDownload=source.indexOf('const completedAudit=await meAuditPanelZip(zipBytes,');
+ const download=source.indexOf("cgDownloadZip('FoamLens_'+base.key+'_verified_panels.zip',zipBytes);");
+ assert(assembled>=0&&auditBeforeDownload>assembled&&download>auditBeforeDownload,
+   'Complete ZIP must pass independent archive audit before download');
+ assert(source.includes('meBundleAbortIfRequested(mePanelBundleCancelled);verify();')&&
+   source.includes('meLastZipAudit=completedAudit'),'Cancellation and integrity evidence must follow the audit');
+
  console.log('✓ bilingual local ZIP picker, report download and public API registered');
  console.log('FoamLens HD local ZIP verifier regressions PASS: 10 independent source/negative cases');
 }
