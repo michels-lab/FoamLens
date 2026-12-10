@@ -80,8 +80,8 @@ assert(densityStart>=0&&densityEnd>densityStart);
 const {meVerifyPrintDensity}=new Function(source.slice(densityStart,densityEnd)+';return {meVerifyPrintDensity}')();
 const auditStart=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_START */'),auditEnd=source.indexOf('/* FOAMLENS_PANEL_ZIP_AUDIT_CORE_END */',auditStart);
 assert(auditStart>=0&&auditEnd>auditStart,'Local ZIP verifier must be production code');
-const {meZipStoredEntries,meAuditPanelZip:meAuditPanelZipSource,meDecodePngPixels}=new Function('mePngCrcUpdate','mePngDimensions','meVerifyPrintDensity','meBundleBudgetBytes',
- source.slice(auditStart,auditEnd)+';return {meZipStoredEntries,meAuditPanelZip,meDecodePngPixels}')(
+const {meZipStoredEntries,meAuditPanelZip:meAuditPanelZipSource,meAuditFigureZip:meAuditFigureZipSource,meAuditScientificZip:meAuditScientificZipSource,meDecodePngPixels}=new Function('mePngCrcUpdate','mePngDimensions','meVerifyPrintDensity','meBundleBudgetBytes',
+ source.slice(auditStart,auditEnd)+';return {meZipStoredEntries,meAuditPanelZip,meAuditFigureZip,meAuditScientificZip,meDecodePngPixels}')(
  mePngCrcUpdate,mePngDimensions,meVerifyPrintDensity,meBundleBudgetBytes);
 const cryptDigest=async bytes=>crypto.createHash('sha256').update(bytes).digest();
 function pngChunk(type,payload){
@@ -109,6 +109,8 @@ async function decodeRealPngPixels(bytes,width,height){
  assert.equal(decoded.length,expected,'PNG decompression must produce complete scanlines');
 }
 const meAuditPanelZip=(file,digest,progress)=>meAuditPanelZipSource(file,digest,progress,decodeRealPngPixels);
+const meAuditFigureZip=(file,digest,progress)=>meAuditFigureZipSource(file,digest,progress,decodeRealPngPixels);
+const meAuditScientificZip=(file,digest,progress)=>meAuditScientificZipSource(file,digest,progress,decodeRealPngPixels);
 function sourcePng(width=2,height=2,color=17){
  const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
  const row=Buffer.alloc(1+width*4);for(let x=0;x<width;x++){row[1+4*x]=color;row[1+4*x+3]=255}
@@ -189,7 +191,7 @@ async function auditRegressions(){
  const badPath=verifiedFixture();badPath.entries[0].name='panels/../figure.png';
  assert.throws(()=>badPath.zip(),/Unsafe or duplicate ZIP path/);
  console.log('✓ original writer rejects traversal before ZIP publication');
- assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditPanelZip")&&source.includes('id="meZipAuditSave"'));
+ assert(source.includes('id="meZipAuditInput"')&&source.includes("verifyPanelZip:meAuditScientificZip")&&source.includes('id="meZipAuditSave"'));
  assert(source.includes('manifest.panels[manifest.panels.length-1].provenanceSha256=')&&source.includes("provenanceIntegrity='legacy-unhashed'")&&source.includes('decodeImage(pixels,dims.width,dims.height)'));
  // The order of validation versus download is exercised by the real
  // meExportPanelBundle() function below, never inferred from source substrings.
@@ -293,4 +295,78 @@ async function exportTransactionRegressions(){
  console.log('FoamLens real scientific ZIP export transaction PASS: 4 behavior cases');
 }
 
-auditRegressions().then(exportTransactionRegressions).catch(error=>{console.error(error);process.exitCode=1});
+
+function verifiedSingleFigure(kind='photo'){
+ const f=verifiedFixture(),receipt={...f.receipt,kind};
+ const entries=[
+  {name:'figure.png',data:f.figure},
+  {name:'provenance.json',data:JSON.stringify(receipt,null,2)+'\n'},
+  {name:'figure.png.sha256',data:f.sha+'  figure.png\n'}
+ ];
+ const provenanceHash=crypto.createHash('sha256').update(entries[1].data).digest('hex');
+ entries.push({name:'provenance.json.sha256',data:provenanceHash+'  provenance.json\n'});
+ return {entries,receipt,sha:f.sha,zip:()=>cgStoreZip(entries)}
+}
+async function singleFigureRegressions(){
+ for(const kind of ['photo','multipanel','individual-panel']){
+  const fixture=verifiedSingleFigure(kind),report=await meAuditScientificZip(fixture.zip(),cryptDigest);
+  assert.equal(report.figureKind,kind);
+  assert.equal(report.provenanceIntegrity,'sha256-verified');
+  assert.equal(report.panelCount,1);
+  assert.equal(report.panels[0].width,2);
+ }
+ console.log('✓ photo, composition and individual archives use the production ZIP reader and decoded PNG verifier');
+ const fixture=verifiedSingleFigure('photo');
+ const tampered=verifiedSingleFigure();
+ const receipt=JSON.parse(tampered.entries[1].data);receipt.panels[0].identity.region='other';
+ tampered.entries[1].data=JSON.stringify(receipt,null,2)+'\n';
+ await assert.rejects(meAuditFigureZip(tampered.zip(),cryptDigest),/provenance SHA-256 mismatch/);
+ console.log('✓ single photo can never hide a changed numerical source region behind a valid ZIP CRC');
+ const legacy=verifiedSingleFigure();legacy.entries.pop();
+ const report=await meAuditScientificZip(legacy.zip(),cryptDigest);
+ assert.equal(report.provenanceIntegrity,'legacy-unhashed');
+ console.log('✓ legacy single-photo archives open with explicit unhashed provenance label');
+ const truncated=fixture.zip().slice(0,-9);
+ await assert.rejects(meAuditScientificZip(truncated,cryptDigest),/ZIP directory/);
+ console.log('✓ truncated photo ZIP rejected before any image is displayed');
+ const badImage=verifiedSingleFigure();
+ badImage.entries[0].data=sourcePng(2,2,19);
+ await assert.rejects(meAuditFigureZip(badImage.zip(),cryptDigest),/PNG SHA-256 mismatch/);
+ console.log('✓ photo PNG substitution rejected independently of ZIP CRC');
+ const conflicting=verifiedSingleFigure();
+ conflicting.entries.push({name:'unexpected.txt',data:'hidden'});
+ await assert.rejects(meAuditFigureZip(conflicting.zip(),cryptDigest),/Invalid original scientific figure ZIP/);
+ console.log('✓ undeclared extra entry rejects figure package rather than silently including it');
+ console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
+}
+async function singleFigureDownloadRegressions(){
+ const start=source.indexOf('async function meDownloadScientificArchive(');
+ const end=source.indexOf('// Check the browser encoder',start);
+ assert(start>=0&&end>start);
+ const snippet=source.slice(start,end);
+ const code=[
+  'const meUi=en=>en, cgStoreZip=deps.storeZip;',
+  'const meScientificArchiveEntries=async()=>deps.records;',
+  'const cgDownloadZip=(name,zip)=>{deps.events.push("download");deps.zip=zip};',
+  'const meAuditFigureZip=async (...args)=>{deps.events.push("audit");if(deps.failAudit)throw Error("invalid image");return deps.audit(...args)};',
+  snippet,
+  'return meDownloadScientificArchive'
+ ].join('\n');
+ const instantiate=new Function('deps',code);
+ const make=()=>{const f=verifiedSingleFigure();return {
+  events:[],records:f.entries.slice(0,3),storeZip:cgStoreZip,audit:meAuditFigureZip,receipt:f.receipt,png:f.entries[0].data
+ }};
+ const success=make();
+ await instantiate(success)(new Blob([success.png],{type:'image/png'}),'figure.png',success.receipt);
+ assert.deepEqual(success.events,['audit','download']);
+ const audited=await meAuditScientificZip(success.zip,cryptDigest);
+ assert.equal(audited.provenanceIntegrity,'sha256-verified');
+ console.log('✓ production photo ZIP download occurs only after independent full PNG and provenance audit');
+ const refused=make();refused.failAudit=true;
+ await assert.rejects(instantiate(refused)(new Blob([refused.png],{type:'image/png'}),'figure.png',refused.receipt),/invalid image/);
+ assert.deepEqual(refused.events,['audit']);
+ assert.equal(refused.zip,undefined);
+ console.log('✓ original single-figure export refuses download when image decoding/integrity fails');
+}
+
+auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).catch(error=>{console.error(error);process.exitCode=1});
