@@ -3139,3 +3139,40 @@ async function testPlannedVideoTimeAndTolerance(){
  assert(animationSource.includes('vaLoadPlannedTime(times[start],plan)'));
 }
 testPlannedVideoTimeAndTolerance().then(()=>console.log('Physical video catalog rebind and explicit tolerance evidence PASS')).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testOriginalViewAExactVectorTime(){
+ const begin=source.indexOf('async function fvUpdateStreamlines('),
+   end=source.indexOf('function fvStopPlayback(',begin);
+ assert(begin>=0&&end>begin,'Original A vector overlay time owner missing');
+ let vectorTime=19.999999999,called=0,painted=0;
+ const renderer={lineCount:12,vectorCount:9},state={
+   frameSeq:7,mesh:{},renderer,streamlines:[{p:[0,0,0]}],
+   vectorValues:[[1,0,0]],vectorTime:20,vectorName:'U'};
+ const warning={textContent:''};
+ const doc={getElementById:id=>({
+   fvStreamlines:{checked:false},fvVectors:{checked:true},
+   fvRegion:{value:'metal'},fvVectorMeta:warning
+ })[id]||null};
+ const load=new Function('fvState','document','fvCase','fvVectorGroup',
+   'fvNearestTime','fvRender','flUi','pmLoadFieldSet',
+   source.slice(begin,end)+';return fvUpdateStreamlines;')(
+     state,doc,()=>({id:'C3'}),()=>({name:'U',times:[vectorTime]}),
+     ()=>vectorTime,()=>painted++,(en)=>en,
+     async()=>{called++;throw Error('exact measured vector read reached')});
+ await load(20,7);
+ assert.equal(called,0,'A must not read a nearby vector field for T at 20 s');
+ assert.equal(renderer.lineCount,0);
+ assert.equal(renderer.vectorCount,0);
+ assert.equal(state.vectorValues,null);
+ assert(Number.isNaN(state.vectorTime));
+ assert.match(warning.textContent,/physical time/);
+ assert.equal(painted,1);
+ vectorTime=20;
+ await assert.rejects(load(20,7),/exact measured vector read reached/,
+   'A exact vector source must remain a usable native loader');
+ assert.equal(called,1);
+}
+testOriginalViewAExactVectorTime().then(
+ ()=>console.log('Original A vector physical time strict matching regression PASS')
+).catch(error=>{console.error(error);process.exitCode=1});
