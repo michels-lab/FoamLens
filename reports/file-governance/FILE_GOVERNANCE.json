@@ -24,11 +24,12 @@
     "workflow": 69
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "77029eb37eb1bb2fef451705c45e6cf4ae428f8557c6e6bb454f8969290d7cbc",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "77b32e336326267e57786de425c53ec55e467c3c9310ba8bca28df32af286a03",
+  "evidence_fingerprint": "918cfb12bc8b0a19d2acc7953403f32d4e1eb936017d2620594352a46add5c7e",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -609,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "ff2c3872b49ef444446f7d8f3667b4de5fdf2fea"
+      "blob": "87359714ea7e293d14395cb8dc64bb4b6b4fd077"
     },
     {
       "path": ".michelslab/project.yml",
@@ -987,7 +988,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "984027b25ee10e88b81515a1e7335567157558bc"
+      "blob": "76809eab1f0c1c4f94a516277aa3e71d6e77c78e"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1036,7 +1037,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "46306d28cc30db523f6c4354ff8c98fd6586b18a"
+      "blob": "a430cdc85ae307f2da9d8a34735199390fdc863a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-zy-plot-surfaces.js",
@@ -1582,7 +1583,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e5ef09a04a853c04db3026255d3aacfa0ea865f3"
+      "blob": "c558a5eaf0e4291a241e2e65347a831d76f05ff8"
     },
     {
       "path": "desktop/tests/field-f2-runtime-interactions.spec.cjs",
@@ -1687,7 +1688,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ac644612880ad434f6ccf0d2ea9a81d7823adf28"
+      "blob": "ab00773c2b4a2877fe7d7660c88941ea8a47db70"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -2352,7 +2353,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "f733afcf7bb8e51ab9bd207a7af1f680d555782c"
+      "blob": "5bafc418bdfa1860b54059f53ad20e35e358276d"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3192,7 +3193,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c4981aa56fb604ffc526f0b3e62d8d5a12c13551"
+      "blob": "1ff427856067f966a3e73e15ac02e1efa25f22a3"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4267,6 +4268,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "2b91ef9f3f83019b",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-view.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
