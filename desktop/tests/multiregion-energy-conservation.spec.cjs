@@ -264,3 +264,23 @@ console.log('Temporal and interregion cancellation evidence, cumulative closure 
  for(const token of ['mecExtraFields','mecStorageFields','mecExportClosureCsv','mecInvalidateMapping','mecClosureCsv(report)','r.closure.sumAbsIntervalResidual_J'])assert(source.includes(token));
  console.log('Storage representation switch and stale physical confirmation reset PASS');
 }
+
+
+{
+ const ids=new Map(),el=id=>{if(!ids.has(id))ids.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',innerHTML:''});return ids.get(id)};
+ const raw=input().regions.flatMap(r=>[r.inventory,r.interfaceFlux]).map(s=>({...s,field:{unit:s.unit,dimensions:s.dimensions}}));
+ const desc=s=>({region:s.region,fieldName:'energy',sourcePath:s.sourcePath,column:'Q',patch:'interface',patches:['interface'],functionObject:'source',operation:'sum'});
+ const downloads=[],finish=source.indexOf('if(document.readyState');
+ const ui=new Function('document','series','cases','eaDescriptor','downloadText',source.slice(start,end)+source.slice(source.indexOf('function mecClosureCsv('),finish)+';return {run:mecRun,export:mecExport,setSources:v=>{mecSources=v},describe:mecDescribeSeries,report:()=>mecReport,read:mecReadSelection}')({getElementById:el},raw,[],desc,(...args)=>downloads.push(args));
+ el('mecCase').value='19';el('mecMaxPoints').value='20000';
+ for(const [l,i] of [['A',0],['B',2]]){
+  el('mecRegion'+l).value=raw[i].region;el('mec'+l+'StorageMode').value='total';el('mec'+l+'Inventory').value=String(i);el('mec'+l+'Interface').value=String(i+1);el('mec'+l+'InterfaceSign').value='1'
+ }
+ for(const id of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])el(id).checked=true;
+ ui.setSources(raw.map(ui.describe));ui.run();assert(ui.report()?.valid);assert.equal(el('mecExportClosureCsv').disabled,false);
+ ui.export('closure');assert.equal(downloads.length,1);assert(downloads[0][0].endsWith('interval_closure.csv'));
+ raw[0].y[1]=95;ui.export('json');assert.equal(downloads.length,1);assert.equal(ui.report(),null);assert(el('mecExportJson').disabled);assert(!el('mecConfirmStorage').checked);
+ raw[0].sourcePath='changed.dat';assert.equal(ui.read('mecAInventory'),undefined);
+ ui.setSources(raw.map(ui.describe));for(const id of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])el(id).checked=true;ui.run();assert(ui.report()?.valid);raw.pop();ui.export('csv');assert.equal(downloads.length,1);assert.equal(ui.report(),null);
+ console.log('UI source identity and in-place sample mutation reject stale evidence exports PASS');
+}

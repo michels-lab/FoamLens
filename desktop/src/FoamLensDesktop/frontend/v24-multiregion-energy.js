@@ -293,10 +293,10 @@ function mecClosureCsv(report){
 }
 function mecUi(en,es){try{return typeof flUi==='function'?flUi(en,es):en}catch{return en}}
 function mecEsc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
-let mecSources=[],mecReport=null;
+let mecSources=[],mecReport=null,mecReportBindings=[];
 function mecEl(id){return document.getElementById(id)}
 function mecInvalidate(){
-  mecReport=null;
+  mecReport=null;mecReportBindings=[];
   for(const id of ['mecExportJson','mecExportCsv','mecExportClosureCsv']){const b=mecEl(id);if(b)b.disabled=true}
   const report=mecEl('mecResult');if(report)report.textContent='';
 }
@@ -314,17 +314,31 @@ function mecStorageMode(l){
   for(const field of mecStorageFields){const el=mecEl('mec'+l+field);if(el)el.disabled=!components}
   mecInvalidateMapping()
 }
+function mecDescribeSeries(s){
+  const d=eaDescriptor(s),unit=String(s.field?.unit||'').trim();
+  return{source:s,caseId:mecCaseId(s.caseId),region:d.region||'',field:d.fieldName,sourcePath:d.sourcePath,unit,dimensions:String(s.field?.dimensions||''),
+    derived:s.derived===true,column:String(d.column??''),patch:d.patch||'',patches:Array.isArray(d.patches)?d.patches.map(String):[],
+    functionObject:d.functionObject||'',operation:d.operation||'',t:s.t,y:s.y,kind:mecUnit(unit)?.dimension||null}
+}
+function mecDescriptorKey(s){
+  return JSON.stringify([s.caseId,s.region,s.field,s.sourcePath,s.unit,s.dimensions,s.derived,s.column,s.patch,s.patches,s.functionObject,s.operation,s.kind])
+}
+function mecBinding(s){
+  return {source:s.source,key:mecDescriptorKey(s),times:Array.from(s.t),values:Array.from(s.y)}
+}
+function mecBindingCurrent(binding){
+  if(!Array.isArray(series)||!series.includes(binding.source))return false;
+  const now=mecDescribeSeries(binding.source);
+  return mecDescriptorKey(now)===binding.key&&Array.isArray(now.t)&&Array.isArray(now.y)&&now.t.length===binding.times.length&&now.y.length===binding.values.length&&
+    binding.times.every((v,i)=>Object.is(v,now.t[i]))&&binding.values.every((v,i)=>Object.is(v,now.y[i]))
+}
 function mecSeriesIndex(){
   const selected=mecCaseId(mecEl('mecCase')?.value);
   if(selected===null)return[];
-  return (typeof eaCaseSeries==='function'?eaCaseSeries(selected):[]).map(s=>{
-    const d=eaDescriptor(s),unit=String(s.field?.unit||'').trim();
-    return{source:s,caseId:mecCaseId(s.caseId),region:d.region||'',
-      field:d.fieldName,sourcePath:d.sourcePath,unit,dimensions:String(s.field?.dimensions||''),
-      derived:s.derived===true,column:String(d.column||''),patch:d.patch||'',patches:d.patches||[],
-      functionObject:d.functionObject||'',operation:d.operation||'',t:s.t,y:s.y,kind:mecUnit(unit)?.dimension||null}
-  }).filter(s=>s.caseId!==null&&s.region&&s.sourcePath&&!s.derived&&s.kind&&mecPhysicalPairs(s).length>=2)
+  return (typeof eaCaseSeries==='function'?eaCaseSeries(selected):[]).map(mecDescribeSeries)
+    .filter(s=>s.caseId!==null&&s.region&&s.sourcePath&&!s.derived&&s.kind&&mecPhysicalPairs(s).length>=2)
 }
+
 function mecOptions(rows,kind){
   return'<option value="">'+mecEsc(mecUi('Choose measured source','Elige serie medida'))+'</option>'+
     rows.filter(({item})=>item.kind===kind).map(({index,item})=>
@@ -337,7 +351,10 @@ function mecUpdateSources(force=false){
   // A refresh cannot reuse an old index after a new OpenFOAM import or case switch.
   // If the exact source objects are unchanged, preserve user selections.
   if(!force&&latest.length===mecSources.length&&
-     latest.every((item,i)=>item.source===mecSources[i].source))return;
+     latest.every((item,i)=>item.source===mecSources[i].source&&mecDescriptorKey(item)===mecDescriptorKey(mecSources[i])&&item.t===mecSources[i].t&&item.y===mecSources[i].y)){
+    if(mecReport&&!mecReportBindings.every(mecBindingCurrent))mecInvalidateMapping();
+    return
+  }
   mecInvalidateMapping();mecSources=latest;
   const groups=[...new Set(mecSources.map(s=>s.region))].sort();
   for(const letter of ['A','B']){
@@ -366,7 +383,9 @@ function mecReadSelection(id,optional=false){
   const idx=Number(value);
   if(value===''||!Number.isSafeInteger(idx)||idx<0)return undefined;
   const item=mecSources[idx];if(!item||!(Array.isArray(series)&&series.includes(item.source)))return undefined;
-  return item
+  const now=mecDescribeSeries(item.source);
+  if(mecDescriptorKey(now)!==mecDescriptorKey(item)||now.t!==item.t||now.y!==item.y)return undefined;
+  return now
 }
 function mecRun(){
   mecInvalidate();
@@ -402,6 +421,7 @@ function mecRun(){
   const report=mecEvaluate({caseId,regions:data,attestations,maxPoints:Number(mecEl('mecMaxPoints').value)});
   if(!report.valid){mecEl('mecStatus').textContent=report.reason+(report.missing?.length?' · '+report.missing.join('; '):'');return}
   mecReport=report;
+  mecReportBindings=data.flatMap(r=>[...(r.storageComponents?r.storageComponents.map(c=>c.series):[r.inventory]),r.interfaceFlux,...r.extras.map(e=>e.series)]).map(mecBinding);
   mecEl('mecStatus').textContent=mecUi('Conditional accounting across actual shared physical time: ',
     'Balance condicionado en tiempo físico compartido: ')+report.commonTimeRange.start+'–'+report.commonTimeRange.end+' s';
   const fmt=n=>n===null||!Number.isFinite(n)?'not available':n.toLocaleString(undefined,{maximumSignificantDigits:7});
@@ -431,6 +451,9 @@ function mecDownload(name,body,mime){
 }
 function mecExport(kind){
   if(!mecReport)return;
+  if(mecCaseId(mecEl('mecCase')?.value)!==mecReport.caseId||!mecReportBindings.length||!mecReportBindings.every(mecBindingCurrent)){
+    mecInvalidateMapping();mecEl('mecStatus').textContent=mecUi('Source data or identity changed; reevaluate before exporting.','Cambió la fuente o su identidad; vuelve a evaluar antes de exportar.');return
+  }
   const report=mecReport;
   if(kind==='closure')return mecDownload('FoamLens_multiregion_interval_closure.csv',mecClosureCsv(report),'text/csv');
   if(kind==='json')return mecDownload('FoamLens_multiregion_energy.json',JSON.stringify({...report,exportedAt:new Date().toISOString()},null,2),'application/json');
