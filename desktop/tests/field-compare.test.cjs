@@ -1114,6 +1114,12 @@ test('original Field A/B vector converter refuses null, booleans, gaps and nonfi
   assert.deepStrictEqual(vectors(make([0,0,0]),2),[[0,0,0],[0,0,0]],
     'A measured U=(0,0,0) is valid and must not be omitted');
   assert.deepStrictEqual(vectors(make(['1e-2','-.5','3']),1),[[.01,-.5,3]]);
+  assert.deepStrictEqual(vectors(make(new Float64Array([1,2,3])),1),[[1,2,3]],
+    'Native typed vector components remain supported');
+  assert.strictEqual(vectors({supported:true,kind:'vector',values:['123']},1),null,
+    'A scalar string cannot be treated as a three-component vector');
+  assert.deepStrictEqual(vectors({supported:true,kind:'vector',
+    values:[new Float64Array([4,5,6])]},1),[[4,5,6]]);
   for(const gap of [null,undefined,false,true,'','   ',NaN,Infinity,-Infinity,{},'Infinity','0x20']){
     assert.strictEqual(vectors(make([gap,0,1]),1),null,
       'Missing or non-decimal original vector component cannot become physical 0: '+String(gap));
