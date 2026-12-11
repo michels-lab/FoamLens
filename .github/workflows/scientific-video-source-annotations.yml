@@ -1,0 +1,30 @@
+name: Scientific video original-source annotations and atomic frames
+on:
+  pull_request:
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v14-animation-export.js'
+      - 'desktop/tests/animation-scientific-annotations.test.cjs'
+      - '.github/workflows/scientific-video-source-annotations.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v14-animation-export.js'
+      - 'desktop/tests/animation-scientific-annotations.test.cjs'
+      - '.github/workflows/scientific-video-source-annotations.yml'
+permissions:
+  contents: read
+jobs:
+  original-video:
+    name: Original 3D video axes and scientific frame atomics (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Original scientific frame and native-time regressions
+        run: node --test desktop/tests/animation-scientific-annotations.test.cjs

@@ -854,20 +854,24 @@ test('video format is verified against non-empty actual media and never guessed'
   assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
   assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
-test('video compositing never resets the capture canvas on same-size frames',()=>{
-  const a=animationSource.indexOf('function vaDrawComposite('),b=animationSource.indexOf('function vaMime(',a);
-  const ctx={fillRect(){},fillText(){}};
+test('video compositing never resets the capture canvas on same-size frames',async()=>{
+  // Real async compositor must stage the whole frame before touching captureStream.
+  const a=animationSource.indexOf('function vaVideoAnnotations('),b=animationSource.indexOf('function vaMime(',a);
+  assert(a>=0&&b>a,'Original video compositor unavailable');
+  const ctx={fillRect(){},fillText(){},drawImage(){}};
+  const document={createElement(kind){assert.equal(kind,'canvas');return{width:0,height:0,getContext:()=>ctx}}};
   let w=300,h=150,resets=0;
-  const out={get width(){return w},set width(v){w=v;resets++},get height(){return h},set height(v){h=v;resets++},getContext(){return ctx}};
-  const draw=new Function(animationSource.slice(a,b)+';return vaDrawComposite')();
-  draw(out,1920,1080,[]);assert.equal(resets,2);
-  draw(out,1920,1080,[]);assert.equal(resets,2,'same-size frame must not clear capture buffer by resizing');
-  draw(out,1280,720,[]);assert.equal(resets,4);
+  const out={get width(){return w},set width(v){w=v;resets++},
+    get height(){return h},set height(v){h=v;resets++},getContext:()=>ctx};
+  const draw=new Function('document','vaUi',animationSource.slice(a,b)+';return vaDrawComposite')(document,en=>en);
+  await draw(out,1920,1080,[]);assert.equal(resets,2);
+  await draw(out,1920,1080,[]);assert.equal(resets,2,'same-size frame must not clear capture buffer by resizing');
+  await draw(out,1280,720,[]);assert.equal(resets,4);
 });
 
 
 test('video legend comes from each viewport actual painted source, including delta and visible regions',()=>{
-  const a=animationSource.indexOf('function vaViewLegends('),b=animationSource.indexOf('function vaDrawComposite(',a);
+  const a=animationSource.indexOf('function vaViewLegends('),b=animationSource.indexOf('async function vaDrawComposite(',a);
   const seen=[],d={key:'view2',time:0},state={};
   const palette=[{region:'mold',field:'T',component:'value',unit:'K',time:0,min:300,max:500,palette:'turbo',stops:[[0,[0,0,1]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]}];
   const api=new Function('mePhotoSource','meSameDescriptor','mePhotoLegends',animationSource.slice(a,b)+';return {vaViewLegends,vaDrawGradient,vaLegendEvidence};')(
@@ -881,18 +885,19 @@ test('video legend comes from each viewport actual painted source, including del
   assert(animationSource.includes('paintedLegends:painted[k].legends'));
   assert(!animationSource.includes('function vaPaletteCssStops('));
 });
-test('video composer includes actual per-region scales and rejects unreadable layout without dropping data',()=>{
+test('video composer includes actual per-region scales and rejects unreadable layout without dropping data',async()=>{
   const a=animationSource.indexOf('function vaDrawGradient('),b=animationSource.indexOf('function vaMime(',a);
   const labels=[],stops=[],canvas={width:640,height:480};
   const ctx={fillRect(){},fillText(){},drawImage(){},createLinearGradient(){return{addColorStop:(at,color)=>stops.push(color)}}};
+  const dom={getElementById:()=>canvas,createElement(kind){assert.equal(kind,'canvas');return{width:0,height:0,getContext:()=>ctx}}};
   const out={width:0,height:0,getContext:()=>ctx},legend=(region,palette)=>({region,field:'T',unit:'K',time:0,min:300,max:400,palette,stops:[[0,palette==='turbo'?[0,0,1]:[0,1,0]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]});
   const draw=new Function('document','vaViewLegends','mePhotoLegendText','vaFmt','vaUi',animationSource.slice(a,b)+';return vaDrawComposite;')(
-    {getElementById:()=>canvas},d=>d.legends,(ctx,text)=>labels.push(text),String,en=>en);
+    dom,d=>d.legends,(ctx,text)=>labels.push(text),String,en=>en);
   const d={key:'primary',canvasId:'fvCanvas',caseName:'case',fieldName:'T',time:0,legends:[legend('metal','turbo'),legend('mold','viridis')]};
-  const painted=draw(out,1920,1080,[d]);assert.deepStrictEqual(painted[0].legends.map(l=>l.palette),['turbo','viridis']);
+  const painted=await draw(out,1920,1080,[d]);assert.deepStrictEqual(painted[0].legends.map(l=>l.palette),['turbo','viridis']);
   assert(labels.includes('metal · T · [K]')&&labels.includes('mold · T · [K]'));
   assert(stops.includes('rgb(0,0,255)')&&stops.includes('rgb(0,255,0)'));
-  assert.throws(()=>draw(out,1920,1080,[{...d,legends:Array.from({length:100},()=>legend('metal','turbo'))}]),/Too many visible scales/);
+  await assert.rejects(()=>draw(out,1920,1080,[{...d,legends:Array.from({length:100},()=>legend('metal','turbo'))}]),/Too many visible scales/);
 });
 
 
@@ -3028,7 +3033,7 @@ test('Video time provenance distinguishes original, nearest, interpolated, indep
  const desc=[{key:'view2',canvasId:'fcCanvas'}],identity=()=>({caseId:2,region:'metal',association:'volume'}),plan=api.vaBuildSourcePlan(desc,identity,()=>null,()=>near);
  assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>interp)));
  assert(!api.vaSameSourcePlan(plan,api.vaBuildSourcePlan(desc,identity,()=>null,()=>independent)));
- const e=animationSource.indexOf('function vaLegendEvidence('),f=animationSource.indexOf('function vaDrawComposite(',e);
+ const e=animationSource.indexOf('function vaLegendEvidence('),f=animationSource.indexOf('async function vaDrawComposite(',e);
  const legend=new Function(animationSource.slice(e,f)+';return vaLegendEvidence')();
  const base={region:'metal',time:4,min:300,max:400};assert.equal(legend(base,i,{region:'metal'}).sourceTime,null);assert.equal(legend(base,i,{region:'metal'}).renderedTime,4);assert.equal(legend({...base,region:'mold'},i,{region:'metal'}).sourceTime,4);assert.equal(legend(base,difference).sourceTime,null);
 });
@@ -3129,7 +3134,7 @@ async function testPlannedVideoTimeAndTolerance(){
  assert(label(support).includes('Tolerance match'));assert(label(support).includes('1e-10'));
  assert(label({basis:'difference',operands:{comparison:support}}).includes('B: Tolerance match'));
  assert(label({basis:'difference',operands:{comparison:{basis:'nearest',delta:2}}}).includes('B: Nearest'));
- const legend=new Function(extract('function vaLegendEvidence(','function vaDrawComposite(')+';return vaLegendEvidence')();
+ const legend=new Function(extract('function vaLegendEvidence(','async function vaDrawComposite(')+';return vaLegendEvidence')();
  const receipt=legend({region:'metal',time:4+1e-10},support,{region:'metal'});
  assert.equal(receipt.sourceTime,4+1e-10);assert.equal(receipt.targetTime,4);assert.equal(receipt.timeBasis,'tolerance-match');
  assert(!legend({region:'mold',time:4},support,{region:'metal'}).timeBasis);

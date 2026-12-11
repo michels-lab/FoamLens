@@ -132,33 +132,90 @@ function vaLegendEvidence(legend,support=null,identity=null){
   if(support?.basis==='tolerance-match'&&legend.region===identity?.region){receipt.timeBasis=support.basis;receipt.targetTime=support.targetTime;receipt.delta=support.delta}
   return receipt
 }
-function vaDrawComposite(out,width,height,descriptors,supports=[],plan=[]){
-  if(out.width!==width)out.width=width;if(out.height!==height)out.height=height;const ctx=out.getContext('2d');ctx.fillStyle='#08111c';ctx.fillRect(0,0,width,height);
+// Video annotations are independent of HD photo/Field controls.
+function vaVideoAnnotations(options={scale:true,time:true,axes:false}){
+ return {scale:options?.scale===true,time:options?.time===true,axes:options?.axes===true}
+}
+function vaSelectedAnnotations(){
+ const read=(id,fallback)=>{const e=document.getElementById(id);return e?e.checked===true:fallback};
+ return vaVideoAnnotations({scale:read('fvVideoScale',true),time:read('fvVideoTime',true),axes:read('fvVideoAxes',false)})
+}
+function vaRequireAnnotations(expected){
+ if(JSON.stringify(vaSelectedAnnotations())!==JSON.stringify(expected))
+  throw Error(vaUi('Video annotations changed during recording. No partial file was downloaded.',
+   'Las anotaciones cambiaron durante la grabación. No se descargó un archivo parcial.'))
+}
+// Do not alter the original WebGL frame. Rasterize original camera/mesh axes
+// on a disposable 2D clone and verify the frozen source after asynchronous SVG.
+async function vaVideoCanvasWithAxes(canvas,descriptor){
+ const key=descriptor.key,view=key==='primary'?'A':key==='view2'?'B':key==='difference'?'Δ':
+  /^view([3-9]|[1-9][0-9]+)$/.test(key)?String(key).slice(4):null;
+ if(!view)throw Error('Unknown physical video axis source: '+String(key));
+ const original=mePhotoSource(view);
+ if(!meSameDescriptor(descriptor,original.descriptor))
+  throw Error('Scientific video axes source is no longer current: '+key);
+ const source=meSources().find(x=>x.key===key);
+ if(!source)throw Error('Original video axes source missing: '+key);
+ const verify=meFreezeFigureSources([source]);verify();
+ const dimensions={width:canvas.width,height:canvas.height},
+  layout=mePhotoLayout(dimensions,0,{scale:false,time:false,axes:true}),
+  markup=mePhotoAxesMarkup(key,original.state,dimensions,layout),copy=document.createElement('canvas');
+ copy.width=canvas.width;copy.height=canvas.height;
+ try{
+  const ctx=copy.getContext('2d');if(!ctx)throw Error('Scientific video axes raster unavailable');
+  ctx.drawImage(canvas,0,0);await mePhotoDrawAxes(copy,markup);verify();return copy
+ }catch(e){copy.width=copy.height=1;throw e}
+}
+async function vaDrawComposite(out,width,height,descriptors,supports=[],plan=[],annotations={scale:true,time:true,axes:false},guard=()=>{}){
+  const flags=vaVideoAnnotations(annotations);
+  // One frame is ONE scientific transaction across A/B/C/D/Δ. Recheck the
+  // snapshots of ALL views at commit, not merely each SVG independently:
+  // camera A may change while we await axes for view B.
+  const sourceKeys=new Set(descriptors.map(d=>d.key)),
+   sourceFrames=flags.axes?meSources().filter(s=>sourceKeys.has(s.key)):[];
+  if(flags.axes&&(sourceFrames.length!==descriptors.length||sourceKeys.size!==descriptors.length))
+   throw Error('Original scientific video viewport set changed before XYZ capture');
+  const verifyAll=flags.axes?meFreezeFigureSources(sourceFrames):null;
+  if(verifyAll)verifyAll();
+  // Publish only complete frames: async physical-axis images must never
+  // expose a partially painted canvas to MediaRecorder.captureStream().
+  const stage=document.createElement('canvas');stage.width=width;stage.height=height;
+  const ctx=stage.getContext('2d');if(!ctx){stage.width=stage.height=1;throw Error('Scientific video frame staging failed')}
+  try{ctx.fillStyle='#08111c';ctx.fillRect(0,0,width,height);
   const n=Math.max(1,descriptors.length),cols=n===1?1:2,rows=Math.ceil(n/cols),gap=Math.max(8,Math.round(width*.008)),header=Math.max(42,Math.round(height*.055)),cellW=(width-gap*(cols+1))/cols,cellH=(height-header-gap*(rows+1))/rows;
-  ctx.fillStyle='#f5f7fa';ctx.font='600 '+Math.max(16,Math.round(height*.022))+'px system-ui, sans-serif';ctx.textBaseline='middle';const primaryTime=descriptors.find(d=>d.key==='primary')?.time;ctx.fillText('FoamLens · '+(Number.isFinite(primaryTime)?'t = '+vaFmt(primaryTime)+' s':'3D animation'),gap,header*.52);
+  ctx.fillStyle='#f5f7fa';ctx.font='600 '+Math.max(16,Math.round(height*.022))+'px system-ui, sans-serif';ctx.textBaseline='middle';const primaryTime=descriptors.find(d=>d.key==='primary')?.time;ctx.fillText('FoamLens · '+(flags.time&&Number.isFinite(primaryTime)?'t = '+vaFmt(primaryTime)+' s':'3D animation'),gap,header*.52);
   const painted=[];
-  descriptors.forEach((d,i)=>{
-    const canvas=document.getElementById(d.canvasId);if(!canvas||!canvas.width||!canvas.height)throw Error('Video source canvas unavailable: '+d.key);
-    const legends=vaViewLegends(d),col=i%cols,row=Math.floor(i/cols),x=gap+col*(cellW+gap),y=header+gap+row*(cellH+gap),pad=Math.max(6,Math.round(cellW*.012));
+  for(let i=0;i<descriptors.length;i++){
+    const d=descriptors[i],canvas=document.getElementById(d.canvasId);if(!canvas||!canvas.width||!canvas.height)throw Error('Video source canvas unavailable: '+d.key);
+    const legends=flags.scale?vaViewLegends(d):[],col=i%cols,row=Math.floor(i/cols),x=gap+col*(cellW+gap),y=header+gap+row*(cellH+gap),pad=Math.max(6,Math.round(cellW*.012));
     const font=Math.max(10,Math.round(height*.011)),titleFont=Math.max(12,Math.round(height*.014)),lineH=Math.ceil(font*1.35),legendH=lineH*2+4,labelH=pad*2+titleFont+5+legends.length*legendH;
     const availH=cellH-labelH;if(availH<Math.max(32,cellH*.25))throw Error(vaUi('Too many visible scales for readable video; increase resolution or hide unused regions.','Demasiadas escalas visibles para un video legible; aumenta la resolución u oculta regiones no utilizadas.'));
     ctx.fillStyle='#0d1825';ctx.fillRect(x,y,cellW,cellH);
-    const scale=Math.min(cellW/canvas.width,availH/canvas.height),dw=canvas.width*scale,dh=canvas.height*scale,dx=x+(cellW-dw)/2,dy=y+(availH-dh)/2;ctx.drawImage(canvas,dx,dy,dw,dh);
+    const scale=Math.min(cellW/canvas.width,availH/canvas.height),dw=canvas.width*scale,dh=canvas.height*scale,dx=x+(cellW-dw)/2,dy=y+(availH-dh)/2;const sourceFrame=flags.axes?await vaVideoCanvasWithAxes(canvas,d):canvas;
+    try{ctx.drawImage(sourceFrame,dx,dy,dw,dh)}finally{if(sourceFrame!==canvas)sourceFrame.width=sourceFrame.height=1}
     ctx.fillStyle='rgba(4,10,17,.88)';ctx.fillRect(x,y+availH,cellW,labelH);ctx.fillStyle='#f5f7fa';ctx.font='600 '+titleFont+'px system-ui, sans-serif';ctx.textBaseline='top';ctx.textAlign='left';
-    const support=supports[i],qualifier=support?vaTimeSupportLabel(support):'';
-    const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(Number.isFinite(d.time)?' · t='+String(d.time)+' s':'')+(qualifier?' · '+qualifier:'');
+    const support=supports[i],qualifier=flags.time&&support?vaTimeSupportLabel(support):'';
+    const title=(d.caseName||vaUi('View','Vista'))+' · '+(d.fieldName||'—')+(d.component&&d.component!=='value'?' · '+d.component:'')+(flags.time&&Number.isFinite(d.time)?' · t='+String(d.time)+' s':'')+(qualifier?' · '+qualifier:'');
     mePhotoLegendText(ctx,title,x+pad,y+availH+pad,cellW-2*pad);
     ctx.font='500 '+font+'px system-ui, sans-serif';
     legends.forEach((legend,k)=>{
       const lineY=y+availH+pad+titleFont+5+k*legendH,gw=Math.min(130,cellW*.25),gh=Math.max(6,Math.round(font*.65));
-      const label=[legend.region,legend.field,legend.component&&legend.component!=='value'?legend.component:'',legend.unit?'['+legend.unit+']':'',legend.time!==d.time?'t='+String(legend.time)+' s':''].filter(Boolean).join(' · ');
+      const label=[legend.region,legend.field,legend.component&&legend.component!=='value'?legend.component:'',legend.unit?'['+legend.unit+']':'',flags.time&&legend.time!==d.time?'t='+String(legend.time)+' s':''].filter(Boolean).join(' · ');
       ctx.fillStyle='#cbd5df';mePhotoLegendText(ctx,label,x+pad,lineY,cellW-2*pad);
       vaDrawGradient(ctx,x+pad,lineY+lineH+2,gw,gh,legend);ctx.fillStyle='#cbd5df';
       mePhotoLegendText(ctx,legend.min===legend.max?'= '+String(legend.min):String(legend.min)+' → '+String(legend.max),x+pad+gw+8,lineY+lineH,cellW-2*pad-gw-8)
     });
-    painted.push({key:d.key,legends:legends.map(legend=>vaLegendEvidence(legend,support,plan[i]?.identity))})
-  });
+    painted.push({key:d.key,legends:legends.map(legend=>vaLegendEvidence(legend,support,plan[i]?.identity)),physicalAxes:flags.axes})
+  }
+  if(verifyAll)verifyAll();
+  guard();
+  if(out.width!==width)out.width=width;
+  if(out.height!==height)out.height=height;
+  const destination=out.getContext('2d');
+  if(!destination)throw Error('Scientific video recording canvas unavailable');
+  destination.drawImage(stage,0,0);
   return painted
+  }finally{stage.width=stage.height=1}
 }
 function vaTimeSupportLabel(support){
   if(support.basis==='interpolated')return vaUi('Interpolated','Interpolado')+' ['+support.sourceTimes.join(' → ')+'] s';
@@ -454,17 +511,18 @@ async function vaExport(options={}){
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
   if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.captureStream||typeof MediaRecorder==='undefined'||mime===null){vaSetStatus(vaUi('Video encoding is unavailable in this WebView runtime.','La codificación de video no está disponible en este runtime de WebView.'),true);return}
   if(format!=='auto'&&!mime){vaSetStatus(vaUi('The requested video format is not supported by this encoder. Choose Auto or another format.','El codificador no admite el formato seleccionado. Elige Auto u otro formato.'),true);return}
+  const annotations=vaSelectedAnnotations();
   const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
-    if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
-    composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan);
+    if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaRequireAnnotations(annotations);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
+    composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');await vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
     recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);vaState.phase='recording';await vaDelay(100);
-    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);const painted=vaDrawComposite(composite,width,height,descriptors,supports,plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends})),paintedAtElapsedMs:paintedAt-captureStarted});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
-    await vaDelay(Math.max(80,1000/fps));vaCheckSession(plan);vaState.phase='finalizing';await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
-    const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);const encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan);
+    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes})),paintedAtElapsedMs:paintedAt-captureStarted});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
+    await vaDelay(Math.max(80,1000/fps));vaRequireAnnotations(annotations);vaCheckSession(plan);vaState.phase='finalizing';await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
+    vaRequireAnnotations(annotations);const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);const encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan);
     const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
-    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,sourceFrameCount:physicalFrames.length,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
-    if(options?.download!==false){
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
+    vaRequireAnnotations(annotations);vaCheckSession(plan);if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
     }
@@ -476,8 +534,9 @@ async function vaExport(options={}){
 function vaInstallUi(){
   if(document.getElementById('fvAnimationPanel'))return true;const controls=document.getElementById('fieldViewControls'),status=document.getElementById('fvStatus');if(!controls||!status)return false;const box=document.createElement('details');box.id='fvAnimationPanel';box.className='analysisExt';box.innerHTML='<summary class="analysisExtHead"><strong data-fl-en="Animation / Video" data-fl-es="Animación / Video">Animation / Video</strong><span class="badge">3D</span></summary><div class="extSectionBody">'+
   '<div class="row2"><div class="field"><label data-fl-en="Start time" data-fl-es="Tiempo inicial">Start time</label><select id="fvVideoStart"></select></div><div class="field"><label data-fl-en="End time" data-fl-es="Tiempo final">End time</label><select id="fvVideoEnd"></select></div></div>'+
-  '<div class="row2"><div class="field"><label data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" max="100" step="1" value="1"></div><div class="field"><label>FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
+  '<div class="row2"><div class="field"><label data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" step="1" value="1"></div><div class="field"><label>FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
   '<div class="row2"><div class="field"><label data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field"><label data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4 if supported" data-fl-es="Auto · MP4 si está disponible">Auto · MP4 if supported</option><option value="mp4">MP4</option><option value="webm">WebM</option></select></div></div>'+
+  '<fieldset class="field" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend data-fl-en="Scientific video annotations" data-fl-es="Anotaciones científicas de video">Scientific video annotations</legend><label style="display:flex;gap:8px"><input id="fvVideoScale" type="checkbox" checked><span data-fl-en="Measured color scales" data-fl-es="Escalas de color medidas">Measured color scales</span></label><label style="display:flex;gap:8px"><input id="fvVideoTime" type="checkbox" checked><span data-fl-en="Original simulation time" data-fl-es="Tiempo original de simulación">Original simulation time</span></label><label style="display:flex;gap:8px"><input id="fvVideoAxes" type="checkbox"><span data-fl-en="Physical XYZ axes" data-fl-es="Ejes físicos XYZ">Physical XYZ axes</span></label></fieldset>'+
   '<div class="smallnote" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+
   '<div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaRefreshTimeSelectors();return true
 }
