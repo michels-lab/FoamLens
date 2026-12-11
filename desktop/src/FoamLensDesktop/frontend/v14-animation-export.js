@@ -168,6 +168,15 @@ async function vaVideoCanvasWithAxes(canvas,descriptor){
 }
 async function vaDrawComposite(out,width,height,descriptors,supports=[],plan=[],annotations={scale:true,time:true,axes:false},guard=()=>{}){
   const flags=vaVideoAnnotations(annotations);
+  // One frame is ONE scientific transaction across A/B/C/D/Δ. Recheck the
+  // snapshots of ALL views at commit, not merely each SVG independently:
+  // camera A may change while we await axes for view B.
+  const sourceKeys=new Set(descriptors.map(d=>d.key)),
+   sourceFrames=flags.axes?meSources().filter(s=>sourceKeys.has(s.key)):[];
+  if(flags.axes&&(sourceFrames.length!==descriptors.length||sourceKeys.size!==descriptors.length))
+   throw Error('Original scientific video viewport set changed before XYZ capture');
+  const verifyAll=flags.axes?meFreezeFigureSources(sourceFrames):null;
+  if(verifyAll)verifyAll();
   // Publish only complete frames: async physical-axis images must never
   // expose a partially painted canvas to MediaRecorder.captureStream().
   const stage=document.createElement('canvas');stage.width=width;stage.height=height;
@@ -198,6 +207,7 @@ async function vaDrawComposite(out,width,height,descriptors,supports=[],plan=[],
     });
     painted.push({key:d.key,legends:legends.map(legend=>vaLegendEvidence(legend,support,plan[i]?.identity)),physicalAxes:flags.axes})
   }
+  if(verifyAll)verifyAll();
   guard();
   if(out.width!==width)out.width=width;
   if(out.height!==height)out.height=height;
