@@ -27,7 +27,13 @@ function harness({time=20}={}){
   mePhotoSource:view=>sources[view==='A'?'primary':'view2'],
   meSameDescriptor:(expected,original)=>expected.key===original.key,
   meSources:()=>Object.values(sources),
-  meFreezeFigureSources:()=>()=>{state.verified++;if(state.stale)throw Error('Original physical source changed')},
+  meFreezeFigureSources:selected=>{
+   const captured=selected.map(x=>x.revision||0);
+   return ()=>{state.verified++;
+    if(state.stale||selected.some((x,i)=>(x.revision||0)!==captured[i]))
+     throw Error('Original physical source changed')
+   }
+  },
   mePhotoLayout:dimensions=>({w:dimensions.width,h:dimensions.height}),
   mePhotoAxesMarkup:()=>'<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   mePhotoDrawAxes:async()=>{state.axisRenders++;await new Promise(resolve=>queue.push(resolve))},
@@ -44,7 +50,7 @@ function harness({time=20}={}){
  output.getContext=()=>({...context,drawImage(c){if(c.key.startsWith('staging'))state.published++}});
  const views=[{key:'primary',canvasId:'fvCanvas',caseName:'A',fieldName:'T',time},
    {key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',time}];
- return{nodes,texts,queue,copies,state,api,output,views}
+ return{nodes,texts,queue,copies,state,api,output,views,sources}
 }
 async function flush(){for(let i=0;i<6;i++)await Promise.resolve()}
 
@@ -67,7 +73,7 @@ test('real original-source XYZ for A+B is staged; not one partial frame reaches 
  h.queue.shift()();await flush();assert.equal(h.queue.length,1);assert.equal(h.state.published,0);
  h.queue.shift()();const receipts=await pending;
  assert.equal(h.state.published,1);assert.equal(h.state.axisRenders,2);
- assert.equal(h.state.verified,4);
+ assert.equal(h.state.verified,6);
  assert.deepEqual(receipts.map(x=>x.key),['primary','view2']);
  assert(receipts.every(x=>x.physicalAxes&&x.legends.length===0));
  assert(h.copies.every(x=>x.width===1&&x.height===1),'Offscreen raster memory must be reclaimed');
@@ -82,6 +88,20 @@ test('source changed during asynchronous original-axis rasterization fails close
  h.state.stale=true;h.queue.shift()();
  await assert.rejects(pending,/Original physical source changed/);
  assert.equal(h.state.published,0);
+ assert(h.copies.every(c=>c.width===1&&c.height===1));
+});
+
+test('late change to A while B physical axes are loading invalidates the ENTIRE atomic frame',async()=>{
+ const h=harness(),pending=h.api.vaDrawComposite(h.output,1280,720,h.views,[],[],
+  {scale:false,time:false,axes:true});
+ await flush();assert.equal(h.queue.length,1);
+ h.queue.shift()();await flush();assert.equal(h.queue.length,1);
+ // Original view A has already been rasterized and individually verified;
+ // B is still waiting for async SVG. The shared transaction MUST catch A.
+ h.sources.primary.revision=1;
+ h.queue.shift()();
+ await assert.rejects(pending,/Original physical source changed/);
+ assert.equal(h.state.published,0,'Stale A source must never be published with B');
  assert(h.copies.every(c=>c.width===1&&c.height===1));
 });
 
