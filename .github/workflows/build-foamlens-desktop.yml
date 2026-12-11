@@ -425,6 +425,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/animation-scientific-annotations.test.cjs
 
+      - name: Test original scientific time-frame PNG sequence and local archive
+        shell: pwsh
+        run: node desktop/tests/scientific-frame-sequence.test.cjs
+
       - name: Test temporal alignment and quantitative differences
         shell: pwsh
         run: node desktop/tests/temporal-alignment.test.cjs
