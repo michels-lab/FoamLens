@@ -330,8 +330,17 @@ test('Profile histories reject blank XYZ coordinates and missing physical times'
   assert(Number.isNaN(controls.selection(1).position),'Invalid coordinate must not produce a curve');
   assert(field.includes("if(!Number.isFinite(q.position))throw new Error(fwUi("),
     'Missing spatial coordinate must report an actionable error instead of an empty plot');
-  assert(field.includes('if(!Number.isFinite(t))continue;const pairs=playbackSpatialPairs(rows[i])'),
-    'Profile history time-axis must reject nonfinite time entries before sampling');
+  // Match the actual source behavior, not one obsolete byte-for-byte
+  // formatting of the guard. A raw timestamp is validated before sampling,
+  // and the physical frame list already filters unknown/invalid times.
+  const startBuild=field.indexOf('async function fwBuildProfileHistory(');
+  const endBuild=field.indexOf('async function fwBuildOneFieldHistory(',startBuild);
+  assert(startBuild>=0&&endBuild>startBuild,'Original profile time-history owner missing');
+  const build=field.slice(startBuild,endBuild);
+  assert(/const\s+t\s*=\s*fwPhysicalTime\(rows\[i\]\.profileTime\)/.test(build),
+    'Profile history must obtain its clock from the actual source timestamp');
+  assert(/if\s*\(!Number\.isFinite\(t\)\)\s*continue;\s*const\s+pairs\s*=\s*playbackSpatialPairs\(rows\[i\]\)/.test(build),
+    'Profile history must validate the actual physical clock before spatial sampling');
 });
 
 test('Data field histories reject false OpenFOAM t=0 in Probe, statistics and spatial-profile curves',()=>{
