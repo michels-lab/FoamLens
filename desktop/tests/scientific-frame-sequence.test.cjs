@@ -248,6 +248,79 @@ test('changing original time selection or DPI during frame encoding invalidates 
  opts.fvVideoEnd.value='2';sourceKey='other-physical-case';
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
 });
+
+async function sequenceFailureTrial(mode){
+ const vaState={exporting:false,cancelRequested:false,phase:'idle'},downloads=[],ranges=[],statuses=[];
+ let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
+ const elements={
+  fvVideoStart:{value:'0'},fvVideoEnd:{value:'1'},
+  fvVideoStep:{value:'1'},fvVideoResolution:{value:'1280x720'},
+  fvSequenceDpi:{value:'default'},fvVideoFrames:{disabled:false},
+  fvVideoExport:{disabled:false},fvVideoProvenance:{disabled:false},
+  fvVideoCancel:{disabled:true},fvRegion:{value:'metal'}
+ };
+ const document={
+  getElementById:id=>elements[id]||null,
+  createElement:tag=>{assert.equal(tag,'canvas');return{width:0,height:0}}
+ };
+ const actualSources=[{key:'primary',caseName:'B13',fieldName:'T',identity:{caseId:'B13',region:'metal'}}];
+ const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:'T',time:currentTime}];
+ const api=makeApi({
+  document,window:{FoamLensRegionScene:{state:()=>({})}},vaState,
+  vaUi:x=>x,vaTimes:()=>[0,20],vaTimeSourceKey:()=>sourceName,
+  vaOptionTime:el=>Number(el.value),vaValidateTimeSelectors:()=>{},
+  vaFrameSelection:()=>({start:0,end:1,step:1,total:2,last:1,requestedStart:0,requestedEnd:20}),
+  vaSelectedAnnotations:()=>({scale:true,time:true,axes:false}),
+  vaDescriptorList:descriptors,vaSetStatus:(x,err)=>statuses.push({x,err}),
+  fvStopPlayback:()=>{},fcStopAllIndependentPlayback:()=>{},
+  vaCurrentSourcePlan:()=>actualSources,
+  vaCheckSession:()=>{if(vaState.cancelRequested)throw Error('Original frame sequence cancelled')},
+  vaRequireAnnotations:()=>{},vaPreload:async()=>({primary:{min:0,max:2}}),
+  vaApplyRanges:x=>ranges.push(x),
+  vaLoadPlannedTime:async(time)=>{
+   currentTime=time;
+   if(time===20&&mode==='cancel')vaState.cancelRequested=true;
+   return descriptors()
+  },
+  meSources:()=>actualSources,meFreezeFigureSources:()=>()=>{},
+  vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[]}),
+  vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,targetTime:t}],
+  vaDrawComposite:async(out,w,h)=>{out.width=w;out.height=h;return[{key:'primary',legends:[],physicalAxes:false}]},
+  meEncodeFigurePng:async()=>{
+   encoded++;
+   if(mode==='drift')sourceName='Different-case-after-PNG';
+   return new Blob([png()],{type:'image/png'})
+  },
+  vaSameSourcePlan:()=>true,vaRestoreTimeIndex:()=>0,
+  fvLoadFrame:async()=>{restores++},
+  cgDownloadZip:(name,data)=>downloads.push({name,data})
+ });
+ const result=await api.sqExportFrames({download:true});
+ return{result,vaState,downloads,ranges,statuses,encoded,restores,elements}
+}
+test('cancel at second physical time downloads zero partial ZIPs and restores original Field time',async()=>{
+ const r=await sequenceFailureTrial('cancel');
+ assert.equal(r.result,null);
+ assert.equal(r.downloads.length,0);
+ assert.equal(r.encoded,1,'First PNG should have existed privately before cancellation');
+ assert.equal(r.vaState.exporting,false);assert.equal(r.vaState.phase,'idle');
+ assert.equal(r.vaState.cancelRequested,false);
+ assert.equal(r.elements.fvVideoFrames.disabled,false);
+ assert.equal(r.elements.fvVideoExport.disabled,false);
+ assert.equal(r.elements.fvVideoCancel.disabled,true);
+ assert.equal(r.ranges.at(-1),null);
+ assert.equal(r.restores,1);
+ assert(r.statuses.some(x=>x.err&&/cancelled/.test(x.x)));
+});
+test('input source changed while real PNG encoding aborts before delivery',async()=>{
+ const r=await sequenceFailureTrial('drift');
+ assert.equal(r.result,null);
+ assert.equal(r.downloads.length,0);
+ assert.equal(r.encoded,1);
+ assert.equal(r.vaState.exporting,false);
+ assert.equal(r.ranges.at(-1),null);
+ assert(r.statuses.some(x=>x.err&&/Frame range/.test(x.x)));
+});
 test('physical-time UI is bilingual, shared with the actual video session and cancellation',()=>{
  for(const token of [
   'id=\'fvVideoFrames\'','Export verified PNG frames ZIP',
