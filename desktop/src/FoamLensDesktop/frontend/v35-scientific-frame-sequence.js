@@ -56,11 +56,21 @@ function sqValidateManifest(manifest){
  const viewKeys=manifest.views.map(v=>v.key);
  if(new Set(viewKeys).size!==viewKeys.length||!viewKeys.includes('primary'))
   throw Error('Missing or duplicate original 3D source identities');
+ if(manifest.printDensity!==null){
+  const actual=manifest.printDensity,expected=mePrintDensity(actual?.requestedDpi);
+  if(!expected||actual.pixelsPerMeter!==expected.pixelsPerMeter||
+     actual.unit!==expected.unit||actual.kind!==expected.kind)
+   throw Error('Invalid physical print-density metadata; original field coordinates are unchanged')
+ }
  let lastIndex=-1,lastTime=-Infinity;
  for(const [i,frame] of manifest.frames.entries()){
   if(frame.frameIndex!==i||!Number.isSafeInteger(frame.catalogIndex)||
    frame.catalogIndex<=lastIndex||typeof frame.physicalTime!=='number'||
    !Number.isFinite(frame.physicalTime)||frame.physicalTime<=lastTime||
+   frame.source?.physicalTime!==frame.physicalTime||
+   frame.views?.find(v=>v.key==='primary')?.renderedTime!==frame.physicalTime||
+   frame.views?.find(v=>v.key==='primary')?.sourceTime!==frame.physicalTime||
+   frame.views?.find(v=>v.key==='primary')?.timeSupport?.basis!=='native'||
    frame.image?.file!==sqFile(i)||!Number.isSafeInteger(frame.image.bytes)||
    frame.image.bytes<45||!/^[a-f0-9]{64}$/.test(frame.image.sha256||'')||
    !Array.isArray(frame.views)||frame.views.length!==viewKeys.length||
