@@ -16,6 +16,9 @@ const readZip=new Function('meBundleBudgetBytes','mePngCrcUpdate',
  slice(photo,'function meZipStoredEntries(','async function meDecodePngBlob(')+
  ';return meZipStoredEntries')(128*1024*1024,pngFns.mePngCrcUpdate);
 const digest=bytes=>webcrypto.subtle.digest('SHA-256',bytes);
+const densityApi=new Function(slice(photo,'function mePrintDensity(','function mePrintDensityMarkup(')+
+ ';return {mePrintDensity,meApplyPrintDensity,meVerifyPrintDensity,mePrintDensityLabel}')();
+
 const crc=bytes=>(pngFns.mePngCrcUpdate(0xffffffff,bytes)^0xffffffff)>>>0;
 const u16=(buf,o,n)=>buf.writeUInt16LE(n,o),u32=(buf,o,n)=>buf.writeUInt32LE(n>>>0,o);
 function png(width=2,height=2){
@@ -54,7 +57,11 @@ function makeApi(overrides={}){
  const deps={
   meZipStoredEntries:readZip,meVerifyPngBlob:verifyPng,
   meDecodePngBlob:async()=>{},cgStoreZip:zipStored,cgDownloadZip:()=>{},
-  meBundleBudgetBytes:128*1024*1024,vaPublicIdentity:x=>x,
+  meBundleBudgetBytes:128*1024*1024,
+  mePrintDensity:densityApi.mePrintDensity,
+  meVerifyPrintDensity:densityApi.meVerifyPrintDensity,
+  mePrintDensityLabel:densityApi.mePrintDensityLabel,
+  vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
  return new Function(...Object.keys(deps),core+
   ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
@@ -122,6 +129,37 @@ test('PNG CRC and IHDR cannot be bypassed with freshly hashed forged invalid ima
  entries[0].data=bad;manifest.frames[0].image.sha256=await api.sqHash(bad,digest);
  await assert.rejects(()=>api.sqAssembleArchive(entries,manifest,digest),/PNG chunk CRC mismatch|PNG encoder returned|incomplete/i);
 });
+test('300/600 DPI metadata is exact, verified against actual original PNG pHYs bytes',async()=>{
+ for(const dpi of [300,600]){
+  const {api,entries,manifest}=await specimen();
+  manifest.printDensity=densityApi.mePrintDensity(String(dpi));
+  for(let i=0;i<entries.length;i++){
+   const withDpi=await densityApi.meApplyPrintDensity(new Blob([entries[i].data],{type:'image/png'}),String(dpi));
+   const image=new Uint8Array(await withDpi.arrayBuffer());
+   entries[i].data=image;manifest.frames[i].image.bytes=image.byteLength;
+   manifest.frames[i].image.sha256=await api.sqHash(image,digest)
+  }
+  const result=await api.sqAssembleArchive(entries,manifest,digest);
+  assert.equal(result.audit.frameCount,2);
+  assert.equal(manifest.printDensity.requestedDpi,dpi);
+  // Remove valid pHYs chunk from one PNG, repair PNG SHA and ZIP CRC.
+  // Original scientific print receipt must still reject mismatch.
+  const files=[...readZip(result.zip)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+  const pixels=files[0].data;
+  assert.equal(new DataView(pixels.buffer).getUint32(37),0x70485973);
+  const missing=new Uint8Array(pixels.byteLength-21);
+  missing.set(pixels.subarray(0,33),0);missing.set(pixels.subarray(54),33);
+  files[0].data=missing;
+  const receipt=JSON.parse(new TextDecoder().decode(files.find(x=>x.name==='manifest.json').data));
+  receipt.frames[0].image.bytes=missing.byteLength;
+  receipt.frames[0].image.sha256=await api.sqHash(missing,digest);
+  const changedText=JSON.stringify(receipt)+'\n';
+  files.find(x=>x.name==='manifest.json').data=new TextEncoder().encode(changedText);
+  files.find(x=>x.name==='manifest.json.sha256').data=new TextEncoder().encode(
+   (await api.sqHash(new TextEncoder().encode(changedText),digest))+'  manifest.json\n');
+  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/Missing or duplicate PNG print density/);
+ }
+});
 test('missing or added ZIP entries are rejected before a scientific sequence is offered',async()=>{
  const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
  const original=[...readZip(result.zip)].map(([name,data])=>({name,data}));
@@ -147,7 +185,8 @@ test('physical-time UI is bilingual, shared with the actual video session and ca
   'vaPreload(','vaLoadPlannedTime(','vaTimeSupports(','vaDrawComposite(',
   'vaFrameEvidence(','meFreezeFigureSources(','vaRequireAnnotations(',
   'vaCheckSession(','sqCheckControls(','meEncodeFigurePng(','cgDownloadZip(',
-  'vaState.cancelRequested=false','vaApplyRanges(null)'
+  'vaState.cancelRequested=false','vaApplyRanges(null)',
+  "select.id='fvSequenceDpi'",'mePrintDensityLabel(','meVerifyPrintDensity('
  ])assert(source.includes(token),token);
  assert(source.includes("if(options?.download!==false)"));
 });
