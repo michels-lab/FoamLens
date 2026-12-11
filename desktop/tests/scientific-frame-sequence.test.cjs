@@ -121,7 +121,7 @@ test('archive tampering detected even if new ZIP CRC remains valid',async()=>{
  const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
  let files=[...readZip(result.zip)].map(([name,data])=>({name,data}));
  const json=files.find(x=>x.name==='manifest.json'),modified=JSON.parse(new TextDecoder().decode(json.data));
- modified.frames[0].physicalTime=5;
+ modified.privacy='tampered provenance without changing physical source times';
  json.data=new TextEncoder().encode(JSON.stringify(modified));
  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/SHA-256 mismatch/);
  // Rehash the manipulated manifest, then tamper the actual PNG while leaving
