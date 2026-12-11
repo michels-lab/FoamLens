@@ -21,7 +21,7 @@ async function sqHash(data,digest=bytes=>globalThis.crypto.subtle.digest('SHA-25
  return Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')
 }
 function sqSnapshotControls(){
- const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution'];
+ const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution','fvSequenceDpi'];
  return JSON.stringify([vaTimeSourceKey(),...ids.map(id=>{
   const el=document.getElementById(id);return [id,el?.value??null,
     id==='fvVideoStart'||id==='fvVideoEnd'?vaOptionTime(el):null]
@@ -32,12 +32,12 @@ function sqCheckControls(frozen){
   'Frame range, physical timeline or image size changed; no partial ZIP was downloaded.',
   'Cambió el intervalo, tiempo físico o tamaño; no se descargó un ZIP parcial.'))
 }
-function sqArchiveManifest(selection,width,height,annotations,plan){
+function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='default'){
  return {schema:sqSchema,createdAt:new Date().toISOString(),
   provenance:'actual rendered OpenFOAM views and physical times; NOT a numerical solver validation',
   storage:'original PNG frames, no resampled physical field values',
   privacy:'local absolute case paths and numeric field arrays are not exported',
-  resolution:{width,height},annotations:{...annotations},timeSelection:{
+  resolution:{width,height},printDensity:mePrintDensity(printDpi),annotations:{...annotations},timeSelection:{
    requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,
    step:selection.step,expectedFrames:selection.total},views:plan.map(s=>({
    key:s.key,caseName:sqPublicLabel(s.caseName),fieldName:sqPublicLabel(s.fieldName),
@@ -90,6 +90,7 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
   if((await sqHash(bytes,digest))!==frame.image.sha256)throw Error('Scientific frame SHA-256 mismatch: '+frame.image.file);
   const blob=new Blob([bytes],{type:'image/png'});
   await meVerifyPngBlob(blob,manifest.resolution.width,manifest.resolution.height);
+  meVerifyPrintDensity(bytes,manifest.printDensity);
   await decode(blob,manifest.resolution.width,manifest.resolution.height)
  }
  return {schema:manifest.schema,frameCount:manifest.frames.length,
@@ -140,7 +141,8 @@ async function sqExportFrames(options={}){
   videoButton=document.getElementById('fvVideoExport'),
   reportButton=document.getElementById('fvVideoProvenance'),
   cancelButton=document.getElementById('fvVideoCancel'),
-  originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;
+  originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time,
+  printDpi=document.getElementById('fvSequenceDpi')?.value||'default';
  let plan=null,canvas=null,result=null;
  vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';
  if(button)button.disabled=true;if(videoButton)videoButton.disabled=true;
@@ -160,7 +162,7 @@ async function sqExportFrames(options={}){
   guard();
   const ranges=await vaPreload(selection.start,selection.end,selection.step,times,plan);
   guard();vaApplyRanges(ranges);canvas=document.createElement('canvas');
-  const manifest=sqArchiveManifest(selection,width,height,annotations,plan),entries=[];
+  const manifest=sqArchiveManifest(selection,width,height,annotations,plan,printDpi),entries=[];
   const digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes);
   let encodedBytes=0;
   for(let i=selection.start,frame=0;i<=selection.end;i+=selection.step,frame++){
@@ -175,7 +177,7 @@ async function sqExportFrames(options={}){
    strong();
    const painted=await vaDrawComposite(canvas,width,height,descriptors,support,plan,annotations,strong);
    strong();
-   const png=await meEncodeFigurePng(canvas);
+   const png=await meEncodeFigurePng(canvas,printDpi);
    strong();
    const data=new Uint8Array(await png.arrayBuffer());strong();
    encodedBytes+=data.length;
@@ -207,7 +209,8 @@ async function sqExportFrames(options={}){
    cgDownloadZip(name,result.zip);
   }
   vaSetStatus(vaUi('Verified original physical-time PNG frames','Imágenes PNG de tiempos físicos originales verificadas')+
-   ' · '+result.audit.frameCount+' · '+width+'×'+height+' · SHA-256 / CRC / decode');
+   ' · '+result.audit.frameCount+' · '+width+'×'+height+
+   mePrintDensityLabel(width,height,printDpi)+' · SHA-256 / CRC / decode');
  }catch(error){console.error(error);vaSetStatus(String(error?.message||error),true)}
  finally{
   if(canvas){canvas.width=canvas.height=1}
@@ -233,11 +236,22 @@ function sqInstall(){
  button.setAttribute('data-fl-es','Exportar secuencia PNG verificada (ZIP)');
  button.addEventListener('click',()=>void sqExportFrames());
  video.insertAdjacentElement('afterend',button);
+ const print=document.createElement('label');print.className='smallnote';
+ print.setAttribute('data-fl-en','PNG print density (metadata only)');
+ print.setAttribute('data-fl-es','Densidad de impresión PNG (solo metadatos)');
+ print.textContent=vaUi('PNG print density (metadata only)','Densidad de impresión PNG (solo metadatos)')+' ';
+ const select=document.createElement('select');select.id='fvSequenceDpi';
+ for(const [value,label] of [['default',vaUi('Browser default','Predeterminado')],
+  ['300','300 dpi / ppp'],['600','600 dpi / ppp']]){
+  const option=document.createElement('option');option.value=value;option.textContent=label;
+  select.appendChild(option)
+ }
+ print.appendChild(select);button.insertAdjacentElement('afterend',print);
  const hint=document.createElement('div');hint.className='smallnote';
  hint.textContent=vaUi('PNG sequence: one verified original image per selected physical time. Unlike WebM/MP4, no dropped or repeated source frames; temporary 128 MiB local ZIP budget.',
   'Secuencia PNG: una imagen original verificada por tiempo físico. Sin omitir ni duplicar muestras como puede ocurrir en video; límite temporal local ZIP de 128 MiB.');
  button.parentElement?.insertAdjacentElement('afterend',hint);
- try{flApplyBilingualText(button)}catch{}
+ try{flApplyBilingualText(button);flApplyBilingualText(print)}catch{}
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
