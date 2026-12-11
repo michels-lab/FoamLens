@@ -20,14 +20,16 @@ const densityApi=new Function(slice(photo,'function mePrintDensity(','function m
  ';return {mePrintDensity,meApplyPrintDensity,meVerifyPrintDensity,mePrintDensityLabel}')();
 
 const crc=bytes=>(pngFns.mePngCrcUpdate(0xffffffff,bytes)^0xffffffff)>>>0;
+// ZIP headers are little-endian; PNG IHDR/chunk lengths and CRC are network-order.
 const u16=(buf,o,n)=>buf.writeUInt16LE(n,o),u32=(buf,o,n)=>buf.writeUInt32LE(n>>>0,o);
+const png32=(buf,o,n)=>buf.writeUInt32BE(n>>>0,o);
 function png(width=2,height=2){
  const chunk=(kind,data)=>{
   const type=Buffer.from(kind),buf=Buffer.alloc(12+data.length);
-  u32(buf,0,data.length);type.copy(buf,4);data.copy(buf,8);u32(buf,8+data.length,crc(buf.subarray(4,8+data.length)));
+  png32(buf,0,data.length);type.copy(buf,4);data.copy(buf,8);png32(buf,8+data.length,crc(buf.subarray(4,8+data.length)));
   return buf
  };
- const ihdr=Buffer.alloc(13);u32(ihdr,0,width);u32(ihdr,4,height);ihdr[8]=8;ihdr[9]=6;
+ const ihdr=Buffer.alloc(13);png32(ihdr,0,width);png32(ihdr,4,height);ihdr[8]=8;ihdr[9]=6;
  const rows=[];for(let y=0;y<height;y++){rows.push(Buffer.from([0]));rows.push(Buffer.alloc(width*4,16+y))}
  return new Uint8Array(Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
   chunk('IHDR',ihdr),chunk('IDAT',zlib.deflateSync(Buffer.concat(rows))),chunk('IEND',Buffer.alloc(0))]))
