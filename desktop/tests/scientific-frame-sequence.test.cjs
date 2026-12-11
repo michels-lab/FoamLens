@@ -1,0 +1,153 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+const {webcrypto}=require('node:crypto');
+const directory=path.join(__dirname,'../src/FoamLensDesktop/frontend');
+const source=fs.readFileSync(path.join(directory,'v35-scientific-frame-sequence.js'),'utf8');
+const photo=fs.readFileSync(path.join(directory,'v16-multipanel-export.js'),'utf8');
+assert.doesNotThrow(()=>new Function(source));
+const slice=(s,a,b)=>{const from=s.indexOf(a);assert(from>=0,a);const end=s.indexOf(b,from);assert(end>from,b);return s.slice(from,end)};
+const pngFns=new Function(slice(photo,'const mePngCrcTable=','async function meScientificArchiveEntries')+
+ ';return {mePngCrcUpdate,mePngChunk}')();
+const verifyPng=new Function('mePngChunk','mePngCrcUpdate',
+ slice(photo,'async function meVerifyPngBlob(','function meArchiveEnabled(')+
+ ';return meVerifyPngBlob')(pngFns.mePngChunk,pngFns.mePngCrcUpdate);
+const readZip=new Function('meBundleBudgetBytes','mePngCrcUpdate',
+ slice(photo,'function meZipStoredEntries(','async function meDecodePngBlob(')+
+ ';return meZipStoredEntries')(128*1024*1024,pngFns.mePngCrcUpdate);
+const digest=bytes=>webcrypto.subtle.digest('SHA-256',bytes);
+const crc=bytes=>(pngFns.mePngCrcUpdate(0xffffffff,bytes)^0xffffffff)>>>0;
+const u16=(buf,o,n)=>buf.writeUInt16LE(n,o),u32=(buf,o,n)=>buf.writeUInt32LE(n>>>0,o);
+function png(width=2,height=2){
+ const chunk=(kind,data)=>{
+  const type=Buffer.from(kind),buf=Buffer.alloc(12+data.length);
+  u32(buf,0,data.length);type.copy(buf,4);data.copy(buf,8);u32(buf,8+data.length,crc(buf.subarray(4,8+data.length)));
+  return buf
+ };
+ const ihdr=Buffer.alloc(13);u32(ihdr,0,width);u32(ihdr,4,height);ihdr[8]=8;ihdr[9]=6;
+ const rows=[];for(let y=0;y<height;y++){rows.push(Buffer.from([0]));rows.push(Buffer.alloc(width*4,16+y))}
+ return new Uint8Array(Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
+  chunk('IHDR',ihdr),chunk('IDAT',zlib.deflateSync(Buffer.concat(rows))),chunk('IEND',Buffer.alloc(0))]))
+}
+function zipStored(entries){
+ const parts=[],directory=[];let offset=0;
+ for(const entry of entries){
+  const name=Buffer.from(entry.name,'ascii'),data=Buffer.from(
+   typeof entry.data==='string'?Buffer.from(entry.data):entry.data);
+  const hash=crc(data),local=Buffer.alloc(30),central=Buffer.alloc(46);
+  u32(local,0,0x04034b50);u16(local,4,20);u32(local,14,hash);
+  u32(local,18,data.length);u32(local,22,data.length);u16(local,26,name.length);
+  parts.push(local,name,data);
+  u32(central,0,0x02014b50);u16(central,4,20);u16(central,6,20);
+  u32(central,16,hash);u32(central,20,data.length);u32(central,24,data.length);
+  u16(central,28,name.length);u32(central,42,offset);directory.push(central,name);
+  offset+=local.length+name.length+data.length
+ }
+ const directoryBytes=Buffer.concat(directory),eocd=Buffer.alloc(22);
+ u32(eocd,0,0x06054b50);u16(eocd,8,entries.length);u16(eocd,10,entries.length);
+ u32(eocd,12,directoryBytes.length);u32(eocd,16,offset);
+ return new Uint8Array(Buffer.concat([...parts,directoryBytes,eocd]))
+}
+const core=source.slice(0,source.indexOf('sqInstall();'));
+assert(core.length>10000,'Test exact original module, not a reproduced implementation');
+function makeApi(overrides={}){
+ const deps={
+  meZipStoredEntries:readZip,meVerifyPngBlob:verifyPng,
+  meDecodePngBlob:async()=>{},cgStoreZip:zipStored,cgDownloadZip:()=>{},
+  meBundleBudgetBytes:128*1024*1024,vaPublicIdentity:x=>x,
+  vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
+ return new Function(...Object.keys(deps),core+
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ...Object.values(deps))
+}
+async function specimen(){
+ const api=makeApi();
+ const times=[0,20],pngs=times.map(()=>png()),selected={start:0,end:1,step:1,total:2,requestedStart:0,requestedEnd:20};
+ const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'K',
+  identity:{caseId:1,region:'metal',association:'volume'}}];
+ const manifest=api.sqArchiveManifest(selected,2,2,{scale:true,time:true,axes:false},views),entries=[];
+ for(let i=0;i<times.length;i++){
+  const data=pngs[i],file=api.sqFile(i);
+  entries.push({name:file,data});
+  manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
+   image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
+   views:[{key:'primary',renderedTime:times[i],timeSupport:{basis:'native'}}]})
+ }
+ return {api,entries,manifest}
+}
+test('valid original t=0 and t=20 have distinct exact PNG sample indices and no silent omission',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const result=await api.sqAssembleArchive(entries,manifest,digest);
+ assert.equal(result.audit.frameCount,2);
+ assert.equal(result.audit.originalStart,0);
+ assert.equal(result.audit.originalEnd,20);
+ assert.equal(result.audit.simulationValidated,false);
+ assert.deepEqual([...readZip(result.zip).keys()],[
+  'frames/frame_000001.png','frames/frame_000002.png','manifest.json','manifest.json.sha256']);
+});
+test('invalid physical time is never converted to 0; index/time and original view order are strict',async()=>{
+ const {api,manifest}=await specimen();
+ for(const bad of [null,'',undefined,NaN,Infinity]){
+  const item=structuredClone(manifest);item.frames[0].physicalTime=bad;
+  assert.throws(()=>api.sqValidateManifest(item),/frame time/);
+ }
+ for(const edit of [
+  m=>{m.frames[1].physicalTime=0},
+  m=>{m.frames[1].catalogIndex=0},
+  m=>{m.frames[1].frameIndex=0},
+  m=>{m.frames[0].views[0].key='view2'},
+  m=>{m.frames[0].image.file='../private.png'},
+  m=>{m.views.push({...m.views[0]})}
+ ]){
+  const item=structuredClone(manifest);edit(item);
+  assert.throws(()=>api.sqValidateManifest(item),/original|frame time|source identities/i)
+ }
+});
+test('archive tampering detected even if new ZIP CRC remains valid',async()=>{
+ const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
+ let files=[...readZip(result.zip)].map(([name,data])=>({name,data}));
+ const json=files.find(x=>x.name==='manifest.json'),modified=JSON.parse(new TextDecoder().decode(json.data));
+ modified.frames[0].physicalTime=5;
+ json.data=new TextEncoder().encode(JSON.stringify(modified));
+ await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/SHA-256 mismatch/);
+ // Rehash the manipulated manifest, then tamper the actual PNG while leaving
+ // its declared sha unchanged. CRC is recomputed by the legitimate ZIP writer.
+ files=[...readZip(result.zip)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+ files.find(x=>x.name==='frames/frame_000001.png').data[50]^=0x22;
+ await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/SHA-256 mismatch/);
+});
+test('PNG CRC and IHDR cannot be bypassed with freshly hashed forged invalid image bytes',async()=>{
+ const {api,entries,manifest}=await specimen(),bad=new Uint8Array(entries[0].data);
+ bad[53]^=0x55;
+ entries[0].data=bad;manifest.frames[0].image.sha256=await api.sqHash(bad,digest);
+ await assert.rejects(()=>api.sqAssembleArchive(entries,manifest,digest),/PNG chunk CRC mismatch|PNG encoder returned|incomplete/i);
+});
+test('missing or added ZIP entries are rejected before a scientific sequence is offered',async()=>{
+ const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
+ const original=[...readZip(result.zip)].map(([name,data])=>({name,data}));
+ await assert.rejects(()=>api.sqAuditArchive(zipStored(original.filter(x=>x.name!=='frames/frame_000001.png')),digest),/missing|Unexpected/i);
+ await assert.rejects(()=>api.sqAuditArchive(zipStored([...original,{name:'frames/extra.png',data:png()}]),digest),/Unexpected or missing/i);
+});
+test('staged PNG image budget rejects excess before writer and does not silently truncate',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const small=makeApi({meBundleBudgetBytes:200,cgStoreZip:()=>{throw Error('ZIP WRITER SHOULD NOT RUN')}});
+ await assert.rejects(()=>small.sqAssembleArchive(entries,manifest,digest),/128 MiB ZIP memory budget/);
+ assert.throws(()=>api.sqFile(-1),/Invalid scientific frame index/);
+});
+test('case names cannot put private paths or URL IDs in image sequence receipts',async()=>{
+ const {api}=await specimen();
+ for(const text of ['C:\\Users\\private','/home/private','https://cloud/private','a\nb'])
+  assert.equal(api.sqPublicLabel(text),null);
+ assert.equal(api.sqPublicLabel('QuickCup-B13'),'QuickCup-B13');
+});
+test('physical-time UI is bilingual, shared with the actual video session and cancellation',()=>{
+ for(const token of [
+  'id=\'fvVideoFrames\'','Export verified PNG frames ZIP',
+  'Exportar secuencia PNG verificada (ZIP)','sqExportFrames',
+  'vaPreload(','vaLoadPlannedTime(','vaTimeSupports(','vaDrawComposite(',
+  'vaFrameEvidence(','meFreezeFigureSources(','vaRequireAnnotations(',
+  'vaCheckSession(','sqCheckControls(','meEncodeFigurePng(','cgDownloadZip(',
+  'vaState.cancelRequested=false','vaApplyRanges(null)'
+ ])assert(source.includes(token),token);
+ assert(source.includes("if(options?.download!==false)"));
+});
