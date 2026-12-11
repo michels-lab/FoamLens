@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 614,
-  "classified_files_total": 610,
+  "tracked_files_total": 616,
+  "classified_files_total": 612,
   "docs_content_inspected": 173,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -17,19 +17,19 @@
     "installer_metadata": 1,
     "license": 1,
     "source": 166,
-    "test": 159,
+    "test": 160,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 69
+    "workflow": 70
   },
   "finding_counts": {
     "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "6cf46225924998043e75e18f4d2498813bc7b800f5b636c1882326da01e2df5e",
-  "evidence_fingerprint": "3f605d93d937278f079b686d4065d30a4f137a29930052146d6a134d7eb9c1f0",
+  "inventory_fingerprint": "0130ba374a1464d90afb16f40eeb4193d17306c6bde1aac4361ccfbac6c95046",
+  "evidence_fingerprint": "c933aa3d8ee768e934e18067e2c55f578fa936d829e58604e01aa451ef60e99a",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -78,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "d0897f77e36c2bd197c78c583d1dfc46ff004489"
+      "blob": "ef7c0b7212d4cfdba832e5fb2b7a7e8e3ceb0cd1"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -543,6 +543,13 @@
       "blob": "ad697f28c1a656d9b206fc3c19881968aa0f9abc"
     },
     {
+      "path": ".github/workflows/scientific-video-source-annotations.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "b2ea09dc607419f93a0a6520c9a6028edca89431"
+    },
+    {
       "path": ".github/workflows/timeseries-source-fast.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
@@ -610,7 +617,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "72926f050de164dad76dc12291b34a9f44af5a1c"
+      "blob": "016228497fb1cf67b1747693758cc0b3d20fd3d5"
     },
     {
       "path": ".michelslab/project.yml",
@@ -953,7 +960,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "224e070a406ab38417158e92fcc6754e5c14cd98"
+      "blob": "c1cc79bd6848bd0911fea3a4be09298df5029a90"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1341,6 +1348,13 @@
       "blob": "afb21d5f978a11fcf5975cab2801ac73e03c1d6f"
     },
     {
+      "path": "desktop/tests/animation-scientific-annotations.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "b0d15164b43c887a7481066b7b772d9e5d84d674"
+    },
+    {
       "path": "desktop/tests/auto-update.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
@@ -1688,7 +1702,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ab00773c2b4a2877fe7d7660c88941ea8a47db70"
+      "blob": "ff816c9c7d09fe0a0600e02052c121bba4e45c1c"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -2388,7 +2402,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d1a6782eb47f38f5cef6a4efb11deaab70c0a32a"
+      "blob": "2a4b18cb58c2b7f50ac01b2dd787f19491ebcbdc"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3228,7 +3242,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "bdba9227e728b828472281792a78d4e6f36a96ca"
+      "blob": "59bfdac18d9e19a987e13d7ae0d4f14fc62a790f"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4304,11 +4318,11 @@
   ],
   "findings": [
     {
-      "id": "a48c1d2163d803b0",
+      "id": "b2530d5f93f60fb1",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/timeseries-source-fast.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/scientific-video-source-annotations.yml, .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs, desktop/tests/field-view.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
