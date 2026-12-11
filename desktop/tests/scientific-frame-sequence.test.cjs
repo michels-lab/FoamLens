@@ -190,6 +190,62 @@ test('case names cannot put private paths or URL IDs in image sequence receipts'
   assert.equal(api.sqPublicLabel(text),null);
  assert.equal(api.sqPublicLabel('QuickCup-B13'),'QuickCup-B13');
 });
+
+test('live English/Spanish changes cannot remove the scientific DPI selector or its options',()=>{
+ class Node{
+  constructor(tag){this.tag=tag;this.children=[];this.attributes={};this._text='';this.parentElement=null;this.id=''}
+  setAttribute(k,v){this.attributes[k]=String(v)}
+  set textContent(v){this._text=String(v);this.children=[]}
+  get textContent(){return this._text}
+  appendChild(child){child.parentElement=this;this.children.push(child);return child}
+  insertAdjacentElement(position,child){
+   const p=this.parentElement;assert(p,'Must insert into a real parent');
+   const i=p.children.indexOf(this);p.children.splice(position==='afterend'?i+1:i,0,child);child.parentElement=p
+  }
+  addEventListener(){}
+ }
+ const root=new Node('div'),actions=new Node('div'),video=new Node('button');
+ video.id='fvVideoExport';root.appendChild(actions);actions.appendChild(video);
+ const walk=(node,id)=>node.id===id?node:node.children.map(x=>walk(x,id)).find(Boolean)||null;
+ const document={createElement:tag=>new Node(tag),getElementById:id=>walk(root,id)};
+ let translation='data-fl-en';
+ const translated=node=>{
+  if(node.attributes[translation])node.textContent=node.attributes[translation];
+  for(const child of [...node.children])translated(child)
+ };
+ const begin=source.indexOf('function sqInstall(){'),end=source.indexOf('\nsqInstall();',begin);
+ assert(begin>=0&&end>begin);
+ const install=new Function('document','vaUi','flApplyBilingualText','requestAnimationFrame',
+  source.slice(begin,end)+';return sqInstall')(document,en=>en,translated,()=>{throw Error('Video control must exist')});
+ install();
+ const select=walk(root,'fvSequenceDpi'),button=walk(root,'fvVideoFrames');
+ assert(select);assert(button);assert.equal(select.children.length,3);
+ translation='data-fl-es';translated(root);
+ assert.equal(walk(root,'fvSequenceDpi'),select,'Changing language must not remove the select');
+ assert.equal(select.children[0].textContent,'Predeterminado');
+ const label=select.parentElement.children.find(x=>x.tag==='span');
+ assert.equal(label.textContent,'Densidad de impresión PNG (solo metadatos)');
+ translated(root);install();
+ assert.equal(walk(root,'fvSequenceDpi'),select,'Repeated translation/install must preserve current selection');
+ assert.equal(root.children[0].children.filter(x=>x.id==='fvVideoFrames').length,1);
+});
+test('changing original time selection or DPI during frame encoding invalidates the frozen job',()=>{
+ const opts={
+  fvVideoStart:{value:'0'},fvVideoEnd:{value:'2'},
+  fvVideoStep:{value:'1'},fvVideoResolution:{value:'1920x1080'},
+  fvSequenceDpi:{value:'300'}
+ };
+ let sourceKey='B13-metal-T';
+ const api=makeApi({document:{getElementById:id=>opts[id]||null},
+  vaTimeSourceKey:()=>sourceKey,vaOptionTime:el=>Number(el?.value)});
+ const snapshot=api.sqSnapshotControls();api.sqCheckControls(snapshot);
+ opts.fvSequenceDpi.value='600';
+ assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
+ opts.fvSequenceDpi.value='300';opts.fvVideoEnd.value='1';
+ assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
+ opts.fvVideoEnd.value='2';sourceKey='other-physical-case';
+ assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
+});
 test('physical-time UI is bilingual, shared with the actual video session and cancellation',()=>{
  for(const token of [
   'id=\'fvVideoFrames\'','Export verified PNG frames ZIP',
