@@ -78,7 +78,9 @@ async function specimen(){
   entries.push({name:file,data});
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
-   views:[{key:'primary',renderedTime:times[i],timeSupport:{basis:'native'}}]})
+   source:{physicalTime:times[i],caseId:'B13',regions:[]},
+   views:[{key:'primary',renderedTime:times[i],sourceTime:times[i],
+     timeSupport:{basis:'native',sourceTime:times[i]}}]})
  }
  return {api,entries,manifest}
 }
@@ -103,6 +105,9 @@ test('invalid physical time is never converted to 0; index/time and original vie
   m=>{m.frames[1].catalogIndex=0},
   m=>{m.frames[1].frameIndex=0},
   m=>{m.frames[0].views[0].key='view2'},
+  m=>{m.frames[0].views[0].sourceTime=2},
+  m=>{m.frames[0].views[0].timeSupport.basis='interpolated'},
+  m=>{m.frames[0].source.physicalTime=10},
   m=>{m.frames[0].image.file='../private.png'},
   m=>{m.views.push({...m.views[0]})}
  ]){
@@ -159,6 +164,13 @@ test('300/600 DPI metadata is exact, verified against actual original PNG pHYs b
    (await api.sqHash(new TextEncoder().encode(changedText),digest))+'  manifest.json\n');
   await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/Missing or duplicate PNG print density/);
  }
+});
+test('print density is metadata, never an invented physical length scale',async()=>{
+ const {api,manifest}=await specimen();
+ manifest.printDensity={requestedDpi:600,pixelsPerMeter:1,unit:'meter',kind:'print-density-not-physical-scale'};
+ assert.throws(()=>api.sqValidateManifest(manifest),/print-density metadata/);
+ manifest.printDensity={requestedDpi:600,pixelsPerMeter:23622,unit:'mm',kind:'print-density-not-physical-scale'};
+ assert.throws(()=>api.sqValidateManifest(manifest),/print-density metadata/);
 });
 test('missing or added ZIP entries are rejected before a scientific sequence is offered',async()=>{
  const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
