@@ -790,6 +790,10 @@ async function testScientificPreviewOriginal(){
  }
  const ok=make();await ok.preview();
  assert.equal(ok.nodes.mePhotoPreviewImage.src,'blob:preview');
+ assert.equal(ok.nodes.mePhotoPreviewImage.hidden,true);
+ ok.nodes.mePhotoPreviewImage.naturalWidth=960;
+ ok.nodes.mePhotoPreviewImage.naturalHeight=640;
+ ok.nodes.mePhotoPreviewImage.onload();
  assert.equal(ok.nodes.mePhotoPreviewImage.hidden,false);
  assert.match(ok.nodes.mePhotoPreviewStatus.textContent,/960 × 640/);
  assert.match(ok.nodes.mePhotoPreviewStatus.textContent,/3840 × 2560/);
@@ -807,6 +811,18 @@ async function testScientificPreviewOriginal(){
  const bad=make({drift:true});await bad.preview();
  assert(!bad.events.includes('created'),'Changed original CFD source must never be displayed');
  assert.match(bad.nodes.mePhotoPreviewStatus.textContent,/physical source changed/);
+ const mismatch=make();await mismatch.preview();
+ mismatch.nodes.mePhotoPreviewImage.naturalWidth=11;
+ mismatch.nodes.mePhotoPreviewImage.naturalHeight=640;
+ mismatch.nodes.mePhotoPreviewImage.onload();
+ assert.equal(mismatch.nodes.mePhotoPreviewImage.hidden,true);
+ assert(mismatch.events.includes('revoked:blob:preview'));
+ assert.match(mismatch.nodes.mePhotoPreviewStatus.textContent,/Decoded preview pixels/);
+ const imageFail=make();await imageFail.preview();
+ imageFail.nodes.mePhotoPreviewImage.onerror();
+ assert.equal(imageFail.nodes.mePhotoPreviewImage.hidden,true);
+ assert(imageFail.events.includes('revoked:blob:preview'));
+ assert.match(imageFail.nodes.mePhotoPreviewStatus.textContent,/could not be displayed/);
  const open=multipanel.indexOf('function meOpenPhoto('),next=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */',open);
  assert(multipanel.slice(open,next).includes('mePhotoInvalidatePreview();mePhotoView=view'));
  assert(multipanel.includes("dialog.addEventListener('close',mePhotoInvalidatePreview)"));
