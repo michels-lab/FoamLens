@@ -247,21 +247,27 @@ function sqInstall(){
  button.addEventListener('click',()=>void sqExportFrames());
  video.insertAdjacentElement('afterend',button);
  const print=document.createElement('label');print.className='smallnote';
- print.setAttribute('data-fl-en','PNG print density (metadata only)');
- print.setAttribute('data-fl-es','Densidad de impresión PNG (solo metadatos)');
- print.textContent=vaUi('PNG print density (metadata only)','Densidad de impresión PNG (solo metadatos)')+' ';
+ const printTitle=document.createElement('span');
+ printTitle.setAttribute('data-fl-en','PNG print density (metadata only)');
+ printTitle.setAttribute('data-fl-es','Densidad de impresión PNG (solo metadatos)');
+ printTitle.textContent=vaUi('PNG print density (metadata only)','Densidad de impresión PNG (solo metadatos)');
+ print.appendChild(printTitle);
  const select=document.createElement('select');select.id='fvSequenceDpi';
- for(const [value,label] of [['default',vaUi('Browser default','Predeterminado')],
-  ['300','300 dpi / ppp'],['600','600 dpi / ppp']]){
-  const option=document.createElement('option');option.value=value;option.textContent=label;
-  select.appendChild(option)
+ for(const [value,labelEn,labelEs] of [
+  ['default','Browser default','Predeterminado'],['300','300 dpi / ppp','300 dpi / ppp'],
+  ['600','600 dpi / ppp','600 dpi / ppp']]){
+  const option=document.createElement('option');option.value=value;
+  option.setAttribute('data-fl-en',labelEn);option.setAttribute('data-fl-es',labelEs);
+  option.textContent=vaUi(labelEn,labelEs);select.appendChild(option)
  }
  print.appendChild(select);button.insertAdjacentElement('afterend',print);
  const hint=document.createElement('div');hint.className='smallnote';
- hint.textContent=vaUi('PNG sequence: one verified original image per selected physical time. Unlike WebM/MP4, no dropped or repeated source frames; temporary 128 MiB local ZIP budget.',
-  'Secuencia PNG: una imagen original verificada por tiempo físico. Sin omitir ni duplicar muestras como puede ocurrir en video; límite temporal local ZIP de 128 MiB.');
+ const hintEn='PNG sequence: one verified original image per selected physical time. Unlike WebM/MP4, no dropped or repeated source frames; temporary 128 MiB local ZIP budget.';
+ const hintEs='Secuencia PNG: una imagen original verificada por tiempo físico. Sin omitir ni duplicar muestras como puede ocurrir en video; límite temporal local ZIP de 128 MiB.';
+ hint.setAttribute('data-fl-en',hintEn);hint.setAttribute('data-fl-es',hintEs);
+ hint.textContent=vaUi(hintEn,hintEs);
  button.parentElement?.insertAdjacentElement('afterend',hint);
- try{flApplyBilingualText(button);flApplyBilingualText(print)}catch{}
+ try{flApplyBilingualText(button);flApplyBilingualText(print);flApplyBilingualText(hint)}catch{}
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
