@@ -105,8 +105,9 @@ async function sqAssembleArchive(entries,manifest,digest){
  if(entries.length!==manifest.frames.length||entries.some((entry,i)=>entry.name!==sqFile(i)))
   throw Error('Scientific frame ZIP payload count or order changed');
  let bytes=jsonBytes.byteLength+sidecar.length;
- for(const entry of entries){
-  if(!(entry.data instanceof Uint8Array)||entry.data.length!==manifest.frames[entries.indexOf(entry)]?.image.bytes)
+ for(let i=0;i<entries.length;i++){
+  const entry=entries[i];
+  if(!(entry.data instanceof Uint8Array)||entry.data.length!==manifest.frames[i].image.bytes)
    throw Error('Invalid original encoded PNG sequence entry');
   bytes+=entry.data.length
  }
