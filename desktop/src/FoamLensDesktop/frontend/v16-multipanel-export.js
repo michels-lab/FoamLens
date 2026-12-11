@@ -245,7 +245,7 @@ function mePhotoInvalidatePreview(){
  mePhotoPreviewSeq++;
  if(mePhotoPreviewUrl){URL.revokeObjectURL(mePhotoPreviewUrl);mePhotoPreviewUrl=null}
  const image=document.getElementById('mePhotoPreviewImage');
- if(image){image.removeAttribute('src');image.hidden=true}
+ if(image){image.onload=null;image.onerror=null;image.removeAttribute('src');image.hidden=true}
  const caption=document.getElementById('mePhotoPreviewStatus');
  if(caption)caption.textContent=''
 }
@@ -274,12 +274,33 @@ async function mePreviewPhoto(){
   capture.verify();
   const url=URL.createObjectURL(capture.blob);
   if(seq!==mePhotoPreviewSeq||!dialog.open){URL.revokeObjectURL(url);return}
-  mePhotoPreviewUrl=url;image.src=url;image.hidden=false;
-  caption.textContent=meUi('Preview ','Vista previa ')+capture.size.width+' × '+capture.size.height+
+  mePhotoPreviewUrl=url;image.hidden=true;
+  const readyText=meUi('Preview ','Vista previa ')+capture.size.width+' × '+capture.size.height+
     ' px · '+meUi('Final PNG rerenders at ','El PNG final se renderiza de nuevo a ')+
     target.width+' × '+target.height+' px. '+meUi(
     'This is a captured original frame, not a live view.',
     'Es una captura del frame original, no una vista en vivo.');
+  image.onload=()=>{
+   if(seq!==mePhotoPreviewSeq||!dialog.open)return;
+   try{
+    if(inputs!==mePhotoPreviewInputs()||view!==mePhotoView)
+      throw Error(meUi('Preview settings changed; capture again','Cambió la configuración; vuelve a capturar'));
+    capture.verify();
+    if(image.naturalWidth!==capture.size.width||image.naturalHeight!==capture.size.height)
+      throw Error(meUi('Decoded preview pixels do not match the original PNG',
+        'Los píxeles decodificados no coinciden con el PNG original'));
+    image.hidden=false;caption.textContent=readyText;
+   }catch(e){mePhotoInvalidatePreview();caption.textContent=String(e?.message||e)}
+  };
+  image.onerror=()=>{
+   if(seq!==mePhotoPreviewSeq)return;
+   mePhotoInvalidatePreview();
+   caption.textContent=meUi('PNG preview could not be displayed; retry capture',
+     'No se pudo mostrar el PNG; reintenta la captura')
+  };
+  caption.textContent=meUi('Decoding verified PNG preview…',
+    'Decodificando PNG verificado de vista previa…');
+  image.src=url;
  }catch(e){if(seq===mePhotoPreviewSeq)caption.textContent=String(e?.message||e)}
  finally{mePhotoBusy=false;button.disabled=false;mePhotoRefresh()}
 }
