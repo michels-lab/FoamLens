@@ -1,0 +1,126 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+const video=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-animation-export.js'),'utf8');
+assert.doesNotThrow(()=>new Function(video),'The original shipped video script must parse');
+const own=video.slice(0,video.indexOf('function vaInstallUi()'));
+assert(own.length>40000,'Must exercise the actual shipped video source, not a hand copied implementation');
+
+function harness({time=20}={}){
+ const nodes={},texts=[],queue=[],copies=[];
+ const state={published:0,legendCalls:0,verified:0,stale:false,axisRenders:0};
+ const context={fillRect(){},drawImage(){},fillText(s){texts.push(String(s))},
+   createLinearGradient(){return{addColorStop(){}}}};
+ const canvas=(key,w=640,h=480)=>({key,width:w,height:h,getContext(){return context}});
+ nodes.fvCanvas=canvas('source-A');nodes.fcCanvas=canvas('source-B');
+ nodes.fvVideoScale={checked:true};nodes.fvVideoTime={checked:true};nodes.fvVideoAxes={checked:false};
+ const sources={primary:{key:'primary',descriptor:{key:'primary'},state:{}},
+  view2:{key:'view2',descriptor:{key:'view2'},state:{}}};
+ const deps={
+  document:{getElementById:id=>nodes[id]||null,createElement(tag){
+   assert.equal(tag,'canvas');const c=canvas('staging-'+(copies.length+1));copies.push(c);return c
+  }},
+  window:{},flUi:s=>s,
+  mePhotoSource:view=>sources[view==='A'?'primary':'view2'],
+  meSameDescriptor:(expected,original)=>expected.key===original.key,
+  meSources:()=>Object.values(sources),
+  meFreezeFigureSources:()=>()=>{state.verified++;if(state.stale)throw Error('Original physical source changed')},
+  mePhotoLayout:dimensions=>({w:dimensions.width,h:dimensions.height}),
+  mePhotoAxesMarkup:()=>'<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+  mePhotoDrawAxes:async()=>{state.axisRenders++;await new Promise(resolve=>queue.push(resolve))},
+  mePhotoLegendText:(ctx,s)=>ctx.fillText(s),
+  mePhotoLegends:()=>{state.legendCalls++;return [{
+   region:'metal',field:'T',component:'value',unit:'K',time:20,
+   min:0,max:10,palette:'viridis',stops:[[0,[0,0,0]],[1,[1,1,1]]]
+  }]}
+ };
+ const api=new Function(...Object.keys(deps),
+  own+';return {vaDrawComposite,vaSelectedAnnotations,vaRequireAnnotations,vaFrameSelection}')(
+  ...Object.values(deps));
+ const output=canvas('recording',0,0);
+ output.getContext=()=>({...context,drawImage(c){if(c.key.startsWith('staging'))state.published++}});
+ const views=[{key:'primary',canvasId:'fvCanvas',caseName:'A',fieldName:'T',time},
+   {key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',time}];
+ return{nodes,texts,queue,copies,state,api,output,views}
+}
+async function flush(){for(let i=0;i<6;i++)await Promise.resolve()}
+
+test('source-owned controls include measured scales, physical time and XYZ independently',()=>{
+ const h=harness(),opts=h.api.vaSelectedAnnotations();
+ assert.deepEqual(opts,{scale:true,time:true,axes:false});
+ h.nodes.fvVideoScale.checked=false;h.nodes.fvVideoTime.checked=false;h.nodes.fvVideoAxes.checked=true;
+ assert.deepEqual(h.api.vaSelectedAnnotations(),{scale:false,time:false,axes:true});
+ assert.throws(()=>h.api.vaRequireAnnotations(opts),/annotations changed/);
+ assert.match(video,/id="fvVideoScale"/);
+ assert.match(video,/id="fvVideoTime"/);
+ assert.match(video,/id="fvVideoAxes"/);
+ assert.match(video,/Anotaciones científicas de video/);
+});
+
+test('real original-source XYZ for A+B is staged; not one partial frame reaches recorder',async()=>{
+ const h=harness(),pending=h.api.vaDrawComposite(h.output,1280,720,h.views,[],[],
+  {scale:false,time:false,axes:true});
+ await flush();assert.equal(h.queue.length,1);assert.equal(h.state.published,0);
+ h.queue.shift()();await flush();assert.equal(h.queue.length,1);assert.equal(h.state.published,0);
+ h.queue.shift()();const receipts=await pending;
+ assert.equal(h.state.published,1);assert.equal(h.state.axisRenders,2);
+ assert.equal(h.state.verified,4);
+ assert.deepEqual(receipts.map(x=>x.key),['primary','view2']);
+ assert(receipts.every(x=>x.physicalAxes&&x.legends.length===0));
+ assert(h.copies.every(x=>x.width===1&&x.height===1),'Offscreen raster memory must be reclaimed');
+ assert(!h.texts.some(x=>/t\s*=/i.test(x)),'Disabled physical-time overlays must be absent');
+ assert.equal(h.state.legendCalls,0,'Disabled measured scales must not read fabricated visual ranges');
+});
+
+test('source changed during asynchronous original-axis rasterization fails closed',async()=>{
+ const h=harness(),pending=h.api.vaDrawComposite(h.output,1280,720,h.views,[],[],
+  {scale:false,time:false,axes:true});
+ await flush();assert.equal(h.queue.length,1);
+ h.state.stale=true;h.queue.shift()();
+ await assert.rejects(pending,/Original physical source changed/);
+ assert.equal(h.state.published,0);
+ assert(h.copies.every(c=>c.width===1&&c.height===1));
+});
+
+test('annotation changed during encode staging cannot publish a mixed scientific frame',async()=>{
+ const h=harness(),options=h.api.vaSelectedAnnotations();
+ const pending=h.api.vaDrawComposite(h.output,1280,720,h.views,[],[],
+  {scale:false,time:false,axes:true},()=>h.api.vaRequireAnnotations(options));
+ await flush();h.nodes.fvVideoScale.checked=false;
+ h.queue.shift()();await flush();h.queue.shift()();
+ await assert.rejects(pending,/annotations changed/);
+ assert.equal(h.state.published,0);
+ assert(h.copies.every(c=>c.width===1&&c.height===1));
+});
+
+test('legacy defaults retain measured scale + exact physical time; absent time is not fabricated as zero',async()=>{
+ const h=harness(),receipt=await h.api.vaDrawComposite(h.output,1280,720,h.views,[],[],
+  {scale:true,time:true,axes:false});
+ assert.equal(h.state.published,1);assert.equal(h.state.legendCalls,2);
+ assert(receipt.every(x=>x.physicalAxes===false&&x.legends.length===1));
+ assert(h.texts.some(x=>x.includes('t = 20 s')));
+ const missing=harness({time:null});
+ await missing.api.vaDrawComposite(missing.output,1280,720,missing.views,[],[],
+  {scale:false,time:true,axes:false});
+ assert(!missing.texts.some(x=>/t\s*=\s*0/i.test(x)),'Missing time must never turn into t=0 s');
+});
+
+test('no arbitrary limit of 100 frame steps; 120002 original timestamps retain exact index',()=>{
+ assert(!video.includes('id="fvVideoStep" type="number" min="1" max="100"'));
+ const h=harness(),times=Array.from({length:120002},(_,i)=>i);
+ const p=h.api.vaFrameSelection(times,0,120001,120001);
+ assert.equal(p.total,2);assert.equal(p.lastTime,120001);
+ assert.throws(()=>h.api.vaFrameSelection(times,0,100,0),/Invalid video time interval/);
+});
+
+test('source options and native PNG/image checks remain separate',()=>{
+ assert(video.includes('const annotations=vaSelectedAnnotations()'));
+ assert(video.includes('await vaDrawComposite(composite,width,height'));
+ assert(video.includes('vaRequireAnnotations(annotations)'));
+ assert(video.includes('physicalAxes:painted[k].physicalAxes'));
+ assert(video.includes('requestedFps:fps,annotations,sourceFrameCount'));
+ assert(video.includes("if(options?.download!==false)"));
+});
