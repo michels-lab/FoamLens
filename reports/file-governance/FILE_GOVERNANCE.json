@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 609,
-  "classified_files_total": 605,
+  "tracked_files_total": 614,
+  "classified_files_total": 610,
   "docs_content_inspected": 173,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -17,7 +17,7 @@
     "installer_metadata": 1,
     "license": 1,
     "source": 166,
-    "test": 154,
+    "test": 159,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "77b32e336326267e57786de425c53ec55e467c3c9310ba8bca28df32af286a03",
-  "evidence_fingerprint": "918cfb12bc8b0a19d2acc7953403f32d4e1eb936017d2620594352a46add5c7e",
+  "inventory_fingerprint": "6cf46225924998043e75e18f4d2498813bc7b800f5b636c1882326da01e2df5e",
+  "evidence_fingerprint": "3f605d93d937278f079b686d4065d30a4f137a29930052146d6a134d7eb9c1f0",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -78,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "2d4bc80f1eba8e5157c9980572ad2e1d32c0355f"
+      "blob": "d0897f77e36c2bd197c78c583d1dfc46ff004489"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -547,7 +547,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "5e941c2a6b58c82bb84c19587c27d62407bfc675"
+      "blob": "3f8a85ce7431e2be5b52c0c0b2683067a493c38e"
     },
     {
       "path": ".gitignore",
@@ -610,7 +610,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "87359714ea7e293d14395cb8dc64bb4b6b4fd077"
+      "blob": "72926f050de164dad76dc12291b34a9f44af5a1c"
     },
     {
       "path": ".michelslab/project.yml",
@@ -862,7 +862,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "5e99366684961f6980c5f283e80056164ebb1de2"
+      "blob": "ddcb9e49481e50de2e60c5c18a576ae4415567f3"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -967,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7ba6e26404599180830b8643f0e4a1474a1979d5"
+      "blob": "33902411cdcf6b12cd5e32c7b0aa8064d281e1e6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-energy-audit.js",
@@ -1051,7 +1051,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0ffdbac4c7019acfccc18fcee505fd897afd993a"
+      "blob": "9df3eef781953c0b835e09a0ef0ae170118fe1f1"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js",
@@ -1065,7 +1065,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "72edd3ffb82f7b63d51bebf62af3a34356cac7ce"
+      "blob": "d8bbd2ea850320761be74712b4a5667b1205665b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1723,7 +1723,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "77fb87c9ee44a2ea1c2352e9901fc2f303be598a"
+      "blob": "7697f98f03f9cd31492ef731806c6c8dd1702055"
     },
     {
       "path": "desktop/tests/granada-177-g2-field-source-dock.test.cjs",
@@ -1779,7 +1779,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "eb6afec775e05853fa55c2758f4ca7932a9724e1"
+      "blob": "a938e2b46034f53f03de74ace623cf81f1bf208b"
     },
     {
       "path": "desktop/tests/incremental-field-parser.test.cjs",
@@ -1849,7 +1849,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "dcd708b0e0d428ed010310b7d1799f3698cedc68"
+      "blob": "f511efdb5593e07cdf1023862f18dd0efd438e7a"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -1964,6 +1964,41 @@
       "blob": "4a1eafadf9b08281035f3518c8ef744b85e877d6"
     },
     {
+      "path": "desktop/tests/profile-history-import-root.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e57c90ced85d31317ba163536951092c83cfab91"
+    },
+    {
+      "path": "desktop/tests/profile-history-probe-evidence-ui.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "4590f38b76b596e71fea2de4b35174144aebf949"
+    },
+    {
+      "path": "desktop/tests/profile-history-probe-precision.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "fb5590a4a11f0c2665e58c2fb9f6ce46485b1596"
+    },
+    {
+      "path": "desktop/tests/profile-history-region-ui.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e608ea7f612882308f5c2210ba2f5df033407ad2"
+    },
+    {
+      "path": "desktop/tests/profile-history-region.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "bfeaa8b3c1495f9120b28751bf4785ce230b1f4a"
+    },
+    {
       "path": "desktop/tests/profile-playback.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
@@ -2045,7 +2080,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4e529e02757cf4d6cc4ee0fb20439c0d446f4ff6"
+      "blob": "d21a4f9ba91f2bed0243e0aa08363807c72d9cec"
     },
     {
       "path": "desktop/tests/session-persistence.test.cjs",
@@ -2241,7 +2276,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8e277676df47416918a1a90142ad17fd8083ee36"
+      "blob": "89c7977cb19693bf5c5f68dded26d3d7c8b0f89f"
     },
     {
       "path": "docs/CAD_MESH_PRIORITY_2026-11-24.md",
@@ -2353,7 +2388,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "5bafc418bdfa1860b54059f53ad20e35e358276d"
+      "blob": "d1a6782eb47f38f5cef6a4efb11deaab70c0a32a"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3193,7 +3228,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1ff427856067f966a3e73e15ac02e1efa25f22a3"
+      "blob": "bdba9227e728b828472281792a78d4e6f36a96ca"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4269,11 +4304,11 @@
   ],
   "findings": [
     {
-      "id": "2b91ef9f3f83019b",
+      "id": "a48c1d2163d803b0",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-field-view.js, desktop/src/FoamLensDesktop/frontend/v14-z-field-compare.js, desktop/tests/field-compare.test.cjs, desktop/tests/field-view.test.cjs",
+      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/timeseries-source-fast.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v14-zz-field-workspace.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
