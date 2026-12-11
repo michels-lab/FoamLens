@@ -2985,7 +2985,14 @@ internal sealed class FoamLensForm : Form
                           hdPhotoAxesToggle.checked=oldAxes;
                           hdPhotoAxesToggle.dispatchEvent(new Event('change',{bubbles:true}));
                         }finally{
-                          hdPhotoDialog.close();
+                          // HTMLDialogElement 'close' is dispatched as a queued task.
+                          // Wait for the real cleanup handler, not a synchronous assumption.
+                          if(hdPhotoDialog.open){
+                            await new Promise(resolve=>{
+                              hdPhotoDialog.addEventListener('close',resolve,{once:true});
+                              hdPhotoDialog.close();
+                            });
+                          }
                           photoPreviewRestored=hdPhotoImage.hidden&&!hdPhotoImage.hasAttribute('src')&&
                             primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
                         }
