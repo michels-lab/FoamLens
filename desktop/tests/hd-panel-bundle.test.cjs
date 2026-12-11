@@ -392,9 +392,13 @@ async function finalPngEncodingRegressions(){
 }
 
 async function singleFigureDownloadRegressions(){
- const start=source.indexOf('async function meDownloadScientificArchive(');
- const end=source.indexOf('// Check the browser encoder',start);
- assert(start>=0&&end>start);
+ // Execute the complete original ZIP build, audit and dispatch transaction.
+ // Isolating only the final wrapper dropped its required production builder.
+ const start=source.indexOf('async function meBuildScientificArchive(');
+ const download=source.indexOf('async function meDownloadScientificArchive(',start);
+ const end=source.indexOf('// Check the browser encoder',download);
+ assert(start>=0&&download>start&&end>download,
+   'Production ZIP builder and final audited source-guarded dispatch are required');
  const snippet=source.slice(start,end);
  const code=[
   'const meUi=en=>en, cgStoreZip=deps.storeZip;',

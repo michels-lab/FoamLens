@@ -604,3 +604,143 @@ async function testHDOriginalVectorFidelity(){
 testHDOriginalVectorFidelity().then(
  ()=>console.log('HD B/C/Δ original selectors, vector clocks and asynchronous PNG source freeze PASS')
 ).catch(e=>{console.error(e);process.exitCode=1});
+
+
+// Root-cause regression: B/C/D must not observe A's UI controls while
+// independently capturing HD scientific panels. Delta explicitly owns A+B.
+test('original HD source snapshot isolates A/B/C/D controls and links only Difference',()=>{
+ const a=multipanel.indexOf('function meFigureControlIds('),b=multipanel.indexOf('function meFreezeFigureSource(',a);
+ assert(a>0&&b>a,'Actual original per-view snapshot owner is required');
+ assert(multipanel.slice(b,multipanel.indexOf('function meFreezeFigureSources(',b)).includes('meFigureControlIds(n.key,state)'));
+ const resolve=new Function(multipanel.slice(a,b)+';return meFigureControlIds')();
+ const A=resolve('primary',{});
+ const B=resolve('view2',{});
+ const C=resolve('view3',{id:3});
+ const D=resolve('view4',{id:4});
+ const Delta=resolve('difference',{});
+ assert(A.some(x=>x==='fvVector')&&A.some(x=>x==='fvSeedPatch'));
+ for(const set of [B,C,D]){
+  assert(!set.some(x=>x.startsWith('fv')),'Independent viewport may not depend on View A');
+  assert.equal(new Set(set).size,set.length,'Duplicate control snapshots break evidence');
+ }
+ assert(B.includes('fcVector')&&B.includes('fcView2SeedPatch'));
+ assert(C.includes('fcExtra3Vector')&&C.includes('fcExtra3SeedPatch'));
+ assert(D.includes('fcExtra4Vector')&&D.includes('fcExtra4SeedPatch'));
+ assert(Delta.includes('fvVector')&&Delta.includes('fcVector'));
+ assert.throws(()=>resolve('view0',{id:0}),/Unknown scientific view/);
+});
+// Never reintroduce Number(null) -> measured t=0 in exported figure labels.
+test('scientific HD formatting rejects missing physical time without losing measured zero',()=>{
+ const a=multipanel.indexOf('function meFmt('),b=multipanel.indexOf('function meSafe(',a);
+ assert(a>0&&b>a);
+ const fmt=new Function('fvFmt',multipanel.slice(a,b)+';return meFmt')(v=>String(v));
+ for(const missing of [null,undefined,false,true,'', '  ',NaN,Infinity,'1e309'])
+  assert.equal(fmt(missing),'—','False physical time/field label: '+String(missing));
+ for(const actual of [0,0.5,-20,'12.5'])
+  assert.equal(fmt(actual),String(Number(actual)));
+ assert(multipanel.includes("typeof s.time==='number'&&Number.isFinite(s.time)"),
+  'UI source list must not coerce null into t=0');
+});
+// The preflight must react to requested scientific annotations before capture,
+// not claim an HD figure is ready and fail only after allocating GPU pixels.
+test('original HD photo preflight validates requested scales, axes and print DPI',()=>{
+ const a=multipanel.indexOf('function mePhotoRefresh('),b=multipanel.indexOf('function meOpenPhoto(',a);
+ assert(a>0&&b>a);
+ const nodes={mePhotoResolution:{textContent:''},mePhotoSave:{disabled:false},
+  mePhotoScale:{checked:true},mePhotoTime:{checked:true},mePhotoAxes:{checked:false},
+  mePhotoPrintDpi:{value:'300'},mePhotoEdge:{value:'3840'},mePhotoSource:{textContent:''}};
+ let legendValid=true,axesValid=true,printValid=true,status='';
+ const deps={
+  document:{getElementById:id=>nodes[id]||null},
+  mePhotoSource:()=>({key:'primary',state:{},descriptor:{caseName:'B14',fieldName:'T',time:20},aspect:1.5,limits:{width:8192,height:8192}}),
+  mePhotoView:'A',mePhotoDimensions:()=>({width:3840,height:2560}),
+  mePhotoOptions:o=>({scale:o.scale===true,time:o.time===true,axes:o.axes===true}),
+  mePhotoLegends:()=>{if(!legendValid)throw Error('original field range unavailable');return [{}]},
+  mePhotoLayout:()=>({}),mePhotoAxesMarkup:()=>{if(!axesValid)throw Error('original axes unavailable');return '<svg/>'},
+  mePrintDensity:()=>{if(!printValid)throw Error('print metadata unavailable')},
+  mePrintDensityLabel:()=>'',mePhotoBusy:false,
+  mePhotoStatus:(message)=>{status=message},meFmt:v=>String(v)
+ };
+ const refresh=new Function(...Object.keys(deps),multipanel.slice(a,b)+';return mePhotoRefresh')(...Object.values(deps));
+ refresh();assert.equal(nodes.mePhotoSave.disabled,false);
+ legendValid=false;refresh();assert.equal(nodes.mePhotoSave.disabled,true);assert.match(status,/range unavailable/);
+ nodes.mePhotoScale.checked=false;refresh();assert.equal(nodes.mePhotoSave.disabled,false);
+ nodes.mePhotoAxes.checked=true;axesValid=false;refresh();assert.equal(nodes.mePhotoSave.disabled,true);assert.match(status,/axes unavailable/);
+ axesValid=true;printValid=false;refresh();assert.equal(nodes.mePhotoSave.disabled,true);
+ printValid=true;refresh();assert.equal(nodes.mePhotoSave.disabled,false);
+ for(const key of ['mePhotoScale','mePhotoTime','mePhotoAxes'])
+  assert(multipanel.includes("'"+key+"'"),'Missing overlay change listener for '+key);
+});
+async function testOriginalAtomicHdPanelBatch(){
+ const a=multipanel.indexOf('async function meExportPanels(){'),b=multipanel.indexOf('function meStatus(',a);
+ assert(a>0&&b>a,'Original individual scientific panel exporter is missing');
+ async function scenario({archive=false,drift=false}={}){
+  const downloaded=[],released=[],busy=[],logs=[];let sourceChanged=false;
+  const sourceList=[{key:'primary'},{key:'view2'}];
+  const deps={
+   meScientificTransactionBusy:()=>false,
+   meSetExportBusy:v=>busy.push(v),vaState:undefined,
+   meSelectedSources:()=>sourceList,meRequirePanelTimeMatch:()=>{},
+   meTimePolicy:()=>false,meFreezeFigureSources:()=>()=>{if(sourceChanged)throw Error('original source changed during export')},
+   meArchiveEnabled:()=>archive,
+   document:{getElementById:()=>({value:'default'})},
+   meMultiFlags:()=>({scale:true,time:true,axes:false}),
+   mePreset:()=>({key:'thesis',w:2400,h:1600}),
+   meComposeTransaction:async(s)=>({canvas:{width:100,height:100,key:s[0].key},receipts:[],title:'Field',layout:{cols:1,rows:1}}),
+   meUi:en=>en,meStatus:(m)=>logs.push(m),
+   meFigureReceipt:()=>({figure:{width:100,height:100}}),meBuildIdentity:()=> 'test',
+   meEncodeFigurePng:async c=>{if(drift&&c.key==='view2')sourceChanged=true;return{size:20,type:'image/png'}},
+   meBuildScientificArchive:async()=>new Uint8Array([1,2,3]),
+   meBundleBudgetBytes:128*1024*1024,meReleaseRaster:c=>released.push(c.key),
+   cgDownloadZip:(name)=>downloaded.push(name),
+   meDownloadPngBlob:(blob,name)=>downloaded.push(name)
+  };
+  const task=new Function(...Object.keys(deps),multipanel.slice(a,b)+';return meExportPanels')(...Object.values(deps));
+  await task();
+  return{downloaded,released,busy,logs}
+ }
+ const invalid=await scenario({drift:true});
+ assert.equal(invalid.downloaded.length,0,'Never deliver a partial HD batch after late source drift');
+ assert.deepEqual(invalid.released,['primary','view2']);
+ assert.equal(invalid.busy.at(-1),false);
+ assert.match(invalid.logs.at(-1),/Prepared before error: 0/);
+ const good=await scenario();
+ assert.deepEqual(good.downloaded,['FoamLens_panel_1_primary.png','FoamLens_panel_2_view2.png']);
+ const archived=await scenario({archive:true});
+ assert.deepEqual(archived.downloaded,['FoamLens_panel_1_primary.zip','FoamLens_panel_2_view2.zip']);
+}
+testOriginalAtomicHdPanelBatch().then(
+ ()=>console.log('Original A-D 4K individual PNG/ZIP batch atomicity, late-drift rejection and raster cleanup PASS')
+).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testAsyncOriginalHdSourceGuard(){
+ const a=multipanel.indexOf('async function meDownloadCanvas('),b=multipanel.indexOf('let meExportBusy=false;',a);
+ assert(a>0&&b>a,'Original download-after-encoding function is required');
+ const outputs=[];let drift=false;
+ const writer=new Function('meEncodeFigurePng','meDownloadScientificArchive','meDownloadPngBlob',
+  multipanel.slice(a,b)+';return meDownloadCanvas')(
+   async()=>{drift=true;return{type:'image/png',size:200}},
+   async()=>outputs.push('zip'),async()=>outputs.push('png'));
+ await assert.rejects(writer({width:100,height:100},'fig.png',null,null,
+  ()=>{if(drift)throw Error('original scene changed')}),
+  /original scene changed/);
+ assert.deepEqual(outputs,[],'No PNG after asynchronous source drift');
+ const aa=multipanel.indexOf('async function meDownloadScientificArchive('),
+  bb=multipanel.indexOf('function meDownloadPngBlob(',aa);
+ assert(aa>0&&bb>aa);
+ drift=false;
+ const archive=new Function('meBuildScientificArchive','cgDownloadZip',
+  multipanel.slice(aa,bb)+';return meDownloadScientificArchive')(
+   async()=>{drift=true;return new Uint8Array([1])},()=>outputs.push('zip'));
+ await assert.rejects(archive({type:'image/png'},'fig.png',{},
+  ()=>{if(drift)throw Error('source changed during ZIP audit')}),
+  /source changed during ZIP audit/);
+ assert.deepEqual(outputs,[],'No ZIP after asynchronous source drift');
+ assert(multipanel.includes('return {...result,verify}'),'Composition validator lost');
+ assert(multipanel.includes('printDpi,result.verify)'),'Multi-panel final validator lost');
+ assert(multipanel.includes('annotations,verify,receipt:'),'Photo final validator lost');
+}
+testAsyncOriginalHdSourceGuard().then(
+ ()=>console.log('Original PNG/ZIP final asynchronous source-drift guards PASS')
+).catch(e=>{console.error(e);process.exitCode=1});

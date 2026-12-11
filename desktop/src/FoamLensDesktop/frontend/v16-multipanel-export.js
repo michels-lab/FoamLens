@@ -1,7 +1,12 @@
 /* FoamLens Desktop v1.4.9 — thesis/paper multi-panel scientific figure export. */
 const meState={open:false,lastSources:[]};
 function meUi(en,es){try{return flUi(en,es)}catch{return en}}
-function meFmt(v){try{return fvFmt(v)}catch{return Number.isFinite(Number(v))?String(v):'—'}}
+function meFmt(v){
+ // Number(null/''/false) is not evidence of a measured physical zero.
+ const n=typeof v==='number'?v:typeof v==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v.trim())?Number(v):NaN;
+ if(!Number.isFinite(n))return '—';
+ try{return fvFmt(n)}catch{return String(n)}
+}
 function meSafe(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function mePreset(){
   const key=document.getElementById('mePreset')?.value||'thesis';
@@ -233,6 +238,13 @@ function mePhotoRefresh(){
  const out=document.getElementById('mePhotoResolution'),btn=document.getElementById('mePhotoSave');
  try{
   const source=mePhotoSource(mePhotoView),size=mePhotoDimensions(Number(document.getElementById('mePhotoEdge').value),source.aspect,source.limits);
+  // Preflight the actual field, selected overlays and print metadata BEFORE encoding.
+  const flags=mePhotoOptions({scale:document.getElementById('mePhotoScale')?.checked,
+   time:document.getElementById('mePhotoTime')?.checked,axes:document.getElementById('mePhotoAxes')?.checked});
+  const legends=flags.scale?mePhotoLegends(source.key,source.state,source.descriptor):[];
+  const layout=mePhotoLayout(size,legends.length,flags);
+  if(flags.axes)mePhotoAxesMarkup(source.key,source.state,size,layout);
+  mePrintDensity(document.getElementById('mePhotoPrintDpi')?.value);
   out.textContent=size.width+' × '+size.height+' px'+mePrintDensityLabel(size.width,size.height,document.getElementById('mePhotoPrintDpi')?.value);
   document.getElementById('mePhotoSource').textContent=source.descriptor.caseName+' · '+source.descriptor.fieldName+' · t = '+meFmt(source.descriptor.time)+' s';
   btn.disabled=mePhotoBusy;mePhotoStatus('')
@@ -377,7 +389,7 @@ async function meScientificArchiveEntries(blob,receipt,digest){
 }
 /* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_END */
 function meBuildIdentity(){return typeof flBuildIdentity==='function'?flBuildIdentity():'FoamLens (version unavailable)'}
-async function meDownloadScientificArchive(blob,name,receipt){
+async function meBuildScientificArchive(blob,receipt){
  if(typeof cgStoreZip!=='function'||typeof cgDownloadZip!=='function'||!globalThis.crypto?.subtle)throw Error(meUi('Local ZIP/SHA-256 unavailable; uncheck provenance archive to export PNG','ZIP/SHA-256 local no disponible; desmarca el archivo de procedencia para exportar PNG'));
  const digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes);
  const entries=await meScientificArchiveEntries(blob,receipt,digest);
@@ -392,8 +404,19 @@ async function meDownloadScientificArchive(blob,name,receipt){
  const audit=await meAuditFigureZip(zip,digest);
  if(audit.panelCount!==receipt.panels.length||audit.figureKind!==receipt.kind||
     audit.provenanceIntegrity!=='sha256-verified')throw Error('Scientific figure ZIP integrity verification failed');
+ return zip
+}
+async function meDownloadScientificArchive(blob,name,receipt,verify=()=>{}){
+ const zip=await meBuildScientificArchive(blob,receipt);
+ verify(); // Source may change during asynchronous ZIP hashing and decoded PNG audit.
  cgDownloadZip(name.replace(/\.png$/i,'.zip'),zip)
 }
+function meDownloadPngBlob(blob,name){
+ const a=document.createElement('a'),url=URL.createObjectURL(blob);
+ try{a.href=url;a.download=name;document.body.appendChild(a);a.click()}
+ finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+}
+
 // Check the browser encoder's actual IHDR and terminal IEND without a
 // second full-size PNG allocation. Archive path still validates every chunk.
 async function meVerifyPngBlob(blob,width,height){
@@ -452,7 +475,7 @@ async function meCapturePhoto(view,longEdge,background,options={}){
   verify()
  }finally{meReleaseRaster(image)}
  const annotations={...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?descriptor.time:null};
- return{descriptor,size,blob,annotations,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
+ return{descriptor,size,blob,annotations,verify,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
 async function meSavePhoto(){
  if(meScientificTransactionBusy())return;
@@ -460,11 +483,11 @@ async function meSavePhoto(){
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
   const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,printDpi=document.getElementById('mePhotoPrintDpi')?.value;
-  const {descriptor:d,size,blob,receipt}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
+  const {descriptor:d,size,blob,receipt,verify}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
   const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
-  if(archive)await meDownloadScientificArchive(blob,name,meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}));
-  else{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+  if(archive)await meDownloadScientificArchive(blob,name,meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}),verify);
+  else{verify();meDownloadPngBlob(blob,name)}
   mePhotoStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px')
  }catch(e){mePhotoStatus(String(e?.message||e),true)}
  finally{mePhotoBusy=false;btn.disabled=false}
@@ -477,6 +500,7 @@ function meInstallPhoto(){
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;document.getElementById('mePhotoPrintDpi').onchange=mePhotoRefresh;
+ for(const id of ['mePhotoScale','mePhotoTime','mePhotoAxes'])document.getElementById(id).onchange=mePhotoRefresh;
  dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh()});
  document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto()
 }
@@ -625,6 +649,19 @@ function mePlotValueFingerprint(values){
  }
  return [values?.length??0,a>>>0,b>>>0]
 }
+function meFigureControlIds(key,state){
+ const primary=['fvSurface','fvEdges','fvSlice','fvIso','fvOpacity','fvSliceOpacity','fvIsoOpacity',
+  'fvVectors','fvStreamlines','fvSliceAxis','fvSlicePosition','fvIsoValue','fvPalette','fvVector',
+  'fvVectorResolution','fvVectorScale','fvVectorLengthMode','fvSeedMode','fvSeedAxis','fvSeedCount',
+  'fvSeedPosition','fvSeedPatch','fvStreamDirection','fvStreamStepPct','fvStreamMaxSteps','fvStreamMaxLengthPct'];
+ if(key==='primary')return primary;
+ if(key!=='difference'&&key!=='view2'&&!/^view(?:[3-9]|[1-9][0-9]+)$/.test(String(key)))throw Error('Unknown scientific view');
+ const prefix=key==='view2'||key==='difference'?'fcView2':'fcExtra'+state.id,
+  suffixes=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis',
+   'SeedCount','SeedPosition','SeedPatch','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'],
+  secondary=[prefix==='fcView2'?'fcVector':prefix+'Vector',...suffixes.map(x=>prefix+x)];
+ return key==='difference'?[...primary,...secondary]:secondary
+}
 function meFreezeFigureSource(source){
  const actual=meSources().find(s=>s.key===source.key);
  if(!meSameSource(source,actual))throw Error(meUi('Selected figure source changed; refresh panels','Cambió la fuente de la figura; actualiza los paneles'));
@@ -634,14 +671,8 @@ function meFreezeFigureSource(source){
  }
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
  const n=mePhotoSource(view),primary=n.key==='primary',difference=n.key==='difference',state=n.state;
- const localPrefix=primary?'fv':n.key==='view2'||difference?'fcView2':'fcExtra'+state.id,
-  suffixes=['VectorResolution','VectorScale','VectorLengthMode','SeedMode','SeedAxis','SeedCount',
-    'SeedPosition','StreamDirection','StreamStepPct','StreamMaxSteps','StreamMaxLengthPct'],
-  ids=['fvSurface','fvEdges','fvSlice','fvIso','fvOpacity','fvSliceOpacity','fvIsoOpacity','fvVectors',
-    'fvStreamlines','fvSliceAxis','fvSlicePosition','fvIsoValue','fvPalette','fvVector','fvVectorResolution',
-    'fvVectorScale','fvVectorLengthMode','fvSeedMode','fvSeedAxis','fvSeedCount','fvSeedPosition',
-    'fvSeedPatch','fvStreamDirection','fvStreamStepPct','fvStreamMaxSteps','fvStreamMaxLengthPct',
-    ...(primary?[]:[localPrefix==='fcView2'?'fcVector':localPrefix+'Vector',...suffixes.map(x=>localPrefix+x)])],
+ // Freeze only the selected view. Difference explicitly owns A + B.
+ const ids=meFigureControlIds(n.key,state),
   controls=ids.map(id=>{const el=document.getElementById(id);return[id,el?.value,el?.checked]});
  return meFigureSnapshot(primary?state.camera:fcCameraFor(state,state.mesh),n.aspect,primary?null:fcVisualFor(state,n.key==='view2'||difference?'fcView2':'fcExtra'+state.id),difference?null:primary?fvRegionScene:fcPhysicalFor(state),state,controls)
 }
@@ -728,7 +759,9 @@ async function meDrawPanel(ctx,source,x,y,w,h,index,total,flags){
 }
 async function meCompose(sources=meSelectedSources(),options={}){
  meRequirePanelTimeMatch(sources,meTimePolicy());
- return meComposeTransaction(sources,options,meFreezeFigureSources(sources))
+ const verify=meFreezeFigureSources(sources);
+ const result=await meComposeTransaction(sources,options,verify);
+ return {...result,verify}
 }
 async function meComposeTransaction(sources,options,verify){
   sources=[...(sources||[])];if(!sources.length)throw new Error(meUi('No panels selected.','No hay paneles seleccionados.'));
@@ -741,11 +774,11 @@ async function meComposeTransaction(sources,options,verify){
   return{canvas,sources,preset,layout,title,hiRes:meState.lastHiRes||null,receipts,annotations:flags}
  }catch(e){meReleaseRaster(canvas);throw e}
 }
-async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null){
+async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null,verify=()=>{}){
  const blob=await meEncodeFigurePng(canvas,printDpi);
- if(receipt){await meDownloadScientificArchive(blob,name,receipt);return}
- const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;
- try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+ verify(); // PNG bytes are ready; state must still equal the source in those pixels.
+ if(receipt){await meDownloadScientificArchive(blob,name,receipt,verify);return}
+ verify();meDownloadPngBlob(blob,name)
 }
 let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
@@ -757,7 +790,7 @@ async function meExport(){
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
   const archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,result=await meCompose();
   try{const receipt=archive?meFigureReceipt('multipanel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;
-  await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png',receipt,printDpi)}finally{meReleaseRaster(result.canvas)}
+  await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png',receipt,printDpi,result.verify)}finally{meReleaseRaster(result.canvas)}
   meStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):meUi('PNG prepared for download: ','PNG preparado para descargar: '))+result.preset.w+'×'+result.preset.h+' · '+result.receipts.length+' panels')
  }catch(e){meStatus(String(e?.message||e),true)}finally{meSetExportBusy(false)}
 }
@@ -1099,20 +1132,55 @@ async function meExportPanelBundle(){
 }
 
 async function meExportPanels(){
- if(meScientificTransactionBusy())return;meSetExportBusy(true);let prepared=0;
+ if(meScientificTransactionBusy())return;
+ meSetExportBusy(true);let prepared=0;
  try{
   if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
-  const sources=meSelectedSources();if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
+  const sources=meSelectedSources();
+  if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
   meRequirePanelTimeMatch(sources,meTimePolicy());
-  const verifySources=meFreezeFigureSources(sources),archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,annotations=meMultiFlags(),base=mePreset(),panelPreset={...base,...(base.key==='custom'||base.key==='4k'||base.key==='8k'?{w:base.w,h:base.h}:{w:Math.max(1800,Math.round(base.w*.75)),h:Math.max(1200,Math.round(base.h*.75))}),key:base.key+'-panel'};
-  for(let i=0;i<sources.length;i++){meStatus(meUi('Rendering panel ','Renderizando panel ')+(i+1)+' / '+sources.length);const source=sources[i],result=await meComposeTransaction([source],{preset:panelPreset,layout:{cols:1,rows:1},annotations},verifySources);try{const receipt=archive?meFigureReceipt('individual-panel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;await meDownloadCanvas(result.canvas,'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png',receipt,printDpi);prepared++}finally{meReleaseRaster(result.canvas)}}
-  meStatus((archive?meUi('Individual provenance ZIPs prepared: ','ZIP individuales con procedencia preparados: '):meUi('Individual PNGs prepared for download: ','PNG individuales preparados para descargar: '))+prepared)
- }catch(e){meStatus(meUi('Prepared before error: ','Preparados antes del error: ')+prepared+' · '+String(e?.message||e),true)}finally{meSetExportBusy(false)}
+  const verifySources=meFreezeFigureSources(sources),archive=meArchiveEnabled('meMultiArchive'),
+   printDpi=document.getElementById('meMultiPrintDpi')?.value,annotations=meMultiFlags(),
+   base=mePreset(),panelPreset={...base,...(base.key==='custom'||base.key==='4k'||base.key==='8k'
+    ?{w:base.w,h:base.h}:{w:Math.max(1800,Math.round(base.w*.75)),
+     h:Math.max(1200,Math.round(base.h*.75))}),key:base.key+'-panel'};
+  // Stage AND validate every panel before dispatching the first download.
+  // The previous loop could deliver incomplete scientific batches on later drift.
+  const staged=[];let bytes=0;
+  for(let i=0;i<sources.length;i++){
+   verifySources();meStatus(meUi('Verifying panel ','Verificando panel ')+(i+1)+' / '+sources.length);
+   const source=sources[i],result=await meComposeTransaction([source],
+    {preset:panelPreset,layout:{cols:1,rows:1},annotations},verifySources);
+   try{
+    const receipt=archive?meFigureReceipt('individual-panel',result.canvas.width,
+     result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;
+    const blob=await meEncodeFigurePng(result.canvas,printDpi);
+    verifySources();
+    const data=archive?await meBuildScientificArchive(blob,receipt):blob;
+    verifySources();
+    bytes+=archive?data.byteLength:blob.size;
+    if(bytes>meBundleBudgetBytes)throw Error(meUi(
+     'Staged images exceed the temporary 128 MiB encoded-image budget; reduce resolution or select fewer panels',
+     'Las imágenes exceden el presupuesto temporal de 128 MiB; reduce la resolución o selecciona menos paneles'));
+    staged.push({name:'FoamLens_panel_'+String(i+1)+'_'+String(source.key).replace(/\W+/g,'_')+'.png',data,archive});
+   }finally{meReleaseRaster(result.canvas)}
+  }
+  // No async pause exists between final source verification and dispatch.
+  verifySources();
+  for(const file of staged){
+   if(file.archive)cgDownloadZip(file.name.replace(/\.png$/i,'.zip'),file.data);
+   else meDownloadPngBlob(file.data,file.name);
+   prepared++
+  }
+  meStatus((archive?meUi('Verified individual ZIPs prepared: ','ZIP individuales verificados preparados: '):
+   meUi('Verified individual PNGs prepared: ','PNG individuales verificados preparados: '))+prepared)
+ }catch(e){meStatus(meUi('Prepared before error: ','Preparados antes del error: ')+prepared+' · '+String(e?.message||e),true)}
+ finally{meSetExportBusy(false)}
 }
 function meStatus(text,error=false){const e=document.getElementById('meStatus');if(!e)return;e.textContent=String(text||'');e.classList.toggle('error',!!error)}
 function meRefreshSources(){
   const list=document.getElementById('meSourceList');if(!list)return;const old=new Set([...list.querySelectorAll('input:checked')].map(x=>x.value)),sources=meSources();meState.lastSources=sources;
-  list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(Number.isFinite(Number(s.time))?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true';meRefreshTimeEvidence()
+  list.innerHTML=sources.length?sources.map((s,i)=>'<label class="meSource"><input type="checkbox" data-me-source value="'+meSafe(s.key)+'" '+((list.dataset.initialized==='true'?old.has(String(s.key)):true)?'checked':'')+'> <span><b>'+meSafe(s.title)+'</b><small>'+meSafe(s.type==='plot'?meUi('Plot / Spatial Profile','Gráfica / Perfil espacial'):(typeof s.time==='number'&&Number.isFinite(s.time)?'t='+meFmt(s.time)+' s':'3D'))+'</small></span></label>').join(''):'<div class="smallnote">'+meUi('Open Field Workspace or a plot first.','Abre primero Field Workspace o una gráfica.')+'</div>';list.dataset.initialized='true';meRefreshTimeEvidence()
 }
 function meRefreshSize(){const row=document.getElementById('meCustomSize'),note=document.getElementById('meSizeNote');if(!row||!note)return;const custom=document.getElementById('mePreset')?.value==='custom';row.hidden=!custom;row.style.display=custom?'grid':'none';try{const {w,h}=mePreset();note.textContent=w+' × '+h+' px · '+meUi('raw canvas','lienzo sin comprimir')+' ~'+Math.ceil(w*h*4/1048576)+' MiB'+mePrintDensityLabel(w,h,document.getElementById('meMultiPrintDpi')?.value);note.classList.remove('error')}catch(e){note.textContent=String(e.message||e);note.classList.add('error')}}
 function meOpen(){meInstall();const panel=document.getElementById('meDialog');panel?.classList.add('open');meState.open=true;const list=document.getElementById('meSourceList');if(list)delete list.dataset.initialized;meRefreshSources();meRefreshSize();meStatus('')}
