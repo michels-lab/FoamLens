@@ -116,6 +116,67 @@ function sqSameFrameViewSource(frameView,declared){
   if(frameView[key]!==declared[key])return false;
  return JSON.stringify(frameView.identity??null)===JSON.stringify(declared.identity??null)
 }
+// Validate the *meaning* of the recorded physical-time basis, not only
+// matching strings. All original source times and interpolation weights come
+// from vaFrameTimeSupport; corrupted/rehashed ZIP metadata must not silently
+// certify a different simulation moment or derived field.
+function sqVerifyFrameTimeSupport(s,key,primaryTime){
+ if(!s||typeof s!=='object'||typeof s.independent!=='boolean'||
+    !Number.isFinite(s.renderedTime)||!Number.isFinite(s.targetTime)||
+    (!s.independent&&s.targetTime!==primaryTime))return false;
+ if(key==='primary'&&(s.independent||s.basis!=='native'||
+    s.renderedTime!==primaryTime))return false;
+ if(key==='difference'){
+  return s.basis==='difference'&&s.sourceTime===null&&
+    s.renderedTime===primaryTime&&s.targetTime===primaryTime&&s.delta===null&&
+    s.operands&&sqVerifyFrameTimeSupport(s.operands.primary,'primary',primaryTime)&&
+    sqVerifyFrameTimeSupport(s.operands.comparison,'view2',primaryTime)&&
+    s.operands.comparison.independent===s.independent
+ }
+ if(s.basis==='difference'||!Array.isArray(s.sourceTimes))return false;
+ if(s.basis==='interpolated'){
+  if(s.sourceTime!==null||s.sourceTimes.length!==2||s.renderedTime!==s.targetTime||
+     s.delta!==0||!Number.isFinite(s.weight)||s.weight<=0||s.weight>=1)return false;
+  const [lower,upper]=s.sourceTimes;
+  if(!Number.isFinite(lower)||!Number.isFinite(upper)||
+     !(lower<s.renderedTime&&s.renderedTime<upper))return false;
+  const weight=(s.renderedTime-lower)/(upper-lower);
+  return Number.isFinite(weight)&&Math.abs(s.weight-weight)<=8*Number.EPSILON
+ }
+ if(!['native','nearest','tolerance-match'].includes(s.basis)||
+    !Number.isFinite(s.sourceTime)||s.renderedTime!==s.sourceTime||
+    s.sourceTimes.length!==1||s.sourceTimes[0]!==s.sourceTime||
+    !Number.isFinite(s.delta)||s.delta!==s.sourceTime-s.targetTime)return false;
+ if(s.basis==='native')return s.sourceTime===s.targetTime&&s.delta===0;
+ if(s.sourceTime===s.targetTime)return false;
+ if(s.basis==='nearest')return true;
+ return Math.abs(s.delta)<=Math.max(1e-10,
+  Math.max(Math.abs(s.sourceTime),Math.abs(s.targetTime),1)*1e-9)
+}
+// A painted color bar is scientific data provenance. Arbitrary strings,
+// invalid extrema or false interpolated/difference labels must not be trusted
+// merely because someone recomputed ZIP CRC and JSON SHA-256.
+function sqVerifyPaintedLegend(v,s){
+ if(!v||typeof v!=='object'||typeof v.region!=='string'||
+    (v.region!==''&&sqPublicLabel(v.region)===null)||
+    sqPublicFieldLabel(v.field)===null||
+    typeof v.component!=='string'||
+    (v.component!==''&&sqPublicLabel(v.component)===null)||
+    typeof v.unit!=='string'||/[\\/\x00-\x1f\x7f]/.test(v.unit)||
+    v.unit.length>128||!['viridis','turbo','coolwarm'].includes(v.palette)||
+    !Number.isFinite(v.min)||!Number.isFinite(v.max)||v.min>v.max)return false;
+ if(v.timeBasis===undefined)
+  return Number.isFinite(v.sourceTime)&&v.renderedTime===undefined&&
+   v.targetTime===undefined&&v.delta===undefined;
+ if(v.timeBasis==='interpolated'||v.timeBasis==='difference')
+  return v.timeBasis===s.basis&&v.sourceTime===null&&
+   v.renderedTime===s.renderedTime&&v.targetTime===undefined&&v.delta===undefined;
+ if(v.timeBasis==='tolerance-match')
+  return s.basis==='tolerance-match'&&Number.isFinite(v.sourceTime)&&
+   v.targetTime===s.targetTime&&v.delta===s.delta&&
+   v.renderedTime===undefined;
+ return false
+}
 function sqValidateManifest(manifest){
  if(manifest?.schema!==sqSchema||!Number.isSafeInteger(manifest.resolution?.width)||
     !Number.isSafeInteger(manifest.resolution?.height)||
@@ -183,9 +244,10 @@ function sqValidateManifest(manifest){
       !Number.isFinite(v.renderedTime)||!v.timeSupport||
       v.renderedTime!==v.timeSupport.renderedTime||
       v.sourceTime!==v.timeSupport.sourceTime||
-      !Number.isFinite(v.timeSupport.targetTime)||
+      !sqVerifyFrameTimeSupport(v.timeSupport,v.key,frame.physicalTime)||
       v.physicalAxes!==annotations.axes||
       !Array.isArray(v.paintedLegends)||
+      v.paintedLegends.some(legend=>!sqVerifyPaintedLegend(legend,v.timeSupport))||
       (!annotations.scale&&v.paintedLegends.length!==0)||
       (v.key==='primary'&&
        (v.timeSupport.sourceTime!==frame.physicalTime||
