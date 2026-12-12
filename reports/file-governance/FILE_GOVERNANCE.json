@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "7dbd37e30225863d2d421afb3a195ba7d7587db914ef40552b146abcdf18009b",
-  "evidence_fingerprint": "97ad5a8ffdd61772a57edea5c1908ec4bb7fc9493fb70bb5fc0e6a6c84db0542",
+  "inventory_fingerprint": "76833d31ac197bcb5fd8a179fe337897b70e34e65b8760e7dfd7af8957d1e7ce",
+  "evidence_fingerprint": "d9a731b2cfd3d678213cf5de2a91cea2fa3bc2931426b8ce7f4480d8686c68ad",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -575,7 +575,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c369d41a61175ffaf5ce0e6da38d816828ba22bc"
+      "blob": "d68484f9d2a6c847a9721f3ebbe4ce49dcddd75b"
     },
     {
       "path": ".michelslab/agents/contrarian.md",
@@ -638,14 +638,14 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "4e15f10f5054884e382f782aafe5a25c74265099"
+      "blob": "940222739f091715a87390287ee54cc77e8dcd6c"
     },
     {
       "path": "CHANGELOG.md",
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "609960b8591889c14648b85eba47d59b343af3a6"
+      "blob": "c605efb2cc70949a317d430038f885f4b966746e"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "feccec4d5938ee1d439f97cfcc6c4944c30947fd"
+      "blob": "7126297e94e4ac0468f59d915a669e4c4cbc1936"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "d5503711a06d534cee6a1797caa12a11c646932d"
+      "blob": "fe3eb798fd0a09ab0b0b0e210c5a407a6a8d05f6"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -694,7 +694,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "4f41ddaf916f958cbdf8498e41ccfa1b383fcf9b"
+      "blob": "5871a4c1619d0cce4cd54dc4c4b4b52826f1c5d3"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -736,7 +736,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "1f72a922ac18985bd27f1479488f918158bd5783"
+      "blob": "8af6e83d0f01da6efdd24738a29c704323788101"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -876,7 +876,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "05fe3230bc55cc86be67ce2c1145a52c7b0d436a"
+      "blob": "4002c49a6e41abf1e1388f5e08c06b15536e42e0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -2290,7 +2290,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3133eba2ceb29d3fec09d97a237ddf1aa4cb2bec"
+      "blob": "b2d9b8c2da76ff673374832847bb33ab9738de21"
     },
     {
       "path": "desktop/tests/vtk_streamline_reference.py",
@@ -2304,7 +2304,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "79bceb5ff2556a56b860c2ec20e6bd57dfb28922"
+      "blob": "34a100707999a5a2c5152a6b5d0082032d6d2792"
     },
     {
       "path": "desktop/tests/workspace-recovery.test.cjs",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "1645799a5e4b54b5",
+      "id": "43d30adc65c20366",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs",
+      "observation": "7 implementation/config paths changed since this log's last commit; examples: desktop/installer/FoamLens.iss, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs, desktop/tests/version-consistency.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
