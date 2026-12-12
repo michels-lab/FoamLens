@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "e24fe39c0de2d0d9d57d9c5f9c29083a4a19255aa8d52f31a83782e7d16ef11d",
-  "evidence_fingerprint": "97ad5a8ffdd61772a57edea5c1908ec4bb7fc9493fb70bb5fc0e6a6c84db0542",
+  "inventory_fingerprint": "82c19523b59e85e4c8b0ebff06175ccecd3819ff82f084d6c0825248b0ea53ed",
+  "evidence_fingerprint": "f14e973d9f4977be71fd20eb00b13004df5e7d906d3e3358ff83367e13caf7da",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -981,7 +981,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "33902411cdcf6b12cd5e32c7b0aa8064d281e1e6"
+      "blob": "3f0f14610c75a895cf9f714fd71a11b3ec02f756"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-energy-audit.js",
@@ -2003,7 +2003,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4590f38b76b596e71fea2de4b35174144aebf949"
+      "blob": "676c5b4c9240722e01c018cce347f875af5600d5"
     },
     {
       "path": "desktop/tests/profile-history-probe-precision.test.cjs",
@@ -2248,7 +2248,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a23f07d3210e9f2728bdc20c66517acc3d0f4286"
+      "blob": "a1a4b55dfe6ca8cbd198d6004eb85e165bf875b0"
     },
     {
       "path": "desktop/tests/timeseries-source-catalog.test.cjs",
@@ -4339,11 +4339,11 @@
   ],
   "findings": [
     {
-      "id": "1645799a5e4b54b5",
+      "id": "fb20914bb4b2f403",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/profile-history-probe-evidence-ui.test.cjs, desktop/tests/scientific-frame-sequence.test.cjs, desktop/tests/timeseries-provenance.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
