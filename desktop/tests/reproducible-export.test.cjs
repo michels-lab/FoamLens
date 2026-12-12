@@ -698,12 +698,36 @@ test('actual PNG/reference annotations reject blank liquidus/solidus/custom valu
   context.drawReferenceLines(canvas,plot);
   assert.strictEqual(strokes,2,'Measured physical zero coordinate remains accepted');
 });
+test('PNG export preflight forbids cropped inside and side legends but retains all 64 original source rows',()=>{
+  const a=source.indexOf('function flPngLegendFits(state){');
+  const b=source.indexOf('\nfunction exportPNG(){',a);
+  assert(a>=0&&b>a);
+  const preflight=new Function('
+  const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
+  assert(a>=0&&b>a,'Original PNG entrypoint must exist');
+  const block=source.slice(a,b);
+  assert(block.includes('buildState(W,H)'), 'PNG export checks actual source geometry before rasterizing');
+  assert(block.includes('figures.some(st=>!flPngLegendFits(st))'), 'Invalid source or clipped legend cannot download a fake thesis image');
+  assert(!block.includes('Number(null)'), 'Missing physical data must not be interpreted as zero');
+});
+console.log('Scientific SVG original-source negative regression: '+passed.length+' groups PASS.');
+
+})();
+,'legendRowCount','typography',source.slice(a,b)+'\nreturn flPngLegendFits;')(
+    id=>({checked:id==='legend'}),s=>s.vis.length,()=>({legend:12}));
+  const state={vis:Array(64).fill({}),ph:2000,T:1600,legendPos:'outside'};
+  assert.strictEqual(preflight(state),true,'All 64 measured sources fit in a sufficiently tall figure');
+  assert.strictEqual(preflight({...state,legendPos:'outside-left',ph:300}),false,'Do not crop side legend');
+  assert.strictEqual(preflight({...state,legendPos:'top-right',ph:500}),false,'Do not overlay all measurements without space');
+  assert.strictEqual(preflight({...state,legendPos:'top-right',ph:2000}),true);
+  assert.strictEqual(preflight(null),false);
+});
 test('original PNG exports no blank fabricated scientific canvas when source samples are invalid',()=>{
   const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
   assert(a>=0&&b>a,'Original PNG entrypoint must exist');
   const block=source.slice(a,b);
   assert(block.includes('buildState(W,H)'), 'PNG export checks actual source geometry before rasterizing');
-  assert(block.includes('if(!valid){flSetIssue'), 'Invalid source cannot download blank branded thesis image');
+  assert(block.includes('figures.some(st=>!flPngLegendFits(st))'), 'Invalid source or clipped legend cannot download a fake thesis image');
   assert(!block.includes('Number(null)'), 'Missing physical data must not be interpreted as zero');
 });
 console.log('Scientific SVG original-source negative regression: '+passed.length+' groups PASS.');
