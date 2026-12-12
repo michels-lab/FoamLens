@@ -15,10 +15,23 @@ const ui=(a,b)=>{try{return typeof flUi==='function'?flUi(a,b):($('language')?.v
 function active(){return !!$('flRibbonPanel-export')?.classList.contains('active')}
 function mode(){return document.body.classList.contains('appMode-field')?'field':document.body.classList.contains('appMode-analysis')?'analysis':
  document.body.classList.contains('appMode-data')?'data':'other'}
+// The same decimal/finite-source predicate used for scientific series JSON
+// and CSV. Number(false), Number(null), hex and empty cells are NOT readings.
+const scientificNumber=value=>{
+ if(typeof value==='number')return Number.isFinite(value)?value:null;
+ if(typeof value!=='string'||!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(value.trim()))return null;
+ const number=Number(value);return Number.isFinite(number)?number:null
+};
+const numericSeries=value=>Array.isArray(value)||(ArrayBuffer.isView(value)&&typeof value.length==='number')?value:[];
 function finiteSeries(data){
- const t=Array.isArray(data?.t)?data.t:[],y=Array.isArray(data?.y)?data.y:[];
+ const t=numericSeries(data?.t),y=numericSeries(data?.y);
  for(let i=0;i<Math.min(t.length,y.length);i++){
-   if(t[i]!=null&&y[i]!=null&&String(t[i]).trim()!==''&&String(y[i]).trim()!==''&&Number.isFinite(Number(t[i]))&&Number.isFinite(Number(y[i])))return true
+  const x=scientificNumber(t[i]),value=scientificNumber(y[i]);
+  if(x===null||value===null)continue;
+  // foamLog iteration sources must be real nonnegative integer ordinals,
+  // never fractional/negative/oversized "time" samples in the export dock.
+  if(data?.derivedKind==='log_evolution'&&(!Number.isSafeInteger(x)||x<0))continue;
+  return true
  }
  return false
 }
@@ -30,9 +43,9 @@ function plots(){
 }
 function fieldSource(d){
  if(!d||!d.canvasId||d.type==='plot'||!String(d.caseName||'').trim()||!String(d.fieldName||'').trim())return false;
- if(!d.range?.valid||!Number.isFinite(Number(d.range.min))||!Number.isFinite(Number(d.range.max))||
-    Number(d.range.min)>Number(d.range.max))return false;
- if(d.time==null||String(d.time).trim()===''||!Number.isFinite(Number(d.time)))return false;
+ if(!d.range?.valid)return false;
+ const min=scientificNumber(d.range.min),max=scientificNumber(d.range.max),time=scientificNumber(d.time);
+ if(min===null||max===null||min>max||time===null)return false;
  const canvas=$(d.canvasId),vp=canvas?.closest?.('.fvViewport');
  return !!canvas&&Number(canvas.width)>0&&Number(canvas.height)>0&&!canvas.classList?.contains('hidden')&&
    !vp?.classList?.contains('hidden')
@@ -54,10 +67,12 @@ function timeCatalog(){
    return{valid:false,values:[],count:0,reason:'no-physical-timeline'};
   const resolve=window.FoamLensRegionScene?.physicalTime;
   const values=Array.from(original,raw=>{
-   if((typeof raw!=='number'&&typeof raw!=='string')||String(raw).trim()==='')return NaN;
+   // Malformed source filenames (hex, booleans, empty) are not OpenFOAM
+   // physical-time samples even if another parser coerces them to zero.
+   if(scientificNumber(raw)===null)return NaN;
    const physical=typeof resolve==='function'?resolve(raw):raw;
-   if((typeof physical!=='number'&&typeof physical!=='string')||String(physical).trim()==='')return NaN;
-   return Number(physical)
+   const normalized=scientificNumber(physical);
+   return normalized===null?NaN:normalized
   }).sort((a,b)=>a-b);
   if(values.some((time,index)=>!Number.isFinite(time)||(index>0&&time<=values[index-1])))
    return{valid:false,values:[],count:original.length,reason:'invalid-physical-timeline'};
