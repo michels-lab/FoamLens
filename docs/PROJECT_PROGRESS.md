@@ -1,3 +1,10 @@
+## 12-dic-2026 — Granada P0 integrada: recuperación de sesiones científica y durable Windows
+
+- **Cinco entregables funcionales relacionados en [PR #463](https://github.com/michels-lab/FoamLens/pull/463) (merge `acff59335c64413be0af63ccfbe219446673ade9`):** recuperación de todos los valores originales ante limpieza interrumpida del navegador; caducidad fail-closed de guardado sin respuesta WebView2 con generaciones de respaldo separadas; confirmación estricta de todas las escrituras y barrera de guardado; prueba de eliminación nativa no confirmada; restauración Field con asociación OpenFOAM volume/surface/point y tiempo físico exactos, sin elegir campos homónimos.
+- **Pruebas negativas ejecutadas:** fallos de almacenamiento tras recuperar solo una de tres claves, último valor browser fuera de `localStorage` pero recuperable/exportable; timeout CAS con ACK tardío ignorado; tombstones desconocidos; rechazo de catálogo con tiempos duplicados o inexistentes; prevención de selección alternativa de campo escalar `T`. Proporciona estado y selector de respaldo bilingüe, no otro subsistema.
+- **Gates exactos:** candidato `62ece8902efaf34a1441489ef28a32a3a45e6a69` **8 SUCCESS + 1 publicación SKIPPED + 0 FAILED**. [Windows instalado Setup/Portable, QuickCup, original WebView2 y capturas visuales](https://github.com/michels-lab/FoamLens/actions/runs/48943142937); [coexistencia WebView2/metal-mold](https://github.com/michels-lab/FoamLens/actions/runs/48943142915). No equivale a aceptación física de casos del propietario.
+- **Avance global verificado: 8/15=53 % → 8/15=53 %.** Última release publicada estable **v1.8.27**. No se publica otra release sin revisión física B14/C14, pantalla Windows DPI 125–200%, HD de tesis [#449](https://github.com/michels-lab/FoamLens/pull/449) con `snappyHexMesh` estricto Foundation 13/14 aún rojo ni gates CAD/WSL independientes #405/#386. Resultados CFD intactos.
+
 ## 11-dic-2026 — Granada grande final: exportación científica atómica, verificación de descargas y preflight coherente
 
 **Integración real de cuatro PR de producto en `main`, sin simulaciones inventadas ni módulos paralelos:**
