@@ -1,6 +1,6 @@
 /* FoamLens Desktop v1.4.3 — synchronized scientific 3D animation/video export. */
 
-const vaState={exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle'};
+const vaState={exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
 function vaUi(en,es){try{return flUi(en,es)}catch{return en}}
 function vaEsc(v){try{return fvEsc(v)}catch{return String(v??'')}}
 function vaFmt(v){try{return fvFmt(v)}catch{return Number.isFinite(Number(v))?String(v):'—'}}
@@ -11,7 +11,23 @@ function vaPrimaryGroup(){
   try{return typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null}catch{return null}
 }
 function vaTimes(){
-  const g=vaPrimaryGroup();return (g?.times||[]).map(raw=>{const resolve=window.FoamLensRegionScene?.physicalTime;if(typeof resolve==='function')return resolve(raw);return (typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''?Number(raw):NaN}).filter(Number.isFinite).sort((a,b)=>a-b)
+  const g=vaPrimaryGroup();return (g?.times||[]).map(raw=>{const resolve=window.FoamLensRegionScene?.physicalTime;if(typeof resolve==='function')return resolve(raw);return (typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''?Number(raw):NaN}).sort((a,b)=>a-b)
+}
+// The entire original physical-time index is part of the scientific source,
+// not just the two selected dropdown endpoints. A missing, repeated or
+// concurrently changed time invalidates both video and lossless PNG export.
+function vaFreezeTimeCatalog(times){
+ if(!Array.isArray(times)||!times.length||
+    times.some((time,index)=>typeof time!=='number'||!Number.isFinite(time)||
+     (index>0&&time<=times[index-1])))
+  throw Error(vaUi('OpenFOAM physical-time catalog has missing or duplicate timestamps; export cancelled.',
+   'El catálogo de tiempos físicos de OpenFOAM contiene tiempos faltantes o repetidos; exportación cancelada.'));
+ return JSON.stringify(times)
+}
+function vaRequireTimeCatalog(frozen){
+ if(typeof frozen!=='string'||vaFreezeTimeCatalog(vaTimes())!==frozen)
+  throw Error(vaUi('OpenFOAM physical-time catalog changed during export; no complete file was published.',
+   'El catálogo de tiempos físicos de OpenFOAM cambió durante la exportación; no se publicó un archivo completo.'))
 }
 function vaTimeSourceKey(){
   const group=vaPrimaryGroup();if(!group)return '';
@@ -26,6 +42,7 @@ function vaRebindTimeIndex(times,previousKey,key,previousTime,fallback){
   return previousKey!==key?fallback:Number.isFinite(previousTime)?times.indexOf(previousTime):-1
 }
 function vaValidateTimeSelectors(times,key,start,end){
+  vaFreezeTimeCatalog(times);
   if(!key)throw Error('Scientific video source unavailable.');
   for(const selector of [start,end]){
     if(!selector||selector.dataset?.videoSourceKey!==key||selector.value===''||selector.value==null)throw Error('Video timeline changed; refresh and select the physical time range.');
@@ -35,6 +52,10 @@ function vaValidateTimeSelectors(times,key,start,end){
 }
 function vaRefreshTimeSelectors(){
   const times=vaTimes(),key=vaTimeSourceKey(),start=document.getElementById('fvVideoStart'),end=document.getElementById('fvVideoEnd');if(!start||!end)return;
+  try{if(times.length)vaFreezeTimeCatalog(times)}catch(e){
+   for(const selector of [start,end]){selector.innerHTML='';selector.dataset.videoSourceKey='';selector.selectedIndex=-1}
+   vaSetStatus(String(e?.message||e),true);return
+  }
   const first=vaRebindTimeIndex(times,start.dataset.videoSourceKey,key,vaOptionTime(start),0),last=vaRebindTimeIndex(times,end.dataset.videoSourceKey,key,vaOptionTime(end),times.length-1);
   const opts=times.map((t,i)=>'<option value="'+i+'" data-physical-time="'+String(t)+'">'+String(t)+' s</option>').join('');
   for(const [selector,index] of [[start,first],[end,last]]){selector.innerHTML=opts;selector.dataset.videoSourceKey=key;selector.selectedIndex=index}
@@ -94,6 +115,7 @@ function vaCurrentSourcePlan(descriptors=vaDescriptorList()){
   return vaBuildSourcePlan(descriptors,meFieldIdentityForKey,vaRegionChoicesForKey,vaTimePolicyForKey)
 }
 function vaCheckSession(expected,descriptors=vaDescriptorList()){
+  if(vaState.timeCatalog!==null)vaRequireTimeCatalog(vaState.timeCatalog);
   if(vaState.cancelRequested)throw Error(vaUi('Video export cancelled. No partial file was downloaded.','Exportación de video cancelada. No se descargó un archivo parcial.'));
   if(!vaSameSourcePlan(expected,vaCurrentSourcePlan(descriptors)))throw Error(vaUi('Video source selection or panel order changed. No partial file was downloaded.','Cambió la fuente o el orden de paneles. No se descargó un archivo parcial.'));
 }
@@ -493,6 +515,7 @@ function vaReleaseRecordingSession(session){
   }
 }
 function vaFrameSelection(times,rawStart,rawEnd,rawStep){
+  vaFreezeTimeCatalog(times);
   if(!Array.isArray(times)||!times.length)throw Error('No valid scientific video timeline.');
   const index=(raw,fallback)=>{if(raw==null||String(raw).trim()==='')return fallback;const n=Number(raw);if(!Number.isSafeInteger(n)||n<0||n>=times.length)throw Error('Video time selection is no longer available; refresh the time range.');return n};
   const start=index(rawStart,0),end=index(rawEnd,times.length-1),step=rawStep==null||String(rawStep).trim()===''?1:Number(rawStep);
@@ -511,8 +534,8 @@ async function vaExport(options={}){
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
   if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.captureStream||typeof MediaRecorder==='undefined'||mime===null){vaSetStatus(vaUi('Video encoding is unavailable in this WebView runtime.','La codificación de video no está disponible en este runtime de WebView.'),true);return}
   if(format!=='auto'&&!mime){vaSetStatus(vaUi('The requested video format is not supported by this encoder. Choose Auto or another format.','El codificador no admite el formato seleccionado. Elige Auto u otro formato.'),true);return}
-  const annotations=vaSelectedAnnotations();
-  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
+  const annotations=vaSelectedAnnotations(),frozenTimeline=vaFreezeTimeCatalog(times);
+  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
     if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaRequireAnnotations(annotations);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');await vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);
     const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
@@ -528,7 +551,7 @@ async function vaExport(options={}){
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
     vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video exported; download frame provenance JSON for real/geometry-only fields.','Video exportado; descarga procedencia JSON de campos reales/solo geometría.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)')))
-  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true}
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true}
   return result
 }
 function vaInstallUi(){
