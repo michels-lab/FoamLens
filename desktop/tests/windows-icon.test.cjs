@@ -15,11 +15,17 @@ assert(version,'Native FoamLens Desktop version metadata missing');
 assert(project.includes('<AssemblyVersion>'+version+'.0</AssemblyVersion>')&&
   project.includes('<FileVersion>'+version+'.0</FileVersion>'),
   'Assembly, file and product version must match for the native updater');
-assert(installer.includes('#define MyAppVersion "'+version+'"'),
-  'Setup standalone default version must match packaged native EXE');
+// Original Windows CI resolves the native .csproj version and passes it to
+// Inno Setup; the installer must fail closed without that explicit argument.
+const windowsWorkflow=fs.readFileSync(path.join(root,'..','.github','workflows','build-foamlens-desktop.yml'),'utf8');
+assert(installer.includes('#ifndef MyAppVersion')&&
+  installer.includes('#error MyAppVersion must be supplied from native FoamLensDesktop.csproj')&&
+  !/#define MyAppVersion\\s+["']\\d+\\.\\d+\\.\\d+["']/.test(installer)&&
+  windowsWorkflow.includes('"/DMyAppVersion=$v"'),
+  'Windows Setup must bind the real .csproj version, never a stale installer fallback.');
 const frontend=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','index.html'),'utf8');
-assert(frontend.includes("dataset.foamLensDesktopVersion||'"+version+"'"),
-  'Desktop frontend fallback identity must match the signed product version');
+assert(frontend.includes("function flDesktopVersion(){return document.documentElement.dataset.foamLensDesktopVersion||'—'}"),
+  'Frontend must show native assembly version when installed, not impersonate a past release in browser mode.');
 const changelog=fs.readFileSync(path.join(root,'..','CHANGELOG.md'),'utf8');
 assert(changelog.includes('## Desktop v'+version+' '),
   'Automated GitHub release must include notes for the exact installer version');
@@ -62,7 +68,7 @@ assert(generator.includes('assert_arc_free(markup)')&&generator.includes('resvg_
 const realChoiceScript=fs.readFileSync(path.join(root,'..','tools','test_installer_shortcuts.ps1'),'utf8');
 assert(realChoiceScript.includes('CreateShortcut($link)')&&realChoiceScript.includes('Invoke-FoamUninstall'),
   'Installer must verify actual shortcut target and uninstaller cleanup');
-const windowsWorkflow=fs.readFileSync(path.join(root,'..','.github','workflows','build-foamlens-desktop.yml'),'utf8');
+
 assert(realChoiceScript.includes('/TASKS=desktopicon')&&
   realChoiceScript.includes('/MERGETASKS=!desktopicon')&&
   windowsWorkflow.includes('/MERGETASKS=!desktopicon'),
