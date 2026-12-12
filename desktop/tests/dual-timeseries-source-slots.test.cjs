@@ -79,6 +79,11 @@ assert.equal(selected.api.tsdMatchesFilters(input[0]),true);
 assert.equal(selected.api.tsdMatchesFilters(input[1]),true);
 assert.equal(selected.api.tsdMatchesFilters(input[2]),false);
 assert.equal(selected.api.tsdMatchesFilters(input[3]),false);
+const unrelatedDerived={...input[0],id:999,derivedKind:'difference'};
+assert.equal(selected.api.tsdMatchesFilters(unrelatedDerived),false,
+  'An artificial difference must not be presented as an original OpenFOAM time-series source');
+assert.equal(selected.api.seriesMatchesGlobalContext(unrelatedDerived),false,
+  'Derived difference curve leaked into the original-source drawing path');
 // Physical name collisions: T from A and T from B may each be assigned,
 // with distinct probes, even though both have the same canonical name.
 const same=fixture({primary:'T',secondary:'T',source1:A,source2:BB});

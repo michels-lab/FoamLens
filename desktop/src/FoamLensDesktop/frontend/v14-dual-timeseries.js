@@ -344,7 +344,9 @@ function tsdUpdateAxisSafety(visibleRecords){
       'Gráfica bloqueada: el mismo nombre de campo tiene dimensiones o unidades originales incompatibles. Selecciona caso/región compatibles; no se convirtieron unidades ni interpolaron tiempos.')
 }
 function tsdMatchesFilters(s){
-  if(datasetTypeOf(s)!=='timeseries')return false;
+  // Derived difference curves are not original probe/history sources.
+  // Keep the Data plot identical to the existing source catalog exclusion.
+  if(datasetTypeOf(s)!=='timeseries'||s?.derivedKind==='difference')return false;
   const primaryEl=document.getElementById('timeSeriesVariable'),primary=primaryEl?.value||'',secondary=document.getElementById('timeSeriesVariable2')?.value||'',showAll=primaryEl?.dataset.showAll==='1';
   const probe=document.getElementById('timeSeriesProbe')?.value||'',caseFilter=document.getElementById('timeSeriesFamily')?.value||'';
   const scoped=typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive();
