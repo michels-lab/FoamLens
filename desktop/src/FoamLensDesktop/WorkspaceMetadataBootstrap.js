@@ -38,7 +38,7 @@
       if(!entry.key.trim()||seriesKeys.has(entry.key))return false;
       seriesKeys.add(entry.key);
     }
-    if(!identities.size&&!seriesKeys.size)return false;
+    // Empty source lists are valid for a settings-only workspace.
     const active=v.ui.activeContextCaseRoot;
     return active===undefined||active===null||
       typeof active==='string'&&(!active.trim()||identities.has('root:'+active));

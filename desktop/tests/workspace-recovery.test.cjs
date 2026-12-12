@@ -58,7 +58,6 @@ const recoveryInvalidWorkspaces=[
  {...recoveryIdentityFixture,seriesState:[recoveryIdentityFixture.seriesState[0],recoveryIdentityFixture.seriesState[0]]},
  {...recoveryIdentityFixture,cases:[recoveryIdentityFixture.cases[0],{name:'same',rootPath:''}]},
  {...recoveryIdentityFixture,ui:{activeContextCaseRoot:'case/missing'}},
- {...recoveryIdentityFixture,cases:[],seriesState:[],ui:{}},
  {...recoveryIdentityFixture,cases:[{name:' ',rootPath:''}]},
  {...recoveryIdentityFixture,seriesState:[{key:'  '}]}
 ];
@@ -73,6 +72,9 @@ for(const bad of recoveryInvalidWorkspaces){
  assert.equal(legacy.outgoing.length,0,'Invalid legacy workspace was migrated into native storage');
  assert(legacy.win.FoamLensDurableMetadata.status().failed);
 }
+const recoverySettingsOnly={...recoveryIdentityFixture,ui:{},cases:[],seriesState:[]};
+assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,recoveryIdentityJson(recoverySettingsOnly)),
+  'Legitimate settings-only workspaces must remain importable');
 const recoverySeriesOnly={...recoveryIdentityFixture,ui:{},cases:[]};
 assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,recoveryIdentityJson(recoverySeriesOnly)),
   'A real source-series-only workspace must remain recoverable');

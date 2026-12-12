@@ -113,7 +113,8 @@ internal sealed class NativeWorkspaceMetadata
             var key = item.GetProperty("key").GetString() ?? "";
             if (string.IsNullOrWhiteSpace(key) || !seriesKeys.Add(key)) return false;
         }
-        if (identities.Count == 0 && seriesKeys.Count == 0) return false;
+        // Settings-only workspaces contain no scientific source references;
+        // they remain valid for explicit import without fabricating case data.
         var ui = root.GetProperty("ui");
         if (ui.TryGetProperty("activeContextCaseRoot", out var active))
         {
@@ -386,6 +387,8 @@ internal sealed class NativeWorkspaceMetadata
             // workspace, including same-name cases on different roots.
             const string workspaceGood = """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/A"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""";
             if (!Valid(WorkspaceKey, workspaceGood)) throw new Exception("Two original same-name case roots must remain recoverable");
+            const string settingsOnly = """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{},"cases":[],"seriesState":[],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""";
+            if (!Valid(WorkspaceKey, settingsOnly)) throw new Exception("Legitimate settings-only workspace rejected");
             var workspaceRecord = store.Write(WorkspaceKey, null, workspaceGood);
             foreach (var bad in new[]
             {
@@ -393,7 +396,6 @@ internal sealed class NativeWorkspaceMetadata
                 workspaceGood.Replace("T|B", "T|A"),
                 workspaceGood.Replace("\"rootPath\":\"case/B\"", "\"rootPath\":\"\""),
                 """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/missing"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""",
-                """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{},"cases":[],"seriesState":[],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}"""
             })
             {
                 if (Valid(WorkspaceKey, bad)) throw new Exception("Ambiguous/orphan workspace reference accepted");
