@@ -8,6 +8,25 @@ function sqFile(index){
  if(!Number.isSafeInteger(index)||index<0)throw Error('Invalid scientific frame index');
  return 'frames/frame_'+String(index+1).padStart(6,'0')+'.png'
 }
+// A scientific batch must retain an unambiguous filesystem identity across
+// repeated exports of the same case/field. Merely "part_1_of_12" collides when
+// the time interval, annotations, field support or camera is different.
+function sqBatchDownloadName(prefix,part,selection,width,height,sessionSha256){
+ if(typeof prefix!=='string'||!prefix||/[\\/\x00-\x1f]/.test(prefix)||
+   !Number.isSafeInteger(part)||part<1||
+   !Number.isSafeInteger(width)||width<2||
+   !Number.isSafeInteger(height)||height<2||
+   !Number.isSafeInteger(selection?.total)||selection.total<1||
+   !Number.isFinite(selection?.requestedStart)||
+   !Number.isFinite(selection?.requestedEnd)||
+   selection.requestedEnd<selection.requestedStart||
+   !/^[a-f0-9]{64}$/.test(sessionSha256||''))
+  throw Error('Scientific PNG batch filename lacks exact original source identity');
+ const name=prefix+'_'+selection.requestedStart+'-'+selection.requestedEnd+
+  's_'+width+'x'+height+'_session_'+sessionSha256.slice(0,20)+
+  '_part_'+String(part).padStart(5,'0')+'_of_'+selection.total+'_frames.zip';
+ return name.replace(/[^a-z0-9._-]+/gi,'_')
+}
 function sqPublicLabel(value){
  if(typeof value!=='string'||!value||value.length>512||
     /[\\/\x00-\x1f\x7f]/.test(value)||/^[a-z][a-z0-9+.-]*:/i.test(value))return null;
@@ -536,7 +555,7 @@ async function sqExportFrames(options={}){
    guard();
    const zipSha256=batched?await sqHash(packed.zip,digest):null;guard();
    const filename=batched?
-    prefix+'_part_'+String(partNumber).padStart(5,'0')+'_of_'+selection.total+'_frames.zip':
+    sqBatchDownloadName(prefix,partNumber,selection,width,height,sequenceSha256):
     (prefix+'_'+times[selection.start]+'-'+times[selection.last]+'s_verified_frames.zip')
      .replace(/[^a-z0-9._-]+/gi,'_');
    if(options?.download!==false){
