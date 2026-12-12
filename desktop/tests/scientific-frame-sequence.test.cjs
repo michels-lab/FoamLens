@@ -918,6 +918,37 @@ test('the ORIGINAL FoamLens physical dimension map owns export unit labels witho
  assert.doesNotThrow(()=>api.sqValidateManifest(unknown),
   'Unmapped physical dimensions must remain unknown rather than guessed');
 });
+test('viewport B must keep its own measured units even when A is Kelvin and B is nearest time',async()=>{
+ const {api,manifest}=await specimen();
+ const b={key:'view2',caseName:'C14',fieldName:'U',component:'magnitude',
+  dimensions:'[0 1 -1 0 0 0 0]',
+  identity:{caseId:'C14',region:'metal',association:'volume'}};
+ manifest.views.push(b);
+ for(const f of manifest.frames){
+  const sourceTime=f.physicalTime+1,support={basis:'nearest',
+   sourceTime,renderedTime:sourceTime,sourceTimes:[sourceTime],
+   targetTime:f.physicalTime,delta:1,independent:false};
+  f.views.push({...structuredClone(b),sourceTime,renderedTime:sourceTime,
+   timeSupport:support,paintedLegends:[{region:'metal',field:'U',
+    component:'magnitude',unit:'m/s',sourceTime,min:0,max:9,palette:'turbo'}],
+   physicalAxes:false})
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest),
+  'A/K and B/m/s with separate real OpenFOAM dimensions must both survive');
+ const wrongUnit=structuredClone(manifest);
+ wrongUnit.frames[1].views[1].paintedLegends[0].unit='K';
+ assert.throws(()=>api.sqValidateManifest(wrongUnit),/original frame|source order|PNG evidence/i,
+  'Cannot label the independent comparison velocity as the primary temperature');
+ const duplicated=structuredClone(manifest);
+ duplicated.frames[0].views[1].paintedLegends.push(
+  {...duplicated.frames[0].views[1].paintedLegends[0]});
+ assert.throws(()=>api.sqValidateManifest(duplicated),/original frame|source order|PNG evidence/i,
+  'One visible OpenFOAM field must not be counted twice as separate measured scales');
+ const safeHidden=structuredClone(manifest);
+ safeHidden.frames[0].views[1].paintedLegends=[];
+ assert.doesNotThrow(()=>api.sqValidateManifest(safeHidden),
+  'A legitimate hidden comparison scale must not invent an obligatory source');
+});
 test('derived A-minus-B frame receipt cannot impersonate native sample, and operand time is independently audited',async()=>{
  const {api,manifest}=await specimen();
  const diff={key:'difference',caseName:'B13 - C14',fieldName:'T delta',component:'value',
