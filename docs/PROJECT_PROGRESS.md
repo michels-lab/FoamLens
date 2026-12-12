@@ -1,3 +1,9 @@
+## 12-dic-2026 — Granada de figuras científicas 2D: fuente original en QA (#466)
+
+- [PR #466](https://github.com/michels-lab/FoamLens/pull/466) repara el original SVG, PNG y Canvas/preview, no un módulo decorativo: dominios físicos sobre todo el campo de muestras; huecos exactos por mediciones ausentes, precisión de foamLog, ejes y referencias sin ceros inventados; leyendas completas con cuatro posiciones y negativa para exportación recortada; metadatos científicos vectoriales sin paths privados. Test negativo real alojado en la suite canónica de export.
+- **Pruebas:** evaluaciones directas del código real Canvas/SVG con fixtures sintéticos (dominio X, 120001 muestras, paridad de render con NaN, clipping, XML y leyenda) realizadas. [G38 del candidato](https://github.com/michels-lab/FoamLens/actions/runs/48951109433), [integración Granada](https://github.com/michels-lab/FoamLens/actions/runs/48951109478) y [Windows Setup/Portable](https://github.com/michels-lab/FoamLens/actions/runs/48951109431) en cola al redactar; ninguna aprobación de CI aún. No merge ni publicación.
+- **Avance 8/15=53% → 8/15=53%.** La versión oficial estable sigue v1.8.27. Pendientes: B14/C14 originales, Windows DPI 125–200%, HD científico, #449 fotografía 3D y #405/#386 calidad real snappy. Sin recibo canónico verificado del Main Repo: `MASTER_SYNC_BLOCKED`.
+
 ## 12-dic-2026 — Integración científica original de varias curvas visibles (#465)
 
 - **Integrado en [main `e33c5b2`](https://github.com/michels-lab/FoamLens/commit/e33c5b2360c437c018f95f82cd9f534de0b15bff)**: Data exporta múltiples curvas visibles de varios casos/regiones/campos en CSV+JSON, conserva coordenadas, unidades, muestras originales, su procedencia y huecos, sin fabricar alineación. Exportador original seleccionado y conjunto procesan cobertura/omisiones/estadísticas en una pasada. Regresión de 120001 muestras compactas con datos faltantes sin truncación.
