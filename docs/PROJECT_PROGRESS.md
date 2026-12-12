@@ -1,3 +1,9 @@
+## 11-dic-2026 — Cierre Granada P0 recuperación científica Windows+web (actualiza checkpoint anterior)
+
+- **Merges exactos:** [PR #456](https://github.com/michels-lab/FoamLens/pull/456) → `90a24393a074329e722a27c20e9ba67f155bb6ef` (10 PASS, 2 publishing SKIPPED) y [PR #457](https://github.com/michels-lab/FoamLens/pull/457) → `aec3778d95672ff4b92209cdac94cdcb3827ebca` (14 PASS, 2 publishing SKIPPED). Cada uno con dos builds Windows Setup/Portable y QuickCup; #456 incluye autoprueba nativa empaquetada, #457 web v50 con todas las fuentes originales antes de restaurar. Sin archivos superpuestos con CAD ni export HD.
+- **Integración funcional:** backups nativos y manuales no sobrescriben generaciones válidas si el caso/serie es duplicado, ambiguo o huérfano; la web espera todos los casos/series realmente presentes y conserva el pendiente hasta poder asociarlos unívocamente, protegiendo región, vistas y estilos.
+- **Avance:** permanece **8/15 (53%)**, estable pública **v1.8.27**. Falta QA de `main` combinado y aceptación física B14/C14 del dueño con DPI real 125–200%, figuras HD y gates de publicación. Las líneas del checkpoint inferior describen el estado previo al merge #457.
+
 ## 11-dic-2026 — Granada P0: recuperación científica determinista Windows + web
 
 - **Código integrado en main:** [#456](https://github.com/michels-lab/FoamLens/pull/456) squash [`90a24393`](https://github.com/michels-lab/FoamLens/commit/90a24393a074329e722a27c20e9ba67f155bb6ef), head probado `0280f2bcb75a27eb1f38931c02a92bbb32676b80`; 10 checks PASS y 2 etapas de publicación SKIPPED, sin fails. Dos Windows completos Setup + Portable, autoprueba nativa empaquetada, puente WebView2, pruebas QuickCup y smoke. Sin release.
