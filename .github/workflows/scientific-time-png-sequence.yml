@@ -1,0 +1,30 @@
+name: Original scientific PNG frame sequence integrity
+on:
+  pull_request:
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
+      - 'desktop/tests/scientific-frame-sequence.test.cjs'
+      - '.github/workflows/scientific-time-png-sequence.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
+      - 'desktop/tests/scientific-frame-sequence.test.cjs'
+      - '.github/workflows/scientific-time-png-sequence.yml'
+permissions:
+  contents: read
+jobs:
+  png-time-sequence:
+    name: Original physical-time PNG/ZIP integrity (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Direct original module PNG CRC SHA and negative provenance regressions
+        run: node --test desktop/tests/scientific-frame-sequence.test.cjs
