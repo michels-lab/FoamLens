@@ -104,6 +104,27 @@ test('null, empty, NaN and infinite placeholders never authorize scientific expo
  m.state.series=[{t:[0],y:[0]}];m.api.refresh();
  assert.equal(m.api.inspect().plotSeries,1,'actual original zero is valid data');
 });
+test('scientific Export Ribbon accepts genuine typed OpenFOAM series and rejects false numeric coercions',()=>{
+ const m=make();
+ m.state.series=[{id:'real',caseName:'OpenFOAM',t:new Float64Array([0,.25,.50]),y:new Float32Array([0,NaN,4])}];
+ m.api.refresh();
+ assert.equal(m.api.inspect().plotSeries,1,'Typed source points are valid; the Ribbon must not hide the original export');
+ assert.equal(m.native.flRaExportPng.disabled,false);
+ assert.equal(m.native.flRaExportCsv.disabled,false);
+ for(const bad of [
+  {t:[false],y:[1]},{t:[null],y:[1]},{t:[0],y:[false]},
+  {t:['0x2'],y:[3]},{t:['0b11'],y:[3]},{t:[0],y:['2.0K']},
+  {t:[0],y:[Infinity]},{t:[''],y:[1]},{t:[0],y:[{}]}
+ ]){
+  m.state.series=[bad];m.api.refresh();
+  assert.equal(m.api.inspect().plotSeries,0,'A coerced or fabricated reading cannot unlock thesis data export: '+String(bad.t[0]));
+  assert.equal(m.native.flRaExportCsv.disabled,true);
+ }
+ m.state.series=[{derivedKind:'log_evolution',t:[-1,0.5],y:[1,2]}];m.api.refresh();
+ assert.equal(m.api.inspect().plotSeries,0,'Invalid foamLog subiteration ordinals are not scientific samples');
+ m.state.series=[{derivedKind:'log_evolution',t:[0,1],y:[null,2]}];m.api.refresh();
+ assert.equal(m.api.inspect().plotSeries,1,'A real nonnegative integral foamLog iteration unlocks the original export');
+});
 test('Field 3D requires a *real* case/field, actual time and finite measured range',()=>{
  const m=make();changeMode(m,'field');setField(m);
  assert.equal(m.api.inspect().fieldViews,1);
@@ -117,6 +138,27 @@ test('Field 3D requires a *real* case/field, actual time and finite measured ran
  setField(m,{range:{valid:true,min:NaN,max:10}});assert.equal(m.api.inspect().fieldViews,0);
  setField(m,{range:{valid:true,min:12,max:3}});assert.equal(m.api.inspect().fieldViews,0,'reversed physical range is not exportable');
  m.fv.width=0;setField(m);assert.equal(m.api.inspect().fieldViews,0);
+});
+test('3D Field export rejects coerced clocks/ranges, but accepts genuine finite measured zero',()=>{
+ const m=make();changeMode(m,'field');
+ for(const bad of [
+  {time:false},{time:'0x10'},{time:'0b11'},{time:''},
+  {range:{valid:true,min:false,max:9}},
+  {range:{valid:true,min:0,max:'0x10'}},
+  {range:{valid:true,min:'',max:9}}
+ ]){
+  setField(m,bad);
+  assert.equal(m.api.inspect().fieldViews,0,'Unmeasured 3D source must be rejected: '+JSON.stringify(bad));
+  assert.equal(m.native.flRaExportMulti.disabled,true);
+ }
+ setField(m,{range:{valid:true,min:'0',max:'1e-4'},time:'0'});
+ assert.equal(m.api.inspect().fieldViews,1,'Scientific decimal strings and original t=0 remain valid');
+ m.state.times=[0,'0x10',20];m.api.refresh();
+ assert.equal(m.api.inspect().readiness.video.reason,'invalid-physical-timeline',
+  'Hexadecimal folder names may not be silently treated as physical seconds');
+ assert.equal(m.native.flRaExportVideo.disabled,true);
+ m.state.times=[0,'1e-3',20];m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,false,'OpenFOAM physical exponents are valid times');
 });
 test('video additionally requires physical timeline, runtime encoder and not already exporting',()=>{
  const m=make();changeMode(m,'field');setField(m);
