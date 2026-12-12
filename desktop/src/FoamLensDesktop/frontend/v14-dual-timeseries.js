@@ -2,8 +2,14 @@
 
 /* FOAMLENS_DUAL_TIMESERIES_CORE_START */
 function tsdFieldAxisKey(field){
-  const f=field||{},quantity=String(f.quantity||f.canonical||f.name||''),unit=String(f.unit||''),dimensions=String(f.dimensions||'');
-  return quantity+'|'+unit+'|'+dimensions
+  const f=field||{};
+  const quantity=String(f.quantity||f.canonical||f.name||'').trim();
+  const unit=String(f.unit??'').trim();
+  // The same seven OpenFOAM powers may be written as 1, 1.0 or 1e0.
+  // Preserve the source text elsewhere, but compare their physical meaning
+  // before assigning the two visible Time Series Y axes.
+  const powers=tsdDimensionPowers(f.dimensions);
+  return JSON.stringify([quantity,unit,powers??String(f.dimensions??'').trim()])
 }
 function tsdVariableSet(primary,secondary){
   primary=String(primary||'');secondary=String(secondary||'');
@@ -82,6 +88,12 @@ function tsdSourceEvidence(allSeries,canonical){
   const fields=rows.map(s=>s.field||{});
   const units=distinct(fields.map(tsdVerifiedEvidenceUnit));
   const dimensions=distinct(fields.map(f=>String(f.dimensions??'').trim()).filter(v=>v&&v!=='?'));
+  // Provenance retains raw original dimension strings; compatibility must use
+  // the seven verified numeric exponents, not formatting differences.
+  const dimensionSignatures=distinct(fields.map(f=>{
+    const powers=tsdDimensionPowers(f.dimensions);
+    return powers?JSON.stringify(powers):String(f.dimensions??'').trim()
+  }).filter(v=>v&&v!=='?'));
   const quantities=distinct(fields.map(f=>String(f.quantity??'').trim()).filter(v=>v&&v!=='unknown'));
   // A derived: key is NOT a real OpenFOAM file path; keep case/region evidence
   // but mark exact original per-frame file reference as unavailable.
@@ -106,7 +118,7 @@ function tsdSourceEvidence(allSeries,canonical){
     canonical:key,curves:rows.length,sources,sourceFields,origins,units,dimensions,quantities,
     unknownColumns,
     inconsistentUnits:units.length>1,
-    inconsistentDimensions:dimensions.length>1,
+    inconsistentDimensions:dimensionSignatures.length>1,
     inconsistentQuantities:quantities.length>1,
     incompleteUnits:fields.some(f=>!tsdVerifiedEvidenceUnit(f)),
     incompleteDimensions:fields.some(f=>!tsdDimensionPowers(f.dimensions)),

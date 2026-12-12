@@ -6,7 +6,7 @@ const start=src.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_START */');
 const end=src.indexOf('/* FOAMLENS_DUAL_TIMESERIES_CORE_END */',start);
 assert(start>=0&&end>start,'Real Time Series core missing');
 const core=src.slice(start,end+'/* FOAMLENS_DUAL_TIMESERIES_CORE_END */'.length);
-const api=new Function(core+';return {tsdUnverifiedColumn,tsdEvidenceFieldLabel,tsdSourceEvidence}')();
+const api=new Function(core+';return {tsdUnverifiedColumn,tsdEvidenceFieldLabel,tsdSourceEvidence,tsdAxisPlan,tsdPlotAxisPreflight}')();
 let count=0;
 const check=(name,fn)=>{fn();count++;console.log('  ✓ '+name)};
 check('External case/field names are escaped in native HTML option values and text',()=>{
@@ -53,6 +53,52 @@ check('Verified scientific or explicit source labels are never overwritten',()=>
 const s=(c,source,unit,dimensions,quantity,extra={})=>({
   field:{canonical:c,display:c,unit,dimensions,quantity},sourcePath:source,
   fileName:source.split('/').pop(),...extra
+});
+check('Equivalent OpenFOAM numeric dimensions share one Y axis without rewriting originals',()=>{
+ const one={canonical:'T',quantity:'temperature',unit:'K',dimensions:'[0 0 0 1 0 0 0]'};
+ const equivalent={...one,unit:' K ',dimensions:'[0.0 +0 0e0 1.0 -0 0 0]'};
+ const plan=api.tsdAxisPlan(one,equivalent);
+ assert.deepEqual(plan,{primary:'left',secondary:'left',separate:false},
+   'Raw dimension-string formatting alone cannot force a false second scale');
+ const plotted=api.tsdPlotAxisPreflight([
+   {id:'source-a',caseId:'B3',region:'metal',field:one},
+   {id:'source-b',caseId:'C3',region:'mold',field:equivalent}
+ ]);
+ assert.equal(plotted.ok,true);
+ assert.equal(plotted.groups,1,'The chart and UI must agree about the physical axis');
+ const evidence=api.tsdSourceEvidence([
+   s('T','B3/metal/T','K',one.dimensions,'temperature'),
+   s('T','C3/mold/T',' K ',equivalent.dimensions,'temperature')
+ ],'T');
+ assert.deepEqual(evidence.dimensions,[one.dimensions,equivalent.dimensions],
+   'Raw source evidence must remain intact and separate');
+ assert.equal(evidence.inconsistentDimensions,false);
+ assert.equal(evidence.incompleteDimensions,false);
+ assert.equal(evidence.incompleteUnits,false);
+});
+check('Actual physical dimensions, units and unknown support still cannot share axes',()=>{
+ const t={canonical:'T',quantity:'temperature',unit:'K',dimensions:'[0 0 0 1 0 0 0]'};
+ for(const other of [
+   {...t,dimensions:'[0 0 0 0 0 0 0]'},
+   {...t,unit:'°C'},
+   {...t,dimensions:'[0 0 0 1 0 0]'},
+   {...t,dimensions:'[0 0 0 1e309 0 0 0]'},
+   {...t,dimensions:'[0 0 0 1 0 0 0]',quantity:'velocity'}
+ ]){
+   assert.equal(api.tsdAxisPlan(t,other).separate,true,
+     'A changed physical dimension/unit/quantity or unknown must stay separated');
+ }
+ const incompatible=api.tsdSourceEvidence([
+   s('T','B3/T','K',t.dimensions,'temperature'),
+   s('T','C3/T','K','[0 0 0 0 0 0 0]','temperature')
+ ],'T');
+ assert.equal(incompatible.inconsistentDimensions,true);
+ const unknown=api.tsdSourceEvidence([
+   s('T','B3/T','K',t.dimensions,'temperature'),
+   s('T','C3/T','K','[0 0 0 1 0 0]','temperature')
+ ],'T');
+ assert.equal(unknown.incompleteDimensions,true);
+ assert.equal(unknown.inconsistentDimensions,true);
 });
 check('Dimensionless phase fraction preserves original dash unit without a false warning',()=>{
  const e=api.tsdSourceEvidence([s('alphaL','B3/metal/alpha','-','[0 0 0 0 0 0 0]','liquid_fraction',
