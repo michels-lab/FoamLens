@@ -64,7 +64,9 @@ function sqAuditSequenceParts(parts){
  const total=parts[0].totalFrames,session=parts[0].sequenceSha256;
  if(!Number.isSafeInteger(total)||total<1||!/^[a-f0-9]{64}$/.test(session||''))
   throw Error('Scientific batch total or session digest is invalid');
- let covered=0,previous=null;
+ let covered=0,previous=null,priorCatalog=null,priorPhysicalTime=-Infinity;
+ const step=parts[0].selectionStep;
+ if(!Number.isSafeInteger(step)||step<1)throw Error('Invalid scientific source catalog stride');
  for(const [i,part] of parts.entries()){
   if(part.part!==i+1||part.firstFrameIndex!==covered||
      !Number.isSafeInteger(part.frameCount)||part.frameCount<1||
@@ -72,9 +74,19 @@ function sqAuditSequenceParts(parts){
      part.previousPartSha256!==previous||
      !/^[a-f0-9]{64}$/.test(part.sha256||'')||
      part.hasMore!==(covered+part.frameCount<total)||
-     covered+part.frameCount>total)
+     covered+part.frameCount>total||
+     part.selectionStep!==step||
+     !Number.isSafeInteger(part.firstCatalogIndex)||part.firstCatalogIndex<0||
+     !Number.isSafeInteger(part.lastCatalogIndex)||
+     part.lastCatalogIndex!==part.firstCatalogIndex+(part.frameCount-1)*step||
+     (priorCatalog!==null&&part.firstCatalogIndex!==priorCatalog+step)||
+     typeof part.firstPhysicalTime!=='number'||!Number.isFinite(part.firstPhysicalTime)||
+     typeof part.lastPhysicalTime!=='number'||!Number.isFinite(part.lastPhysicalTime)||
+     part.firstPhysicalTime<=priorPhysicalTime||
+     part.lastPhysicalTime<part.firstPhysicalTime)
    throw Error('Scientific ZIP batch chain has a missing, changed or reordered part');
-  covered+=part.frameCount;previous=part.sha256
+  covered+=part.frameCount;previous=part.sha256;
+  priorCatalog=part.lastCatalogIndex;priorPhysicalTime=part.lastPhysicalTime
  }
  if(covered!==total||parts[parts.length-1].hasMore)
   throw Error('Scientific ZIP batch sequence incomplete; the final part is missing');
@@ -101,6 +113,8 @@ function sqValidateManifest(manifest){
     !Array.isArray(manifest.views)||!manifest.views.length||
     !Array.isArray(manifest.frames)||!manifest.frames.length||
     !Number.isSafeInteger(manifest.timeSelection?.expectedFrames)||
+    !Number.isSafeInteger(manifest.timeSelection?.step)||
+    manifest.timeSelection.step<1||
     manifest.frames.length!==manifest.timeSelection.expectedFrames)
   throw Error('Incomplete original scientific frame-sequence manifest');
  if(manifest.batch!==undefined){
@@ -130,7 +144,12 @@ function sqValidateManifest(manifest){
  let lastIndex=-1,lastTime=-Infinity;
  for(const [i,frame] of manifest.frames.entries()){
   if(frame.frameIndex!==i||!Number.isSafeInteger(frame.catalogIndex)||
-   frame.catalogIndex<=lastIndex||typeof frame.physicalTime!=='number'||
+   frame.catalogIndex<0||
+   (i>0&&frame.catalogIndex!==lastIndex+manifest.timeSelection.step)||
+   frame.catalogIndex<=lastIndex||
+   (i===0&&(!manifest.batch||manifest.batch.firstFrameIndex===0)&&
+    frame.physicalTime!==manifest.timeSelection.requestedStart)||
+   typeof frame.physicalTime!=='number'||
    !Number.isFinite(frame.physicalTime)||frame.physicalTime<=lastTime||
    frame.source?.physicalTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.renderedTime!==frame.physicalTime||
@@ -180,6 +199,9 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
  return {schema:manifest.schema,frameCount:manifest.frames.length,
   originalStart:manifest.frames[0].physicalTime,
   originalEnd:manifest.frames[manifest.frames.length-1].physicalTime,
+  firstCatalogIndex:manifest.frames[0].catalogIndex,
+  lastCatalogIndex:manifest.frames[manifest.frames.length-1].catalogIndex,
+  selectionStep:manifest.timeSelection.step,
   size:zip.byteLength,integrity:'ZIP CRC + manifest/PNG SHA-256 + decoded PNG pixels',
   batch:manifest.batch||null,simulationValidated:false}
 }
@@ -201,7 +223,9 @@ async function sqVerifySelectedParts(files,progress=()=>{},
   const audit=await sqAuditArchive(bytes,digest);
   if(!audit.batch)throw Error('Selected ZIP is not a verified scientific sequence part');
   receipts.push({...audit.batch,frameCount:audit.frameCount,
-   sha256:await sqHash(bytes,digest)});
+   firstCatalogIndex:audit.firstCatalogIndex,lastCatalogIndex:audit.lastCatalogIndex,
+   firstPhysicalTime:audit.originalStart,lastPhysicalTime:audit.originalEnd,
+   selectionStep:audit.selectionStep,sha256:await sqHash(bytes,digest)});
   progress(i+1,files.length);
  }
  receipts.sort((a,b)=>a.part-b.part);
@@ -310,8 +334,12 @@ async function sqExportFrames(options={}){
    }
    if(!batched){result=packed;return}
    parts.push({part:partNumber,firstFrameIndex,frameCount:entries.length,
-    totalFrames:selection.total,sequenceSha256,previousPartSha256,
-    hasMore:batch.hasMore,sha256:zipSha256});
+    firstCatalogIndex:manifest.frames[0].catalogIndex,
+    lastCatalogIndex:manifest.frames[manifest.frames.length-1].catalogIndex,
+    firstPhysicalTime:manifest.frames[0].physicalTime,
+    lastPhysicalTime:manifest.frames[manifest.frames.length-1].physicalTime,
+    selectionStep:selection.step,totalFrames:selection.total,
+    sequenceSha256,previousPartSha256,hasMore:batch.hasMore,sha256:zipSha256});
    previousPartSha256=zipSha256;firstFrameIndex+=entries.length;partNumber++;
    entries=[];manifest={...template,frames:[]};projectedBytes=sqBatchBaseCost(template);
   }
