@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 619,
-  "classified_files_total": 615,
+  "tracked_files_total": 620,
+  "classified_files_total": 616,
   "docs_content_inspected": 172,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -17,7 +17,7 @@
     "installer_metadata": 1,
     "license": 1,
     "source": 167,
-    "test": 161,
+    "test": 162,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "12cae9a61943143f0b69916d3ee5a79993cff4dab56c147123cd47468f3a8935",
-  "evidence_fingerprint": "a1b7c57c1a06290a46404d8c2bda1a0273f4452de1caf0588b78283b71ea7ba8",
+  "inventory_fingerprint": "812a30854477d913e0d68aab3cbe8c8844cbdce0601780ce4aba83c56e1a3426",
+  "evidence_fingerprint": "f9c493d63b69f323bb35847d3cedf6aee96106e7bae14ea0932bf3688c575f91",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -78,7 +78,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "c8ae7f8b6421e430b24a1851384f9e8ee1ad9b04"
+      "blob": "a1c778eebb838ebbd8bb88c567e7d9eff8472a9f"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -561,7 +561,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "3f8a85ce7431e2be5b52c0c0b2683067a493c38e"
+      "blob": "9e05aa161d9b7ad0886ce3951eff7c9f40df0c91"
     },
     {
       "path": ".gitignore",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "a24e887c54bc74ff18e62636e0e8af58fc4d4ea2"
+      "blob": "86770300826070837967413a449bd989b5a2b118"
     },
     {
       "path": ".michelslab/project.yml",
@@ -876,7 +876,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "ddcb9e49481e50de2e60c5c18a576ae4415567f3"
+      "blob": "3d33f08707760f74d639a318db53e107890c4851"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -981,7 +981,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3f0f14610c75a895cf9f714fd71a11b3ec02f756"
+      "blob": "13d5389c325e77c4fe1021927b613cc38ac106f4"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-energy-audit.js",
@@ -1563,6 +1563,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "99511e3b96f09e08594c5bbc28b620605d380d47"
+    },
+    {
+      "path": "desktop/tests/dual-timeseries-source-slots.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "29963fbe43ca52ae0323eeb57dc140ec625392b5"
     },
     {
       "path": "desktop/tests/dual-timeseries.test.cjs",
@@ -2423,7 +2430,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "9bcafd6b96da8c94ec29957ea0ac6acbb51049a9"
+      "blob": "d3bf471274553330d79300dd60aaef456a0014ee"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3263,7 +3270,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "933506587ac527c53fc32d3a79d4a766e9c3f8b9"
+      "blob": "f99799cb9d01152d28b1845a653ba94ca49e6dfa"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4339,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "737a7feb937ee726",
+      "id": "98be4b9de75a8af4",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/tests/workspace-ux.test.cjs, index.html",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/timeseries-source-fast.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/tests/dual-timeseries-source-slots.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
