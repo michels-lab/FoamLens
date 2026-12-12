@@ -1059,6 +1059,12 @@ test('scientific ZIP part names encode physical interval, resolution and immutab
   {...source,requestedStart:3},1920,1080,session));
  assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,3840,2160,session));
  assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',2,source,1920,1080,session));
+ const longValidCase='OriginalScientificCase_'+('v'.repeat(400));
+ const safe=api.sqBatchDownloadName(longValidCase,1,source,1920,1080,session);
+ assert(safe.length<255,'Long OpenFOAM names must fit Windows filename limits');
+ assert(!safe.includes('v'.repeat(100)),'The source name remains full inside the ZIP, not filesystem filename');
+ assert.match(safe,/session_[a-f0-9]{20}_part_00001/);
+
  for(const [name,n,sel,width,height,sha] of [
   ['../private',1,source,1920,1080,session],
   ['B13',0,source,1920,1080,session],
