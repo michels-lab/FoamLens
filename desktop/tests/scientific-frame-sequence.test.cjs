@@ -81,7 +81,7 @@ async function specimen(){
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
    source:{physicalTime:times[i],caseId:'B13',regions:[]},
-   views:[{...manifest.views[0],renderedTime:times[i],sourceTime:times[i],
+   views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
      timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],targetTime:times[i]},
      paintedLegends:[],physicalAxes:false}]})
  }
@@ -150,7 +150,7 @@ test('multi-view A/B physical-time support remains independent and verified per 
   dimensions:'K',identity:{caseId:'C14',region:'mold',association:'volume'}};
  manifest.views.push(independent);
  for(const frame of manifest.frames){
-  frame.views.push({...independent,sourceTime:10,renderedTime:10,
+  frame.views.push({...structuredClone(independent),sourceTime:10,renderedTime:10,
    timeSupport:{basis:'native',sourceTime:10,renderedTime:10,targetTime:10,
     sourceTimes:[10],independent:true},
    paintedLegends:[],physicalAxes:false});
