@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "46e0cdf34343e839c4ce5e9650a022b42c36f969cc5933b6c7c9861c6cfba735",
-  "evidence_fingerprint": "eec2c67ac1653e022f920f501928dc4bb8b7a5703834d62b695570da26cd7e0f",
+  "inventory_fingerprint": "fb775a4004c126ceaff3dce8e1523de85d815d7fdd6cd1a7313ecfb07fb738bd",
+  "evidence_fingerprint": "b56dd412131d35f529b601bfe8aaeb1deb85897dd5421b6e26797485c9a3cfe7",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -967,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c1cc79bd6848bd0911fea3a4be09298df5029a90"
+      "blob": "1b51fc8894e89dbb949cc3c18a9d2cc74e54f6e2"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1345,7 +1345,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3c973c0f6616dd21fdf75fd67b9f18a9db1bebe3"
+      "blob": "3dc3c32d30ed51e7f4b096bb9bb8ba3d25eb2bc6"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -1366,7 +1366,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b0d15164b43c887a7481066b7b772d9e5d84d674"
+      "blob": "c01efb06554a8a09305576f5e2bcb40c6a3ecbf3"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -1723,7 +1723,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ff816c9c7d09fe0a0600e02052c121bba4e45c1c"
+      "blob": "a50a386b9f52a57d4209c1bb7755f870b5d6fe92"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -2094,7 +2094,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0b0261b224e37414e11872f49f8d7ba589d1ce38"
+      "blob": "80fd0c4226b5706beaf9921378aa1c0c70b9398f"
     },
     {
       "path": "desktop/tests/scientific-import-index.test.cjs",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "04b4f2bd76a35645",
+      "id": "5a517f47a7052462",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs, desktop/tests/scientific-frame-sequence.test.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/animation-scientific-annotations.test.cjs, desktop/tests/field-view.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
