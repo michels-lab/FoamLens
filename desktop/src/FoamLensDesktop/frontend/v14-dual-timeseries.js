@@ -173,10 +173,18 @@ function tsdInjectCss(){
 .timeSeriesControls .tsdGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr);gap:7px}
 .tsdAxisHint{display:inline-flex;margin-left:5px;padding:1px 5px;border:1px solid var(--line);border-radius:999px;font-size:8px;font-weight:800;color:var(--muted);vertical-align:middle}
 #timeSeriesVariable2:disabled{opacity:.55}
-.tsdScientificEvidence{margin-top:8px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.tsdScientificEvidence summary{cursor:pointer;font-weight:700;padding:6px 0}
-.tsdEvidenceGroup{padding:7px 0;border-top:1px solid var(--line);line-height:1.5}
-.tsdEvidenceWarning{margin:4px 0;color:var(--warning,#b86b24);font-weight:700}
+.tsdScientificEvidence{margin-top:10px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
+.tsdScientificEvidence>h4{font-size:12px;font-weight:800;margin:0 0 8px;color:var(--text)}
+.tsdEvidenceGroup{display:grid;gap:6px;min-width:0;padding:10px 0;border-top:1px solid var(--line);line-height:1.5}
+.tsdEvidenceGroup>strong{font-size:12px;color:var(--text)}
+.tsdEvidenceQuick{font-size:11px;line-height:1.5;color:var(--text);font-weight:650;overflow-wrap:anywhere}
+.tsdEvidenceDetail{font-size:10px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.tsdEvidencePager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:2px 0 0}
+.tsdEvidencePager button{min-height:34px;font-size:11px;white-space:normal;padding:7px 10px}
+.tsdEvidencePager label{font-size:11px;display:inline-flex;gap:5px;align-items:center}
+.tsdEvidencePager input{width:64px;min-width:0;min-height:34px;box-sizing:border-box}
+.tsdEvidencePager :is(input,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tsdEvidenceWarning{margin:4px 0;color:var(--warning,#b86b24);font-size:11px;line-height:1.5;font-weight:750}
 @media(max-width:640px){.timeSeriesControls .tsdGrid{grid-template-columns:1fr}}
 `;document.head.appendChild(style)
 }
@@ -360,20 +368,28 @@ function tsdUpdateScientificEvidence(){
     if(panel)panel.remove();
     return
   }
-  const selected=[primary.value,secondary?.value||''].filter(Boolean);
+  const selected=[...new Set([primary.value,secondary?.value||''].filter(Boolean))];
   if(!selected.length){if(panel)panel.remove();return}
   const evidence=selected.map(id=>tsdSourceEvidence(rows,id));
+  // Page only the DOM. Never drop or alter the underlying 3,008+ scientific
+  // histories, their original sample arrays, or warning calculations.
+  const pageSize=8,pages=tsdUpdateScientificEvidence.pages||
+    (tsdUpdateScientificEvidence.pages=new Map());
   const warnings=evidence.filter(e=>e.unknownColumns||e.inconsistentUnits||
     e.inconsistentDimensions||e.inconsistentQuantities||e.incompleteUnits||
     e.incompleteDimensions||e.missingSource||e.incompleteHistories||
     e.unverifiedHistoryDimensions);
   if(!panel){
-    panel=document.createElement('details');panel.id='tsdScientificEvidence';
+    // Core provenance MUST be visible alongside the chart, not hidden in a
+    // collapsed <details> until its first warning. Advanced rows are paged.
+    panel=document.createElement('section');panel.id='tsdScientificEvidence';
     panel.className='timeSeriesHint tsdScientificEvidence';
+    panel.setAttribute('role','region');
     hint.insertAdjacentElement('afterend',panel)
   }
-  const wasOpen=panel.open;panel.replaceChildren();
-  const title=document.createElement('summary');
+  panel.replaceChildren();
+  const title=document.createElement('h4');title.id='tsdScientificEvidenceTitle';
+  panel.setAttribute('aria-labelledby',title.id);
   title.textContent=tsdUi('Scientific source evidence','Evidencia de origen científico')+
     ' · '+evidence.length+' '+tsdUi('field(s)','campo(s)')+
     (warnings.length?' · '+warnings.length+' '+tsdUi('warning(s)','advertencia(s)'):'');
@@ -383,13 +399,40 @@ function tsdUpdateScientificEvidence(){
     const line=document.createElement('strong');
     line.textContent=e.canonical+' · '+e.curves+' '+tsdUi('curve(s)','curva(s)');
     group.appendChild(line);
+    const totalRecords=Math.max(e.histories.length,e.origins.length,e.sources.length,
+      e.sourceFields.length),totalPages=Math.max(1,Math.ceil(totalRecords/pageSize)),
+      page=Math.min(totalPages-1,Math.max(0,pages.get(e.canonical)||0)),
+      pageStart=page*pageSize,pageEnd=pageStart+pageSize,
+      // Small provenance dimensions/regions remain visible on every page.
+      pageOf=items=>items.length<=pageSize?items.slice(0,pageSize):
+        items.slice(pageStart,pageEnd);
+    // Never imply unit, physical-time coverage, or interpolation provenance
+    // for imported CSV rows lacking original per-frame evidence.
+    const knownCoverage=e.histories.length===e.curves&&e.histories.every(h=>
+      Number.isSafeInteger(h.originalTimeCount)&&h.originalTimeCount>0&&
+      Number.isSafeInteger(h.finiteSampleCount)&&h.finiteSampleCount>=0&&
+      h.finiteSampleCount<=h.originalTimeCount);
+    const totalSamples=knownCoverage?e.histories.reduce((sum,h)=>sum+h.originalTimeCount,0):null;
+    const finiteSamples=knownCoverage?e.histories.reduce((sum,h)=>sum+h.finiteSampleCount,0):null;
+    const verifiedUnit=e.units.length===1&&!e.incompleteUnits?e.units[0]:
+      tsdUi('unverified or incompatible','sin verificar o incompatibles');
+    const quick=document.createElement('div');quick.className='tsdEvidenceQuick';
+    quick.textContent=tsdUi('Case / region','Caso / región')+': '+
+      (e.origins.slice(0,2).join(' | ')||tsdUi('unverified','sin verificar'))+
+      (e.origins.length>2?' · +'+(e.origins.length-2):'')+
+      ' · '+tsdUi('unit','unidad')+': '+verifiedUnit+
+      ' · '+tsdUi('original samples','muestras originales')+': '+
+      (knownCoverage?finiteSamples+'/'+totalSamples:tsdUi('unverified','sin verificar'))+
+      (knownCoverage&&e.histories.every(h=>h.temporalInterpolation===false)?
+        ' · '+tsdUi('no temporal interpolation','sin interpolación temporal'):'');
+    group.appendChild(quick);
     const entry=(label,values)=>{
-      const node=document.createElement('div');
+      const node=document.createElement('div');node.className='tsdEvidenceDetail';
       node.textContent=label+': '+(values.length?values.join(' | '):tsdUi('not available','no disponible'));
       group.appendChild(node)
     };
-    for(const h of e.histories){
-      const detail=document.createElement('div');
+    for(const h of e.histories.slice(pageStart,pageEnd)){
+      const detail=document.createElement('div');detail.className='tsdEvidenceDetail';
       detail.textContent=tsdUi('Source history','Historia de origen')+': '+
         h.caseName+' ['+h.caseId+'] · '+(h.region||tsdUi('default region','región predeterminada'))+
         ' · '+h.field+' · '+h.component+' · '+h.sourceKind+
@@ -420,13 +463,13 @@ function tsdUpdateScientificEvidence(){
         group.appendChild(probe)
       }
     }
-    entry(tsdUi('Original case/region sources','Casos/regiones originales'),e.origins.slice(0,6));
-    if(e.origins.length>6)entry(tsdUi('Additional case/region sources','Casos/regiones adicionales'),[String(e.origins.length-6)]);
-    entry(tsdUi('Original source fields','Campos originales'),e.sourceFields);
+    entry(tsdUi('Original case/region sources','Casos/regiones originales'),pageOf(e.origins));
+    if(e.origins.length>pageSize)entry(tsdUi('Total original case/region sources','Total de fuentes caso/región'),[String(e.origins.length)]);
+    entry(tsdUi('Original source fields','Campos originales'),pageOf(e.sourceFields));
     entry(tsdUi('Units','Unidades'),e.units);
     entry(tsdUi('Dimensions','Dimensiones'),e.dimensions);
-    entry(tsdUi('Source files','Archivos de origen'),e.sources.slice(0,4));
-    if(e.sources.length>4)entry(tsdUi('Additional sources','Fuentes adicionales'),[String(e.sources.length-4)]);
+    entry(tsdUi('Source files','Archivos de origen'),pageOf(e.sources));
+    if(e.sources.length>pageSize)entry(tsdUi('Total original source files','Total de archivos de origen'),[String(e.sources.length)]);
     const notices=[];
     if(e.unknownColumns)notices.push(tsdUi(
       'Numeric column identifier is not a verified physical field. Confirm its source header before interpreting the curve.',
@@ -453,9 +496,47 @@ function tsdUpdateScientificEvidence(){
     if(notices.length){const warning=document.createElement('p');
       warning.className='tsdEvidenceWarning';warning.textContent=notices.join(' ');
       group.appendChild(warning)}
+    if(totalPages>1){
+      const pager=document.createElement('nav');pager.className='tsdEvidencePager';
+      pager.setAttribute('aria-label',tsdUi('Original source record pages for ','Páginas de origen de ')+e.canonical);
+      const go=index=>{
+        if(!Number.isSafeInteger(index)||index<0||index>=totalPages)return false;
+        pages.set(e.canonical,index);
+        tsdUpdateScientificEvidence();return true
+      };
+      const previous=document.createElement('button');previous.type='button';
+      previous.className='btn soft tsdEvidencePrevious';
+      previous.textContent=tsdUi('Previous 8','8 anteriores');
+      previous.disabled=page===0;previous.onclick=()=>go(page-1);
+      pager.appendChild(previous);
+      const range=document.createElement('span');
+      range.textContent=(pageStart+1)+'–'+Math.min(pageEnd,totalRecords)+' / '+totalRecords;
+      pager.appendChild(range);
+      const next=document.createElement('button');next.type='button';
+      next.className='btn soft tsdEvidenceNext';
+      next.textContent=tsdUi('Next 8','8 siguientes');
+      next.disabled=page===totalPages-1;next.onclick=()=>go(page+1);
+      pager.appendChild(next);
+      // An explicit page jump gives access to history 3008 without
+      // constructing 3008 DOM nodes or requiring hundreds of clicks.
+      const jumpLabel=document.createElement('label');
+      jumpLabel.textContent=tsdUi('Page','Página');
+      const jump=document.createElement('input');jump.type='number';jump.min='1';
+      jump.max=String(totalPages);jump.step='1';jump.value=String(page+1);
+      jump.setAttribute('aria-label',tsdUi('Original record page','Página de registros originales')+' · '+e.canonical);
+      jumpLabel.appendChild(jump);pager.appendChild(jumpLabel);
+      const jumpButton=document.createElement('button');jumpButton.type='button';
+      jumpButton.className='btn soft tsdEvidenceJump';
+      jumpButton.textContent=tsdUi('Go','Ir');
+      jumpButton.onclick=()=>{
+        const requested=Number(jump.value);
+        if(Number.isSafeInteger(requested))go(requested-1)
+      };
+      pager.appendChild(jumpButton);
+      group.appendChild(pager)
+    }
     panel.appendChild(group)
   }
-  panel.open=wasOpen||warnings.length>0
 }
 
 // The dual-variable override runs after the original Data controller. Keep

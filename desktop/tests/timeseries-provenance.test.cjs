@@ -129,8 +129,10 @@ check('Real UI keeps source evidence updated and scoped to Time Series',()=>{
     'tsdUpdateSourceCatalog();tsdUpdateScientificEvidence()',
     "primary.dataset.showAll==='1'",
     "panel.id='tsdScientificEvidence'",
-    "document.createElement('details')",
-    "panel.open=wasOpen||warnings.length>0",
+    "document.createElement('section')",
+    "panel.setAttribute('aria-labelledby',title.id)",
+    "pages.set(e.canonical,index)",
+    "jumpButton.onclick",
     "localizedFieldName.__tsdEvidencePatched=true"
   ])assert(src.includes(token),'Missing production integration: '+token);
 });
@@ -167,6 +169,7 @@ check('Actual provenance DOM refresh follows case and field filters and removes 
     constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.value='';this.open=false}
     appendChild(child){this.children.push(child);return child}
     replaceChildren(){this.children=[]}
+    setAttribute(key,value){this[key]=value}
     insertAdjacentElement(place,child){nodes[child.id]=child}
     remove(){delete nodes[this.id]}
   }
@@ -188,12 +191,16 @@ check('Actual provenance DOM refresh follows case and field filters and removes 
     'tsdUi','tsdSourceEvidence',
     src.slice(start,end)+';return tsdUpdateScientificEvidence')(
     document,()=>rows,
-    row=>row.field.canonical===nodes.timeSeriesVariable.value&&
+    row=>(row.field.canonical===nodes.timeSeriesVariable.value||
+      row.field.canonical===nodes.timeSeriesVariable2.value)&&
       (!selectedCase||row.caseId===selectedCase),
     (en)=>en,api.tsdSourceEvidence);
   run();
   let panel=nodes.tsdScientificEvidence;
-  assert(panel&&panel.open,'Incompatible selected cases must expand the evidence panel');
+  assert(panel&&panel.tag==='section','Scientific source evidence must be a permanently visible region, not collapsed details');
+  assert.equal(panel['aria-labelledby'],'tsdScientificEvidenceTitle');
+  assert(panel.children[1].children.some(child=>child.className==='tsdEvidenceQuick'),
+    'Real case/region/units must be immediately readable');
   assert(panel.children[1].children.some(child=>String(child.textContent||'').includes('Original case/region sources:')),
     'Scientific provenance panel must disclose original case/region identities');
   assert(panel.children[1].children.some(child=>child.tag==='p'),
@@ -218,6 +225,69 @@ check('Actual provenance DOM refresh follows case and field filters and removes 
   delete nodes.timeSeriesVariable.dataset.showAll;rows=[];run();
   assert.equal(nodes.tsdScientificEvidence,undefined,
     'Empty data must not leave stale source warnings');
+  // G59 root regression: the old UI inserted every one of 3008 source
+  // histories into the DOM. Keep all scientific data, bound only DOM rows.
+  rows=Array.from({length:3008},(_,i)=>s('T','B3/metal/history-'+i+'.dat','K',
+    '[0 0 0 1 0 0 0]','temperature',{
+      caseId:'B3',caseName:'QuickCup B3',region:'metal',
+      fieldHistoryEvidence:{schema:'foamlens/field-history-evidence/1',
+        caseId:'B3',caseName:'QuickCup B3',region:'metal',field:'T',
+        component:'value',sourceKind:'global',originalTimeCount:5,
+        finiteSampleCount:4,omittedTimeCount:1,
+        temporalInterpolation:false,verifiedDimensions:true,
+        aggregation:'arithmetic-unweighted'}
+    }));
+  nodes.timeSeriesVariable.value='T';selectedCase=null;
+  run();panel=nodes.tsdScientificEvidence;
+  let group=panel.children[1];
+  const records=()=>group.children.filter(c=>String(c.textContent||'').startsWith('Source history:'));
+  assert.equal(records().length,8,'Initial DOM must render only eight original source receipt rows');
+  assert(group.children.length<40,'3008 original curves must never generate 3008 DOM nodes');
+  assert.equal(rows.length,3008,'Original scientific series are not paged or lost');
+  assert(group.children.some(c=>String(c.textContent||'').includes('12032/15040')),
+    'Summary must show actual finite/original counts without hiding incomplete frames');
+  assert(group.children.some(c=>String(c.textContent||'').includes('QuickCup B3 [B3]')),
+    'Case, region, units and actual coverage must remain visible');
+  let nav=group.children.find(c=>c.tag==='nav');
+  assert(nav,'Original source records need actual previous/next/jump navigation');
+  let next=nav.children.find(c=>c.className==='btn soft tsdEvidenceNext');
+  assert(next&&typeof next.onclick==='function','Next page must be a real keyboard-accessible button');
+  next.onclick();panel=nodes.tsdScientificEvidence;group=panel.children[1];
+  assert.equal(records().length,8,'Every page MUST remain bounded to 8 source receipts');
+  assert(group.children.length<40,'Page navigation must not grow a 3008-row DOM');
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-8.dat')),
+    'Next page must expose the next ORIGINAL source file');
+  nav=group.children.find(c=>c.tag==='nav');
+  const previous=nav.children.find(c=>c.className==='btn soft tsdEvidencePrevious');
+  previous.onclick();panel=nodes.tsdScientificEvidence;group=panel.children[1];
+  assert.equal(records().length,8);
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-0.dat')),
+    'Previous returns to the exact first original source file');
+  nav=group.children.find(c=>c.tag==='nav');
+  const label=nav.children.find(c=>c.tag==='label'),input=label.children.find(c=>c.tag==='input');
+  const jump=nav.children.find(c=>c.className==='btn soft tsdEvidenceJump');
+  input.value='376';jump.onclick();
+  panel=nodes.tsdScientificEvidence;group=panel.children[1];
+  assert.equal(records().length,8,'Jump to last of 376 pages must still render only eight receipts');
+  assert(group.children.length<40,'Jump must not render the 3008-source history DOM');
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-3000.dat')),
+    'Final-page jump must preserve exact last indexed original source files');
+  nav=group.children.find(c=>c.tag==='nav');
+  const invalid=nav.children.find(c=>c.tag==='label').children.find(c=>c.tag==='input');
+  invalid.value='377';nav.children.find(c=>c.className==='btn soft tsdEvidenceJump').onclick();
+  assert.equal(nodes.tsdScientificEvidence.children[1],group,
+    'Out-of-range page input must never mutate original source UI');
+  assert.equal(rows.length,3008,'Navigation is DOM-only; original samples unchanged');
+  rows.push(s('U','C3/mold/U.dat','m/s','[0 1 -1 0 0 0 0]','velocity',{
+    caseId:'C3',caseName:'QuickCup C3',region:'mold'
+  }));
+  nodes.timeSeriesVariable2.value='U';run();panel=nodes.tsdScientificEvidence;
+  assert.equal(panel.children.filter(x=>x.className==='tsdEvidenceGroup').length,2,
+    'Two independent original physical variables must get separate source cards');
+  assert(panel.children[2].children.some(x=>String(x.textContent||'').includes('QuickCup C3')),
+    'Second card must retain its original mold/case provenance');
+  assert(panel.children[2].children.some(x=>String(x.textContent||'').includes('unverified')),
+    'Second source without per-frame evidence must not inherit first source sample counts');
 });
 check('G54 derived history preserves case/region/counts without inventing original file paths',()=>{
   const row=s('T','derived:CASE-A|metal|T','K','[0 0 0 1 0 0 0]','field3d_T_value_mean',{

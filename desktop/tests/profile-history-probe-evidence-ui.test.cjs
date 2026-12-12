@@ -11,6 +11,7 @@ assert.ok(p>0&&q>p);
 function element(id='',parent=null){
  const n={id,children:[],textContent:'',parent,open:false,appendChild(child){this.children.push(child)},
  replaceChildren(){this.children=[]},remove(){this.removed=true},
+ setAttribute(name,value){this[name]=String(value)},
  insertAdjacentElement(where,child){assert.equal(where,'afterend');registered.set(child.id,child)}};
  return n
 }
