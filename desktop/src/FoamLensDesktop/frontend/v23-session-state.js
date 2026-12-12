@@ -24,6 +24,9 @@ function flSessionFieldSelectionSnapshot(){
   const time=typeof rawTime==='number'||(typeof rawTime==='string'&&rawTime.trim()!=='')?Number(rawTime):NaN;
   return{
     fieldName:String(field?.value||fvState?.fieldName||''),
+    // Original OpenFOAM volume/surface/point association is part of the
+    // source identity. Field name alone can select a DIFFERENT measured array.
+    association:String(field?.selectedOptions?.[0]?.dataset?.storage||fvState?.fieldStorage||''),
     component:String(component?.value||fvState?.component||'value'),
     time:Number.isFinite(time)?time:null
   }
@@ -72,10 +75,18 @@ function flSessionRestoreFieldSelection(saved){
     flSessionFieldRestoring=true;
     try{
       fvRefreshSelectors(false);
-      const field=document.getElementById('fvField'),requestedField=String(saved.fieldName||'');
-      if(!requestedField||!field||![...field.options].some(o=>o.value===requestedField))return false;
-      field.value=requestedField;
+      const field=document.getElementById('fvField'),requestedField=String(saved.fieldName||''),
+        expectedAssociation=typeof saved.association==='string'?saved.association:'';
+      if(!requestedField||!field)return false;
+      const matches=[...field.options].map((option,index)=>({option,index}))
+        .filter(({option})=>option.value===requestedField&&
+          (!expectedAssociation||String(option.dataset?.storage||'')===expectedAssociation));
+      // Legacy snapshots had only field names. Do not guess when the same
+      // name exists in more than one original OpenFOAM association.
+      if(matches.length!==1)return false;
+      field.value=requestedField;field.selectedIndex=matches[0].index;
       const group=typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null;
+      if(expectedAssociation&&String(group?.storage||'')!==expectedAssociation)return false;
       const component=document.getElementById('fvComponent');
       if(component&&group&&typeof fvFieldComponents==='function'){
         const requestedComponent=String(saved.component||'value');
@@ -87,8 +98,13 @@ function flSessionRestoreFieldSelection(saved){
       // Use the same physical-time normalization and sorted indices as fvLoadFrame.
       const physical=value=>typeof value==='number'?value:typeof value==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())?Number(value):NaN;
       const normalize=typeof fvRegionPhysicalTime==='function'?fvRegionPhysicalTime:physical;
-      const times=(group?.times||[]).map(normalize).filter(Number.isFinite).sort((a,b)=>a-b);
-      if(!times.length)return false;
+      const originalTimes=group?.times;
+      if(!Array.isArray(originalTimes)||!originalTimes.length)return false;
+      const times=originalTimes.map(normalize).sort((a,b)=>a-b);
+      // Never drop an invalid timestamp and remap a saved Field selection.
+      // A duplicate physical sample is ambiguous even if fvLoadFrame could
+      // display one. Keep pending recovery until original data is repaired.
+      if(times.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=times[i-1])))return false;
       const rawTime=saved.time;
       const requestedTime=physical(rawTime);let index=0;
       // Never substitute a nearby or missing physical time for the saved frame.
@@ -96,7 +112,9 @@ function flSessionRestoreFieldSelection(saved){
       index=times.indexOf(requestedTime);
       if(index<0)return false;
       await fvLoadFrame(index);
-      return String(fvState?.fieldName||'')===requestedField&&String(fvState?.component||'')===String(saved.component||'value')&&fvState?.time===requestedTime
+      return String(fvState?.fieldName||'')===requestedField&&
+        (!expectedAssociation||String(fvState?.fieldStorage||'')===expectedAssociation)&&
+        String(fvState?.component||'')===String(saved.component||'value')&&fvState?.time===requestedTime
     }catch(e){
       console.warn('Session Field selection restore failed',e);return false
     }finally{flSessionFieldRestoring=false}
