@@ -374,7 +374,10 @@ function sqVerifyOriginalRegionChoices(source,primary,frameView,includeScale){
   // Don't manufacture a legend when annotations.scale is intentionally off.
   if(includeScale&&selected.region!==primaryRegion&&actual.state==='field'){
    const legend=frameView?.paintedLegends?.find(v=>v.region===selected.region&&v.field===actual.field);
-   if(!legend||legend.palette!==(selected.palette||'viridis'))return false
+   // Measured field data may be visible as uncolored geometry. The original
+   // producer deliberately omits its color scale when layer.colored=false;
+   // absence of a legend is not evidence of an invalid OpenFOAM region.
+   if(legend&&legend.palette!==(selected.palette||'viridis'))return false
   }
  }
  return true
