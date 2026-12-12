@@ -717,7 +717,7 @@ test('PNG export preflight forbids cropped inside and side legends but retains a
   const b=source.indexOf('\nfunction exportPNG(){',a);
   assert(a>=0&&b>a);
   const preflight=new Function('$','legendRowCount','typography',source.slice(a,b)+'\nreturn flPngLegendFits;')(
-    id=>({checked:id==='legend'}),s=>s.vis.length,()=>({legend:12}));
+    id=>({checked:id==='legend'}),vis=>vis.length,()=>({legend:12}));
   const state={vis:Array(64).fill({}),ph:2000,T:1600,legendPos:'outside'};
   assert.strictEqual(preflight(state),true,'All 64 measured sources fit in a sufficiently tall figure');
   assert.strictEqual(preflight({...state,legendPos:'outside-left',ph:300}),false,'Do not crop side legend');
