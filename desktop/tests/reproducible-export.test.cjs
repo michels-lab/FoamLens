@@ -142,13 +142,13 @@ function testCsvPayload(){
 test('CSV metadata is single-line even with malicious line breaks from imported case/provenance',()=>{
   const csv=rxCsv(testCsvPayload());
   const lines=csv.split('\n');
-  assert.strictEqual(lines.length,16,'exactly 14 comments, a header and one measured sample');
-  assert(lines.slice(0,14).every(line=>line.startsWith('# ')));
+  assert.strictEqual(lines.length,21,'exactly 19 comments, a header and one measured sample');
+  assert(lines.slice(0,19).every(line=>line.startsWith('# ')));
   assert(!lines.some(line=>/^[=+@]/.test(line)),'no injected spreadsheet command rows');
   assert(lines.find(line=>line.startsWith('# case=')).includes('\\n=HYPERLINK'));
   const source=lines.find(line=>line.startsWith('# provenance='));
   assert.strictEqual(JSON.parse(source.slice('# provenance='.length)).sourcePath,'postProcessing\\foo\n=2+2');
-  assert(lines[15].includes('"-2"'),'negative physical measurements must remain numeric');
+  assert(lines[20].includes('"-2"'),'negative physical measurements must remain numeric');
 });
 
 test('CSV rejects formula strings and non-finite numeric data cells, permits missing profile time',()=>{
@@ -188,10 +188,56 @@ test('partial measurement coverage is explicit in JSON and CSV, preserving origi
   const p=payloadApi.rxPayload({datasetType:'timeseries',t:[0,1,2,3,4],y:[0,null,20]});
   assert.deepStrictEqual(p.coverage,{sourceXCount:5,sourceYCount:3,pairedCount:3,exportedCount:2,invalidPairedCount:1,unpairedXCount:2,unpairedYCount:0,complete:false});
   assert.deepStrictEqual(p.points.map(r=>r.sampleIndex),[0,2]);
-  const line=payloadApi.rxCsv(p).split('\n').find(l=>l.startsWith('# coverage='));
+  assert.deepStrictEqual(p.omittedSourceRanges,[
+    {start:1,end:1,reason:'invalid-pair'},
+    {start:3,end:4,reason:'unpaired-x'}
+  ],'Every omitted original sample index is reproducible without inventing readings');
+  const csvLines=payloadApi.rxCsv(p).split('\n');
+  const omitted=csvLines.find(l=>l.startsWith('# omittedSourceRanges='));
+  assert.deepStrictEqual(JSON.parse(omitted.slice('# omittedSourceRanges='.length)),p.omittedSourceRanges);
+  const line=csvLines.find(l=>l.startsWith('# coverage='));
   assert.deepStrictEqual(JSON.parse(line.slice('# coverage='.length)),p.coverage);
   assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0]}).coverage.complete,true);
   assert.strictEqual(payloadApi.rxPayload({datasetType:'timeseries',t:[0],y:[0,1]}).coverage.unpairedYCount,1);
+});
+test('CSV carries exact scientific selection identity, 3D field association and original probe/line coordinates',()=>{
+ const source={id:1,datasetType:'profile',caseName:'QuickCup test',caseId:22,region:'metal',
+  field:{canonical:'U',dimensions:'[0 1 -1 0 0 0 0]',unit:'m/s'},
+  component:'x',association:'cell',probe:0,location:[0.01,0.02,0.03],
+  profileTime:9.8,profileLine:'y20',profileLineKey:'height-20-mm',profileAxis:'y',profileCoordUnit:'mm',
+  t:[0,20,40],y:[-2,0,5]};
+ const p=payloadApi.rxPayload(source),lines=payloadApi.rxCsv(p).split('\n');
+ for(const [key,expected] of [
+  ['# component=','x'],['# association=','cell'],['# probe=','0'],['# profile=',JSON.stringify(p.dataset.profile)],
+  ['# probeLocation=','[0.01,0.02,0.03]'],
+  ['# dimensions=','[0 1 -1 0 0 0 0]'],['# unit=','m/s']
+ ]){
+  assert.strictEqual(lines.find(line=>line.startsWith(key)),key+expected);
+ }
+ assert.equal(JSON.parse(lines.find(line=>line.startsWith('# profile=')).slice('# profile='.length)).time,9.8);
+ assert(lines.includes('"sample_index","coordinate","value","physical_time_s"'));
+ assert(lines.at(-1).endsWith('"40","5","9.8"'));
+});
+test('omissions distinguish invalid measured pairs, trailing X and trailing Y without hiding source order',()=>{
+ const readings=payloadApi.rxPayload({datasetType:'timeseries',t:[0,null,2,3],y:[11,22,33,44,55,66]});
+ assert.deepStrictEqual(readings.omittedSourceRanges,[
+  {start:1,end:1,reason:'invalid-pair'},{start:4,end:5,reason:'unpaired-y'}
+ ]);
+ assert.deepStrictEqual(readings.points.map(x=>x.sampleIndex),[0,2,3]);
+ const unbroken=payloadApi.rxPayload({datasetType:'timeseries',t:new Float64Array([0,1]),y:new Float32Array([0,2])});
+ assert.deepStrictEqual(unbroken.omittedSourceRanges,[]);
+ assert.equal(unbroken.coverage.complete,true);
+});
+test('CSV rejects forged, duplicated or reordered original scientific sample indices',()=>{
+ const p=testCsvPayload();
+ for(const values of [[-1],[0.5],[Number.MAX_SAFE_INTEGER+1],['0'],[NaN],[Infinity]]){
+  p.points[0].sampleIndex=values[0];
+  assert.throws(()=>rxCsv(p),/distinct ascending original sample indices/);
+ }
+ for(const samples of [[0,0],[2,1]]){
+  p.points=samples.map((sampleIndex,i)=>({sampleIndex,physicalTime:i,value:i}));
+  assert.throws(()=>rxCsv(p),/distinct ascending original sample indices/);
+ }
 });
 test('foamLog evolution exports sub-iteration, one physical time, and explicit derived support',()=>{
   const p=payloadApi.rxPayload({datasetType:'log',derivedKind:'log_evolution',sourceKind:'native',logPhysicalTime:20,logSubIter:1,t:[0,1,4,2.5,-1,null],y:[.1,null,.01,8,9,10]});
