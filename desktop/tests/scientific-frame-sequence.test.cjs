@@ -861,3 +861,35 @@ test('verified source-time counts distinguish native OpenFOAM samples from inter
  assert.equal(packed.audit.timeBasis[1].nearest,1);
  assert.equal(packed.audit.simulationValidated,false);
 });
+
+test('derived A-minus-B frame receipt cannot impersonate native sample, and operand time is independently audited',async()=>{
+ const {api,manifest}=await specimen();
+ const diff={key:'difference',caseName:'B13 - C14',fieldName:'T delta',component:'value',
+  dimensions:'K',identity:{primary:{caseId:'B13',region:'metal'},comparison:{caseId:'C14',region:'metal'},mode:'absolute'}};
+ manifest.views.push(diff);
+ for(const frame of manifest.frames){
+  const t=frame.physicalTime,primary=structuredClone(frame.views[0].timeSupport);
+  const comparison=t===0?
+    {basis:'native',sourceTime:t,renderedTime:t,sourceTimes:[t],targetTime:t,delta:0,independent:false}:
+    {basis:'nearest',sourceTime:t+1,renderedTime:t+1,sourceTimes:[t+1],targetTime:t,delta:1,independent:false};
+  const support={basis:'difference',sourceTime:null,renderedTime:t,targetTime:t,delta:null,
+   independent:false,operands:{primary,comparison}};
+  frame.views.push({...structuredClone(diff),sourceTime:null,renderedTime:t,
+   timeSupport:support,paintedLegends:[],physicalAxes:false});
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const basis=api.sqCountTimeBases(manifest);
+ assert.equal(basis[1].difference,2);
+ assert.equal(basis[1].differenceOperandNearest,1);
+ assert.equal(basis[1].native,0,'A-derived-B must never count as an original CFD field');
+ for(const mutation of [
+  m=>{m.frames[0].views[1].timeSupport.basis='native'},
+  m=>{m.frames[0].views[1].timeSupport.delta=0},
+  m=>{m.frames[0].views[1].timeSupport.operands.primary.sourceTimes=[20]},
+  m=>{m.frames[1].views[1].timeSupport.operands.comparison.delta=0},
+  m=>{m.frames[1].views[1].timeSupport.independent=true}
+ ]){
+  const corrupt=structuredClone(manifest);mutation(corrupt);
+  assert.throws(()=>api.sqValidateManifest(corrupt),/original frame|source order|PNG evidence/i)
+ }
+});
