@@ -6,6 +6,7 @@ const directory=path.join(__dirname,'../src/FoamLensDesktop/frontend');
 const source=fs.readFileSync(path.join(directory,'v35-scientific-frame-sequence.js'),'utf8');
 const photo=fs.readFileSync(path.join(directory,'v16-multipanel-export.js'),'utf8');
 const video=fs.readFileSync(path.join(directory,'v14-animation-export.js'),'utf8');
+const originalShell=fs.readFileSync(path.join(directory,'index.html'),'utf8');
 assert.doesNotThrow(()=>new Function(source));
 const slice=(s,a,b)=>{const from=s.indexOf(a);assert(from>=0,a);const end=s.indexOf(b,from);assert(end>from,b);return s.slice(from,end)};
 const pngFns=new Function(slice(photo,'const mePngCrcTable=','async function meScientificArchiveEntries')+
@@ -16,6 +17,10 @@ const verifyPng=new Function('mePngChunk','mePngCrcUpdate',
 const readZip=new Function('meBundleBudgetBytes','mePngCrcUpdate',
  slice(photo,'function meZipStoredEntries(','async function meDecodePngBlob(')+
  ';return meZipStoredEntries')(128*1024*1024,pngFns.mePngCrcUpdate);
+const originalDimUnit=new Function(
+ slice(originalShell,'function pmParseDimensions(','function pmDimensionsString(')+
+ slice(originalShell,'function pmUnitFromDimensions(','function pmFieldDimensionInfo(')+
+ ';return pmUnitFromDimensions')();
 const digest=bytes=>webcrypto.subtle.digest('SHA-256',bytes);
 const densityApi=new Function(slice(photo,'function mePrintDensity(','function mePrintDensityMarkup(')+
  ';return {mePrintDensity,meApplyPrintDensity,meVerifyPrintDensity,mePrintDensityLabel}')();
@@ -65,6 +70,7 @@ function makeApi(overrides={}){
   mePrintDensity:densityApi.mePrintDensity,
   meVerifyPrintDensity:densityApi.meVerifyPrintDensity,
   mePrintDensityLabel:densityApi.mePrintDensityLabel,
+  pmUnitFromDimensions:originalDimUnit,
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,
   vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
@@ -83,7 +89,7 @@ async function specimen(){
   entries.push({name:file,data});
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
-   source:{physicalTime:times[i],caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:'T',sourceTime:times[i],dimensions:'K',opacity:1}]},
+   source:{physicalTime:times[i],caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:'T',sourceTime:times[i],dimensions:'[0 0 0 1 0 0 0]',opacity:1}]},
    views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
      timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],sourceTimes:[times[i]],targetTime:times[i],delta:0,independent:false},
      paintedLegends:[],physicalAxes:false}]})
@@ -750,12 +756,21 @@ test('scientific legend receipts must match real units, range, source time and p
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
  const velocity=structuredClone(manifest);
  velocity.frames[0].views[0].paintedLegends[0].unit='m/s';
- velocity.frames[0].source.regions[0].dimensions='m/s';
+ velocity.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]';
  assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate scientific velocity units contain a slash');
- velocity.frames[0].views[0].paintedLegends[0].unit='W/(m K)';
+ velocity.frames[0].views[0].paintedLegends[0].unit='W/(m·K)';
+ velocity.frames[0].source.regions[0].dimensions='[1 1 -3 -1 0 0 0]';
  assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate heat-flux units must remain literal');
+ velocity.frames[0].source.regions[0].dimensions=null;
  velocity.frames[0].views[0].paintedLegends[0].unit=null;
- assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'An explicitly unknown scientific unit must remain unknown, not invented');
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Unknown source dimensions may preserve an explicitly unknown unit');
+ const mismatched=structuredClone(manifest);
+ mismatched.frames[0].views[0].paintedLegends[0].unit='m/s';
+ assert.throws(()=>api.sqValidateManifest(mismatched),/original frame|source order|PNG evidence/i,
+  'A temperature scale cannot be relabeled as velocity in a rehashed ZIP');
+ const falselyDimensionless=structuredClone(manifest);
+ falselyDimensionless.frames[0].views[0].paintedLegends[0].unit='dimensionless';
+ assert.throws(()=>api.sqValidateManifest(falselyDimensionless),/original frame|source order|PNG evidence/i);
  const qualified=structuredClone(manifest);
  qualified.views[0].fieldName='phaseChangeSource:alpha1';
  for(const frame of qualified.frames){
@@ -862,6 +877,26 @@ test('verified source-time counts distinguish native OpenFOAM samples from inter
  assert.equal(packed.audit.simulationValidated,false);
 });
 
+test('the ORIGINAL FoamLens physical dimension map owns export unit labels without a divergent table',async()=>{
+ const {api,manifest}=await specimen();
+ const original=originalDimUnit('[0 0 0 1 0 0 0]');
+ assert.equal(original,'K');
+ assert.equal(originalDimUnit('[0 1 -1 0 0 0 0]'),'m/s');
+ assert.equal(originalDimUnit('[1 1 -3 -1 0 0 0]'),'W/(m·K)');
+ const frame=manifest.frames[0];
+ frame.views[0].paintedLegends=[{region:'metal',field:'T',component:'value',
+  unit:original,sourceTime:0,min:250,max:1400,palette:'viridis'}];
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const bad of ['m/s','dimensionless','°C','Pa']){
+  const m=structuredClone(manifest);m.frames[0].views[0].paintedLegends[0].unit=bad;
+  assert.throws(()=>api.sqValidateManifest(m),/original frame|source order|PNG evidence/i)
+ }
+ const unknown=structuredClone(manifest);
+ unknown.frames[0].source.regions[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.frames[0].views[0].paintedLegends[0].unit='';
+ assert.doesNotThrow(()=>api.sqValidateManifest(unknown),
+  'Unmapped physical dimensions must remain unknown rather than guessed');
+});
 test('derived A-minus-B frame receipt cannot impersonate native sample, and operand time is independently audited',async()=>{
  const {api,manifest}=await specimen();
  const diff={key:'difference',caseName:'B13 - C14',fieldName:'T delta',component:'value',
