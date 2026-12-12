@@ -426,8 +426,37 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
       'app restart must restore an untouched independent B placement after high DPI');
     assert.equal(pvFloatRendered.fvViewport.w,420,
       'app restart must honor explicitly committed placement A');
+    // G60: recover four independent windows on a different display with one
+    // real contextual action, without resetting the approved Field workspace.
+    const initialSaved={...pvFloating.fcViewport};
+    assert.equal(pvFloatTile(),true,'A-D floating arrangement must be available');
+    const wide=views.map(v=>({...pvFloating[v.id]}));
+    assert(wide.every(r=>r.y===8&&r.w>=320&&r.x>=0&&r.x+r.w<=1640),
+      'wide desktop must tile A-D into one readable row');
+    assert(new Set(wide.map(r=>r.x)).size===4,
+      'four independent original windows must not be superimposed');
+    assert.notDeepStrictEqual(wide[1],initialSaved,
+      'fit is an explicit user action that may replace the old saved placement');
+    grid.clientWidth=620;pvFloatApply(grid,views);
+    assert.deepStrictEqual(pvFloating.fcViewport,wide[1],
+      'a later DPI reflow must not overwrite a user-selected wide tiling');
+    assert.equal(pvFloatTile(),true,'narrow view deck has a native tiling action');
+    const narrow=views.map(v=>({...pvFloating[v.id]}));
+    assert(narrow.every(r=>r.x+r.w<=620&&r.x>=0&&r.w>=320),
+      'narrow monitor must never cut off floating windows horizontally');
+    assert(narrow.every((r,i)=>i===0||r.y>=narrow[i-1].y+narrow[i-1].h),
+      'narrow monitor must stack A-D without collision');
+    const beforeNotFloating=JSON.stringify(pvFloating);
+    pvDeckMode='auto';
+    assert.equal(pvFloatTile(),false,'contextual command must not affect tiled/default Field modes');
+    assert.equal(JSON.stringify(pvFloating),beforeNotFloating,
+      'inactive floating command must not mutate independent original geometry');
+    pvDeckMode='floating';pvFloatSave();
+    pvFloating={};pvFloatLoad();grid.clientWidth=620;pvFloatApply(grid,views);
+    assert.deepStrictEqual(pvFloating.fcViewport,narrow[1],
+      'the explicit narrow tiling must survive a cold desktop restart');
     return {views:views.length,recovered:views.length,gestureCancel:true,
-      pointerAndKeyboardCommit:true,restartRestores:true}
+      pointerAndKeyboardCommit:true,restartRestores:true,tileWide:true,tileNarrow:true}
   `);
   const result=run(assert);
   assert.equal(result.recovered,4);
