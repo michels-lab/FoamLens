@@ -75,7 +75,7 @@ assert.equal(pickedQuality.points[0].color,ms.metricColor(5,-1,999));assert.deep
 assert.equal(ms.qualityMap(mapMesh,mapMetric,[]).total,0);assert.equal(ms.qualityMap(mapMesh,mapMetric,null,1).points[0].id,97);
 assert.match(ms.metricColor(2,2,2),/^#[0-9a-f]{6}$/);assert.throws(()=>ms.metricColor(NaN,0,1));assert.throws(()=>ms.qualityMap(mapMesh,mapMetric,null,0));
 console.log('Quality map preserves extrema, exact IDs, stable scale and bounded samples PASS');
-const nativeQualityMesh={cells:[[],[]],points:[[0,0,0],[1,0,0],[0,1,0]],faces:[[0,1,2],[0,1,2],[0,1,2]],neighbour:[1],patches:[{name:'wall',start:1,count:2}]};
+const nativeQualityMesh={cells:[[0,1],[0,2]],points:[[0,0,0],[1,0,0],[0,1,0]],faces:[[0,1,2],[0,1,2],[0,1,2]],neighbour:[1],patches:[{name:'wall',start:1,count:2}]};
 const qualityHead=cls=>'FoamFile { format ascii; class '+cls+'; object skewness; location "0/metal"; } dimensions [0 0 0 0 0 0 0]; ';
 const scalarQuality=ms.nativeQualityField(qualityHead('volScalarField')+'internalField nonuniform List<scalar> 2 (1 3); boundaryField {}',nativeQualityMesh);
 assert.equal(scalarQuality.kind,'cellSet');assert.deepEqual(scalarQuality.values,[{id:0,value:1},{id:1,value:3}]);assert.equal(scalarQuality.sourceBindingVerified,false);
@@ -107,6 +107,18 @@ assert.throws(()=>ms.generatedMetric({regions:{mold:sixReceipt}},'mold',nativeQu
 assert.throws(()=>ms.generatedMetric({regions:{metal:{...sixReceipt,nativeMetrics:{nonOrthogonality:'id,value\n1,15\n'}}}},'metal',nativeQualityMesh,'nonOrthogonality'));
 assert.throws(()=>ms.generatedMetric({regions:{metal:{...sixReceipt,nativeMetricsStatus:'command-failed'}}},'metal',nativeQualityMesh,'cellVolume'));
 console.log('Native six-metric receipt region, topology and exact ID gates PASS');
+{
+ const added={...sixReceipt,nativeMetrics:{...sixReceipt.nativeMetrics,cellDeterminant:'id,value\n0,0\n1,0.125\n',cellSupportFaces:'id,value\n0,1\n1,1\n'}};
+ const read=(metric,record=added)=>ms.generatedMetric({regions:{metal:record}},'metal',nativeQualityMesh,metric);
+ const d=read('cellDeterminant');assert.equal(d.kind,'cellSet');assert.equal(d.unit,'1');assert.equal(d.values[0].value,0);assert.equal(d.values[1].value,.125);assert(d.method.includes('internal/coupled'));
+ const support=read('cellSupportFaces');assert.equal(support.unit,'faces');assert.equal(support.values[0].value,1);assert(support.method.includes('not a determinant'));
+ for(const [metric,data] of [['cellDeterminant','id,value\n0,-0.1\n1,1\n'],['cellDeterminant','id,value\n0,0\n'],['cellDeterminant','id,value\n1,0\n1,1\n'],['cellSupportFaces','id,value\n0,0.5\n1,1\n'],['cellSupportFaces','id,value\n0,100\n1,1\n'],['cellSupportFaces','id,value\n0,-1\n1,1\n']]){
+   assert.throws(()=>read(metric,{...added,nativeMetrics:{...added.nativeMetrics,[metric]:data}}))
+ }
+ assert.throws(()=>read('cellDeterminant',sixReceipt));
+ assert.throws(()=>read('cellDeterminant',{...added,nativeMetricsManifest:added.nativeMetricsManifest.replace('cells=2','cells=3')}));
+}
+console.log('Native determinant and supporting-face metrics preserve zeros, exact cell IDs and reject invalid values PASS');
 
 
 
@@ -215,3 +227,100 @@ assert.equal(ms.overlayMatches(overlayInfo,overlayInfo,{sync:{interpolated:true}
 assert.equal(ms.overlayMatches(overlayInfo,overlayInfo,{},false),false);
 assert.throws(()=>ms.overlayPoints([{id:0,x:NaN,y:0,z:0}]));
 console.log('Exact source ROI overlays, camera projection and capped marker sampling PASS');
+
+{
+const refinementFixture={generationUtility:'snappyHexMesh',refinementLevelStatus:'captured',files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2(0 1)'}};
+const refinementOverlap=ms.generatedRefinement(refinementFixture,null,two,[{name:'concaveCells',kind:'cellSet',values:[0]}]);
+assert.deepEqual(refinementOverlap.levels,{0:1,1:1});assert.equal(refinementOverlap.transitionFaces,1);assert.equal(refinementOverlap.transitionCells,2);
+assert.equal(refinementOverlap.concaveAtTransition,1);assert.equal(refinementOverlap.concaveCells,1);
+assert.deepEqual(refinementOverlap.sets.find(v=>v.name==='FoamLens_coarseTransitionCells').values,[0]);
+assert.deepEqual(refinementOverlap.sets.find(v=>v.name==='FoamLens_fineTransitionCells').values,[1]);
+assert.deepEqual(refinementOverlap.sets.find(v=>v.name==='FoamLens_transitionFaces').values,[0]);
+assert(refinementOverlap.sets.every(v=>v.derived===true));
+assert.equal(ms.generatedRefinement(refinementFixture,null,two).concaveAtTransition,null);
+assert.equal(ms.generatedRefinement(refinementFixture,'metal',two),null);
+assert.equal(ms.generatedRefinement({...refinementFixture,refinementLevelStatus:'unavailable'},null,two),null);
+const sameLevel=ms.generatedRefinement({...refinementFixture,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2{0}'}},null,two);
+assert.equal(sameLevel.transitionCells,0);assert.deepEqual(sameLevel.sets,[]);
+for(const invalid of ['1(0)','2(0 -1)','2(0 1) trailing'])assert.throws(()=>ms.generatedRefinement({...refinementFixture,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+invalid}},null,two));
+console.log('Native refinement interface topology and concavity overlap PASS');
+}
+
+
+{
+ const r={generationUtility:'snappyHexMesh',version:'14',distribution:'Ubuntu',refinementLevelStatus:'captured',nativeQualitySummary:{concaveCells:1,underdeterminedCells:1},qualityStatus:'checks-failed',plannedSnappyStage:'castellated',checkMeshExit:0,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2(0 1)'}};
+ const nativeSets=[{name:'concaveCells',kind:'cellSet',values:[0]},{name:'underdeterminedCells',kind:'cellSet',values:[1]},{name:'lowWeightFaces',kind:'faceSet',values:[0,6]}];
+ const d=ms.generatedRefinement(r,null,two,nativeSets);
+ assert.deepEqual(d.defects,{concavity:{total:1,atTransition:1,outsideTransition:0},underdetermined:{total:1,atTransition:1,outsideTransition:0},lowWeight:{total:2,atTransition:1,sameLevel:0,boundary:1}});
+ assert.deepEqual(d.levelRows,[{level:0,cells:1,transitionCells:1,concaveCells:1,concaveAtTransition:1,underdeterminedCells:0,underdeterminedAtTransition:0},{level:1,cells:1,transitionCells:1,concaveCells:0,concaveAtTransition:0,underdeterminedCells:1,underdeterminedAtTransition:1}]);
+ assert.deepEqual(d.facePairRows,[{levelA:0,levelB:null,faces:5,lowWeightFaces:0},{levelA:0,levelB:1,faces:1,lowWeightFaces:1},{levelA:1,levelB:null,faces:5,lowWeightFaces:1}]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_underdeterminedAtTransition').values,[1]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_lowWeightAtTransition').values,[0]);
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_lowWeightBoundary').values,[6]);
+ assert.equal(d.qualityCertified,false);
+ const missing=ms.generatedRefinement(r,null,two,[]);
+ assert.equal(missing.defects.concavity,null);assert.equal(missing.defects.underdetermined,null);assert.equal(missing.defects.lowWeight,null);
+ assert(missing.levelRows.every(v=>v.concaveCells===null&&v.underdeterminedCells===null));assert(missing.facePairRows.every(v=>v.lowWeightFaces===null));
+ for(const sets of [[...nativeSets,nativeSets[0]],[{...nativeSets[0],kind:'faceSet'}],[{...nativeSets[0],values:[0,0]}],[{...nativeSets[1],values:[2]}],[{...nativeSets[2],values:[99]}],[{...nativeSets[0],values:[]}]])assert.throws(()=>ms.generatedRefinement(r,null,two,sets));
+ const same=ms.generatedRefinement({...r,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2{0}'}},null,two,nativeSets);
+ assert.deepEqual(same.defects.lowWeight,{total:2,atTransition:0,sameLevel:1,boundary:1});
+ assert.equal(same.defects.concavity.outsideTransition,1);
+ const entries=ms.refinementExport(r,d);
+ assert.deepEqual(entries.map(v=>v.name),['refinement-defects.json','cell-levels.csv','face-level-pairs.csv','README.txt']);
+ const evidence=JSON.parse(entries[0].data);assert.equal(evidence.plannedSnappyStage,'castellated');assert.equal(evidence.qualityCertified,false);
+ assert(entries[1].data.includes('0,1,1,1,1,0,0'));
+ assert(entries[2].data.includes('0,1,1,1'));
+ assert(ms.refinementExport(r,missing)[1].data.includes('0,1,1,,,,'));
+ console.log('Native defect distribution, transition/level association and unknown-safe export PASS');
+}
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field=value=>'FoamFile { version 2.0; format ascii; class volScalarField; location "0"; object nSurfaceLayers; }\ndimensions [0 0 0 0 0 0 0]; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value '+value+'; } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:2},finalSurfaceLayerEvidence:{[patch]:{faces:6}},layerFaceField:field('nonuniform List<scalar> 6 (0 1 2 2 0 2)')};
+ const ev=ms.generatedLayerCoverage(base),row=ev.rows[0];assert.deepEqual(row.counts,[2,1,3]);assert.equal(row.fullFaceFraction,.5);assert.equal(row.zeroFaces,2);assert.equal(row.partialFaces,1);assert.equal(ev.areaCoverageVerified,false);assert.equal(ev.solverReady,false);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceField:field('uniform 2')}).rows[0].fullFaces,6);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceField:field('uniform 0')}).rows[0].zeroFaces,6);
+ assert.equal(ms.generatedLayerCoverage({...base,layerStageEnabled:false}),null);
+ assert.equal(ms.generatedLayerCoverage({...base,layerFaceFieldStatus:'unavailable'}),null);
+ assert(ms.layerCoverageCsv(ev).includes(patch+',2,6,2,1,3,0.5,2,3'));
+ for(const value of ['uniform -1','uniform 3','uniform 1.5','uniform NaN','nonuniform List<scalar> 5 (0 1 2 2 0)','nonuniform List<scalar> 6 (0 1 2 2 0)','nonuniform List<vector> 6 (0 1 2 2 0 2)'])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field(value)}));
+ for(const mutation of [base.layerFaceField.replace('object nSurfaceLayers','object thickness'),base.layerFaceField.replace('location "0"','location "1"'),base.layerFaceField.replace('[0 0 0 0 0 0 0]','[0 1 0 0 0 0 0]'),base.layerFaceField.replace('fixedValue','zeroGradient'),base.layerFaceField.replace(patch,'other')])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:mutation}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,finalSurfaceLayerEvidence:{[patch]:{faces:7}}}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,requestedSurfaceLayers:{other:2}}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,originalCaseModified:true}));
+ console.log('Native nSurfaceLayers face-count histogram, full/partial/zero and mismatch regression PASS');
+}
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {'),points:cube.points.replaceAll('(1 0 0)','(2 0 0)').replaceAll('(1 1 0)','(2 1 0)').replaceAll('(1 0 1)','(2 0 1)').replaceAll('(1 1 1)','(2 1 1)')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field='FoamFile { format ascii; class volScalarField; location "0"; object nSurfaceLayers; }\ndimensions []; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value nonuniform List<scalar> 6 (1 0 0 0 0 0); } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:1},layerFaceField:field};
+ const ev=ms.generatedLayerCoverage(base),row=ev.rows[0];assert.equal(row.totalAreaM2,10);assert.deepEqual(row.areaByLayersM2,[8,2]);assert.equal(row.fullFaceFraction,1/6);assert.equal(row.fullMeshAreaFraction,.2);assert.equal(ev.areaCoverageVerified,false);assert.equal(ev.qualityCertified,false);
+ for(const d of ['[0 1 0 0 0 0 0]','[0]','[length]'])assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field.replace('[]',d)}));
+ assert.throws(()=>ms.generatedLayerCoverage({...base,layerFaceField:field.replace('dimensions [];','')}));
+ assert(ms.layerCoverageCsv(ev).includes('final_mesh_area_m2'));
+ console.log('Foundation dimensionless [] and nonuniform final mesh face-area coverage PASS');
+}
+
+
+{
+ const patch='flSurface_001',mesh={...cube,boundary:cube.boundary.replace('wall {',patch+' {')};
+ const files=Object.fromEntries(Object.entries(mesh).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const field=(name,value)=>'FoamFile { format ascii; class volScalarField; location "0"; object '+name+'; }\ndimensions []; internalField uniform 0; boundaryField { '+patch+' { type fixedValue; value '+value+'; } }';
+ const base={schema:'foamlens/native-snappy-mesh/1',version:'13',generationUtility:'snappyHexMesh',generationExit:0,layerStageEnabled:true,layerFaceFieldStatus:'captured',originalCaseModified:false,meshGenerated:true,files,requestedSurfaceLayers:{[patch]:1},layerFaceField:field('nSurfaceLayers','nonuniform List<scalar> 6 (1 1 0 0 0 0)'),layerThicknessStatuses:{thickness:'captured',thicknessFraction:'captured'},layerThicknessFields:{thickness:field('thickness','nonuniform List<scalar> 6 (.002 .004 0 0 0 0)'),thicknessFraction:field('thicknessFraction','nonuniform List<scalar> 6 (.5 1 0 0 0 0)')}};
+ const ev=ms.generatedLayerThickness(base),t=ev.metrics.thickness.rows[0],f=ev.metrics.thicknessFraction.rows[0];
+ assert.equal(t.retainedFaces,2);assert(Math.abs(t.areaWeightedMean-.001)<1e-14);assert(Math.abs(t.retainedAreaWeightedMean-.003)<1e-14);assert.equal(t.min,0);assert.equal(t.max,.004);assert.equal(ev.metrics.thickness.unit,'m');assert.equal(ev.metrics.thicknessFraction.unit,'1');assert.equal(f.retainedAreaWeightedMean,.75);assert.equal(t.positiveWithoutLayers,0);assert.equal(t.zeroWithLayers,0);assert.equal(ev.qualityCertified,false);
+ const missing=ms.generatedLayerThickness({...base,layerThicknessStatuses:{thickness:'unavailable',thicknessFraction:'captured'}});assert.equal(missing.metrics.thickness.rows,null);assert.equal(missing.metrics.thicknessFraction.status,'captured');
+ for(const bad of [field('wrong','uniform 0'),field('thickness','uniform -1'),field('thickness','nonuniform List<scalar> 5 (0 0 0 0 0)'),field('thickness','uniform 0').replace('location "0"','location "1"')]){
+  const rejected=ms.generatedLayerThickness({...base,layerThicknessFields:{...base.layerThicknessFields,thickness:bad}});assert.equal(rejected.metrics.thickness.status,'rejected');assert.equal(rejected.metrics.thicknessFraction.status,'captured');
+ }
+ const discrepancy=ms.generatedLayerThickness({...base,layerThicknessFields:{...base.layerThicknessFields,thickness:field('thickness','uniform .002')}});assert.equal(discrepancy.metrics.thickness.rows[0].positiveWithoutLayers,4);
+ const zero=ms.generatedLayerThickness({...base,layerFaceField:field('nSurfaceLayers','uniform 0'),layerThicknessFields:{thickness:field('thickness','uniform 0'),thicknessFraction:field('thicknessFraction','uniform 0')}});assert.equal(zero.metrics.thickness.rows[0].retainedAreaWeightedMean,null);assert.equal(zero.metrics.thickness.rows[0].areaWeightedMean,0);
+ assert(ms.layerThicknessCsv(ev).includes('thickness,m,captured'));assert.throws(()=>ms.generatedLayerThickness({...base,version:'OpenCFD'}));assert.equal(ms.generatedLayerThickness({...base,layerStageEnabled:false}),null);
+ console.log('Native thickness/fraction independent provenance, retained area weighting and missing/rejected fields PASS');
+}

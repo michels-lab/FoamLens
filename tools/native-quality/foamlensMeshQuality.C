@@ -5,6 +5,7 @@
 #include "Time.H"
 #include "polyMesh.H"
 #include "polyMeshCheck.H"
+#include "syncTools.H"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -56,10 +57,14 @@ int main(int argc, char* argv[])
     const tmp<scalarField> skew=meshCheck::faceSkewness(mesh,mesh.points(),f,a,c);
     const tmp<scalarField> weights=meshCheck::faceWeights(mesh,f,a,c);
     const tmp<scalarField> ratios=meshCheck::volRatio(mesh,v);
+    // Same Foundation checkCellDeterminant basis, including coupled faces.
+    const PackedBoolList support(syncTools::getInternalOrCoupledFaces(mesh));
+    const tmp<scalarField> determinants=meshCheck::cellDeterminant(mesh,mesh.geometricD(),a,support);
+    const cellList& cells=mesh.cells();
 
     const label n=mesh.nInternalFaces();
     if (orth().size()<n || skew().size()<mesh.nFaces() ||
-        weights().size()<n || ratios().size()<n) return 3;
+        weights().size()<n || ratios().size()<n || determinants().size()!=mesh.nCells() || support.size()!=mesh.nFaces()) return 3;
     const std::string dir(output.c_str());
     // Non-coupled boundary orthogonality/weights/ratios are not reported as measurements.
     const double degrees=180.0/std::acos(-1.0);
@@ -72,7 +77,13 @@ int main(int argc, char* argv[])
         writeMetric(dir+"/faceWeight.csv",n,[&](label i){return weights()[i];}) &&
         writeMetric(dir+"/volumeRatio.csv",n,[&](label i){return ratios()[i];}) &&
         writeMetric(dir+"/faceArea.csv",mesh.nFaces(),[&](label i){return mag(a[i]);}) &&
-        writeMetric(dir+"/cellVolume.csv",mesh.nCells(),[&](label i){return v[i];});
+        writeMetric(dir+"/cellVolume.csv",mesh.nCells(),[&](label i){return v[i];}) &&
+        writeMetric(dir+"/cellDeterminant.csv",mesh.nCells(),[&](label i){return determinants()[i];}) &&
+        writeMetric(dir+"/cellSupportFaces.csv",mesh.nCells(),[&](label i){
+            label count=0;
+            forAll(cells[i],j) if(support[cells[i][j]]) ++count;
+            return count;
+        });
     if (!ok) return 4;
     std::ofstream manifest(dir+"/complete.txt");
     manifest << "foamlens/native-quality/1\n"
