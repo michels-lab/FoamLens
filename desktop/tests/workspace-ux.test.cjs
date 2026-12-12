@@ -922,3 +922,84 @@ test('Granada native B/C/D playback speed and loop survive Workspace save, resto
   assert(field.includes('id="fwSyncViewsVisible"'),
     'original visible Synchronize views switch must remain available');
 });
+
+
+test('Web v50: scientific workspace restores only after every original source is unique and available',()=>{
+  const web=fs.readFileSync(path.join(__dirname,'..','..','index.html'),'utf8');
+  const validationStart=web.indexOf('function webWorkspaceReferences(');
+  const applyStart=web.indexOf('function applyWorkspacePayload(',validationStart);
+  const planStart=web.indexOf('function webWorkspaceRestorePlan(',applyStart);
+  const restoreEnd=web.indexOf('async function openFoamLensWorkspaceFile(',planStart);
+  assert(validationStart>=0&&applyStart>validationStart&&planStart>applyStart&&restoreEnd>planStart,
+    'The original web surface must own a validated, complete restore plan');
+  const validation=web.slice(validationStart,applyStart);
+  const plan=web.slice(planStart,restoreEnd);
+  const make=new Function('payload','cases','series',
+    "let pendingWorkspaceRestore=payload,activeContextCaseId=123,activeContextRegion='original',draws=0;\n"+
+    "const hasRealWorkspaceEvidence=()=>cases.length>0||series.length>0,seriesWorkspaceKey=x=>x.key;\n"+
+    "const refreshGlobalContext=()=>{},renderCaseManager=()=>{},refreshDatasetControls=()=>{},setDataView=()=>{},renderList=()=>{},updateMeta=()=>{},draw=()=>{draws++};\n"+
+    validation+plan+
+    "\nreturn {valid:webWorkspaceReferences,apply:applyPendingWorkspaceRestore,pending:()=>pendingWorkspaceRestore,context:()=>activeContextCaseId,draws:()=>draws};");
+  const payload={format:'FoamLens Workspace',schemaVersion:2,
+    ui:{activeContextCaseRoot:'case/A',activeContextRegion:'mold',currentDataView:'timeseries'},
+    cases:[{name:'same',rootPath:'case/A',visible:false},{name:'same',rootPath:'case/B',visible:false}],
+    seriesState:[{key:'TA',color:'red'},{key:'TB',color:'blue'}]
+  };
+  const cases=[{id:1,name:'same',rootPath:'case/A',visible:true}];
+  const series=[{key:'TA',color:'black'}];
+  const x=make(payload,cases,series);
+  assert(x.valid(payload),'Two distinct original roots may share a display name');
+  assert.equal(x.apply(),false);
+  assert.strictEqual(x.pending(),payload);
+  assert.equal(cases[0].visible,true);
+  assert.equal(series[0].color,'black');
+  cases.push({id:2,name:'same',rootPath:'case/B',visible:true});
+  assert.equal(x.apply(),false,'The second original series must be present before any mutation');
+  series.push({key:'TB',color:'black'});
+  assert.equal(x.apply(),true);
+  assert.equal(x.pending(),null);
+  assert.equal(x.context(),1);
+  assert(cases.every(c=>c.visible===false));
+  assert.equal(series[0].color,'red');
+  assert.equal(series[1].color,'blue');
+  assert.equal(x.draws(),1);
+  const invalid=[
+    {...payload,cases:[payload.cases[0],payload.cases[0]]},
+    {...payload,cases:[payload.cases[0],{name:'same',rootPath:''}]},
+    {...payload,seriesState:[payload.seriesState[0],payload.seriesState[0]]},
+    {...payload,ui:{activeContextCaseRoot:'case/MISSING'}},
+    {...payload,cases:[{name:' ',rootPath:''}]},
+    {...payload,seriesState:[{key:'  '}]},
+    {...payload,findings:{pinned:12,dismissed:[]}},
+    {...payload,phaseMomentum:{mappings:[['source',null]]}}
+  ];
+  for(const bad of invalid)assert.equal(x.valid(bad),false,'Invalid source identity was accepted');
+  assert(x.valid({...payload,ui:{},cases:[],seriesState:[]}),
+    'Settings-only workspaces must remain importable');
+  assert(x.valid({...payload,ui:{},cases:[]}),
+    'Series-only workspaces must remain importable');
+
+  for(const [loadedCases,loadedSeries] of [
+    [[{id:1,rootPath:'case/A'},{id:2,rootPath:'case/A'},{id:3,rootPath:'case/B'}],[{key:'TA'},{key:'TB'}]],
+    [[{id:1,rootPath:'case/A'},{id:2,rootPath:'case/B'}],[{key:'TA'},{key:'TA'},{key:'TB'}]]
+  ]){
+    const unsafe=make(payload,loadedCases,loadedSeries);
+    assert.equal(unsafe.apply(),false,'Ambiguous loaded source incorrectly restored');
+    assert.strictEqual(unsafe.pending(),payload,'Failed plan consumed the original pending workspace');
+  }
+
+  // Invalid manual .foamlens.json must stop BEFORE theme, findings and phase changes.
+  const actualApply=web.slice(applyStart,planStart);
+  const importOne=new Function('payload',
+    "let pendingWorkspaceRestore=null,pinnedFindingKeys=new Set(['original']),dismissedFindingKeys=new Set(),sideEffects=0;\n"+
+    "const diagEs=()=>false,$=()=>({value:'old'}),writeControlValue=()=>{sideEffects++},pmRestoreWorkspaceState=()=>{sideEffects++},applyPendingWorkspaceRestore=()=>{sideEffects++},applyLanguage=()=>{sideEffects++},refreshWorkspaceReview=()=>{sideEffects++},draw=()=>{sideEffects++};\n"+
+    validation+actualApply+
+    "\nlet threw=false;try{applyWorkspacePayload(payload)}catch{threw=true}return {threw,pendingWorkspaceRestore,sideEffects,pinned:[...pinnedFindingKeys]};");
+  for(const bad of invalid){
+    const outcome=importOne(bad);
+    assert(outcome.threw,'Invalid web workspace reached mutation');
+    assert.equal(outcome.pendingWorkspaceRestore,null);
+    assert.equal(outcome.sideEffects,0);
+    assert.deepStrictEqual(outcome.pinned,['original']);
+  }
+});
