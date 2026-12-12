@@ -498,7 +498,9 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     assert(originalFive.slice(0,4).every(r=>r.y===8),
       'four original A-D panes stay on one row when wide enough');
     assert(originalFive[4].y>=originalFive[0].y+originalFive[0].h,
-      'difference panel must occupy its own full second row, not overlap A');
+      'difference panel must occupy its own second row, not overlap A');
+    assert(originalFive[4].w>=1600,
+      'Δ must use the available row width for a legible independent comparison, not a tiny quarter-width tile');
     assert(originalFive.every(r=>r.x>=0&&r.x+r.w<=1640),
       'every visible scientific viewport fits current available width');
     grid.clientWidth=420;pvFloatApply(grid,[...views,difference]);
