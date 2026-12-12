@@ -89,6 +89,18 @@ assert.equal(selected.api.tsdMatchesFilters(input[0]),true);
 assert.equal(selected.api.tsdMatchesFilters(input[1]),true);
 assert.equal(selected.api.tsdMatchesFilters(input[2]),false);
 assert.equal(selected.api.tsdMatchesFilters(input[3]),false);
+const scopedRows=selected.api.tsdAllTimeSeries().filter(selected.api.tsdMatchesFilters);
+assert.deepEqual(scopedRows.map(x=>x.id),[1,2],
+  'The scientific evidence/catalog source must see the same A/B history pair as the drawing path');
+const contextRows=input.filter(x=>x.caseId===1);
+assert.deepEqual(contextRows.filter(selected.api.tsdMatchesFilters).map(x=>x.id),[1],
+  'The original global-only catalog reproduces the missing B provenance defect');
+for(const token of [
+  "const rows=(typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive()",
+  "const matching=(scoped?tsdAllTimeSeries():timeSeriesOptionsBase()).filter(tsdMatchesFilters)",
+  "const catalog=tsdSourceFieldCatalog(),datasets=typeof tsdAllTimeSeries==='function'"
+])assert(source.includes(token),'Evidence, badges and measured-source catalog must use the real selected plot sources: '+token);
+
 const unrelatedDerived={...input[0],id:999,derivedKind:'difference'};
 assert.equal(selected.api.tsdMatchesFilters(unrelatedDerived),false,
   'An artificial difference must not be presented as an original OpenFOAM time-series source');

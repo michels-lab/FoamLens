@@ -452,7 +452,7 @@ function tsdUpdateSourceCatalog(){
     const actions=panel.querySelector('.timeSeriesActions');
     (actions||panel).insertAdjacentElement('afterend',info)
   }
-  const catalog=tsdSourceFieldCatalog(),datasets=timeSeriesOptionsBase();
+  const catalog=tsdSourceFieldCatalog(),datasets=typeof tsdAllTimeSeries==='function'?tsdAllTimeSeries():timeSeriesOptionsBase();
   // Different OpenFOAM associations are distinct sources, even with one
   // physical field name: T on cells, faces and points is not one history.
   const unique=new Set(catalog.map(g=>JSON.stringify([
@@ -496,7 +496,7 @@ function tsdUpdateScientificEvidence(){
     secondary=document.getElementById('timeSeriesVariable2');
   if(!hint||!primary)return;
   let panel=document.getElementById('tsdScientificEvidence');
-  const rows=timeSeriesOptionsBase().filter(tsdMatchesFilters);
+  const rows=(typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive()&&typeof tsdAllTimeSeries==='function'?tsdAllTimeSeries():timeSeriesOptionsBase()).filter(tsdMatchesFilters);
   if(!rows.length||primary.dataset.showAll==='1'){
     if(panel)panel.remove();
     return
@@ -742,7 +742,7 @@ function tsdRefreshTimeSeriesControls(){
     'Las fuentes independientes de cada variable sustituyen estos filtros globales'):'';
   pSel.dataset.autoinit='1';
   const caseLabel=document.querySelector('label[for="timeSeriesFamily"]');if(caseLabel)caseLabel.textContent=tsdUi('Cases','Casos');
-  const matching=timeSeriesOptionsBase().filter(tsdMatchesFilters),uniqueCases=new Set(matching.map(s=>s.caseId)).size;
+  const matching=(scoped?tsdAllTimeSeries():timeSeriesOptionsBase()).filter(tsdMatchesFilters),uniqueCases=new Set(matching.map(s=>s.caseId)).size;
   const selectedCase=caseOptions.find(c=>`case:${c.id}`===fSel.value);
   const caseContext=selectedCase?String(selectedCase.name||`${tsdUi('Case','Caso')} ${selectedCase.id}`):tsdUi('all matching cases','todos los casos coincidentes');
   document.getElementById('timeSeriesFocusBadge').textContent=`${matching.length} ${tsdUi('curves','curvas')}`;
