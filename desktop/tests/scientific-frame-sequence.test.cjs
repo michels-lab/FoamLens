@@ -66,7 +66,7 @@ function makeApi(overrides={}){
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -213,6 +213,53 @@ test('qualified OpenFOAM physical field names retain exact scientific identity b
  assert.equal(api.sqPublicLabel(original),null,'Case and generic labels remain strict');
 });
 
+test('multi-ZIP scientific part receipts reject missing, reordered and forged completion',()=>{
+ const api=makeApi(),session='a'.repeat(64),first='b'.repeat(64),last='c'.repeat(64);
+ const parts=[
+  {part:1,firstFrameIndex:0,frameCount:2,totalFrames:5,sequenceSha256:session,
+   previousPartSha256:null,sha256:first,hasMore:true},
+  {part:2,firstFrameIndex:2,frameCount:3,totalFrames:5,sequenceSha256:session,
+   previousPartSha256:first,sha256:last,hasMore:false}
+ ];
+ assert.deepEqual(api.sqAuditSequenceParts(parts),{
+  mode:'batches',complete:true,verifiedFrames:5,expectedFrames:5,
+  verifiedParts:2,sequenceSha256:session,simulationValidated:false});
+ for(const altered of [
+  parts.slice(0,1),parts.slice().reverse(),
+  [parts[0],{...parts[1],firstFrameIndex:3}],
+  [parts[0],{...parts[1],previousPartSha256:'d'.repeat(64)}],
+  [parts[0],{...parts[1],sequenceSha256:'e'.repeat(64)}],
+  [parts[0],{...parts[1],hasMore:true}],
+  [parts[0],{...parts[1],frameCount:2}],
+  [parts[0],{...parts[1],sha256:'not-a-hash'}]
+ ])assert.throws(()=>api.sqAuditSequenceParts(altered),/incomplete|missing|changed|reordered/i);
+});
+test('original batch manifests bind absolute sample indices, session and final-part status',async()=>{
+ const {api,manifest}=await specimen();
+ const sample=structuredClone(manifest),session='a'.repeat(64);
+ sample.batch={schema:'foamlens/scientific-time-frame-batch/1',part:1,
+  firstFrameIndex:0,totalFrames:3,hasMore:true,previousPartSha256:null,
+  sequenceSha256:session};
+ sample.frames.forEach((f,i)=>{f.globalFrameIndex=i});
+ assert.doesNotThrow(()=>api.sqValidateManifest(sample));
+ for(const bad of [
+  m=>{m.batch.part=2},
+  m=>{m.batch.hasMore=false},
+  m=>{m.batch.previousPartSha256='f'.repeat(64)},
+  m=>{m.batch.totalFrames=1},
+  m=>{m.batch.sequenceSha256='bad'},
+  m=>{m.frames[0].globalFrameIndex=3},
+  m=>{delete m.frames[1].globalFrameIndex}
+ ]){
+  const changed=structuredClone(sample);bad(changed);
+  assert.throws(()=>api.sqValidateManifest(changed),/batch metadata|global frame/i)
+ }
+ const shifted=structuredClone(sample);
+ shifted.batch.part=2;shifted.batch.firstFrameIndex=2;
+ shifted.batch.previousPartSha256='b'.repeat(64);shifted.batch.totalFrames=4;
+ shifted.frames.forEach((f,i)=>{f.globalFrameIndex=i+2});
+ assert.doesNotThrow(()=>api.sqValidateManifest(shifted));
+});
 test('live English/Spanish changes cannot remove the scientific DPI selector or its options',()=>{
  class Node{
   constructor(tag){this.tag=tag;this.children=[];this.attributes={};this._text='';this.parentElement=null;this.id=''}
@@ -240,22 +287,26 @@ test('live English/Spanish changes cannot remove the scientific DPI selector or 
  const install=new Function('document','vaUi','flApplyBilingualText','requestAnimationFrame',
   source.slice(begin,end)+';return sqInstall')(document,en=>en,translated,()=>{throw Error('Video control must exist')});
  install();
- const select=walk(root,'fvSequenceDpi'),button=walk(root,'fvVideoFrames');
+ const select=walk(root,'fvSequenceDpi'),mode=walk(root,'fvSequenceMode'),
+  button=walk(root,'fvVideoFrames');
  assert(select);assert(button);assert.equal(select.children.length,3);
+ assert(mode);assert.equal(mode.children.length,2);
  translation='data-fl-es';translated(root);
  assert.equal(walk(root,'fvSequenceDpi'),select,'Changing language must not remove the select');
  assert.equal(select.children[0].textContent,'Predeterminado');
+ assert.equal(mode.children[1].textContent,'Partes ZIP verificadas (intervalos extensos)');
  const label=select.parentElement.children.find(x=>x.tag==='span');
  assert.equal(label.textContent,'Densidad de impresión PNG (solo metadatos)');
  translated(root);install();
  assert.equal(walk(root,'fvSequenceDpi'),select,'Repeated translation/install must preserve current selection');
+ assert.equal(walk(root,'fvSequenceMode'),mode,'Repeated translation/install must preserve delivery choice');
  assert.equal(root.children[0].children.filter(x=>x.id==='fvVideoFrames').length,1);
 });
 test('changing original time selection or DPI during frame encoding invalidates the frozen job',()=>{
  const opts={
   fvVideoStart:{value:'0'},fvVideoEnd:{value:'2'},
   fvVideoStep:{value:'1'},fvVideoResolution:{value:'1920x1080'},
-  fvSequenceDpi:{value:'300'}
+  fvSequenceDpi:{value:'300'},fvSequenceMode:{value:'single'}
  };
  let sourceKey='B13-metal-T';
  const api=makeApi({document:{getElementById:id=>opts[id]||null},
@@ -265,17 +316,22 @@ test('changing original time selection or DPI during frame encoding invalidates 
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
  opts.fvSequenceDpi.value='300';opts.fvVideoEnd.value='1';
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
- opts.fvVideoEnd.value='2';sourceKey='other-physical-case';
+ opts.fvVideoEnd.value='2';opts.fvSequenceMode.value='batches';
+ assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
+ opts.fvSequenceMode.value='single';sourceKey='other-physical-case';
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
 });
 
 async function sequenceFailureTrial(mode){
  const vaState={exporting:false,cancelRequested:false,phase:'idle'},downloads=[],ranges=[],statuses=[];
  let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
+ const batched=mode==='batches'||mode==='batch-cancel',
+  times=batched?Array.from({length:12},(_,i)=>i*20):[0,20];
  const elements={
-  fvVideoStart:{value:'0'},fvVideoEnd:{value:'1'},
-  fvVideoStep:{value:'1'},fvVideoResolution:{value:mode==='qualified'?'2x2':'1280x720'},
-  fvSequenceDpi:{value:'default'},fvVideoFrames:{disabled:false},
+  fvVideoStart:{value:'0'},fvVideoEnd:{value:String(times.length-1)},
+  fvVideoStep:{value:'1'},fvVideoResolution:{value:batched||mode==='qualified'?'2x2':'1280x720'},
+  fvSequenceDpi:{value:'default'},fvSequenceMode:{value:batched?'batches':'single'},
+  fvVideoFrames:{disabled:false},
   fvVideoExport:{disabled:false},fvVideoProvenance:{disabled:false},
   fvVideoCancel:{disabled:true},fvRegion:{value:'metal'}
  };
@@ -287,9 +343,11 @@ async function sequenceFailureTrial(mode){
  const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',time:currentTime}];
  const api=makeApi({
   document,window:{FoamLensRegionScene:{state:()=>({})}},vaState,
-  vaUi:x=>x,vaTimes:()=>[0,20],vaTimeSourceKey:()=>sourceName,
+  vaUi:x=>x,vaTimes:()=>times,meBundleBudgetBytes:batched?20000:128*1024*1024,
+  vaTimeSourceKey:()=>sourceName,
   vaOptionTime:el=>Number(el.value),vaValidateTimeSelectors:()=>{},
-  vaFrameSelection:()=>({start:0,end:1,step:1,total:2,last:1,requestedStart:0,requestedEnd:20}),
+  vaFrameSelection:()=>({start:0,end:times.length-1,step:1,total:times.length,
+   last:times.length-1,requestedStart:times[0],requestedEnd:times.at(-1)}),
   vaSelectedAnnotations:()=>({scale:true,time:true,axes:false}),
   vaDescriptorList:descriptors,vaSetStatus:(x,err)=>statuses.push({x,err}),
   fvStopPlayback:()=>{},fcStopAllIndependentPlayback:()=>{},
@@ -299,7 +357,8 @@ async function sequenceFailureTrial(mode){
   vaApplyRanges:x=>ranges.push(x),
   vaLoadPlannedTime:async(time)=>{
    currentTime=time;
-   if(time===20&&mode==='cancel')vaState.cancelRequested=true;
+   if((time===20&&mode==='cancel')||(mode==='batch-cancel'&&time===200))
+    vaState.cancelRequested=true;
    return descriptors()
   },
   meSources:()=>actualSources,meFreezeFigureSources:()=>()=>{},
@@ -335,6 +394,57 @@ test('completed real PNG/ZIP export retains qualified field names in both receip
  assert.equal(r.restores,1);
 });
 
+test('large physical-time selection exports independently audited, SHA-linked original ZIP parts',async()=>{
+ const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
+ assert(r.result?.complete,'Original 12-frame export must complete as verified bounded ZIP parts');
+ assert.equal(r.result.expectedFrames,12);
+ assert.equal(r.result.verifiedFrames,12);
+ assert(r.result.verifiedParts>=2,'A 20 KiB operational budget must force more than one ZIP');
+ assert.equal(r.result.verifiedParts,r.downloads.length);
+ assert.equal(r.encoded,12);
+ const all=[],names=new Set(),parts=r.result.parts;
+ for(let i=0;i<r.downloads.length;i++){
+  const download=r.downloads[i];
+  assert(!names.has(download.name),'No batch may overwrite a previously delivered part');
+  names.add(download.name);
+  assert(download.data.byteLength<=20000,'Every part fits its independent bounded memory budget');
+  const audit=await api.sqAuditArchive(download.data,digest);
+  assert.equal(audit.batch.part,i+1);
+  assert.equal(audit.batch.firstFrameIndex,all.length);
+  assert.equal(audit.batch.totalFrames,12);
+  assert.equal(audit.batch.sequenceSha256,r.result.sequenceSha256);
+  assert.equal(parts[i].sha256,await api.sqHash(download.data,digest));
+  const zipped=readZip(download.data);
+  const manifest=JSON.parse(new TextDecoder().decode(zipped.get('manifest.json')));
+  for(const frame of manifest.frames){
+   assert.equal(frame.globalFrameIndex,all.length);
+   assert.equal(frame.catalogIndex,all.length);
+   assert.equal(frame.physicalTime,all.length*20);
+   assert.equal(frame.image.file,api.sqFile(frame.frameIndex));
+   all.push(frame)
+  }
+ }
+ assert.equal(all.length,12,'Each original physical sample must appear exactly once across all parts');
+ assert.equal(parts.at(-1).hasMore,false);
+ assert.equal(parts.at(-1).firstFrameIndex+parts.at(-1).frameCount,12);
+ assert.equal(r.ranges.at(-1),null);
+ assert.equal(r.restores,1);
+});
+test('cancel after first verified ZIP produces incomplete scientific coverage, never false completion',async()=>{
+ const r=await sequenceFailureTrial('batch-cancel');
+ assert.equal(r.result,null,'Stopped long sequence may not return a completed receipt');
+ assert(r.downloads.length>=1,'Earlier independently verified parts may have reached Downloads');
+ for(const file of r.downloads){
+  const manifest=JSON.parse(new TextDecoder().decode(readZip(file.data).get('manifest.json')));
+  assert.equal(manifest.batch.hasMore,true,'No false final complete part was delivered');
+  assert(manifest.batch.firstFrameIndex+manifest.frames.length<12);
+ }
+ assert(r.statuses.some(s=>s.err&&/INCOMPLETE/.test(s.x)),
+  'The real UI must loudly mark any handed-off partial sequence as incomplete');
+ assert.equal(r.vaState.exporting,false);
+ assert.equal(r.ranges.at(-1),null);
+ assert.equal(r.restores,1);
+});
 test('cancel at second physical time downloads zero partial ZIPs and restores original Field time',async()=>{
  const r=await sequenceFailureTrial('cancel');
  assert.equal(r.result,null);
