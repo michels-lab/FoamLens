@@ -503,6 +503,8 @@ test('SVG style attributes and XML labels cannot inject scripts or control chara
   assert.deepStrictEqual(unsafe,{color:'#1b6fd8',width:2,opacity:1});
   assert.strictEqual(api.flSvgStyle({color:'#001abc',width:2.5,opacity:0}).opacity,0);
   assert.strictEqual(api.svgEscape('A<&"\u0000B'),'A&lt;&amp;&quot;B');
+  assert.strictEqual(api.svgEscape('X\uD800\uFFFF\u0000🙂<&'), 'X🙂&lt;&amp;');
+  assert.strictEqual(api.flSvgStyle({color:'#12345'}).color,'#1b6fd8');
 });
 test('legend packs all original curves and cannot silently crop an impossible thesis layout',()=>{
   const labels=Array.from({length:64},(_,i)=>'Original case '+i);
@@ -545,7 +547,7 @@ function makeRuntime(curves,options={}){
     labelFor:s=>s.name||s.caseName||'Source',
     pinnedPoints:[],series:[],currentViewSeries:()=>curves,
     diagnosticFocusTime:NaN,logEvolutionActive:false,diagEs:()=>false,diagFmt:String,
-    document:{createElement:()=>({click(){downloaded=true},set download(v){this.name=v},set href(v){this.link=v}})},
+    document:{createElement:tag=>tag==='canvas'&&options.measure?{getContext:()=>({font:'',measureText:text=>({width:options.measure(text)})})}:{click(){downloaded=true},set download(v){this.name=v},set href(v){this.link=v}}},
     Blob:class{constructor(chunks,info){svg=chunks.join('');this.type=info.type}},
     URL:{createObjectURL:()=> 'blob:original-test',revokeObjectURL:()=>{}},
     setTimeout:()=>{}
@@ -608,6 +610,16 @@ test('real original exportSVG renders source-backed gaps, clip, provenance and o
   assert(!origin.svg.includes('liquidus 0'),'Absent reference must never be coerced to zero');
   assert(!out.svg.includes('NaN')&&!out.svg.includes('Infinity'));
   assert(!out.svg.includes('onload='));
+});
+test('SVG plans true glyph widths from rendering context, never clips long case labels',()=>{
+  const curves=[{id:1,name:'Original multi-region thermal source',t:[0,1],y:[200,201],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#346def',width:2,opacity:1}];
+  assert.strictEqual(api.flSvgLegendPlan(['Wide unicode'],350,900,12,true,()=>400),null);
+  const good=makeRuntime(curves,{measure:()=>240});
+  assert(good.downloaded&&good.svg.includes('Original multi-region thermal source'));
+  const impossible=makeRuntime(curves,{measure:()=>1700});
+  assert(!impossible.downloaded&&impossible.errors.length,
+    'Figure must reject source labels wider than the available export width');
 });
 test('real SVG renders every legend item beyond historical 20-row cap and inside mode',()=>{
   const curves=Array.from({length:35},(_,i)=>({id:i,name:'Source '+i,caseName:'B',t:[0,1],y:[i,i+1],
