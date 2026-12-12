@@ -224,7 +224,7 @@ async function sqExportFrames(options={}){
   result=await sqAssembleArchive(entries,manifest,digest);guard();
   if(options?.download!==false){
    const prefix=(sqPublicLabel(plan.find(x=>x.key==='primary')?.caseName)||'FoamLens')+'_'+
-    (sqPublicLabel(plan.find(x=>x.key==='primary')?.fieldName)||'field');
+    (sqPublicFieldLabel(plan.find(x=>x.key==='primary')?.fieldName)||'field');
    const name=(prefix+'_'+times[selection.start]+'-'+times[selection.last]+'s_verified_frames.zip')
     .replace(/[^a-z0-9._-]+/gi,'_');
    cgDownloadZip(name,result.zip);
