@@ -101,6 +101,60 @@ test('3D Field selection and physical time are persisted and restored asynchrono
     'Packaged smoke validates Field state before asynchronous session restore finishes.');
 });
 
+test('Field session snapshot persists exact original OpenFOAM association as well as component and time',()=>{
+ const a=session.indexOf('function flSessionFieldSelectionSnapshot(');
+ const b=session.indexOf('function flSessionSnapshot(',a);
+ assert(a>=0&&b>a);
+ const field={value:'T',selectedOptions:[{dataset:{storage:'surface'}}]};
+ const component={value:'value'};
+ const read=new Function('document','fvState',session.slice(a,b)+';return flSessionFieldSelectionSnapshot')(
+  {getElementById:id=>id==='fvField'?field:id==='fvComponent'?component:null},
+  {time:9.8,fieldName:'T',component:'value',fieldStorage:'volume'});
+ const snap=read();
+ assert.deepStrictEqual(snap,{fieldName:'T',association:'surface',component:'value',time:9.8},
+  'Selected real field association outranks stale remembered Field state');
+});
+
+test('original Field session restore never substitutes volume for saved surface or guesses ambiguous legacy fields',async()=>{
+ const start=session.indexOf('function flSessionRestoreFieldSelection('),end=session.indexOf('function flSessionRestoreSnapshot(',start);
+ assert(start>=0&&end>start,'Exact source Field restore function must exist');
+ function fixture({association='surface',times=[0,9.8,10],duplicate=true,loadedStorage=null}={}){
+  const options=[{value:'T',dataset:{storage:'volume'}}];
+  if(duplicate)options.push({value:'T',dataset:{storage:'surface'}});
+  const field={options,selectedIndex:0,_value:'T',get value(){return this.options[this.selectedIndex]?.value||''},
+   set value(v){const index=this.options.findIndex(x=>x.value===v);if(index>=0)this.selectedIndex=index},
+   get selectedOptions(){return this.options[this.selectedIndex]?[this.options[this.selectedIndex]]:[]}};
+  const comp={options:[{value:'value'}],value:'value',innerHTML:''};
+  const state={};const loads=[];
+  const normalize=raw=>(typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''?Number(raw):NaN;
+  const fieldGroup=()=>({storage:field.selectedOptions[0]?.dataset.storage||'volume',times});
+  const load=async index=>{
+   loads.push(index);const physical=times.map(normalize).filter(Number.isFinite).sort((a,b)=>a-b);
+   Object.assign(state,{fieldName:'T',fieldStorage:loadedStorage??fieldGroup().storage,component:'value',time:physical[index]});
+  };
+  const restore=new Function('fvRefreshSelectors','fvLoadFrame','document','fvCurrentFieldGroup','fvFieldComponents','fvEsc','fvRegionPhysicalTime','fvState','flSessionFieldRestoring','console',
+   session.slice(start,end)+';return flSessionRestoreFieldSelection')(
+    ()=>{},load,{getElementById:id=>id==='fvField'?field:id==='fvComponent'?comp:null},
+    fieldGroup,()=>[{v:'value',t:'Value'}],String,normalize,state,false,console);
+  const saved={fieldName:'T',component:'value',time:9.8};
+  if(association!==null)saved.association=association;
+  return {loads,field,run:()=>restore(saved)}
+ }
+ const surface=fixture();
+ assert.equal(await surface.run(),true);
+ assert.deepStrictEqual(surface.loads,[1]);
+ assert.equal(surface.field.selectedIndex,1,'Source association is selected before loading any physical frame');
+ const missing=fixture({association:'point'});assert.equal(await missing.run(),false);assert.deepStrictEqual(missing.loads,[]);
+ const legacyAmbiguous=fixture({association:null});assert.equal(await legacyAmbiguous.run(),false);
+ assert.deepStrictEqual(legacyAmbiguous.loads,[],'No name-only legacy fallback across ambiguous associations');
+ const legacyUnique=fixture({association:null,duplicate:false});assert.equal(await legacyUnique.run(),true);
+ const changedAssociation=fixture({loadedStorage:'volume'});assert.equal(await changedAssociation.run(),false,
+  'A field that changes association during async load is not an acknowledged restoration');
+ for(const invalidTimes of [[null,9.8,10],[0,9.8,9.8],[0,NaN,9.8],[0,Infinity,9.8],[0,'',9.8]]){
+  const blocked=fixture({times:invalidTimes});assert.equal(await blocked.run(),false);
+  assert.deepStrictEqual(blocked.loads,[],'No invalid or duplicated physical catalog sample may be read');
+ }
+});
 test('packaged runtime smoke round-trips persisted session state',()=>{
   for(const token of [
     'sessionRestored',
