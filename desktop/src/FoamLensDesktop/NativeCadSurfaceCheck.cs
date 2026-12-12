@@ -15,30 +15,30 @@ internal static class NativeCadSurfaceCheck
     internal const int MaxStlBytes = 4 * 1024 * 1024;
     private const int MaxLogCharacters = 24000;
 
-    // Fixed shell program, never interpolated with WebView input.
-    // The default WSL distribution is used; no package installs are performed.
-    private const string WslScript =
-        "set -eu\n" +
-        "if ! command -v surfaceCheck >/dev/null 2>&1; then\n" +
-        "  for profile in /opt/openfoam14/etc/bashrc /opt/openfoam13/etc/bashrc " +
-        "/usr/lib/openfoam/openfoam14/etc/bashrc /usr/lib/openfoam/openfoam13/etc/bashrc " +
-        "\"$HOME/OpenFOAM/OpenFOAM-14/etc/bashrc\" \"$HOME/OpenFOAM/OpenFOAM-13/etc/bashrc\"; do\n" +
-        "    if [ -r \"$profile\" ]; then\n" +
-        "      . \"$profile\" >/dev/null 2>&1 || true\n" +
-        "      if command -v surfaceCheck >/dev/null 2>&1; then break; fi\n" +
-        "    fi\n" +
-        "  done\n" +
-        "fi\n" +
-        "if ! command -v surfaceCheck >/dev/null 2>&1; then\n" +
-        "  echo 'FoamLens: OpenFOAM surfaceCheck is unavailable in the default WSL distribution.' >&2\n" +
-        "  exit 127\n" +
-        "fi\n" +
-        "cd \"$(dirname \"$1\")\"\n" +
-        "surfaceCheck -checkSelfIntersection \"$1\"\n";
+    // Share the exact Foundation loader with native meshing, rather than
+    // accepting whatever surfaceCheck happens to appear first in PATH.
+    private static string WslScript => NativeCartesianMesh.FoundationLoader()+"\n"+NativeCartesianMesh.StagingVerifier+"\n"+"""
+        command -v surfaceCheck >/dev/null || exit 127
+        [[ "$1" == */surface.stl ]] || exit 65
+        [[ -d "$(dirname "$1")" && ! -L "$(dirname "$1")" ]] || exit 65
+        cd -- "$(dirname "$1")"
+        fl_verify_stage_challenge "${4:-}" || { printf 'FoamLens surface staging challenge mismatch.\n' >&2; exit 65; }
+        fl_verify_staging "${3:-}" || { printf 'FoamLens surface staging input verification failed.\n' >&2; exit 65; }
+        printf '%s\n' "$4" > staging-verified.txt
+        printf 'foamlens-surfacecheck-foundation=%s\n' "$WM_PROJECT_VERSION"
+        timeout --kill-after=5s 65s surfaceCheck -checkSelfIntersection "$1"
+        """.ReplaceLineEndings("\n");
 
     internal sealed record Report(
         string Utility,
         string Runner,
+        string Distribution,
+        string RequestedVersion,
+        string? DetectedVersion,
+        string InputSha256,
+        bool StagingVerified,
+        bool StagingChallengeVerified,
+        string StagingVerification,
         bool Executed,
         int ExitCode,
         int TriangleCount,
@@ -89,14 +89,19 @@ internal static class NativeCadSurfaceCheck
         try { ValidateBinaryStl(data); } catch (ArgumentException) { rejected = true; }
         if (!rejected) throw new InvalidOperationException("CAD binary STL gate accepted NaN.");
 
+        foreach(var example in new[]{new ProcessOutput(0,"foamlens-surfacecheck-foundation=14\nEnd\n","",false),new ProcessOutput(1,"foamlens-surfacecheck-foundation=14\nfailed\n","",false)})
+            if(DetectExecutedFoundation(example,"14")!="14")throw new InvalidOperationException("Actual surface environment receipt lost.");
+        foreach(var example in new[]{new ProcessOutput(1,"failed before start\n","",false),new ProcessOutput(0,"foamlens-surfacecheck-foundation=13\n","",false),new ProcessOutput(0,"foamlens-surfacecheck-foundation=14\nfoamlens-surfacecheck-foundation=14\n","",false)})
+            if(DetectExecutedFoundation(example,"14") is not null)throw new InvalidOperationException("Unverified surface environment accepted.");
+        if (WslScript.Contains('\r'))throw new InvalidOperationException("SurfaceCheck script must use Unix line endings.");
         if (!WslScript.Contains("surfaceCheck -checkSelfIntersection \"$1\"",
                 StringComparison.Ordinal) ||
             WslScript.Contains("eval ", StringComparison.Ordinal) ||
-            WslScript.Contains("snappyHexMesh", StringComparison.Ordinal))
+            WslScript.Contains("snappyHexMesh -case", StringComparison.Ordinal))
             throw new InvalidOperationException("CAD WSL command allowlist drifted.");
     }
 
-    internal static async Task<Report> RunAsync(string base64, CancellationToken cancellationToken)
+    internal static async Task<Report> RunAsync(string base64, CancellationToken cancellationToken,string version="14",string? requestedDistribution=null)
     {
         if (string.IsNullOrWhiteSpace(base64) ||
             base64.Length > ((MaxStlBytes + 2) / 3 * 4) + 8)
@@ -106,43 +111,58 @@ internal static class NativeCadSurfaceCheck
         try { data = Convert.FromBase64String(base64); }
         catch (FormatException) { throw new ArgumentException("Invalid binary STL transfer encoding."); }
         var triangleCount = ValidateBinaryStl(data);
+        if(version is not ("13" or "14"))throw new ArgumentException("Select Foundation OpenFOAM 13 or 14.");
 
         var wsl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wsl.exe");
         if (!File.Exists(wsl))
             throw new NotSupportedException(
                 "WSL is not installed. OpenFOAM surfaceCheck requires an installed default WSL distribution.");
 
+        var distribution=NativeCartesianMesh.ResolveDistribution(requestedDistribution,NativeCartesianMesh.InstalledDistributions());
+        var preflight=await NativeCartesianMesh.ProbeSelectedAsync(wsl,distribution,version,cancellationToken);
+        NativeCartesianMesh.RequireTools(preflight,"surfaceCheck");
         var directory = Path.Combine(Path.GetTempPath(), "foamlens-cad-check-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
             var file = Path.Combine(directory, "surface.stl");
             await File.WriteAllBytesAsync(file, data, cancellationToken);
+            var inputHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+            var nonce=await NativeCartesianMesh.CreateStagingChallengeAsync(directory,cancellationToken);
+            var inputs=await NativeCartesianMesh.HashStagingInputs(directory,cancellationToken);
+            if(inputs.Length!=2||!inputs.Any(e=>e.Path=="surface.stl"&&e.Bytes==data.LongLength&&e.Sha256==inputHash))
+                throw new InvalidOperationException("Selected surface bytes changed before staging verification.");
+            var manifest=NativeCartesianMesh.StagingManifest(inputs);
 
             // Translate via WSL's own wslpath, not guessed /mnt/c or shell quoting.
             var translation = await RunProcessAsync(wsl, directory,
-                new[] { "--exec", "wslpath", "-a", file }, TimeSpan.FromSeconds(15),
+                NativeCartesianMesh.WslArgs(distribution,"wslpath","-a",file), TimeSpan.FromSeconds(15),
                 cancellationToken);
-            var linuxPath = translation.Stdout.Trim();
-            if (translation.ExitCode != 0 || !linuxPath.StartsWith("/", StringComparison.Ordinal) ||
-                linuxPath.Contains('\n') || linuxPath.Contains('\r'))
-                throw new NotSupportedException(
-                    "Default WSL distribution or Windows-to-WSL file mapping is unavailable.");
+            var linuxPath = NativeCartesianMesh.RequireTranslatedPath(translation);
 
             var result = await RunProcessAsync(wsl, directory,
-                new[] { "--exec", "/bin/bash", "-lc", WslScript,
-                    "foamlens-cad-surfacecheck", linuxPath },
+                NativeCartesianMesh.WslArgs(distribution,"/bin/bash","-lc",WslScript,
+                    "foamlens-cad-surfacecheck",linuxPath,version,manifest,nonce),
                 TimeSpan.FromSeconds(75), cancellationToken);
+            await NativeCartesianMesh.VerifyStagingReceiptAsync(directory,inputs,nonce,cancellationToken);
 
             string Clean(string message) =>
                 message.Replace(linuxPath, "<temporary FoamLens STL>", StringComparison.Ordinal)
                     .Replace(file, "<temporary FoamLens STL>", StringComparison.OrdinalIgnoreCase)
                     .Replace(directory, "<temporary FoamLens directory>", StringComparison.OrdinalIgnoreCase);
 
+            var detected = DetectExecutedFoundation(result,version);
             return new Report(
                 Utility: "surfaceCheck -checkSelfIntersection",
-                Runner: "Default WSL distribution (local OpenFOAM)",
-                Executed: result.ExitCode != 127,
+                Runner: "Selected WSL distribution (Foundation OpenFOAM)",
+                Distribution: distribution,
+                RequestedVersion: version,
+                DetectedVersion: detected,
+                InputSha256: inputHash,
+                StagingVerified: true,
+                StagingChallengeVerified: true,
+                StagingVerification: "wsl-sha256-before-host-sha256-after",
+                Executed: detected is not null && result.ExitCode is not (126 or 127),
                 ExitCode: result.ExitCode,
                 TriangleCount: triangleCount,
                 Stdout: Clean(result.Stdout),
@@ -158,6 +178,13 @@ internal static class NativeCadSurfaceCheck
             try { Directory.Delete(directory, recursive: true); } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    internal static string? DetectExecutedFoundation(ProcessOutput output,string expected)
+    {
+        const string prefix="foamlens-surfacecheck-foundation=";
+        var lines=output.Stdout.Split('\n').Select(s=>s.TrimEnd('\r')).Where(s=>s.StartsWith(prefix,StringComparison.Ordinal)).ToArray();
+        return lines.Length==1&&lines[0]==prefix+expected?expected:null;
     }
 
     internal static async Task<ProcessOutput> RunProcessAsync(
