@@ -181,6 +181,9 @@ function sqValidateManifest(manifest){
    !Array.isArray(frame.views)||frame.views.length!==viewKeys.length||
    frame.views.some((v,k)=>!sqSameFrameViewSource(v,manifest.views[k])||
       !Number.isFinite(v.renderedTime)||!v.timeSupport||
+      v.renderedTime!==v.timeSupport.renderedTime||
+      v.sourceTime!==v.timeSupport.sourceTime||
+      !Number.isFinite(v.timeSupport.targetTime)||
       v.physicalAxes!==annotations.axes||
       !Array.isArray(v.paintedLegends)||
       (!annotations.scale&&v.paintedLegends.length!==0)||
