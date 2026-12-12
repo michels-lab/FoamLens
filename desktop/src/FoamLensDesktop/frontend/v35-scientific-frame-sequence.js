@@ -13,6 +13,17 @@ function sqPublicLabel(value){
     /[\\/\x00-\x1f\x7f]/.test(value)||/^[a-z][a-z0-9+.-]*:/i.test(value))return null;
  return value
 }
+// Qualified OpenFOAM fields (phaseChangeSource:alpha1) are not URI schemes.
+// Preserve source identity without admitting paths, drive-relative names or URLs.
+function sqPublicFieldLabel(value){
+  const plain=sqPublicLabel(value);
+  if(plain!==null)return plain;
+  if(typeof value!=='string'||value.length>512||
+     !/^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*$/.test(value))return null;
+  const prefix=value.slice(0,value.indexOf(':')).toLowerCase();
+  if(prefix.length===1||/^(?:https?|ftp|sftp|file|data|blob|javascript|about|chrome|edge|content|mailto|ms-appx)$/.test(prefix))return null;
+  return value
+}
 async function sqHash(data,digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes)){
  const bytes=typeof data==='string'?new TextEncoder().encode(data):data;
  if(!(bytes instanceof Uint8Array))throw Error('Invalid scientific archive digest input');
@@ -40,7 +51,7 @@ function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='def
   resolution:{width,height},printDensity:mePrintDensity(printDpi),annotations:{...annotations},timeSelection:{
    requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,
    step:selection.step,expectedFrames:selection.total},views:plan.map(s=>({
-   key:s.key,caseName:sqPublicLabel(s.caseName),fieldName:sqPublicLabel(s.fieldName),
+   key:s.key,caseName:sqPublicLabel(s.caseName),fieldName:sqPublicFieldLabel(s.fieldName),
    component:sqPublicLabel(s.component),dimensions:s.dimensions,
    identity:vaPublicIdentity(s.identity)})),frames:[]}
 }
@@ -199,7 +210,7 @@ async function sqExportFrames(options={}){
     image:{file,bytes:data.length,sha256},
     source:{...evidence,caseId:vaPublicCaseId(evidence.caseId)},
     views:descriptors.map((d,k)=>({
-     key:d.key,caseName:sqPublicLabel(d.caseName),fieldName:sqPublicLabel(d.fieldName),
+     key:d.key,caseName:sqPublicLabel(d.caseName),fieldName:sqPublicFieldLabel(d.fieldName),
      component:sqPublicLabel(d.component),dimensions:d.dimensions,
      identity:vaPublicIdentity(plan[k].identity),sourceTime:support[k].sourceTime,
      renderedTime:support[k].renderedTime,timeSupport:support[k],
