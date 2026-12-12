@@ -1,3 +1,11 @@
+## Desktop v1.8.28 — Original scientific figures and thesis-ready HD workflow (2026-12-12)
+
+- Scientific 2D figures (#466): correct physical X/Y domains across original source samples, preserve NaN/missing gaps and isolated measurements, render true clipped Canvas/SVG paths, validate finite reference settings, include every visible source in actual inside/outside legends, and embed source units, case/region and provenance without exposing private paths.
+- Time Series physical axes (#467, pending exact-head integration): use the same seven numeric OpenFOAM dimension powers in view selector, chart preflight and evidence warnings. Identical exponents with different decimal notation share one axis without changing original values or metadata; incompatible or unknown dimensions remain separate.
+- HD Photo original-source preview (#468, pending exact-head integration): view A/B/C/D/Δ captures the existing source-backed PNG at preview resolution, validates stale case/field/time/XYZ/scale state, supports background, resolution and bilingual UI. Final HD export renders independently at 1920/3840/7680 or requested size; no stretching and no invented CFD results.
+- Native experimental CAD quality: Foundation 13/14 snappyHexMesh strict concave-cell and low interpolation-weight diagnostics remain open in #405/#386. This release does not claim those experimental mesh scenarios pass or relax checkMesh limits.
+- Final publication is conditional on exact combined-source CI, installed Windows Setup and Portable smoke, scientific export/real QuickCup fixtures, rendered UI/identity, SHA-256 and release provenance. Michel's physical and visual review is post-release, not a publication gate.
+
 ## Desktop v1.8.27 — Exact multipanel thesis export and source-native scientific workflows (2026-12-08)
 
 - Multipanel export (#404): complete selected A–D, Delta and plot layout without silently dropping panels, exact GPU PNG raster, restoration and per-view independent scientific color scale, physical time and projected XYZ axes. Per-panel source metadata and explicit invalid/partial export reporting.
