@@ -218,6 +218,15 @@ function pvFloatTile(){
   pvFloatSave();
   return true
 }
+// A MOVE changes X/Y, never preferred W/H. A RESIZE changes the actual
+// dimensions. The old path silently shrank a wide saved pane just because
+// its MOVE header was dragged inside a narrow/200% DPI window.
+function pvFloatCommit(view,rendered,resize){
+  if(resize){pvFloatSet(view,rendered,true);return}
+  const preferred=pvFloating[view.id]||rendered;
+  pvFloatSet(view,rendered,false);
+  pvFloating[view.id]={...preferred,x:rendered.x,y:rendered.y,z:rendered.z}
+}
 function pvFloatBind(handle,view,resize=false){
   if(!handle)return;let gesture=null;
   handle.addEventListener('pointerdown',e=>{
@@ -234,7 +243,8 @@ function pvFloatBind(handle,view,resize=false){
     if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;gesture=null;e.stopImmediatePropagation();
     if(type==='pointerup'){
       // A genuine release commits the user's *displayed* placement.
-      pvFloatSet(view,pvFloatMove(g.start,e.clientX-g.x,e.clientY-g.y,pvFloatWidth(view.parentElement),resize),true);
+      pvFloatCommit(view,pvFloatMove(g.start,e.clientX-g.x,e.clientY-g.y,
+        pvFloatWidth(view.parentElement),resize),resize);
       pvFloatSave()
     }else{
       // Cancelled/lost gestures discard temporary movement. Never destroy
@@ -247,8 +257,8 @@ function pvFloatBind(handle,view,resize=false){
     e.preventDefault();e.stopImmediatePropagation();
     const d=e.shiftKey?40:10;
     const displayed=pvFloatRendered[view.id]||pvFloating[view.id];
-    pvFloatSet(view,pvFloatMove(displayed,e.key==='ArrowLeft'?-d:e.key==='ArrowRight'?d:0,
-      e.key==='ArrowUp'?-d:e.key==='ArrowDown'?d:0,pvFloatWidth(view.parentElement),resize),true);
+    pvFloatCommit(view,pvFloatMove(displayed,e.key==='ArrowLeft'?-d:e.key==='ArrowRight'?d:0,
+      e.key==='ArrowUp'?-d:e.key==='ArrowDown'?d:0,pvFloatWidth(view.parentElement),resize),resize);
     pvFloatSave()
   },true)
 }
