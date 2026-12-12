@@ -75,7 +75,7 @@ function makeApi(overrides={}){
   vaPublicCaseId:x=>x,vaUi:en=>en,
   vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote,sqBatchDownloadName}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote,sqBatchDownloadName,sqArchiveRegionChoices}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -948,6 +948,54 @@ test('viewport B must keep its own measured units even when A is Kelvin and B is
  safeHidden.frames[0].views[1].paintedLegends=[];
  assert.doesNotThrow(()=>api.sqValidateManifest(safeHidden),
   'A legitimate hidden comparison scale must not invent an obligatory source');
+});
+test('shareable PNG ZIP records actual sorted independent region view settings without paths',async()=>{
+ const {api,manifest}=await specimen();
+ const choices=[
+  {region:'mold',visible:true,field:'T',storage:'volume',
+   component:'value',opacity:.25,palette:'coolwarm'},
+  {region:'metal',visible:true,field:'phaseChangeSource:alpha1',
+   storage:'volume',component:'value',opacity:1,palette:'viridis'},
+  {region:'air',visible:false,field:'',storage:'',
+   component:'value',opacity:null,palette:''}
+ ];
+ manifest.views[0].regionChoices=api.sqArchiveRegionChoices(choices);
+ assert.deepEqual(manifest.views[0].regionChoices.map(c=>c.region),
+  ['air','metal','mold']);
+ assert.equal(manifest.views[0].regionChoices[1].field,'phaseChangeSource:alpha1');
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const built=api.sqArchiveManifest({requestedStart:0,requestedEnd:20,step:1,total:2},
+  1920,1080,{scale:true,time:true,axes:true},
+  [{key:'primary',caseName:'B13',fieldName:'T',component:'value',
+   dimensions:'[0 0 0 1 0 0 0]',
+   identity:{caseId:'B13',region:'metal'},regionChoices:choices}]);
+ assert.equal(built.views[0].regionChoices[1].opacity,1);
+ assert.equal(built.views[0].regionChoices[2].opacity,.25);
+ assert.equal(built.views[0].regionChoices[2].palette,'coolwarm');
+ assert.equal(built.views[0].regionChoices[0].visible,false);
+ const altered={...built,views:[{...built.views[0],regionChoices:built.views[0].regionChoices.map(c=>({...c}))}]};
+ altered.views[0].regionChoices[2].opacity=.8;
+ assert.notEqual(await api.sqHash(JSON.stringify(built),digest),
+  await api.sqHash(JSON.stringify(altered),digest),
+  'The original session hash must bind independent region opacity and palette');
+ for(const change of [
+  m=>{m.views[0].regionChoices[0].visible=null},
+  m=>{m.views[0].regionChoices[1].field='C:\\Users\\private'},
+  m=>{m.views[0].regionChoices[1].palette='unknown'},
+  m=>{m.views[0].regionChoices[2].opacity=2},
+  m=>{m.views[0].regionChoices[1].storage='C:/private'},
+  m=>{m.views[0].regionChoices[1].region='../metal'},
+  m=>{m.views[0].regionChoices.push({...m.views[0].regionChoices[2]})},
+  m=>{m.views[0].regionChoices.reverse()}
+ ]){
+  const copy=structuredClone(manifest);change(copy);
+  assert.throws(()=>api.sqValidateManifest(copy),/region|original|visualization/i,
+   'Tampered archived original region selection must not be accepted')
+ }
+ const legacy=structuredClone(manifest);
+ delete legacy.views[0].regionChoices;
+ assert.doesNotThrow(()=>api.sqValidateManifest(legacy),
+  'Historic scientific PNG ZIPs without new UI state stay verifiable');
 });
 test('derived A-minus-B frame receipt cannot impersonate native sample, and operand time is independently audited',async()=>{
  const {api,manifest}=await specimen();
