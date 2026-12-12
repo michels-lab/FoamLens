@@ -626,7 +626,7 @@ test('actual canvas renderer preserves missing source gaps and clips segment cro
   const r=source.indexOf('function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){');
   const re=source.indexOf('\nfunction exportBackgroundFill(',r+10);
   const renderer=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
-    '\n'+source.slice(b,be)+'\n'+source.slice(r,re)+'\nthis.renderSingle=renderSingle;';
+    '\n'+source.slice(b,be)+'\n'+source.slice(r,re)+'\nthis.buildState=buildState;this.renderSingle=renderSingle;';
   const samples=[{id:1,t:[0,1,2,3],y:[0,NaN,2,3],field:{quantity:'temperature',unit:'K'},
     color:'#2468ab',width:2,opacity:1,dash:'solid'}];
   const calls={moves:[],lines:[],rects:[],clips:0,filled:0};
