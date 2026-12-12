@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "82c19523b59e85e4c8b0ebff06175ccecd3819ff82f084d6c0825248b0ea53ed",
-  "evidence_fingerprint": "f14e973d9f4977be71fd20eb00b13004df5e7d906d3e3358ff83367e13caf7da",
+  "inventory_fingerprint": "b86873ae6ed1d16e180eedaf99d08df5c6c46f6a07af9e7bbf6c2474183b6961",
+  "evidence_fingerprint": "62e61aa878e7a04805d9cab2cc93495661fe54dabea5cba351acdb7b9fbc089b",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "43fdcaa280e871b1eac3a6cf8a7c1519a701f635"
+      "blob": "50062b4cd9257d3a37227fda6b1544f294281c60"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1177,7 +1177,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0900fad739752504e1800367e1788891bffc43d3"
+      "blob": "fdb99cc124da2307cff395871b77cccdf52d8f94"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-granada-g23-data-analysis.js",
@@ -1625,7 +1625,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fa996cc3a0a04a70306621451979cc3c8132da1f"
+      "blob": "7e0b5a07eff23f1c0e1120dcef985bcc00e53ab5"
     },
     {
       "path": "desktop/tests/field-loop-playback.test.cjs",
@@ -2423,7 +2423,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "a00b35078206d20b328f5a057a1ca2e61f5e147a"
+      "blob": "d9ddfbfb624ad50aa4fecdd10694a1d636161d85"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3263,7 +3263,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c5c93eee2669e301943560986d98eebb71f57d05"
+      "blob": "3bb0b3b288e06f563752bebadd3d8076c3454c15"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4339,11 +4339,11 @@
   ],
   "findings": [
     {
-      "id": "fb20914bb4b2f403",
+      "id": "5e42f5cdf1c0bd05",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/profile-history-probe-evidence-ui.test.cjs, desktop/tests/scientific-frame-sequence.test.cjs, desktop/tests/timeseries-provenance.test.cjs",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js, desktop/tests/field-f2-viewport-layout.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
