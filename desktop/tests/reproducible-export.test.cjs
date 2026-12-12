@@ -166,7 +166,7 @@ test('CSV rejects formula strings and non-finite numeric data cells, permits mis
 
 const payloadStart=js.indexOf('function rxSelectedSeries(){');
 const payloadEnd=js.indexOf('\nfunction rxFileStem(',payloadStart);
-const payloadApi=new Function(core+'\n'+js.slice(payloadStart,payloadEnd)+'\nreturn {rxPayload,rxCsv};')();
+const payloadApi=new Function(core+'\n'+js.slice(payloadStart,payloadEnd)+'\nreturn {rxPayload,rxCsv,rxVisiblePayload,rxVisibleCsv,rxVisibleSources};')();
 global.flBuildIdentity=()=> 'FoamLens test';
 global.datasetTypeOf=s=>s.datasetType;
 test('unknown profile time and log subiteration never become measured zero',()=>{
@@ -291,6 +291,100 @@ test('rendered list updates export selection without an unrelated metadata click
   assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
   assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
 });
+
+test('visible source bundle retains each original case, region, variable and independent coordinate clock',()=>{
+  const sources=[
+    {id:'A-T',datasetType:'timeseries',caseName:'A',region:'metal',field:{canonical:'T',unit:'K'},association:'cell',
+      t:new Float64Array([0,1.25]),y:new Float32Array([300,310])},
+    {id:'B-U',datasetType:'profile',caseName:'B',region:'mold',field:{canonical:'U',unit:'m/s'},
+      component:'x',profileTime:20,profileAxis:'y',profileCoordUnit:'mm',t:[20,30],y:[0.3,0.4]},
+    {id:'C-log',datasetType:'log',derivedKind:'log_evolution',logPhysicalTime:20,
+      caseName:'C',t:[0,2],y:[0,0.1]}
+  ];
+  const bundle=payloadApi.rxVisiblePayload(sources);
+  assert.strictEqual(bundle.format,'FoamLens Visible Series Export');
+  assert.deepStrictEqual(bundle.alignment,{
+    mode:'none',method:'original-source-samples',ordering:'visible-series-then-original-sample-index',interpolated:false
+  });
+  assert.deepStrictEqual(bundle.datasets.map(p=>p.dataset.caseName),['A','B','C']);
+  assert.deepStrictEqual(bundle.datasets.map(p=>p.dataset.xSemantic),
+    ['physical-time','spatial-coordinate','solver-sub-iteration']);
+  const csv=payloadApi.rxVisibleCsv(bundle),lines=csv.split('\n');
+  assert(lines.includes('"source_index","sample_index","x","physical_time_s","value"'));
+  assert(lines.includes('"0","1","1.25","1.25","310"'));
+  assert(lines.includes('"1","0","20","20","0.3"'));
+  assert(lines.includes('"2","1","2","20","0.1"'));
+  const manifest=JSON.parse(lines.find(l=>l.startsWith('# source[1]=')).slice('# source[1]='.length));
+  assert.strictEqual(manifest.dataset.field,'U');
+  assert.strictEqual(manifest.dataset.region,'mold');
+  assert.strictEqual(manifest.dataset.unit,'m/s');
+  assert.strictEqual(manifest.dataset.profile.coordinateUnit,'mm');
+  assert.strictEqual(manifest.dataset.component,'x');
+});
+test('all visible sources remain represented, including empty or invalid sources, without data fabrication',()=>{
+  const bundle=payloadApi.rxVisiblePayload([
+    {id:'bad',caseName:'not sampled',datasetType:'timeseries',t:[null,1,2],y:[10,null]},
+    {id:'good',caseName:'real source',datasetType:'profile',profileTime:null,t:[0,null,2],y:[0,5,4]}
+  ]);
+  assert.strictEqual(bundle.datasets.length,2);
+  assert.strictEqual(bundle.datasets[0].points.length,0);
+  assert.strictEqual(bundle.datasets[0].coverage.complete,false);
+  assert.strictEqual(bundle.datasets[1].points.length,2);
+  assert.strictEqual(bundle.datasets[1].points[0].value,0);
+  assert.strictEqual(bundle.datasets[1].points[0].physicalTime,null);
+  const csv=payloadApi.rxVisibleCsv(bundle),lines=csv.split('\n');
+  assert.strictEqual(lines.filter(l=>l.startsWith('# source[')).length,2);
+  assert(lines.includes('"1","0","0","","0"'));
+  assert(lines.includes('"1","2","2","","4"'));
+  assert.strictEqual(payloadApi.rxVisiblePayload([{t:[null],y:[0]}]),null);
+  assert.strictEqual(payloadApi.rxVisiblePayload([]),null);
+});
+test('visible CSV is a finite-only, no-interpolation export and refuses tampered row identities',()=>{
+  const bundle=payloadApi.rxVisiblePayload([{datasetType:'timeseries',t:[0,1],y:[4,5]}]);
+  assert.throws(()=>payloadApi.rxVisibleCsv({...bundle,alignment:{mode:'linear',interpolated:true}}),/does not fabricate aligned/);
+  bundle.datasets[0].points[1].sampleIndex=0;
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/distinct ascending original sample indices/);
+  bundle.datasets[0].points[1].sampleIndex=1;
+  bundle.datasets[0].points[0].value='=HYPERLINK("x")';
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/finite scientific numeric values/);
+  bundle.datasets[0].points[0].value=4;
+  bundle.datasets[0].points[0].physicalTime=Infinity;
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/finite scientific numeric values/);
+});
+test('untrusted case metadata cannot inject CSV rows or spreadsheet formulas',()=>{
+  const p=payloadApi.rxVisiblePayload([{
+    id:'x',datasetType:'timeseries',caseName:'measured\n=HYPERLINK("https://invalid.example")',
+    sourcePath:'C:\\test\n+SUM(1,2)',t:[0],y:[2],field:{canonical:'T',unit:'K'}
+  }]);
+  const lines=payloadApi.rxVisibleCsv(p).split('\n');
+  assert.strictEqual(lines.length,6,'three metadata rows, one manifest, one header and one observation are six rows');
+  assert(!lines.some(line=>/^[=@+]/.test(line)));
+  const manifest=JSON.parse(lines[3].slice('# source[0]='.length));
+  assert.strictEqual(manifest.dataset.caseName,'measured\n=HYPERLINK("https://invalid.example")');
+});
+test('multi-source selector uses actual rendered visibility and never silently falls back to hidden data',()=>{
+  const visible={id:'shown'},hidden={id:'hidden'};
+  global.visibleCurrentSeries=()=>[visible];
+  global.currentViewSeries=()=>[visible,hidden];
+  try{
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[visible]);
+    global.visibleCurrentSeries=()=>{throw new Error('disposed view')};
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[]);
+    delete global.visibleCurrentSeries;
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[]);
+  }finally{
+    delete global.visibleCurrentSeries;
+    delete global.currentViewSeries;
+  }
+});
+test('visible group buttons wire the original downloader with bilingual status, not a detached UI copy',()=>{
+  for(const id of ['rxExportVisibleJson','rxExportVisibleCsv','rxVisibleExportInfo'])assert(js.includes(id));
+  assert(js.includes("document.getElementById('rxExportVisibleJson').onclick=()=>rxDownloadVisible('json')"));
+  assert(js.includes("document.getElementById('rxExportVisibleCsv').onclick=()=>rxDownloadVisible('csv')"));
+  assert(js.includes('independent original samples; no interpolation or time alignment'));
+  assert(js.includes("format==='csv'?rxVisibleCsv(p):JSON.stringify(p,null,2)"));
+});
+
 delete global.flBuildIdentity;
 delete global.datasetTypeOf;
 
