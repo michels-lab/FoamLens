@@ -156,6 +156,15 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
  if(!manifestBytes||!sidecar)throw Error('Original frame manifest or its SHA-256 is missing');
  const manifestText=utf8.decode(manifestBytes),manifest=JSON.parse(manifestText);
  sqValidateManifest(manifest);
+ // A SHA-linked part must also prove it belongs to the frozen scientific
+ // source, physical-time selection, annotations and original frame geometry.
+ if(manifest.batch){
+  const {batch,...sourceTemplate}=manifest;
+  sourceTemplate.timeSelection={...sourceTemplate.timeSelection,expectedFrames:batch.totalFrames};
+  sourceTemplate.frames=[];
+  if(batch.sequenceSha256!==(await sqHash(JSON.stringify(sourceTemplate),digest)))
+   throw Error('Scientific ZIP batch source/annotation session SHA-256 mismatch')
+ }
  if(files.size!==manifest.frames.length+2)throw Error('Unexpected or missing original scientific frame ZIP entries');
  if(utf8.decode(sidecar)!==(await sqHash(manifestBytes,digest))+'  manifest.json\n')
   throw Error('Scientific frame manifest SHA-256 mismatch');
