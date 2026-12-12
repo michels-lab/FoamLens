@@ -15,6 +15,7 @@ on:
       - 'desktop/tests/section-ownership.test.cjs'
       - 'desktop/tests/granada-176-timeseries-ui.spec.cjs'
       - 'desktop/tests/dual-timeseries.test.cjs'
+      - 'desktop/tests/dual-timeseries-source-slots.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -34,6 +35,7 @@ on:
       - 'desktop/tests/section-ownership.test.cjs'
       - 'desktop/tests/granada-176-timeseries-ui.spec.cjs'
       - 'desktop/tests/dual-timeseries.test.cjs'
+      - 'desktop/tests/dual-timeseries-source-slots.test.cjs'
       - 'desktop/tests/timeseries-source-catalog.test.cjs'
       - 'desktop/tests/field-timeseries-association.test.cjs'
       - 'desktop/tests/timeseries-provenance.test.cjs'
@@ -61,6 +63,7 @@ jobs:
           node desktop/tests/timeseries-source-catalog.test.cjs
           node desktop/tests/field-timeseries-association.test.cjs
           node desktop/tests/dual-timeseries.test.cjs
+          node desktop/tests/dual-timeseries-source-slots.test.cjs
           node desktop/tests/timeseries-provenance.test.cjs
           node desktop/tests/profile-history-region.test.cjs
           node desktop/tests/profile-history-region-ui.test.cjs

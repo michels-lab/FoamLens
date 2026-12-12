@@ -2546,6 +2546,14 @@ function seriesRegion(s){
   return regions.find(r=>parts.includes(r))||(regions.length===1?regions[0]:'')
 }
 function seriesMatchesGlobalContext(s){
+  // The two Data Time-Series slots are explicitly bound to original
+  // case/region/probe sources. A global Case A context must not silently
+  // discard a deliberately chosen source B. Outside this precise workspace,
+  // preserve ALL original global Field/Analysis/Review scoping.
+  if(currentDataView==='timeseries'&&typeof tsdExplicitSourceAllows==='function'){
+    const selected=tsdExplicitSourceAllows(s);
+    if(selected!==null)return selected
+  }
   // Field G8's explicit compare of original loaded A–D sources is a FIELD
   // scope, not a persisted change to the Data global case/region filters.
   if(currentDataView==='profile'&&typeof flFieldProfileCompareActive==='function'&&flFieldProfileCompareActive()&&

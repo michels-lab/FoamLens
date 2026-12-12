@@ -741,7 +741,9 @@ jobs:
 
       - name: Test dual-variable Time-Series Focus
         shell: pwsh
-        run: node desktop/tests/dual-timeseries.test.cjs
+        run: |
+          node desktop/tests/dual-timeseries.test.cjs
+          node desktop/tests/dual-timeseries-source-slots.test.cjs
 
       - name: Test formal convergence audit
         shell: pwsh
