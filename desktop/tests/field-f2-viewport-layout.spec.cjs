@@ -468,10 +468,31 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     pvFloating={};pvFloatLoad();grid.clientWidth=620;pvFloatApply(grid,views);
     assert.deepStrictEqual(pvFloating.fcViewport,narrow[1],
       'the explicit narrow tiling must survive a cold desktop restart');
-    return {views:views.length,recovered:views.length,gestureCancel:true,
-      pointerAndKeyboardCommit:true,restartRestores:true,tileWide:true,tileNarrow:true}
+    // The original difference viewport (Δ) is an independent fifth view,
+    // not another representation of A or a fabricated CFD field.
+    const difference={id:'fcDifferenceViewport',classList:makeClasses(),
+      style:makeStyle(),parentElement:grid,querySelector(){return null}};
+    grid.children.push(difference);grid.clientWidth=1640;
+    pvFloatApply(grid,[...views,difference]);
+    assert.equal(pvFloatTile(),true,'physical comparison Δ participates in the original recovery');
+    const originalFive=grid.children.map(v=>({...pvFloating[v.id]}));
+    assert.equal(originalFive.length,5);
+    assert(originalFive.slice(0,4).every(r=>r.y===8),
+      'four original A-D panes stay on one row when wide enough');
+    assert(originalFive[4].y>=originalFive[0].y+originalFive[0].h,
+      'difference panel must occupy its own full second row, not overlap A');
+    assert(originalFive.every(r=>r.x>=0&&r.x+r.w<=1640),
+      'every visible scientific viewport fits current available width');
+    grid.clientWidth=420;pvFloatApply(grid,[...views,difference]);
+    assert.deepStrictEqual(pvFloating.fcDifferenceViewport,originalFive[4],
+      'temporarily shrinking to 200% CSS width must not corrupt Δ source pane');
+    grid.clientWidth=1640;pvFloatApply(grid,[...views,difference]);
+    assert.deepStrictEqual(pvFloatRendered.fcDifferenceViewport,originalFive[4],
+      'original Delta independent pane returns after widening without a reset');
+    return {views:views.length+1,recovered:views.length+1,gestureCancel:true,
+      pointerAndKeyboardCommit:true,restartRestores:true,tileWide:true,tileNarrow:true,deltaPreserved:true}
   `);
   const result=run(assert);
-  assert.equal(result.recovered,4);
+  assert.equal(result.recovered,5);
   console.log('Granada Field floating DPI persistence PASS: A-D 200% transient layout, pointer preview/cancel, explicit commit, Z focus, minimization and cold restart');
 }
