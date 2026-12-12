@@ -751,17 +751,17 @@ test('real figure compositor refuses partial PNG and restores export state even 
     clip(){},translate(){}};
   assert.strictEqual(env.compose(ctx,1600,1000,true),false,
     'Partial chart may not be exported as a complete scientific composition');
-  assert.deepStrictEqual(env.flags(),[false,false]);
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false]);
   assert.strictEqual(logos,0,'No branding mark on physically incomplete figure');
   assert.strictEqual(saves,2);assert.strictEqual(restores,2);
   fail=true;assert.throws(()=>env.compose(ctx,1600,1000),/synthetic render crash/);
-  assert.deepStrictEqual(env.flags(),[false,false],'Render exception must restore global preview state');
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false],'Render exception must restore global preview state');
   assert.strictEqual(saves,3);assert.strictEqual(restores,3);
   settings.layout.value='single';calls=0;fail=false;
   env.renderSingle=()=>({});
   assert.strictEqual(env.compose(ctx,1600,1000),true);
   assert.strictEqual(logos,1,'Only fully valid composition gets release branding');
-  assert.deepStrictEqual(env.flags(),[false,false]);
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false]);
 });
 test('real plot displays a bilingual scientific error instead of a blank stale frame',()=>{
   const a=source.indexOf('function flPlotShowUnrenderable(canvas,ctx){');
