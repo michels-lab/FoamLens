@@ -257,6 +257,7 @@ test('original batch manifests bind absolute sample indices, session and final-p
  const shifted=structuredClone(sample);
  shifted.batch.part=2;shifted.batch.firstFrameIndex=2;
  shifted.batch.previousPartSha256='b'.repeat(64);shifted.batch.totalFrames=4;
+ shifted.batch.hasMore=false; // The absolute last original frame closes the batch chain.
  shifted.frames.forEach((f,i)=>{f.globalFrameIndex=i+2});
  assert.doesNotThrow(()=>api.sqValidateManifest(shifted));
 });
