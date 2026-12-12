@@ -1,3 +1,7 @@
+### 2026-12-12 · Corrección de cierre de fuente y CI (no integración)
+
+SHA exacto **`8051d753296cd9f2457542be1599e482c5f8a5cc`** de la PR [#472](https://github.com/michels-lab/FoamLens/pull/472), que agrega a los paquetes anteriores la relación estricta entre `caseId` original de OpenFOAM en la vista A y el del fotograma físico (fixtures negativos B13/C14). Las pruebas semánticas directas de esa relación fueron **5/5 PASS** en V8 junto al conversor físico original; no son tests nativos. La suite original [PNG Node24 Windows/Linux](https://github.com/michels-lab/FoamLens/actions/runs/49009805487), [Windows build](https://github.com/michels-lab/FoamLens/actions/runs/49009805495), [ownership](https://github.com/michels-lab/FoamLens/actions/runs/49009805472) y [Granada](https://github.com/michels-lab/FoamLens/actions/runs/49009805492) estaban **queued/pending** en el corte, por tanto **NO MERGE / NO RELEASE**, 8/15=53% sin promoción. Fuente `main` independiente de esta PR, respetar cambios de otros agentes y CAD #386/#405. Oficial v1.8.27.
+
 ## Granada 2026-12-12 — Fuente original de figuras PNG de tesis (A/B/C/D, metal/molde y ZIP)
 
 **Producto: 8/15 = 53% antes/después; no release ni merge.** [PR #472](https://github.com/michels-lab/FoamLens/pull/472), **DRAFT**, HEAD [`1113072`](https://github.com/michels-lab/FoamLens/commit/111307210eb0ef5fac1e5876f0eadad6f4a9d756). Modificados solamente los dos archivos originales `v35-scientific-frame-sequence.js` y `desktop/tests/scientific-frame-sequence.test.cjs`.
