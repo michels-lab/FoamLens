@@ -233,9 +233,14 @@ function sqVerifyOpenFoamRegions(source,primary,physicalTime){
  if(typeof primaryRegion!=='string'||!primaryRegion)return true;
  const measured=source.regions.find(r=>r.region===primaryRegion);
  if(!measured)return false;
- // The initial Field region may be intentionally hidden; do not invent a
- // measured value. Otherwise its *original* field must match viewport A.
- return measured.state!=='field'||measured.field===primary.fieldName
+ // View A comes from fvState.fieldParsed.dimensions. The primary source
+ // record is created from exactly the SAME OpenFOAM descriptor. If a rehashed
+ // ZIP changes the numeric dimensional basis but leaves the viewport frozen,
+ // it must not be accepted as an original-source scientific screenshot.
+ if(measured.state!=='field')return true;
+ return measured.field===primary.fieldName&&
+  !(typeof primary.dimensions==='string'&&primary.dimensions&&
+    measured.dimensions!==primary.dimensions)
 }
 function sqVerifyPrimaryLegends(source,legends){
  if(!Array.isArray(legends)||typeof pmUnitFromDimensions!=='function')return false;
