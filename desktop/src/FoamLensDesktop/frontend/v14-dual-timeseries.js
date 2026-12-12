@@ -224,6 +224,13 @@ function tsdEnsureUi(){
     const field=document.createElement('div');field.className='field';field.id='timeSeriesVariable2Field';
     field.innerHTML='<label for="timeSeriesVariable2" id="timeSeriesVariable2Label"></label><select id="timeSeriesVariable2"></select>';
     primaryField.insertAdjacentElement('afterend',field);secondary=field.querySelector('select')
+  }else{
+    // Windows v51 originally puts Variable 2 in a different row, leaving
+    // Variable 1 and Probe before it. MOVE its original field into the
+    // three-column scientific selection row; never clone its event handlers.
+    const originalField=secondary.closest?.('.field');
+    if(originalField&&originalField.parentElement!==row)
+      primaryField.insertAdjacentElement('afterend',originalField)
   }
   let scopes=document.getElementById('tsdSlotScopeGrid');
   if(!scopes){

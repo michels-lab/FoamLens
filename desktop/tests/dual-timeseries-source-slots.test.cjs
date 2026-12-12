@@ -118,4 +118,24 @@ assert.equal(controls.nodes.tsdAxisSafetyNotice.hidden,true);
 assert(source.includes("choices=vars;"),'Same physical field was still banned in optional second slot');
 assert(source.includes("for(const id of ['tsdSource1','tsdSource2'])"),'Original source controls must participate in reset and change');
 assert(source.includes("tsdUpdateAxisSafety(plotRecords)"),'Chart-preflight warning must be linked to the current visible source set');
+// The production HTML has Variable 2 in a separate row. Its actual DOM node
+// (and original handlers) must move next to Variable 1, not be cloned.
+{
+ const start=source.indexOf('function tsdEnsureUi(){'),end=source.indexOf('function tsdUpdateLabels(){',start);
+ assert(start>=0&&end>start);
+ const row={classList:{add(){},remove(){}}},oldRow={};
+ const sourceField={parentElement:row},secondField={parentElement:oldRow};
+ const primaryNode={closest:()=>sourceField},secondNode={closest:()=>secondField};
+ let moved=0,labels=0;
+ sourceField.insertAdjacentElement=(position,element)=>{
+   assert.equal(position,'afterend');assert.equal(element,secondField);
+   secondField.parentElement=row;moved++
+ };
+ const nodes={timeSeriesVariable:primaryNode,timeSeriesVariable2:secondNode,tsdSlotScopeGrid:{}};
+ const ensure=new Function('document','tsdUpdateLabels',source.slice(start,end)+';return tsdEnsureUi')(
+   {getElementById:id=>nodes[id]||null},()=>labels++);
+ assert.equal(ensure(),true);assert.equal(moved,1);assert.equal(labels,1);
+ assert.equal(secondField.parentElement,row,'Existing optional field not moved into primary responsive row');
+ assert.equal(ensure(),true);assert.equal(moved,1,'Remount moved or duplicated original Variable 2 node');
+}
 console.log('Time Series original source slot regression PASS: case/region/probe A/B, same-field different sources, global context ownership, physical axes and accessible warnings.');
