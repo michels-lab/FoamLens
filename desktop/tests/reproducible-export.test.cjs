@@ -529,7 +529,8 @@ function makeRuntime(curves,options={}){
     visibleCurrentSeries:()=>curves,
     flSetIssue:(...args)=>errors.push(args),
     flClearIssue:()=>{},
-    currentDataView:'timeseries',
+    currentDataView:options.dataView||'timeseries',
+    animationLockedRanges:options.locked||null,
     presetSize:()=>[1600,1000],
     typography:()=>({title:18,tick:12,axis:14,legend:12}),
     assignments:vis=>new Map(vis.map(v=>[v.id,'left'])),
@@ -552,6 +553,32 @@ function makeRuntime(curves,options={}){
   vm.runInNewContext(code+'\nexportSVG();',ctx);
   return{svg,downloaded,errors};
 }
+test('SVG honours exact profile animation-locked physical axes and refuses invalid locks',()=>{
+  const curves=[{id:1,name:'Profile original',caseName:'Synthetic A',t:[20,30],y:[10,20],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#125abc',width:2,opacity:1}];
+  const locked={xmin:0,xmax:40,ymin:0,ymax:30};
+  const valid=makeRuntime(curves,{dataView:'profile',locked,legend:false});
+  assert(valid.downloaded&&valid.svg.includes('M823.000 '),
+    'Original x=20 uses locked physical 0..40 rather than replaying independent 20..30 axes');
+  const invalid=makeRuntime(curves,{dataView:'profile',
+    locked:{xmin:40,xmax:0,ymin:0,ymax:30},legend:false});
+  assert(!invalid.downloaded&&invalid.errors.length,
+    'Invalid locked physical axis must prevent figure export');
+});
+test('SVG interior figure legend follows original selected top/bottom and left/right positions',()=>{
+  const curves=[{id:1,name:'Original source',t:[0,1],y:[0,1],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#246aaa',width:2,opacity:1}];
+  const rect=position=>{
+    const exportResult=makeRuntime(curves,{legendPos:position});
+    assert(exportResult.downloaded,'original figure export '+position);
+    const found=exportResult.svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="10"/);
+    assert(found,'Legend rectangle present '+position);
+    return{x:Number(found[1]),y:Number(found[2])}
+  };
+  const tl=rect('top-left'),tr=rect('top-right'),bl=rect('bottom-left'),br=rect('bottom-right');
+  assert(tl.x<tr.x&&bl.x<br.x,'Left and right legend position must be respected');
+  assert(tl.y<bl.y&&tr.y<br.y,'Top and bottom legend position must be respected');
+});
 test('large typed original source remains intact and all valid source samples are counted without arbitrary preview caps',()=>{
   const t=Float64Array.from({length:120001},(_,i)=>i/8);
   const y=new Float32Array(t.length);y.fill(2);y[60000]=NaN;y[120000]=4;
