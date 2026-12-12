@@ -624,3 +624,29 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  const absPlan=api.uniform(bg,stl,cfg,absolute,[24,28,24]);assert.equal(absPlan.layerSizing.mode,'absolute_m');assert.equal(absPlan.layerSizing.featureAngle,60);assert.equal(absPlan.layerSizing.nominalFinalThicknessM,.004);assert.equal(absPlan.layerSizing.isotropic,false);assert.deepEqual(absPlan.settings.layerSettings,absolute.layerSettings);
  console.log('Explicit isotropic relative-layer recovery and no automatic conversion; preserved native controls PASS');
 }
+
+{
+ const {remember,match}=new Function(src.slice(a,b)+';return{remember:cmbRememberConfirmedSurface,match:cmbSameConfirmedSurface}')();
+ const model={unit:'m',name:'CAD'},part='insert';
+ const original=new Uint8Array(684);new DataView(original.buffer).setUint32(80,12,true);original[120]=9;
+ const source={model,part,triangles:12,bytes:original},saved=remember(source);
+ assert(match(saved,source),'Confirmed original bytes must remain valid');
+ assert.notStrictEqual(saved.bytes,source.bytes,'Confirmation must own independent byte storage');
+ // Regression: edited original triangulation with same object/name/units/count
+ // was accepted by metadata-only confirmation and reused the wrong layer IDs.
+ original[120]^=1;
+ assert(!match(saved,source),'Mutation of staged STL must invalidate surface-ID confirmation');
+ original[120]^=1;
+ assert(match(saved,{...source,bytes:Uint8Array.from(original)}),'Identical independent original bytes stay valid');
+ assert(!match(saved,{...source,part:'another'}));
+ assert(!match(saved,{...source,triangles:13}));
+ model.unit='mm';assert(!match(saved,source));model.unit='m';
+ const parent=new Uint8Array(700);parent.set(original,8);
+ assert(match(saved,{...source,bytes:parent.subarray(8,692)}),'Correct byte offset must not invent drift');
+ assert(!match(saved,{...source,bytes:parent}));
+ assert.throws(()=>remember({...source,bytes:new Uint8Array(0)}));
+ for(const token of ['selected.map(cmbRememberConfirmedSurface)','q.selected.map(cmbRememberConfirmedSurface)',
+    'selected.some((v,i)=>!cmbSameConfirmedSurface(confirmedSurfaces[i],v))'])
+  assert(src.includes(token),'Original UI must own strict byte-confirmation path');
+ console.log('Original CAD per-surface immutable byte confirmations, STL mutation, offset, unit and layer IDs PASS');
+}
