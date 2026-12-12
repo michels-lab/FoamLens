@@ -19,7 +19,7 @@ function mode(){return document.body.classList.contains('appMode-field')?'field'
 // and CSV. Number(false), Number(null), hex and empty cells are NOT readings.
 const scientificNumber=value=>{
  if(typeof value==='number')return Number.isFinite(value)?value:null;
- if(typeof value!=='string'||!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(value.trim()))return null;
+ if(typeof value!=='string'||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return null;
  const number=Number(value);return Number.isFinite(number)?number:null
 };
 const numericSeries=value=>Array.isArray(value)||(ArrayBuffer.isView(value)&&typeof value.length==='number')?value:[];
