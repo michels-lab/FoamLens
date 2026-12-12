@@ -937,10 +937,23 @@ test('video export locks original case, region, association, field, component an
 });
 test('cancelled video sessions never deliver partial files or restore a different source selection',()=>{
  const a=animationSource.indexOf('function vaCheckSession('),b=animationSource.indexOf('function vaAccumulateRanges(',a);
- const state={exporting:true,cancelRequested:false},cancel={disabled:false};
- const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document',animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
- state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel});
+ const state={exporting:true,cancelRequested:false,timeCatalog:null},cancel={disabled:false};
+ let originalTimes=[0,20];
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const catalog=new Function('vaUi','vaTimes',animationSource.slice(catalogStart,catalogEnd)+
+  ';return {vaFreezeTimeCatalog,vaRequireTimeCatalog}')(en=>en,()=>originalTimes);
+ const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document','vaRequireTimeCatalog',
+  animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
+ state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel},catalog.vaRequireTimeCatalog);
  assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ state.timeCatalog=catalog.vaFreezeTimeCatalog(originalTimes);
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ originalTimes=[0,10,20];
+ assert.throws(()=>api.vaCheckSession(['original']),/catalog changed/,'An unchanged case with a changed full time index must be rejected');
+ originalTimes=[0,20];
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ state.timeCatalog=null;
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
