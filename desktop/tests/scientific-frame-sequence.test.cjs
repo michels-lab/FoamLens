@@ -952,17 +952,28 @@ test('viewport B must keep its own measured units even when A is Kelvin and B is
 test('shareable PNG ZIP records actual sorted independent region view settings without paths',async()=>{
  const {api,manifest}=await specimen();
  const choices=[
-  {region:'mold',visible:true,field:'T',storage:'volume',
+  {region:'mold',visible:true,field:'phaseChangeSource:alpha1',storage:'volume',
    component:'value',opacity:.25,palette:'coolwarm'},
-  {region:'metal',visible:true,field:'phaseChangeSource:alpha1',
+  {region:'metal',visible:true,field:'T',
    storage:'volume',component:'value',opacity:1,palette:'viridis'},
   {region:'air',visible:false,field:'',storage:'',
    component:'value',opacity:null,palette:''}
  ];
  manifest.views[0].regionChoices=api.sqArchiveRegionChoices(choices);
+ for(const frame of manifest.frames){
+  frame.source.regions.push(
+   {region:'mold',visible:true,state:'field',field:'phaseChangeSource:alpha1',
+    sourceTime:frame.physicalTime,dimensions:'[0 0 0 0 0 0 0]',opacity:.25},
+   {region:'air',visible:false,state:'hidden',field:null,
+    sourceTime:null,dimensions:null,opacity:null});
+  frame.views[0].paintedLegends.push({region:'mold',field:'phaseChangeSource:alpha1',
+   component:'value',unit:'dimensionless',sourceTime:frame.physicalTime,
+   min:0,max:1,palette:'coolwarm'})
+ }
+
  assert.deepEqual(manifest.views[0].regionChoices.map(c=>c.region),
   ['air','metal','mold']);
- assert.equal(manifest.views[0].regionChoices[1].field,'phaseChangeSource:alpha1');
+ assert.equal(manifest.views[0].regionChoices[2].field,'phaseChangeSource:alpha1');
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
  const built=api.sqArchiveManifest({requestedStart:0,requestedEnd:20,step:1,total:2},
   1920,1080,{scale:true,time:true,axes:true},
@@ -980,6 +991,10 @@ test('shareable PNG ZIP records actual sorted independent region view settings w
   'The original session hash must bind independent region opacity and palette');
  for(const change of [
   m=>{m.views[0].regionChoices[0].visible=null},
+  m=>{m.views[0].regionChoices[0].visible=true},
+  m=>{m.views[0].regionChoices[2].opacity=.8},
+  m=>{m.views[0].regionChoices[2].palette='turbo'},
+  m=>{m.views[0].regionChoices[2].field='U'},
   m=>{m.views[0].regionChoices[1].field='C:\\Users\\private'},
   m=>{m.views[0].regionChoices[1].palette='unknown'},
   m=>{m.views[0].regionChoices[2].opacity=2},
