@@ -1,3 +1,10 @@
+## 11-dic-2026 — Granada funcional T1/T2: Time Series A/B por fuente original
+
+- **Integrado:** PR [#458](https://github.com/michels-lab/FoamLens/pull/458), HEAD `ae66135de45da2357f9c9ee19c3920c155520099`, merge `342968047261a78e060fae37c3c0625fb41cb879`. Dos selecciones de caso/región/sonda independientes para variable 1 y 2 (incluido T/T de diferentes simulaciones), con el render/export real. Corregido el origen: filtro global de Case A ocultaba los datos Case B antes del dibujo. Los controles originales se reubican sin clonación; no se infieren datos.
+- **Consistencia científica y UX:** gráfica, contador y evidencia utilizan el mismo conjunto A/B, unidades sin transformación ficticia, alerta visible al exceder 2 ejes físicos; procedencia de región original; opciones responsivas y refresco estable para 3,008+ series. Suites directas basadas en código original y regresiones negativas.
+- **CI exact-head:** **22 SUCCESS, 1 publish SKIPPED, cero fallo**, Windows Setup+Portable instalado y probado, QuickCup B13 metal/mold, T1/T2 Windows y Ubuntu y WebView2 nativo. [Workflow Windows](https://github.com/michels-lab/FoamLens/actions/runs/48931279711). Postmerge main CI separado.
+- **Progreso global:** **8/15=53%**, última estable **v1.8.27**. Faltan pruebas físicas originales del propietario B14/C14, Windows OS DPI 125-200%, HD #449 y CAD estricta #405/#386; sin nueva release.
+
 ## 11-dic-2026 — Cierre Granada P0 recuperación científica Windows+web (actualiza checkpoint anterior)
 
 - **Merges exactos:** [PR #456](https://github.com/michels-lab/FoamLens/pull/456) → `90a24393a074329e722a27c20e9ba67f155bb6ef` (10 PASS, 2 publishing SKIPPED) y [PR #457](https://github.com/michels-lab/FoamLens/pull/457) → `aec3778d95672ff4b92209cdac94cdcb3827ebca` (14 PASS, 2 publishing SKIPPED). Cada uno con dos builds Windows Setup/Portable y QuickCup; #456 incluye autoprueba nativa empaquetada, #457 web v50 con todas las fuentes originales antes de restaurar. Sin archivos superpuestos con CAD ni export HD.
