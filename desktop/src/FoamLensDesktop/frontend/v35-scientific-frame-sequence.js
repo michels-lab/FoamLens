@@ -359,15 +359,23 @@ function sqTimeBasisNote(rows){
 // time. A saved visible/hidden region selection may not contradict that table.
 // Primary "choice.field" can differ from the Field A selector; additional
 // layers, however, are rendered from their own selected original field.
-function sqVerifyOriginalRegionChoices(source,primary){
+function sqVerifyOriginalRegionChoices(source,primary,frameView,includeScale){
  if(primary?.regionChoices===undefined||primary?.regionChoices===null)return true;
  if(!Array.isArray(primary.regionChoices)||!Array.isArray(source?.regions))return false;
  const primaryRegion=primary.identity?.region;
  for(const selected of primary.regionChoices){
   const actual=source.regions.find(r=>r.region===selected.region);
   if(!actual||selected.visible!==actual.visible||
+     selected.opacity!==null&&actual.opacity!==selected.opacity||
      selected.region!==primaryRegion&&actual.state==='field'&&
-     selected.field!==actual.field)return false
+       selected.field!==actual.field)return false;
+  // For measured secondary regions, the actual native legend comes from the
+  // region's selected palette (not the primary Field A global colormap).
+  // Don't manufacture a legend when annotations.scale is intentionally off.
+  if(includeScale&&selected.region!==primaryRegion&&actual.state==='field'){
+   const legend=frameView?.paintedLegends?.find(v=>v.region===selected.region&&v.field===actual.field);
+   if(!legend||legend.palette!==(selected.palette||'viridis'))return false
+  }
  }
  return true
 }
@@ -441,7 +449,7 @@ function sqValidateManifest(manifest){
    typeof frame.physicalTime!=='number'||
    !Number.isFinite(frame.physicalTime)||frame.physicalTime<=lastTime||
    !sqVerifyOpenFoamRegions(frame.source,manifest.views.find(v=>v.key==='primary'),frame.physicalTime)||
-   !sqVerifyOriginalRegionChoices(frame.source,manifest.views.find(v=>v.key==='primary'))||
+   !sqVerifyOriginalRegionChoices(frame.source,manifest.views.find(v=>v.key==='primary'),frame.views?.find(v=>v.key==='primary'),annotations.scale)||
    frame.views?.find(v=>v.key==='primary')?.renderedTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.sourceTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.timeSupport?.basis!=='native'||
