@@ -42,7 +42,7 @@ function fixture({mode='data',view='timeseries',source1='',source2='',primary='T
   'tsdUi','tsdEsc','caseById','dataCompareCaseAllowed','seriesRegion','window',
   core+helper+context+
   ';return {tsdScopeKey,tsdScopeMatches,tsdSlotsMatch,tsdSourceChoices,tsdUpdateSourceSlots,'+
-  'tsdScopedSlotsActive,tsdMatchesFilters,tsdExplicitSourceAllows,seriesMatchesGlobalContext,'+
+  'tsdSourceRegion,tsdSourceEvidence,tsdScopedSlotsActive,tsdMatchesFilters,tsdExplicitSourceAllows,seriesMatchesGlobalContext,'+
   'tsdAllTimeSeries,tsdPlotAxisPreflight,tsdUpdateAxisSafety};');
  const api=factory(document,input,mode,view,1,'metal',{active:false},
   ()=> 'timeseries',()=>input.filter(x=>x.caseId===1),
@@ -57,6 +57,16 @@ const B=lookup.tsdScopeKey('2','mold','2');
 const BB=lookup.tsdScopeKey('2','metal','3');
 assert.equal(lookup.tsdScopeMatches(input[0],A),true);
 assert.equal(lookup.tsdScopeMatches(input[1],A),false);
+const measuredRegion={...input[1],region:undefined,regionName:'mold'};
+const fieldRegion={...input[1],region:undefined,regionName:undefined,
+  field:{...input[1].field,region:'mold'}};
+assert.equal(lookup.tsdScopeMatches(measuredRegion,B),true,
+  'Original regionName identity lost before plotting a measured curve');
+assert.equal(lookup.tsdScopeMatches(fieldRegion,B),true,
+  'Field header region identity lost before plotting a measured curve');
+assert(lookup.tsdSourceChoices([measuredRegion],'alpha1').some(([key])=>key===B));
+assert(lookup.tsdSourceEvidence([measuredRegion],'alpha1').origins.some(x=>x.includes('mold')),
+  'Source provenance omitted the actual original regionName');
 for(const invalid of ['not-json','["A","metal"]','["A","metal",17]',
   '["A","metal","1","extra"]','["","metal","1"]'])
  assert.equal(lookup.tsdScopeMatches(input[0],invalid),false,'Invalid physical source accepted');

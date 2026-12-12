@@ -97,7 +97,7 @@ function tsdSourceEvidence(allSeries,canonical){
     const h=s.fieldHistoryEvidence||{};
     const caseId=String(s.caseId??h.caseId??'').trim();
     const name=String(s.caseName??h.caseName??'').trim();
-    const region=String(s.region??h.region??'').trim();
+    const region=String((typeof tsdSourceRegion==='function'?tsdSourceRegion(s):s.region)||h.region||'').trim();
     const label=name&&caseId&&name!==caseId?name+' ['+caseId+']':(name||caseId);
     return[label,region].filter(Boolean).join(' · ')
   }));
@@ -151,6 +151,14 @@ function tsdPlotAxisPreflight(visible){
   return {ok:true,reason:'',groups:groups.length,axisById}
 }
 
+// Original histories may record their physical region in the series,
+// regionName or field metadata. The global chart already uses seriesRegion()
+// to recover a region from verified case discovery when no header exists.
+function tsdSourceRegion(record){
+  const explicit=record?.region??record?.regionName??record?.field?.region;
+  if(explicit!=null)return String(explicit);
+  return typeof seriesRegion==='function'?String(seriesRegion(record)||''):''
+}
 // A source slot is an original case + region + optional probe identity.
 // JSON arrays avoid delimiter collisions in arbitrary imported names/IDs.
 // An empty probe selects ALL original probes within that exact case/region.
@@ -162,7 +170,7 @@ function tsdScopeMatches(record,choice){
   let key;
   try{key=JSON.parse(choice)}catch{return false}
   if(!Array.isArray(key)||key.length!==3||key.some(x=>typeof x!=='string')||!key[0])return false;
-  return String(record?.caseId??'')===key[0]&&String(record?.region??'')===key[1]&&
+  return String(record?.caseId??'')===key[0]&&tsdSourceRegion(record)===key[1]&&
     (!key[2]||String(record?.probe??'')===key[2])
 }
 function tsdSlotsMatch(record,primary,secondary,source1='',source2='',showAll=false){
@@ -297,7 +305,7 @@ function tsdSourceChoices(records,canonical){
   const groups=new Map(),probes=new Map();
   for(const row of records){
     if(String(row?.field?.canonical??'')!==canonical||row?.caseId==null)continue;
-    const caseId=String(row.caseId),region=String(row.region??'');
+    const caseId=String(row.caseId),region=tsdSourceRegion(row);
     const group=tsdScopeKey(caseId,region);
     const label=String(caseById(row.caseId)?.name||row.caseName||caseId)+
       ' ['+caseId+'] · '+(region||tsdUi('default region','región predeterminada'));
