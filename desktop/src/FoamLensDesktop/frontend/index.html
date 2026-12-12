@@ -9060,42 +9060,46 @@ function exportSVG(){
   const[W,H]=presetSize();
   const bg=$('exportBg').value==='white'?`<rect width="100%" height="100%" fill="white"/>`:'';
 
-  // SVG export focuses on real curves/axes/labels, using a clean white thesis style.
+  let exportError='',panelNumber=0;
+  // Original scientific coordinates; missing samples are never connected.
   const makePanel=(panelVis,y0,h,title)=>{
     const tp=typography();
     if(!panelVis.length)return'';
 
-    let xmin=$('xmin').value?Number($('xmin').value):Math.min(...panelVis.map(s=>s.t[0]));
-    let xmax=$('xmax').value?Number($('xmax').value):Math.max(...panelVis.map(s=>s.t.at(-1)));
-    if(!(xmax>xmin)){xmin=0;xmax=1}
+    const domain=flSvgAxisDomain(panelVis,$('xmin').value,$('xmax').value);
+    if(!domain){exportError='No valid original samples or physical X-axis bounds; review source and reset X limits.';return ''}
+    const [xmin,xmax]=domain;
 
     const asg=assignments(panelVis),left=panelVis.filter(s=>asg.get(s.id)==='left'),right=panelVis.filter(s=>asg.get(s.id)==='right');
 
     const range=ss=>{
       let mn=Infinity,mx=-Infinity;
       for(const s of ss)for(let i=0;i<s.t.length;i++){
-        if(s.t[i]>=xmin&&s.t[i]<=xmax&&Number.isFinite(s.y[i])){
-          const yy=yPlot(s,s.y[i]);mn=Math.min(mn,yy);mx=Math.max(mx,yy)
+        const xx=flSvgNumber(s.t[i]),raw=flSvgNumber(s.y[i]);
+        if(xx!==null&&xx>=xmin&&xx<=xmax&&raw!==null){
+          const yy=yPlot(s,raw);
+          if(Number.isFinite(yy)){mn=Math.min(mn,yy);mx=Math.max(mx,yy)}
         }
       }
-      if(!Number.isFinite(mn)){mn=0;mx=1}
-      if(mn===mx){const d=Math.abs(mn||1)*.05;mn-=d;mx+=d}
-      const p=(mx-mn)*.06;return[mn-p,mx+p]
+      return Number.isFinite(mn)?flSvgPaddedRange(mn,mx):null
     };
 
-    let[yl0,yl1]=range(left.length?left:panelVis),[yr0,yr1]=range(right.length?right:left.length?left:panelVis);
-    if($('leftYMode').value==='custom'){const c=validCustomRange('leftYMin','leftYMax');if(c){yl0=c[0];yl1=c[1]}}
-    if($('rightYMode').value==='custom'){const c=validCustomRange('rightYMin','rightYMax');if(c){yr0=c[0];yr1=c[1]}}
-    const outside=$('legend').checked&&$('legendPos').value==='outside';
-    const rows=outside?Math.min(panelVis.length,20):0;
-    const T=outside?Math.max(92,rows*23+34):54;
-    const L=88,R=right.length?88:42,B=68,pw=W-L-R,ph=h-T-B;
+    let yrLeft=range(left.length?left:panelVis),yrRight=range(right.length?right:left.length?left:panelVis);
+    if($('leftYMode').value==='custom'){const v=validCustomRange('leftYMin','leftYMax');if(v)yrLeft=v}
+    if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(v)yrRight=v}
+    if(!yrLeft||!yrRight){exportError='No finite source-backed Y range in the visible curves. Check original data and units.';return ''}
+    const [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
+    const legendEnabled=$('legend').checked,legendOutside=legendEnabled&&$('legendPos').value==='outside';
+    const L=88,R=right.length?88:42,B=68,pw=W-L-R;
+    const legend=flSvgLegendPlan(legendEnabled?panelVis.map(labelFor):[],pw,h,tp.legend,legendOutside);
+    if(!legend){exportError='Legend cannot fit without covering or clipping plot: enlarge preset or hide legend.';return ''}
+    const T=legend.top,ph=h-T-B;
+    const X=x=>L+flSvgFraction(x,xmin,xmax)*pw;
+    const YL=y=>y0+T+(1-flSvgFraction(y,yl0,yl1))*ph;
+    const YR=y=>y0+T+(1-flSvgFraction(y,yr0,yr1))*ph;
 
-    const X=x=>L+(x-xmin)/(xmax-xmin)*pw;
-    const YL=y=>y0+T+(yl1-y)/(yl1-yl0)*ph;
-    const YR=y=>y0+T+(yr1-y)/(yr1-yr0)*ph;
-
-    let s=`<g>`;
+    const clipId='flSvgScientificClip'+(++panelNumber);
+    let s='<g><defs><clipPath id="'+clipId+'"><rect x="'+L+'" y="'+(y0+T)+'" width="'+pw+'" height="'+ph+'"/></clipPath></defs>';
     s+=`<text x="${L}" y="${y0+27}" font-family="Arial" font-size="${tp.title}" font-weight="600" fill="#172a3d">${svgEscape(title)}</text>`;
 
     if($('grid').checked){
