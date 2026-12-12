@@ -30,8 +30,8 @@ function fixture({mode='data',view='timeseries',source1='',source2='',primary='T
  const nodes={
   timeSeriesVariable:{value:primary,dataset:showAll?{showAll:'1'}:{}},
   timeSeriesVariable2:{value:secondary},
-  tsdSource1:{value:source1,disabled:false,setAttribute(){}},
-  tsdSource2:{value:source2,disabled:false,setAttribute(){}},
+  tsdSource1:{value:source1,disabled:false,dataset:{},setAttribute(){}},
+  tsdSource2:{value:source2,disabled:false,dataset:{},setAttribute(){}},
   timeSeriesFamily:{value:'case:1'},timeSeriesProbe:{value:'1'},
   timeSeriesFilterHint:{insertAdjacentElement(where,node){nodes[node.id]=node}}
  };
@@ -101,7 +101,15 @@ assert(choices.some(([key])=>key===BB));
 assert(choices.some(([key])=>key===lookup.tsdScopeKey('2','metal','')));
 assert.equal(choices.some(([key])=>key===B),false,'Alpha field falsely advertised as T source');
 const controls=fixture({primary:'T',secondary:'alpha1',source1:A,source2:B});
+const rewrites={first:0,second:0};
+for(const [id,key] of [['tsdSource1','first'],['tsdSource2','second']]){
+ const select=controls.nodes[id];let html='';
+ Object.defineProperty(select,'innerHTML',{get(){return html},set(value){html=value;rewrites[key]++}})
+}
 controls.api.tsdUpdateSourceSlots(input,'T','alpha1',false);
+const oldWrites={...rewrites};
+controls.api.tsdUpdateSourceSlots(input,'T','alpha1',false);
+assert.deepEqual(rewrites,oldWrites,'Unchanged large source catalog recreated focused <select> DOM nodes');
 assert.equal(controls.nodes.tsdSource1.value,A);
 assert.equal(controls.nodes.tsdSource2.value,B);
 assert.equal(controls.nodes.tsdSource1.disabled,false);

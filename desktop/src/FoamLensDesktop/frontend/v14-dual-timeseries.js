@@ -316,8 +316,15 @@ function tsdUpdateSourceSlots(records,primary,secondary,showAll){
   for(const [id,canonical,number] of [['tsdSource1',primary,1],['tsdSource2',secondary,2]]){
     const select=document.getElementById(id);if(!select)continue;
     const chosen=select.value,choices=canonical?tsdSourceChoices(records,canonical):[];
-    select.innerHTML='<option value="">'+tsdEsc(tsdUi('All original sources','Todas las fuentes originales'))+'</option>'+
-      choices.map(([key,label])=>'<option value="'+tsdEsc(key)+'">'+tsdEsc(label)+'</option>').join('');
+    const defaultText=tsdUi('All original sources','Todas las fuentes originales');
+    const signature=JSON.stringify([canonical,defaultText,choices]);
+    // Some 3,008-record cases refresh the controls frequently. Preserve
+    // native <select> focus/open state when the actual source list is stable.
+    if(!select.dataset||select.dataset.tsdScopeSignature!==signature){
+      select.innerHTML='<option value="">'+tsdEsc(defaultText)+'</option>'+
+        choices.map(([key,label])=>'<option value="'+tsdEsc(key)+'">'+tsdEsc(label)+'</option>').join('');
+      if(select.dataset)select.dataset.tsdScopeSignature=signature
+    }
     select.value=choices.some(([key])=>key===chosen)?chosen:'';
     select.disabled=showAll||!canonical;
     select.setAttribute('aria-label',tsdUi('Original case, region and probe for variable ','Caso, región y sonda originales para variable ')+number);
