@@ -29,7 +29,7 @@ Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID d897b4a1b6d7284d)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 1bc43824cf990a64)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

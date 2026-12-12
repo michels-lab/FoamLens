@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "632880f223033d1ade8034ac1ebe8ff727ad36eb2931fdcf4e2228cde56f533c",
-  "evidence_fingerprint": "8de43763928c0bb3cb4b48a7517aaf901ce22158410fc5650553917dce785b1f",
+  "inventory_fingerprint": "6ffb6cb395c642fb846ad6b80dd4c9c5f564c747123f0fb72c60ad32575c6058",
+  "evidence_fingerprint": "c10b0ea153c34b6b8131fa1373944c259485272432445c5edc4a475404db255b",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "f8405666da2c65be0eb06178e30e636e536d9339"
+      "blob": "e892b72a97761f3645526c9b4c06b8af8d4bf262"
     },
     {
       "path": ".michelslab/project.yml",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "d897b4a1b6d7284d",
+      "id": "1bc43824cf990a64",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
