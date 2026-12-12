@@ -757,6 +757,9 @@ test('scientific legend receipts must match real units, range, source time and p
  manifest.frames[0].views[0].paintedLegends=[legend];
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
  const velocity=structuredClone(manifest);
+ velocity.frames=velocity.frames.slice(0,1);
+ velocity.timeSelection.expectedFrames=1;
+ velocity.timeSelection.requestedEnd=0;
  velocity.frames[0].views[0].paintedLegends[0].unit='m/s';
  velocity.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]';
  velocity.frames[0].views[0].dimensions='[0 1 -1 0 0 0 0]';
@@ -905,6 +908,9 @@ test('the ORIGINAL FoamLens physical dimension map owns export unit labels witho
   assert.throws(()=>api.sqValidateManifest(m),/original frame|source order|PNG evidence/i)
  }
  const unknown=structuredClone(manifest);
+ unknown.frames=unknown.frames.slice(0,1);
+ unknown.timeSelection.expectedFrames=1;
+ unknown.timeSelection.requestedEnd=0;
  unknown.frames[0].source.regions[0].dimensions='[0 9 8 7 6 5 4]';
  unknown.views[0].dimensions='[0 9 8 7 6 5 4]';
  unknown.frames[0].views[0].dimensions='[0 9 8 7 6 5 4]';
