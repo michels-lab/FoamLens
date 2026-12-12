@@ -267,9 +267,12 @@ function sqCombineTimeBases(groups){
 }
 function sqTimeBasisNote(rows){
  return (rows||[]).filter(x=>x.key!=='primary').map(x=>
-  x.key+': '+x.native+' native, '+x.nearest+' nearest, '+
-  x.toleranceMatch+' tolerance, '+x.interpolated+' interpolated, '+
-  x.difference+' derived difference; '+x.independentFrames+' independent'
+  x.key+': '+x.native+' '+vaUi('native','nativos')+', '+
+  x.nearest+' '+vaUi('nearest','más cercanos')+', '+
+  x.toleranceMatch+' '+vaUi('tolerance','por tolerancia')+', '+
+  x.interpolated+' '+vaUi('interpolated','interpolados')+', '+
+  x.difference+' '+vaUi('derived difference','diferencias derivadas')+'; '+
+  x.independentFrames+' '+vaUi('independent','independientes')
  ).join(' | ')
 }
 function sqValidateManifest(manifest){
