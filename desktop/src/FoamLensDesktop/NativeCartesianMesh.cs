@@ -289,11 +289,11 @@ internal static class NativeCartesianMesh
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(stl.AsSpan(80,4),1);
         for(int i=0;i<9;i++)System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(96+4*i,4),0.25f);
         var snappyJson=valid.Replace("[{\"ijk\":[0,0,0],\"name\":\"metal\"},{\"ijk\":[1,0,0],\"name\":\"mold\"}]","[]");
-        snappyJson=snappyJson[..^1]+",\"snappy\":{\"inside\":[0.5,0.5,0.5],\"minLevel\":1,\"maxLevel\":2,\"maxCells\":200000,\"stlBase64\":\""+Convert.ToBase64String(stl)+"\"}}";
+        snappyJson=snappyJson[..^1]+",\"snappy\":{\"inside\":[0.41,0.43,0.37],\"minLevel\":1,\"maxLevel\":2,\"maxCells\":200000,\"stlBase64\":\""+Convert.ToBase64String(stl)+"\"}}";
         using(var sn=JsonDocument.Parse(snappyJson))
         {
             var (sd,surface)=BuildSnappy(sn.RootElement,cells);
-            if(!sd.Contains("insidePoint (0.5 0.5 0.5);")||!sd.Contains("level (1 2)")||!sd.Contains("addLayers false;")||surface.Count!=1||surface.Values.Single().Length!=134)throw new InvalidOperationException("Snappy dictionary self-test failed.");
+            if(!sd.Contains("insidePoint (0.41 0.43 0.37);")||!sd.Contains("level (1 2)")||!sd.Contains("addLayers false;")||surface.Count!=1||surface.Values.Single().Length!=134)throw new InvalidOperationException("Snappy dictionary self-test failed.");
         }
         // Prefix dictionaries must differ only in their two top-level switches.
         // Explicit feature refinement remains present in the castellated prefix.
@@ -397,7 +397,7 @@ internal static class NativeCartesianMesh
             using var docDiagnostic=JsonDocument.Parse(badDiagnostic);
             try{BuildSnappy(docDiagnostic.RootElement,cells);throw new InvalidOperationException("Invalid diagnostic settings accepted.");}catch(ArgumentException){}
         }
-        foreach(var invalid in new[]{snappyJson.Replace("[0.5,0.5,0.5]","[0,0.5,0.5]"),snappyJson.Replace("\"maxLevel\":2","\"maxLevel\":9")})
+        foreach(var invalid in new[]{snappyJson.Replace("[0.41,0.43,0.37]","[0,0.43,0.37]"),snappyJson.Replace("\"maxLevel\":2","\"maxLevel\":9")})
         {
             using var sn=JsonDocument.Parse(invalid);
             try{BuildSnappy(sn.RootElement,cells);throw new InvalidOperationException("Invalid snappy settings accepted.");}catch(ArgumentException){}
@@ -599,6 +599,40 @@ internal static class NativeCartesianMesh
         return new(min,max);
     }
 
+    // A retained point on a known blockMesh plane is not a cell-interior
+    // ownership witness. Use the original tensor axes; never perturb XYZ
+    // silently. For non-unit simpleGrading only the authored endpoints are
+    // verified here; actual native quality remains a separate gate.
+    internal static string[] RetainedPointGridPlanes(JsonElement root,double[] inside)
+    {
+        if(inside.Length!=3||inside.Any(x=>!double.IsFinite(x)))throw new ArgumentException("Invalid retained physical XYZ.");
+        var bad=new List<string>();int d=0;
+        foreach(var axis in root.GetProperty("axes").EnumerateArray())
+        {
+            var pts=axis.GetProperty("points").EnumerateArray().Select(x=>x.GetDouble()).ToArray();
+            var counts=axis.GetProperty("counts").EnumerateArray().Select(x=>x.GetInt32()).ToArray();
+            var grades=axis.GetProperty("grading").EnumerateArray().Select(x=>x.GetDouble()).ToArray();
+            if(pts.Length<2||counts.Length!=pts.Length-1||grades.Length!=counts.Length)
+                throw new ArgumentException("Inconsistent original background intervals.");
+            double p=inside[d];bool on=false;
+            for(int i=0;i<pts.Length-1;i++)
+            {
+                double lo=pts[i],hi=pts[i+1],span=hi-lo;
+                if(!double.IsFinite(span)||span<=0||counts[i]<1)throw new ArgumentException("Invalid original background grid.");
+                if(p<lo||p>hi)continue;
+                double endpointDistance=Math.Min(Math.Abs(p-lo),Math.Abs(p-hi));
+                if(endpointDistance<=Math.Max(1e-13,span*1e-11)){on=true;break;}
+                if(grades[i]!=1)continue; // cannot claim unknown graded interior
+                double fractional=(p-lo)*counts[i]/span;
+                if(Math.Abs(fractional-Math.Round(fractional))<=1e-9){on=true;break;}
+            }
+            if(on)bad.Add("XYZ"[d].ToString());
+            d++;
+        }
+        if(d!=3)throw new ArgumentException("Expected three Cartesian axes.");
+        return bad.ToArray();
+    }
+
     internal static (string Dictionary, Dictionary<string,byte[]> Surfaces) BuildSnappy(JsonElement root, long cells)
     {
         var settings=root.GetProperty("snappy");
@@ -606,6 +640,8 @@ internal static class NativeCartesianMesh
         var axes=root.GetProperty("axes").EnumerateArray().Select(a=>a.GetProperty("points").EnumerateArray().Select(x=>x.GetDouble()).ToArray()).ToArray();
         var inside=settings.GetProperty("inside").EnumerateArray().Select(x=>x.GetDouble()).ToArray();
         if(inside.Length!=3||inside.Where((x,i)=>!double.IsFinite(x)||x<=axes[i][0]||x>=axes[i][^1]).Any())throw new ArgumentException("Explicit retained point must be strictly inside the background domain.");
+        var onPlanes=RetainedPointGridPlanes(root,inside);
+        if(onPlanes.Length>0)throw new ArgumentException("Retained point lies on known Cartesian mesh face planes: "+string.Join(",",onPlanes)+". Choose an actual cell-interior physical point.");
         int min=settings.GetProperty("minLevel").GetInt32(),max=settings.GetProperty("maxLevel").GetInt32(),limit=settings.GetProperty("maxCells").GetInt32();
         if(min<0||max<min||max>4||limit<cells||limit>350000)throw new ArgumentException("Refinement levels 0–4 and cell limit up to 350000 required.");
         var payloads=settings.TryGetProperty("surfaces",out var list)
