@@ -162,7 +162,7 @@ function sqVerifyPaintedLegend(v,s){
     sqPublicFieldLabel(v.field)===null||
     typeof v.component!=='string'||
     (v.component!==''&&sqPublicLabel(v.component)===null)||
-    typeof v.unit!=='string'||/[\\/\x00-\x1f\x7f]/.test(v.unit)||
+    typeof v.unit!=='string'||/[\x00-\x1f\x7f]/.test(v.unit)||/^[\\/]/.test(v.unit)||/^[a-z][a-z0-9+.-]*:/i.test(v.unit)||
     v.unit.length>128||!['viridis','turbo','coolwarm'].includes(v.palette)||
     !Number.isFinite(v.min)||!Number.isFinite(v.max)||v.min>v.max)return false;
  if(v.timeBasis===undefined)
@@ -197,7 +197,7 @@ function sqVerifyOpenFoamRegions(source,primary,physicalTime){
        (!Number.isFinite(r.opacity)||r.opacity<0||r.opacity>1))||
      (r.dimensions!==null&&r.dimensions!==undefined&&
        (typeof r.dimensions!=='string'||r.dimensions.length>128||
-        /[\\/\x00-\x1f\x7f]/.test(r.dimensions)))||
+        /[\x00-\x1f\x7f]/.test(r.dimensions)||/^[\\/]/.test(r.dimensions)||/^[a-z][a-z0-9+.-]*:/i.test(r.dimensions)))||
      (r.storage!==undefined&&r.storage!==null&&
        (typeof r.storage!=='string'||r.storage.length>128||
         /[\\/\x00-\x1f\x7f]/.test(r.storage))))return false;
