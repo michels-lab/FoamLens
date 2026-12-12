@@ -8978,11 +8978,8 @@ function exportPNG(){
   const [W,H]=presetSize();
   const split=$('layout').value==='panels'&&vis.some(s=>s.field?.quantity==='temperature')&&
     vis.some(s=>s.field?.quantity==='liquid_fraction');
-  const valid=split?
-    (buildState(W,(H-34)/2,'temperature')&&buildState(W,(H-34)/2,'liquid_fraction')):
-    buildState(W,H);
-  const figures=split?[buildState(W,(H-34)/2,'temperature'),buildState(W,(H-34)/2,'liquid_fraction')]:[valid];
-  if(!valid||figures.some(st=>!flPngLegendFits(st))){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+  const figures=split?[buildState(W,(H-34)/2,'temperature'),buildState(W,(H-34)/2,'liquid_fraction')]:[buildState(W,H)];
+  if(figures.some(st=>!flPngLegendFits(st))){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
     expected:'Finite original samples, valid physical axes and a legend that fully fits at selected size'});return}
   const c=document.createElement('canvas');
   c.width=W;c.height=H;
