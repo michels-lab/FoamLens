@@ -56,6 +56,7 @@ assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryI
 const recoveryInvalidWorkspaces=[
  {...recoveryIdentityFixture,cases:[recoveryIdentityFixture.cases[0],recoveryIdentityFixture.cases[0]]},
  {...recoveryIdentityFixture,seriesState:[recoveryIdentityFixture.seriesState[0],recoveryIdentityFixture.seriesState[0]]},
+ {...recoveryIdentityFixture,cases:[recoveryIdentityFixture.cases[0],{name:'same',rootPath:''}]},
  {...recoveryIdentityFixture,ui:{activeContextCaseRoot:'case/missing'}},
  {...recoveryIdentityFixture,cases:[],seriesState:[],ui:{}},
  {...recoveryIdentityFixture,cases:[{name:' ',rootPath:''}]},

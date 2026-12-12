@@ -90,6 +90,8 @@ internal sealed class NativeWorkspaceMetadata
     private static bool UniqueWorkspaceReferences(JsonElement root)
     {
         var identities = new HashSet<string>(StringComparer.Ordinal);
+        var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nameFallbacks = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in root.GetProperty("cases").EnumerateArray())
         {
             var name = item.GetProperty("name").GetString() ?? "";
@@ -98,7 +100,13 @@ internal sealed class NativeWorkspaceMetadata
             if (string.IsNullOrWhiteSpace(path) && string.IsNullOrWhiteSpace(name)) return false;
             var identity = !string.IsNullOrWhiteSpace(path) ? "root:" + path : "name:" + name;
             if (!identities.Add(identity)) return false;
+            if (!string.IsNullOrWhiteSpace(name))
+                nameCounts[name] = nameCounts.GetValueOrDefault(name) + 1;
+            if (string.IsNullOrWhiteSpace(path)) nameFallbacks.Add(name);
         }
+        // A name-only reference will match EVERY same-name loaded case,
+        // including rooted cases. Reject it when the name is not unique.
+        if (nameFallbacks.Any(name => nameCounts.GetValueOrDefault(name) != 1)) return false;
         var seriesKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in root.GetProperty("seriesState").EnumerateArray())
         {
@@ -383,6 +391,7 @@ internal sealed class NativeWorkspaceMetadata
             {
                 workspaceGood.Replace("case/B", "case/A"),
                 workspaceGood.Replace("T|B", "T|A"),
+                workspaceGood.Replace("\"rootPath\":\"case/B\"", "\"rootPath\":\"\""),
                 """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/missing"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""",
                 """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{},"cases":[],"seriesState":[],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}"""
             })

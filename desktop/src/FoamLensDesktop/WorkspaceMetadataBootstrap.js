@@ -23,14 +23,17 @@
   // Match native WorkspaceShape and the real workspaceRestorePlan. A backup
   // with repeated or dangling identities cannot be restored deterministically.
   const workspaceReferences=v=>{
-    const identities=new Set(),seriesKeys=new Set();
+    const identities=new Set(),seriesKeys=new Set(),nameCounts=new Map(),nameFallbacks=new Set();
     for(const c of v.cases){
       const root=typeof c.rootPath==='string'?c.rootPath:'',name=c.name;
       if(!root.trim()&&!name.trim())return false;
       const identity=root.trim()?'root:'+root:'name:'+name;
       if(identities.has(identity))return false;
       identities.add(identity);
+      if(name.trim())nameCounts.set(name,(nameCounts.get(name)||0)+1);
+      if(!root.trim())nameFallbacks.add(name);
     }
+    if([...nameFallbacks].some(name=>nameCounts.get(name)!==1))return false;
     for(const entry of v.seriesState){
       if(!entry.key.trim()||seriesKeys.has(entry.key))return false;
       seriesKeys.add(entry.key);
