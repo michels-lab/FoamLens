@@ -32,7 +32,7 @@ async function sqHash(data,digest=bytes=>globalThis.crypto.subtle.digest('SHA-25
  return Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')
 }
 function sqSnapshotControls(){
- const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution','fvSequenceDpi'];
+ const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution','fvSequenceDpi','fvSequenceMode'];
  return JSON.stringify([vaTimeSourceKey(),...ids.map(id=>{
   const el=document.getElementById(id);return [id,el?.value??null,
     id==='fvVideoStart'||id==='fvVideoEnd'?vaOptionTime(el):null]
@@ -42,6 +42,57 @@ function sqCheckControls(frozen){
  if(frozen!==sqSnapshotControls())throw Error(vaUi(
   'Frame range, physical timeline or image size changed; no partial ZIP was downloaded.',
   'Cambió el intervalo, tiempo físico o tamaño; no se descargó un ZIP parcial.'))
+}
+// This is an operational per-part memory ceiling, not a scientific time limit.
+// Original frames larger than one safe part fail explicitly; no time is skipped.
+function sqBatchLimit(){return Math.floor(sqBudget()*0.70)}
+function sqBatchFrameCost(frame,encodedLength){
+ if(!Number.isSafeInteger(encodedLength)||encodedLength<45)throw Error('Invalid encoded scientific PNG size');
+ // 4 bytes per UTF-16 JSON code unit conservatively covers UTF-8 and indentation.
+ return encodedLength+JSON.stringify(frame).length*4+256
+}
+function sqBatchBaseCost(template){return JSON.stringify(template).length*4+2048}
+function sqBuildPartManifest(template,frames,part){
+ return {...template,timeSelection:{...template.timeSelection,expectedFrames:frames.length},
+  frames,batch:part}
+}
+// The completion proof is small: one SHA-256 + boundary receipt per ZIP part.
+// It cannot pass if any part is missing, duplicated, reordered or spliced from
+// a different session. This is not an OpenFOAM numerical validation.
+function sqAuditSequenceParts(parts){
+ if(!Array.isArray(parts)||!parts.length)throw Error('Scientific batch sequence has no verified ZIP parts');
+ const total=parts[0].totalFrames,session=parts[0].sequenceSha256;
+ if(!Number.isSafeInteger(total)||total<1||!/^[a-f0-9]{64}$/.test(session||''))
+  throw Error('Scientific batch total or session digest is invalid');
+ let covered=0,previous=null,priorCatalog=null,priorPhysicalTime=-Infinity;
+ const step=parts[0].selectionStep;
+ if(!Number.isSafeInteger(step)||step<1)throw Error('Invalid scientific source catalog stride');
+ for(const [i,part] of parts.entries()){
+  if(part.part!==i+1||part.firstFrameIndex!==covered||
+     !Number.isSafeInteger(part.frameCount)||part.frameCount<1||
+     part.totalFrames!==total||part.sequenceSha256!==session||
+     part.previousPartSha256!==previous||
+     !/^[a-f0-9]{64}$/.test(part.sha256||'')||
+     part.hasMore!==(covered+part.frameCount<total)||
+     covered+part.frameCount>total||
+     part.selectionStep!==step||
+     !Number.isSafeInteger(part.firstCatalogIndex)||part.firstCatalogIndex<0||
+     !Number.isSafeInteger(part.lastCatalogIndex)||
+     part.lastCatalogIndex!==part.firstCatalogIndex+(part.frameCount-1)*step||
+     (priorCatalog!==null&&part.firstCatalogIndex!==priorCatalog+step)||
+     typeof part.firstPhysicalTime!=='number'||!Number.isFinite(part.firstPhysicalTime)||
+     typeof part.lastPhysicalTime!=='number'||!Number.isFinite(part.lastPhysicalTime)||
+     part.firstPhysicalTime<=priorPhysicalTime||
+     part.lastPhysicalTime<part.firstPhysicalTime)
+   throw Error('Scientific ZIP batch chain has a missing, changed or reordered part');
+  covered+=part.frameCount;previous=part.sha256;
+  priorCatalog=part.lastCatalogIndex;priorPhysicalTime=part.lastPhysicalTime
+ }
+ if(covered!==total||parts[parts.length-1].hasMore)
+  throw Error('Scientific ZIP batch sequence incomplete; the final part is missing');
+ return {mode:'batches',complete:true,verifiedFrames:covered,
+  expectedFrames:total,verifiedParts:parts.length,sequenceSha256:session,
+  simulationValidated:false}
 }
 function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='default'){
  return {schema:sqSchema,createdAt:new Date().toISOString(),
@@ -62,8 +113,25 @@ function sqValidateManifest(manifest){
     !Array.isArray(manifest.views)||!manifest.views.length||
     !Array.isArray(manifest.frames)||!manifest.frames.length||
     !Number.isSafeInteger(manifest.timeSelection?.expectedFrames)||
+    !Number.isSafeInteger(manifest.timeSelection?.step)||
+    manifest.timeSelection.step<1||
     manifest.frames.length!==manifest.timeSelection.expectedFrames)
   throw Error('Incomplete original scientific frame-sequence manifest');
+ if(manifest.batch!==undefined){
+  const b=manifest.batch;
+  if(!b||b.schema!=='foamlens/scientific-time-frame-batch/1'||
+     !Number.isSafeInteger(b.part)||b.part<1||
+     !Number.isSafeInteger(b.firstFrameIndex)||b.firstFrameIndex<0||
+     !Number.isSafeInteger(b.totalFrames)||b.totalFrames<1||
+     b.firstFrameIndex+manifest.frames.length>b.totalFrames||
+     (b.part===1)!==(b.firstFrameIndex===0)||
+     b.hasMore!==(b.firstFrameIndex+manifest.frames.length<b.totalFrames)||
+     !/^[a-f0-9]{64}$/.test(b.sequenceSha256||'')||
+     (b.part===1?b.previousPartSha256!==null:
+      !/^[a-f0-9]{64}$/.test(b.previousPartSha256||''))||
+     manifest.frames.some((frame,i)=>frame.globalFrameIndex!==b.firstFrameIndex+i))
+    throw Error('Incomplete scientific batch metadata or global frame identity');
+ }
  const viewKeys=manifest.views.map(v=>v.key);
  if(new Set(viewKeys).size!==viewKeys.length||!viewKeys.includes('primary'))
   throw Error('Missing or duplicate original 3D source identities');
@@ -76,7 +144,12 @@ function sqValidateManifest(manifest){
  let lastIndex=-1,lastTime=-Infinity;
  for(const [i,frame] of manifest.frames.entries()){
   if(frame.frameIndex!==i||!Number.isSafeInteger(frame.catalogIndex)||
-   frame.catalogIndex<=lastIndex||typeof frame.physicalTime!=='number'||
+   frame.catalogIndex<0||
+   (i>0&&frame.catalogIndex!==lastIndex+manifest.timeSelection.step)||
+   frame.catalogIndex<=lastIndex||
+   (i===0&&(!manifest.batch||manifest.batch.firstFrameIndex===0)&&
+    frame.physicalTime!==manifest.timeSelection.requestedStart)||
+   typeof frame.physicalTime!=='number'||
    !Number.isFinite(frame.physicalTime)||frame.physicalTime<=lastTime||
    frame.source?.physicalTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.renderedTime!==frame.physicalTime||
@@ -102,6 +175,15 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
  if(!manifestBytes||!sidecar)throw Error('Original frame manifest or its SHA-256 is missing');
  const manifestText=utf8.decode(manifestBytes),manifest=JSON.parse(manifestText);
  sqValidateManifest(manifest);
+ // A SHA-linked part must also prove it belongs to the frozen scientific
+ // source, physical-time selection, annotations and original frame geometry.
+ if(manifest.batch){
+  const {batch,...sourceTemplate}=manifest;
+  sourceTemplate.timeSelection={...sourceTemplate.timeSelection,expectedFrames:batch.totalFrames};
+  sourceTemplate.frames=[];
+  if(batch.sequenceSha256!==(await sqHash(JSON.stringify(sourceTemplate),digest)))
+   throw Error('Scientific ZIP batch source/annotation session SHA-256 mismatch')
+ }
  if(files.size!==manifest.frames.length+2)throw Error('Unexpected or missing original scientific frame ZIP entries');
  if(utf8.decode(sidecar)!==(await sqHash(manifestBytes,digest))+'  manifest.json\n')
   throw Error('Scientific frame manifest SHA-256 mismatch');
@@ -117,8 +199,38 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
  return {schema:manifest.schema,frameCount:manifest.frames.length,
   originalStart:manifest.frames[0].physicalTime,
   originalEnd:manifest.frames[manifest.frames.length-1].physicalTime,
+  firstCatalogIndex:manifest.frames[0].catalogIndex,
+  lastCatalogIndex:manifest.frames[manifest.frames.length-1].catalogIndex,
+  selectionStep:manifest.timeSelection.step,
   size:zip.byteLength,integrity:'ZIP CRC + manifest/PNG SHA-256 + decoded PNG pixels',
-  simulationValidated:false}
+  batch:manifest.batch||null,simulationValidated:false}
+}
+// Re-verify previously downloaded archives without retaining all ZIPs in RAM.
+// Each input ZIP is independently CRC/SHA/PNG audited, then the cross-part
+// chain must cover every original physical-time sample with no missing part.
+async function sqVerifySelectedParts(files,progress=()=>{},
+ digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes)){
+ if(!Array.isArray(files)||!files.length||typeof progress!=='function'||typeof digest!=='function')
+  throw Error('Select all scientific sequence ZIP parts for local verification');
+ const receipts=[];
+ for(let i=0;i<files.length;i++){
+  const file=files[i];
+  if(!Number.isSafeInteger(file?.size)||file.size<22||file.size>sqBudget()||
+     typeof file.arrayBuffer!=='function')
+   throw Error('Scientific ZIP part exceeds the safe local input budget or is invalid');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.byteLength!==file.size)throw Error('Selected ZIP changed while being read');
+  const audit=await sqAuditArchive(bytes,digest);
+  if(!audit.batch)throw Error('Selected ZIP is not a verified scientific sequence part');
+  receipts.push({...audit.batch,frameCount:audit.frameCount,
+   firstCatalogIndex:audit.firstCatalogIndex,lastCatalogIndex:audit.lastCatalogIndex,
+   firstPhysicalTime:audit.originalStart,lastPhysicalTime:audit.originalEnd,
+   selectionStep:audit.selectionStep,sha256:await sqHash(bytes,digest)});
+  progress(i+1,files.length);
+ }
+ receipts.sort((a,b)=>a.part-b.part);
+ return {...sqAuditSequenceParts(receipts),
+  integrity:'local ZIP CRC + PNG SHA-256 + decoded pixels + original-time sequence SHA-256 chain'}
 }
 async function sqAssembleArchive(entries,manifest,digest){
  sqValidateManifest(manifest);
@@ -147,8 +259,9 @@ async function sqAssembleArchive(entries,manifest,digest){
  if(audit.frameCount!==manifest.frames.length)throw Error('Scientific time sequence audit mismatch');
  return {zip,manifest,audit}
 }
+let sqAuditInProgress=false;
 async function sqExportFrames(options={}){
- if(vaState.exporting)return null;
+ if(vaState.exporting||sqAuditInProgress)return null;
  const times=vaTimes(),startControl=document.getElementById('fvVideoStart'),
   endControl=document.getElementById('fvVideoEnd');
  let selection;
@@ -162,15 +275,20 @@ async function sqExportFrames(options={}){
   videoButton=document.getElementById('fvVideoExport'),
   reportButton=document.getElementById('fvVideoProvenance'),
   cancelButton=document.getElementById('fvVideoCancel'),
+  verifyButton=document.getElementById('fvSequenceVerify'),
   originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time,
-  printDpi=document.getElementById('fvSequenceDpi')?.value||'default';
- let plan=null,canvas=null,result=null;
+  printDpi=document.getElementById('fvSequenceDpi')?.value||'default',
+  sequenceMode=document.getElementById('fvSequenceMode')?.value||'single';
+ let plan=null,canvas=null,result=null,deliveredParts=0;
  vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';
  if(button)button.disabled=true;if(videoButton)videoButton.disabled=true;
  if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;
+ if(verifyButton)verifyButton.disabled=true;
  try{
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||
      width*height>67108864)throw Error('Invalid or unsafe original PNG frame resolution');
+  if(!['single','batches'].includes(sequenceMode))
+   throw Error('Unknown original physical-time image sequence export mode');
   if(typeof cgStoreZip!=='function'||typeof cgDownloadZip!=='function'||
      !globalThis.crypto?.subtle||typeof meVerifyPngBlob!=='function'||
      typeof meDecodePngBlob!=='function'||typeof meZipStoredEntries!=='function')
@@ -183,9 +301,48 @@ async function sqExportFrames(options={}){
   guard();
   const ranges=await vaPreload(selection.start,selection.end,selection.step,times,plan);
   guard();vaApplyRanges(ranges);canvas=document.createElement('canvas');
-  const manifest=sqArchiveManifest(selection,width,height,annotations,plan,printDpi),entries=[];
-  const digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes);
-  let encodedBytes=0;
+  const template=sqArchiveManifest(selection,width,height,annotations,plan,printDpi),
+   digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes),
+   batched=sequenceMode==='batches';
+  const sequenceSha256=batched?await sqHash(JSON.stringify(template),digest):null;guard();
+  const primary=plan.find(s=>s.key==='primary'),
+   prefix=((sqPublicLabel(primary?.caseName)||'FoamLens')+'_'+
+    (sqPublicFieldLabel(primary?.fieldName)||'field')).replace(/[^a-z0-9._-]+/gi,'_');
+  let manifest={...template,frames:[]},entries=[],encodedBytes=0,
+   firstFrameIndex=0,partNumber=1,previousPartSha256=null,
+   projectedBytes=sqBatchBaseCost(template);
+  const parts=[];
+  async function flush(){
+   if(!entries.length)return;
+   const batch=batched?{
+    schema:'foamlens/scientific-time-frame-batch/1',
+    part:partNumber,firstFrameIndex,totalFrames:selection.total,
+    hasMore:firstFrameIndex+entries.length<selection.total,
+    previousPartSha256,sequenceSha256
+   }:null;
+   const current=batched?sqBuildPartManifest(template,manifest.frames,batch):manifest,
+    packed=await sqAssembleArchive(entries,current,digest);
+   guard();
+   const zipSha256=batched?await sqHash(packed.zip,digest):null;guard();
+   const filename=batched?
+    prefix+'_part_'+String(partNumber).padStart(5,'0')+'_of_'+selection.total+'_frames.zip':
+    (prefix+'_'+times[selection.start]+'-'+times[selection.last]+'s_verified_frames.zip')
+     .replace(/[^a-z0-9._-]+/gi,'_');
+   if(options?.download!==false){
+    cgDownloadZip(filename,packed.zip);
+    if(batched)deliveredParts++
+   }
+   if(!batched){result=packed;return}
+   parts.push({part:partNumber,firstFrameIndex,frameCount:entries.length,
+    firstCatalogIndex:manifest.frames[0].catalogIndex,
+    lastCatalogIndex:manifest.frames[manifest.frames.length-1].catalogIndex,
+    firstPhysicalTime:manifest.frames[0].physicalTime,
+    lastPhysicalTime:manifest.frames[manifest.frames.length-1].physicalTime,
+    selectionStep:selection.step,totalFrames:selection.total,
+    sequenceSha256,previousPartSha256,hasMore:batch.hasMore,sha256:zipSha256});
+   previousPartSha256=zipSha256;firstFrameIndex+=entries.length;partNumber++;
+   entries=[];manifest={...template,frames:[]};projectedBytes=sqBatchBaseCost(template);
+  }
   for(let i=selection.start,frame=0;i<=selection.end;i+=selection.step,frame++){
    guard();
    const descriptors=await vaLoadPlannedTime(times[i],plan);
@@ -201,13 +358,11 @@ async function sqExportFrames(options={}){
    const png=await meEncodeFigurePng(canvas,printDpi);
    strong();
    const data=new Uint8Array(await png.arrayBuffer());strong();
-   encodedBytes+=data.length;
-   if(encodedBytes>sqBudget())throw Error('Temporary encoded PNG sequence budget exceeded; shorten the selected time interval');
-   const file=sqFile(frame),sha256=await sqHash(data,digest);strong();
-   entries.push({name:file,data});
-   manifest.frames.push({
-    frameIndex:frame,catalogIndex:i,physicalTime:times[i],
-    image:{file,bytes:data.length,sha256},
+   const sha256=await sqHash(data,digest);strong();
+   const makeFrame=localIndex=>({
+    frameIndex:localIndex,...(batched?{globalFrameIndex:frame}:{}),
+    catalogIndex:i,physicalTime:times[i],
+    image:{file:sqFile(localIndex),bytes:data.length,sha256},
     source:{...evidence,caseId:vaPublicCaseId(evidence.caseId)},
     views:descriptors.map((d,k)=>({
      key:d.key,caseName:sqPublicLabel(d.caseName),fieldName:sqPublicFieldLabel(d.fieldName),
@@ -217,22 +372,44 @@ async function sqExportFrames(options={}){
      paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes
     }))
    });
+   let record=makeFrame(batched?entries.length:frame),
+    estimate=sqBatchFrameCost(record,data.length);
+   if(batched&&entries.length&&
+      (entries.length>=999||projectedBytes+estimate>sqBatchLimit())){
+    await flush();guard();
+    record=makeFrame(0);estimate=sqBatchFrameCost(record,data.length)
+   }
+   if(batched&&projectedBytes+estimate>sqBatchLimit())
+    throw Error('One encoded original PNG exceeds the current safe batch memory budget; reduce only image resolution, never omit physical times');
+   if(!batched){
+    encodedBytes+=data.length;
+    if(encodedBytes>sqBudget())
+     throw Error('Temporary encoded PNG sequence budget exceeded; use verified ZIP parts for a long physical-time range')
+   }
+   entries.push({name:record.image.file,data});
+   manifest.frames.push(record);
+   if(batched)projectedBytes+=estimate;
    vaSetStatus(vaUi('Encoding original PNG frames','Codificando imágenes PNG originales')+' · '+
     (frame+1)+'/'+selection.total+' · t = '+times[i]+' s');
   }
   guard();vaState.phase='verifying-frames';
-  result=await sqAssembleArchive(entries,manifest,digest);guard();
-  if(options?.download!==false){
-   const prefix=(sqPublicLabel(plan.find(x=>x.key==='primary')?.caseName)||'FoamLens')+'_'+
-    (sqPublicFieldLabel(plan.find(x=>x.key==='primary')?.fieldName)||'field');
-   const name=(prefix+'_'+times[selection.start]+'-'+times[selection.last]+'s_verified_frames.zip')
-    .replace(/[^a-z0-9._-]+/gi,'_');
-   cgDownloadZip(name,result.zip);
+  await flush();guard();
+  if(batched){
+   const completion=sqAuditSequenceParts(parts);
+   result={...completion,parts,integrity:'per-part ZIP CRC + SHA-256 + decoded PNG; chained ZIP SHA-256'};
   }
   vaSetStatus(vaUi('Verified original physical-time PNG frames','Imágenes PNG de tiempos físicos originales verificadas')+
-   ' · '+result.audit.frameCount+' · '+width+'×'+height+
-   mePrintDensityLabel(width,height,printDpi)+' · SHA-256 / CRC / decode');
- }catch(error){console.error(error);vaSetStatus(String(error?.message||error),true)}
+   ' · '+(batched?result.verifiedFrames:result.audit.frameCount)+
+   (batched?' · '+result.verifiedParts+' '+vaUi('verified ZIP parts','partes ZIP verificadas'):'')+
+   ' · '+width+'×'+height+mePrintDensityLabel(width,height,printDpi)+' · SHA-256 / CRC / decode');
+ }catch(error){
+  console.error(error);
+  result=null;
+  const partial=deliveredParts>0?
+   vaUi(' Earlier verified ZIP parts were handed to Downloads, but the complete sequence is INCOMPLETE. Missing the final part; keep these only as partial scientific coverage.',
+     ' Ya se enviaron partes ZIP verificadas a Descargas, pero la secuencia completa está INCOMPLETA. Falta la parte final; conserva estas partes solo como cobertura científica parcial.'):'';
+  vaSetStatus(String(error?.message||error)+partial,true)
+ }
  finally{
   if(canvas){canvas.width=canvas.height=1}
   vaApplyRanges(null);
@@ -242,7 +419,8 @@ async function sqExportFrames(options={}){
   }}catch{}
   vaState.exporting=false;vaState.cancelRequested=false;vaState.phase='idle';
   if(button)button.disabled=false;if(videoButton)videoButton.disabled=false;
-  if(cancelButton)cancelButton.disabled=true
+  if(cancelButton)cancelButton.disabled=true;
+  if(verifyButton)verifyButton.disabled=false
  }
  return result
 }
@@ -272,14 +450,59 @@ function sqInstall(){
   option.textContent=vaUi(labelEn,labelEs);select.appendChild(option)
  }
  print.appendChild(select);button.insertAdjacentElement('afterend',print);
+ const modeLabel=document.createElement('label');modeLabel.className='smallnote';
+ const modeTitle=document.createElement('span');
+ modeTitle.setAttribute('data-fl-en','PNG sequence delivery');
+ modeTitle.setAttribute('data-fl-es','Entrega de secuencia PNG');
+ modeTitle.textContent=vaUi('PNG sequence delivery','Entrega de secuencia PNG');
+ modeLabel.appendChild(modeTitle);
+ const mode=document.createElement('select');mode.id='fvSequenceMode';
+ for(const [value,en,es] of [
+  ['single','Atomic single ZIP (up to 128 MiB)','ZIP único atómico (hasta 128 MiB)'],
+  ['batches','Verified ZIP parts (large time ranges)','Partes ZIP verificadas (intervalos extensos)']
+ ]){
+  const option=document.createElement('option');option.value=value;
+  option.setAttribute('data-fl-en',en);option.setAttribute('data-fl-es',es);
+  option.textContent=vaUi(en,es);mode.appendChild(option)
+ }
+ modeLabel.appendChild(mode);print.insertAdjacentElement('afterend',modeLabel);
+ const verify=document.createElement('button');verify.id='fvSequenceVerify';
+ verify.type='button';verify.className='btn soft';
+ verify.setAttribute('data-fl-en','Verify downloaded PNG ZIP parts');
+ verify.setAttribute('data-fl-es','Verificar partes ZIP PNG descargadas');
+ verify.textContent=vaUi('Verify downloaded PNG ZIP parts','Verificar partes ZIP PNG descargadas');
+ const picker=document.createElement('input');picker.type='file';picker.hidden=true;
+ picker.multiple=true;picker.accept='.zip,application/zip';picker.id='fvSequenceVerifyInput';
+ modeLabel.insertAdjacentElement('afterend',verify);
+ verify.insertAdjacentElement('afterend',picker);
+ verify.addEventListener('click',()=>{
+  if(vaState.exporting||sqAuditInProgress)return;
+  picker.click()
+ });
+ picker.addEventListener('change',async()=>{
+  const selected=Array.from(picker.files||[]);picker.value='';
+  if(!selected.length||vaState.exporting||sqAuditInProgress)return;
+  sqAuditInProgress=true;verify.disabled=true;button.disabled=true;
+  try{
+   const report=await sqVerifySelectedParts(selected,(current,total)=>
+    vaSetStatus(vaUi('Checking original ZIP parts','Verificando partes ZIP originales')+
+     ' · '+current+'/'+total));
+   vaSetStatus(vaUi('Complete verified scientific PNG sequence','Secuencia científica PNG completa y verificada')+
+    ' · '+report.verifiedFrames+' '+vaUi('original frames','fotogramas originales')+
+    ' · '+report.verifiedParts+' ZIP · SHA-256 / CRC / PNG')
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}
+  finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false}
+ });
  const hint=document.createElement('div');hint.className='smallnote';
- const hintEn='PNG sequence: one verified original image per selected physical time. Unlike WebM/MP4, no dropped or repeated source frames; temporary 128 MiB local ZIP budget.';
- const hintEs='Secuencia PNG: una imagen original verificada por tiempo físico. Sin omitir ni duplicar muestras como puede ocurrir en video; límite temporal local ZIP de 128 MiB.';
+ const hintEn='One real PNG per selected physical time. Single ZIP is all-or-nothing. Large ranges: choose verified ZIP parts; each is independently audited and SHA-256 linked. A cancelled run may leave COMPLETE individual parts but an INCOMPLETE full sequence until the final part.';
+ const hintEs='Un PNG real por tiempo físico. ZIP único: todo o nada. Intervalos extensos: elige partes ZIP verificadas y encadenadas con SHA-256. Al cancelar pueden quedar partes íntegras, pero la secuencia es INCOMPLETA hasta la última parte.';
  hint.setAttribute('data-fl-en',hintEn);hint.setAttribute('data-fl-es',hintEs);
  hint.textContent=vaUi(hintEn,hintEs);
  button.parentElement?.insertAdjacentElement('afterend',hint);
- try{flApplyBilingualText(button);flApplyBilingualText(print);flApplyBilingualText(hint)}catch{}
+ try{flApplyBilingualText(button);flApplyBilingualText(print);
+  flApplyBilingualText(modeLabel);flApplyBilingualText(verify);flApplyBilingualText(hint)}catch{}
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
- validateManifest:sqValidateManifest,hash:sqHash};
+ validateManifest:sqValidateManifest,auditParts:sqAuditSequenceParts,
+ verifySelectedParts:sqVerifySelectedParts,hash:sqHash};
