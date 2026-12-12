@@ -183,8 +183,7 @@ function sqVerifyPaintedLegend(v,s){
 // catch inconsistent physics.
 function sqVerifyOpenFoamRegions(source,primary,physicalTime){
  if(!source||source.physicalTime!==physicalTime||
-    !Array.isArray(source.regions)||!source.regions.length||
-    source.regions.length>256)return false;
+    !Array.isArray(source.regions)||!source.regions.length)return false;
  if(source.caseId!==null&&typeof source.caseId!=='number'&&
     sqPublicLabel(source.caseId)===null)return false;
  if(typeof source.caseId==='number'&&!Number.isFinite(source.caseId))return false;
