@@ -640,8 +640,6 @@ internal static class NativeCartesianMesh
         var axes=root.GetProperty("axes").EnumerateArray().Select(a=>a.GetProperty("points").EnumerateArray().Select(x=>x.GetDouble()).ToArray()).ToArray();
         var inside=settings.GetProperty("inside").EnumerateArray().Select(x=>x.GetDouble()).ToArray();
         if(inside.Length!=3||inside.Where((x,i)=>!double.IsFinite(x)||x<=axes[i][0]||x>=axes[i][^1]).Any())throw new ArgumentException("Explicit retained point must be strictly inside the background domain.");
-        var onPlanes=RetainedPointGridPlanes(root,inside);
-        if(onPlanes.Length>0)throw new ArgumentException("Retained point lies on known Cartesian mesh face planes: "+string.Join(",",onPlanes)+". Choose an actual cell-interior physical point.");
         int min=settings.GetProperty("minLevel").GetInt32(),max=settings.GetProperty("maxLevel").GetInt32(),limit=settings.GetProperty("maxCells").GetInt32();
         if(min<0||max<min||max>4||limit<cells||limit>350000)throw new ArgumentException("Refinement levels 0–4 and cell limit up to 350000 required.");
         var payloads=settings.TryGetProperty("surfaces",out var list)
@@ -665,6 +663,8 @@ internal static class NativeCartesianMesh
                 throw new ArgumentException("Retained point lies inside or on closed CAD cuboid "+(i+1)+"; select the desired exterior fluid region explicitly.");
             surfaces.Add("surface_"+(i+1).ToString("D3",CultureInfo.InvariantCulture)+".stl",data);
         }
+        var onPlanes=RetainedPointGridPlanes(root,inside);
+        if(onPlanes.Length>0)throw new ArgumentException("Retained point lies on known Cartesian mesh face planes: "+string.Join(",",onPlanes)+". Choose an actual cell-interior physical point.");
         bool snapEnabled=!settings.TryGetProperty("snapEnabled",out var snapNode)||snapNode.GetBoolean();
         bool explicitFeatures=settings.TryGetProperty("explicitFeatures",out var featureNode)&&featureNode.GetBoolean();
         if(explicitFeatures&&!snapEnabled)throw new ArgumentException("Explicit feature snapping requires snap enabled.");
