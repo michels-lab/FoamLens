@@ -1,5 +1,7 @@
 # FoamLens
 
+**Scientific export source update (12-dic-2026):** [PR #464](https://github.com/michels-lab/FoamLens/pull/464) is merged in the current development source. Plot/CSV export now recognizes original compact OpenFOAM arrays, rejects coerced non-physical values, and preserves component/association, probe/profile and exact omitted-sample source indices. Native Windows Setup/Portable, real QuickCup B13 and G5 candidate QA were verified; **these newer source fixes are not in the published stable [v1.8.27](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27)**. See [original application audit](docs/GIT_AUDIT_LOG.md) and [project progress](docs/PROJECT_PROGRESS.md) for scientific and physical acceptance still pending.
+
 **Estado de desarrollo (12-dic-2026):** recuperación durable de workspaces y restauración exacta de casos/campos/tiempos OpenFOAM corregida en el código principal mediante [PR #463](https://github.com/michels-lab/FoamLens/pull/463). La mejora **no está incluida** en la versión Windows publicada [v1.8.27](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27). Evidencia del instalador Windows/QuickCup y pendientes científicos: [bitácora propia](docs/GIT_AUDIT_LOG.md) y [progreso verificado](docs/PROJECT_PROGRESS.md); aceptación física del propietario y próxima release siguen pendientes.
 
 
