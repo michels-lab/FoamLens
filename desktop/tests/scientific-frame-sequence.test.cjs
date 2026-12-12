@@ -386,7 +386,7 @@ test('live English/Spanish changes cannot remove the scientific DPI selector or 
  const verifier=walk(root,'fvSequenceVerify');
  assert(verifier,'Downloaded scientific PNG verifier must be visible');
  assert.match(verifier.textContent,/ZIP/);
- assert.match(verifier.attributes['data-fl-en'],/ZIP \\/ parts/);
+ assert.match(verifier.attributes['data-fl-en'],/ZIP \/ parts/);
  assert.match(verifier.attributes['data-fl-es'],/ZIP científico PNG/);
  const picker=walk(root,'fvSequenceVerifyInput');
  assert(picker&&picker.multiple===true&&picker.type==='file');
