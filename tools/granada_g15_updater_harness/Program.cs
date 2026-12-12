@@ -63,6 +63,30 @@ Accept("official exact HTTPS installer path",
 Accept("official exact HTTPS checksum companion",
     () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(goodHashUrl, tag, checksumFile).AbsoluteUri,
     goodHashUrl);
+// GitHub's latest endpoint must not be trusted to enforce our no-prerelease
+// rule if the publisher mislabels a beta/RC as a full release.
+void RejectReleaseTag(string invalidTag, string label)
+{
+    var url = "https://github.com/michels-lab/FoamLens/releases/download/" +
+        invalidTag + "/" + installer;
+    Reject(label, () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(
+        url, invalidTag, installer));
+}
+RejectReleaseTag("v1.8.28-rc.1", "semver release candidate disguised as latest stable");
+RejectReleaseTag("v1.8.28-beta", "beta disguised as latest stable");
+RejectReleaseTag("v1.8.28+build", "build metadata outside the official package identity");
+RejectReleaseTag("v1.8.28.1", "four-component tag cannot share three-component Windows assets");
+RejectReleaseTag("v01.8.28", "leading zero with a noncanonical release tag");
+RejectReleaseTag("V1.8.28", "capitalized noncanonical release tag");
+RejectReleaseTag("v1.8", "incomplete release tag");
+RejectReleaseTag(new string('1', 60), "unbounded malicious release identity");
+const stableNext="v2.10.0";
+const stableInstaller="FoamLens-Setup-" + stableNext + ".exe";
+const stableUrl="https://github.com/michels-lab/FoamLens/releases/download/" +
+    stableNext + "/" + stableInstaller;
+Accept("new canonical stable multi-digit version still accepted",
+    () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(
+        stableUrl,stableNext,stableInstaller).AbsoluteUri,stableUrl);
 Reject("HTTP downgrade", () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(
     goodInstallerUrl.Replace("https:", "http:", StringComparison.Ordinal), tag, installer));
 Reject("unrelated repository", () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(
