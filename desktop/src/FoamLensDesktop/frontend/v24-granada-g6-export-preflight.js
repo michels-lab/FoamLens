@@ -42,12 +42,27 @@ function fields(){
  try{const a=window.FoamLensMultiPanelExport?.getSources?.()||[];
  return (Array.isArray(a)?a:[]).filter(fieldSource)}catch{return[]}
 }
-function times(){
- if(mode()!=='field')return[];
- try{const g=typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null;
- const fn=window.FoamLensRegionScene?.physicalTime;
- return[...new Set((g?.times||[]).map(x=>typeof fn==='function'?fn(x):x)
-   .map(x=>typeof x==='string'&&!x.trim()?NaN:Number(x)).filter(Number.isFinite))]}catch{return[]}
+// Read the same original, ordered physical-time domain as the actual video
+// and PNG exporters. Never silently remove invalid/duplicate timestamps and
+// then claim the source is exportable with remapped sample indices.
+function timeCatalog(){
+ if(mode()!=='field')return{valid:false,values:[],count:0,reason:'no-physical-timeline'};
+ try{
+  const g=typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null;
+  const original=g?.times;
+  if(!original||typeof original.length!=='number'||original.length===0)
+   return{valid:false,values:[],count:0,reason:'no-physical-timeline'};
+  const resolve=window.FoamLensRegionScene?.physicalTime;
+  const values=Array.from(original,raw=>{
+   if((typeof raw!=='number'&&typeof raw!=='string')||String(raw).trim()==='')return NaN;
+   const physical=typeof resolve==='function'?resolve(raw):raw;
+   if((typeof physical!=='number'&&typeof physical!=='string')||String(physical).trim()==='')return NaN;
+   return Number(physical)
+  }).sort((a,b)=>a-b);
+  if(values.some((time,index)=>!Number.isFinite(time)||(index>0&&time<=values[index-1])))
+   return{valid:false,values:[],count:original.length,reason:'invalid-physical-timeline'};
+  return{valid:true,values,count:values.length,reason:'real-physical-timeline'}
+ }catch{return{valid:false,values:[],count:0,reason:'invalid-physical-timeline'}}
 }
 function encoder(){
  try{
@@ -61,20 +76,21 @@ function encoder(){
  }catch{return false}
 }
 function inspect(){
- const sourcePlots=plots(),sourceFields=fields(),physicalTimes=times();
+ const sourcePlots=plots(),sourceFields=fields(),catalog=timeCatalog(),physicalTimes=catalog.values;
  const p=sourcePlots.length>0,f=sourceFields.length>0,m=p||f;
  let busy=false;try{busy=!!window.FoamLensAnimationExport?.isExporting?.()}catch{}
- const video=f&&physicalTimes.length>0&&encoder()&&!busy;
+ const video=f&&catalog.valid&&encoder()&&!busy;
  return{
   schema:'foamlens-granada-native-export-preflight-v1',
   mode:mode(),view:typeof currentDataView==='string'?currentDataView:'',
   plotSeries:sourcePlots.length,fieldViews:sourceFields.length,physicalTimes:physicalTimes.length,
+  physicalTimeSourceCount:catalog.count,physicalTimelineValid:catalog.valid,
   dimensions:[...new Set(sourcePlots.map(x=>String(x.field?.dimensions||x.dimensions||'').trim()).filter(Boolean))],
   cases:[...new Set(sourcePlots.map(x=>String(x.caseName||'').trim()).concat(sourceFields.map(x=>String(x.caseName||'').trim())).filter(Boolean))].length,
   hasEncoder:encoder(),busy,readiness:{
    plot:{ready:p,reason:p?'real-visible-series':'no-finite-visible-series'},
    multi:{ready:m,reason:m?'real-source':'no-visible-series-or-3d-source'},
-   video:{ready:video,reason:!f?'no-3d-source':!physicalTimes.length?'no-physical-timeline':!encoder()?'no-video-encoder':busy?'encoding-in-progress':'real-3d-timeline'}
+   video:{ready:video,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:!encoder()?'no-video-encoder':busy?'encoding-in-progress':'real-3d-timeline'}
   },generatedData:false
  }
 }
@@ -98,7 +114,8 @@ function update(){
  if(summary)summary.textContent=ui('Workspace: ','Espacio: ')+r.mode+
   ' · '+ui('finite plot series: ','series con puntos finitos: ')+r.plotSeries+
   ' · '+ui('3D sources: ','fuentes 3D: ')+r.fieldViews+
-  ' · '+ui('cases: ','casos: ')+r.cases+' · '+ui('physical times: ','tiempos físicos: ')+r.physicalTimes;
+  ' · '+ui('cases: ','casos: ')+r.cases+' · '+ui('physical times: ','tiempos físicos: ')+r.physicalTimes+
+  (r.readiness.video.reason==='invalid-physical-timeline'?' · '+ui('INVALID source timestamps (duplicate or missing)','Tiempos de origen INVÁLIDOS (duplicados o faltantes)'):'');
  if(note)note.textContent=ui('These are the original FoamLens export commands. Opening this tab NEVER generates or downloads a file.',
    'Estos son los comandos originales de FoamLens. Abrir esta pestaña NUNCA genera ni descarga archivos.');
  if(dimensions)dimensions.textContent=r.dimensions.length?

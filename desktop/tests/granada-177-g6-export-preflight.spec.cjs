@@ -126,6 +126,38 @@ test('video additionally requires physical timeline, runtime encoder and not alr
  m.state.busy=false;m.sandbox.MediaRecorder=undefined;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  assert.equal(m.native.flRaExportMulti.disabled,false,'still-image export independent of encoder');
 });
+test('Export Ribbon refuses duplicate physical source samples instead of silently deduplicating',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ m.state.times=[0,1,1,2];m.api.refresh();
+ const p=m.api.inspect();
+ assert.equal(p.fieldViews,1,'3D Field source still exists');
+ assert.equal(p.physicalTimeSourceCount,4,'Original physical sample count remains visible as evidence');
+ assert.equal(p.physicalTimes,0,'No misleading exportable subset is inferred from corrupted catalog');
+ assert.equal(p.physicalTimelineValid,false);
+ assert.equal(p.readiness.video.reason,'invalid-physical-timeline');
+ assert.equal(m.native.flRaExportVideo.disabled,true,'Video must not start on duplicate sample indices');
+ assert.match(m.document.getElementById('flG6Sources').textContent,/INVALID source timestamps/);
+ m.language.value='es';m.api.refresh();
+ assert.match(m.document.getElementById('flG6Sources').textContent,/Tiempos de origen INVÁLIDOS/);
+ m.state.times=[0,1,2];m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,false,'Real restored source catalog must immediately re-enable original action');
+});
+test('Export Ribbon rejects missing/non-finite source timestamps without modifying CFD data',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ for(const malformed of [
+  [0,null,2],[0,'',2],[0,NaN,2],[0,Infinity,2],[0,-Infinity,2],
+  [0,false,2],[0,undefined,2]
+ ]){
+  m.state.times=malformed.slice();
+  m.api.refresh();
+  assert.equal(m.api.inspect().readiness.video.reason,'invalid-physical-timeline',String(malformed));
+  assert.equal(m.native.flRaExportVideo.disabled,true);
+  assert.equal(m.state.times.length,malformed.length,'Original source catalog must remain untouched');
+ }
+ m.state.times=Float64Array.from([2,0,1]);m.api.refresh();
+ assert.equal(m.api.inspect().physicalTimes,3,'Valid original typed numeric catalogs are supported');
+ assert.equal(m.native.flRaExportVideo.disabled,false);
+});
 test('video codec follows original selected MP4/WebM format rather than generic MediaRecorder presence',()=>{
  const m=make();changeMode(m,'field');setField(m);
  const format=m.document.getElementById('fvVideoFormat');
