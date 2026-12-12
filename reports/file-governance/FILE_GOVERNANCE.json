@@ -24,11 +24,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "550ba0498873d6fd7a3322c6803498573764197014b271b068452a816f36d3c7",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "632880f223033d1ade8034ac1ebe8ff727ad36eb2931fdcf4e2228cde56f533c",
+  "evidence_fingerprint": "8de43763928c0bb3cb4b48a7517aaf901ce22158410fc5650553917dce785b1f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -966,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1b51fc8894e89dbb949cc3c18a9d2cc74e54f6e2"
+      "blob": "cbe3a8320a42af2d4853d2ad9bc38f205235b363"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1365,7 +1366,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c01efb06554a8a09305576f5e2bcb40c6a3ecbf3"
+      "blob": "7be72ee1269020eb773eeca4b741395d01f3727e"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -4344,6 +4345,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "d897b4a1b6d7284d",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
