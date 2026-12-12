@@ -396,6 +396,19 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     event('pointercancel',110,170);
     assert.deepStrictEqual(pvFloating.fvViewport,savedBefore,
       'pointer cancellation leaves the original wide placement intact');
+    event('pointerdown',100,100);
+    const beforeLostCapture={...pvFloating.fvViewport};
+    event('pointermove',130,170);event('lostpointercapture',130,170);
+    assert.deepStrictEqual(pvFloating.fvViewport,beforeLostCapture,
+      'lost pointer capture must not commit a temporary narrow layout');
+    assert.equal(pvFloatRendered.fvViewport.y,beforeLostCapture.y,
+      'lost pointer capture must visibly restore original Y');
+    const shapeBeforeZ=views.map(v=>({x:pvFloating[v.id].x,w:pvFloating[v.id].w}));
+    pvFloatZ=9900;pvFloatFront(views[0]);
+    assert(pvFloatZ<100,'high-Z recovery must normalize original four view priorities');
+    views.forEach((v,i)=>assert.deepStrictEqual(
+      {x:pvFloating[v.id].x,w:pvFloating[v.id].w},shapeBeforeZ[i],
+      'Z rollover must preserve original visible scientific geometry: '+v.id));
     grid.clientWidth=1640;pvFloatApply(grid,views);
     views.forEach((v,i)=>{
       assert.equal(pvFloatRendered[v.id].x,saved[i].x,'restored wide X: '+v.id);
