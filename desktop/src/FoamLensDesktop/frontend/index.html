@@ -9135,7 +9135,7 @@ function exportSVG(){
 
     const domain=flSvgAxisDomain(panelVis,$('xmin').value,$('xmax').value);
     if(!domain){exportError='No valid original samples or physical X-axis bounds; review source and reset X limits.';return ''}
-    const [xmin,xmax]=domain;
+    let [xmin,xmax]=domain;
 
     const asg=assignments(panelVis),left=panelVis.filter(s=>asg.get(s.id)==='left'),right=panelVis.filter(s=>asg.get(s.id)==='right');
 
@@ -9155,7 +9155,22 @@ function exportSVG(){
     if($('leftYMode').value==='custom'){const v=validCustomRange('leftYMin','leftYMax');if(!v){exportError='Invalid physical left Y-axis bounds. Provide two finite decimal values.';return ''}yrLeft=v}
     if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(!v){exportError='Invalid physical right Y-axis bounds. Provide two finite decimal values.';return ''}yrRight=v}
     if(!yrLeft||!yrRight){exportError='No finite source-backed Y range in the visible curves. Check original data and units.';return ''}
-    const [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
+    let [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
+    // Match the original Canvas/PNG profile playback frame axes exactly.
+    // Locked ranges are a display transform, never a modification of samples.
+    if(currentDataView==='profile'&&animationLockedRanges){
+      const lock=animationLockedRanges;
+      if(!$('xmin').value&&!$('xmax').value){xmin=lock.xmin;xmax=lock.xmax}
+      if($('leftYMode').value!=='custom'){yl0=lock.ymin;yl1=lock.ymax}
+      if(right.length&&$('rightYMode').value!=='custom'&&
+        Number.isFinite(lock.rymin)&&Number.isFinite(lock.rymax)){
+        yr0=lock.rymin;yr1=lock.rymax
+      }
+    }
+    if(![xmin,xmax,yl0,yl1,yr0,yr1].every(Number.isFinite)||
+      !(xmax>xmin)||!(yl1>yl0)||!(yr1>yr0)){
+      exportError='Scientific profile locked axes are invalid; export not generated.';return ''
+    }
     const legendEnabled=$('legend').checked,legendPos=$('legendPos').value,
       legendOutside=legendEnabled&&legendPos==='outside',
       sideLeft=legendEnabled&&legendPos==='outside-left',
@@ -9166,6 +9181,7 @@ function exportSVG(){
     const legend=flSvgLegendPlan(labels,side?sideWidth-24:pw,h,tp.legend,legendOutside);
     if(!legend){exportError='Legend cannot fit without covering or clipping plot: enlarge preset or hide legend.';return ''}
     const T=legend.top,ph=h-T-B;
+    if(pw<=120||ph<=130){exportError='Scientific figure plot area is too small; choose a larger preset.';return ''}
     const X=x=>L+flSvgFraction(x,xmin,xmax)*pw;
     const YL=y=>y0+T+(1-flSvgFraction(y,yl0,yl1))*ph;
     const YR=y=>y0+T+(1-flSvgFraction(y,yr0,yr1))*ph;
@@ -9239,9 +9255,12 @@ function exportSVG(){
     if(legendEnabled){
       // Outside legend reserves its own space below the title; inside legend
       // uses an explicit bounded overlay. None of the original series vanish.
+      const insideLeft=legendPos==='top-left'||legendPos==='bottom-left',
+        insideBottom=legendPos==='bottom-left'||legendPos==='bottom-right';
       const lx=sideLeft?12:sideRight?L+pw+(right.length?88:42)+12:
-        legendOutside?L:L+pw-legend.boxWidth,
-        ly=legendOutside?y0+40:y0+T+8;
+        legendOutside?L:insideLeft?L+8:L+pw-legend.boxWidth-8,
+        ly=legendOutside?y0+40:side?y0+T+8:
+          insideBottom?y0+T+ph-legend.height-8:y0+T+8;
       s+='<rect x="'+lx+'" y="'+ly+'" width="'+legend.boxWidth+
         '" height="'+legend.height+'" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>';
       panelVis.forEach((ser,i)=>{
