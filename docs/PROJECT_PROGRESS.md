@@ -1,3 +1,10 @@
+## 2026-12-12 — Granada: updater seguro integrado y release Windows reunificada
+
+- **[PR #470](https://github.com/michels-lab/FoamLens/pull/470) fusionado**: commit [6ee988f](https://github.com/michels-lab/FoamLens/commit/6ee988f22538ca29d8cb74ade90b68d463b316d7). Verificador oficial de URL/checksum en codigo de produccion rechaza tags beta/RC, cuatro componentes o no canonicos antes de descargar/ejecutar actualizaciones; SHA256, origen HTTPS y consentimiento originales intactos. **12 checks SUCCESS exact-head**, incluidas pruebas nativas C# Windows/Ubuntu, WebView2, QuickCup y Windows instalado Setup/Portable; publica SKIPPED intencionalmente.
+- **[PR #469](https://github.com/michels-lab/FoamLens/pull/469) preparado, no fusionado**: commit de reconciliacion 5b248ed69b8157b8136d18f85c422b5dfe4e4e95 combina el producto de main con la seguridad #470, conserva todos los reportes actuales y limita la diferencia a 10 archivos propios de version/Setup/README/QA. Verificacion previa de la reparacion de identidad Windows: 25 SUCCESS y 2 FALLIDOS nativos Foundation 13/14 snappyHexMesh; nuevo QA del arbol combinado pendiente.
+- **No release**: v1.8.27 sigue publicada. Los defectos de malla (144/132/585 celdas concavas y 24 caras de baja interpolacion) no se dieron por correctos ni se bajaron umbrales. CAD se conserva en PRs #386/#405 y su propietario fue informado.
+- Inspeccion personal fisica/visual de Michel, B14/C14 y DPI es **POST-RELEASE**, nunca gate previo; QA automatizada si sigue obligatoria. 8/15=53% antes y despues.
+
 ## 2026-12-12 — Granada: correccion de origen del instalador y seguridad del actualizador
 
 - [PR #469](https://github.com/michels-lab/FoamLens/pull/469) (DRAFT, SHA 1b96026d): la version Windows 1.8.28 queda vinculada al ensamblado, frontend, Inno Setup y documentos; Inno rechaza una version predeterminada antigua y el HTML sin host muestra version no disponible. Se preservan los tests de iconos, EULA y accesos directos. CI del SHA: **25 SUCCESS**, incluyendo Windows instalado; **2 FAIL** en mallado nativo Foundation 13/14 snappy. No se rebajaron criterios ni se publico una release.
