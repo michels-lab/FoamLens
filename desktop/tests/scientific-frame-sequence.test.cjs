@@ -66,7 +66,7 @@ function makeApi(overrides={}){
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -191,6 +191,26 @@ test('case names cannot put private paths or URL IDs in image sequence receipts'
  for(const text of ['C:\\Users\\private','/home/private','https://cloud/private','a\nb'])
   assert.equal(api.sqPublicLabel(text),null);
  assert.equal(api.sqPublicLabel('QuickCup-B13'),'QuickCup-B13');
+});
+
+test('qualified OpenFOAM physical field names retain exact scientific identity but paths and schemes are rejected',()=>{
+ const api=makeApi();
+ const original='phaseChangeSource:alpha1';
+ // The previous generic scrub treated this as a URI scheme and returned null.
+ assert.equal(api.sqPublicLabel(original),null);
+ assert.equal(api.sqPublicFieldLabel(original),original);
+ assert.equal(api.sqPublicFieldLabel('transportProperties:nu'),'transportProperties:nu');
+ const selection={requestedStart:0,requestedEnd:20,step:1,total:2};
+ const plan=[{key:'primary',caseName:'B14',fieldName:original,component:'value',
+  dimensions:'[0 0 0 0 0 0 0]',identity:{caseId:'B14',region:'metal'}}];
+ const manifest=api.sqArchiveManifest(selection,2,2,{scale:true,time:true,axes:true},plan);
+ assert.equal(manifest.views[0].caseName,'B14');
+ assert.equal(manifest.views[0].fieldName,original,'The original source field cannot silently become null');
+ for(const unsafe of ['C:private','C:\\Users\\private','/home/private','https:token',
+  'file:secret','data:base64','blob:secret','phaseChangeSource:../private',
+  'phaseChangeSource:alpha1\nprivate','phaseChangeSource:alpha1/other'])
+   assert.equal(api.sqPublicFieldLabel(unsafe),null,'Unsafe URI/path: '+unsafe);
+ assert.equal(api.sqPublicLabel(original),null,'Case and generic labels remain strict');
 });
 
 test('live English/Spanish changes cannot remove the scientific DPI selector or its options',()=>{
