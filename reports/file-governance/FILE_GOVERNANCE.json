@@ -24,11 +24,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "be3049543e5ce47dd4895d4e6da9ebc7b7ef939e9ff9eafb5cd63796e10dad3d",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "7dbd37e30225863d2d421afb3a195ba7d7587db914ef40552b146abcdf18009b",
+  "evidence_fingerprint": "97ad5a8ffdd61772a57edea5c1908ec4bb7fc9493fb70bb5fc0e6a6c84db0542",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1344,7 +1345,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3dc3c32d30ed51e7f4b096bb9bb8ba3d25eb2bc6"
+      "blob": "2424988041e92f9b2bdafb96126a3b27710d5599"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -2093,7 +2094,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "80fd0c4226b5706beaf9921378aa1c0c70b9398f"
+      "blob": "7c909dd212ea4ca09f0427723325150c13919c65"
     },
     {
       "path": "desktop/tests/scientific-import-index.test.cjs",
@@ -4344,6 +4345,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "1645799a5e4b54b5",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
