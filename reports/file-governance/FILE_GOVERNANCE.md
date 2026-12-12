@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 616; classified: 612; readable documents: 173; above read cap: 1; findings: 3.
+Tracked: 619; classified: 615; readable documents: 173; above read cap: 1; findings: 3.
 
 ## File roles
 
@@ -20,16 +20,16 @@ Tracked: 616; classified: 612; readable documents: 173; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 166 |
-| test | 160 |
+| source | 167 |
+| test | 161 |
 | text_metadata | 1 |
 | unknown | 2 |
 | web_ui | 2 |
-| workflow | 70 |
+| workflow | 71 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 6 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/scientific-video-source-annotations.yml, .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs, desktop/tests/field-view.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID b2530d5f93f60fb1)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 4 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/scientific-time-png-sequence.yml, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 8cb84e4f3cb0a73f)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
