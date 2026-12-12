@@ -22,7 +22,10 @@ function sqBatchDownloadName(prefix,part,selection,width,height,sessionSha256){
    selection.requestedEnd<selection.requestedStart||
    !/^[a-f0-9]{64}$/.test(sessionSha256||''))
   throw Error('Scientific PNG batch filename lacks exact original source identity');
- const name=prefix+'_'+selection.requestedStart+'-'+selection.requestedEnd+
+ // Windows/browser download file names must remain below common 255-character
+ // file-name limits. Full case/field source identity stays in the verified ZIP.
+ const stem=prefix.slice(0,90).replace(/[._-]+$/,'')||'FoamLens';
+ const name=stem+'_'+selection.requestedStart+'-'+selection.requestedEnd+
   's_'+width+'x'+height+'_session_'+sessionSha256.slice(0,20)+
   '_part_'+String(part).padStart(5,'0')+'_of_'+selection.total+'_frames.zip';
  return name.replace(/[^a-z0-9._-]+/gi,'_')
@@ -632,8 +635,12 @@ async function sqExportFrames(options={}){
    batched=sequenceMode==='batches';
   const sequenceSha256=batched?await sqHash(JSON.stringify(template),digest):null;guard();
   const primary=plan.find(s=>s.key==='primary'),
-   prefix=((sqPublicLabel(primary?.caseName)||'FoamLens')+'_'+
-    (sqPublicFieldLabel(primary?.fieldName)||'field')).replace(/[^a-z0-9._-]+/gi,'_');
+   originalStem=((sqPublicLabel(primary?.caseName)||'FoamLens')+'_'+
+    (sqPublicFieldLabel(primary?.fieldName)||'field')).replace(/[^a-z0-9._-]+/gi,'_'),
+   prefix=originalStem.length<=90?originalStem:
+    originalStem.slice(0,66).replace(/[._-]+$/,'')+'_'+
+     (await sqHash(originalStem,digest)).slice(0,20);
+  guard();
   let manifest={...template,frames:[]},entries=[],encodedBytes=0,
    firstFrameIndex=0,partNumber=1,previousPartSha256=null,
    projectedBytes=sqBatchBaseCost(template);
