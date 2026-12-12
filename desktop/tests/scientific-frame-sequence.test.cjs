@@ -82,7 +82,7 @@ async function specimen(){
  const api=makeApi();
  const times=[0,20],pngs=times.map(()=>png()),selected={start:0,end:1,step:1,total:2,requestedStart:0,requestedEnd:20};
  const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'[0 0 0 1 0 0 0]',
-  identity:{caseId:1,region:'metal',association:'volume'}}];
+  identity:{caseId:'B13',region:'metal',association:'volume'}}];
  const manifest=api.sqArchiveManifest(selected,2,2,{scale:true,time:true,axes:false},views),entries=[];
  for(let i=0;i<times.length;i++){
   const data=pngs[i],file=api.sqFile(i);
@@ -852,7 +852,9 @@ test('original OpenFOAM region metadata preserves measured vs hidden vs geometry
   m=>{m.frames[0].source.regions.push({...m.frames[0].source.regions[0]})},
   m=>{m.frames[0].source.regions=[]},
   m=>{m.frames[0].source.regions[0].region='another'},
-  m=>{m.frames[0].source.caseId='/private/owner'}
+  m=>{m.frames[0].source.caseId='/private/owner'},
+  m=>{m.frames[0].source.caseId='C14'},
+  m=>{m.frames[0].views[0].identity.caseId='C14';m.views[0].identity.caseId='C14'}
  ]){
   const altered=structuredClone(manifest);mutate(altered);
   assert.throws(()=>api.sqValidateManifest(altered),/source|region|provenance|PNG evidence/i)
