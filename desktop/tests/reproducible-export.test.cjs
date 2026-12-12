@@ -461,6 +461,16 @@ test('strict decimal source values and user annotations preserve measured zero a
   assert.strictEqual(api.flSvgNumber(0),0);
   assert.strictEqual(api.flSvgNumber('  -2.5e2 '),-250);
 });
+test('foamLog evolution axes accept only genuine nonnegative safe integer sub-iterations',()=>{
+  const log={derivedKind:'log_evolution',t:[-1,0,1.5,2,Number.MAX_SAFE_INTEGER+1],y:[1,2,3,4,5]};
+  assert.deepStrictEqual(api.flSvgSourceDomain([log]),{min:0,max:2,count:2});
+  const q=api.flSvgGeometry(log,x=>x,y=>y,v=>v);
+  assert.strictEqual(q.valid,2);
+  assert.strictEqual(q.missing,3);
+  assert.strictEqual(q.path,'M0.000 2.000 M2.000 4.000');
+  const normal={...log,derivedKind:'',t:[-.5,0,1.5,2,4]};
+  assert.strictEqual(api.flSvgSourceDomain([normal]).count,5,'Normal physical-time series may use exact fractional values');
+});
 test('physical axes withstand IEEE extreme finite values without inventing NaN coordinates',()=>{
   const frac=api.flSvgFraction(0,-1e308,1e308);
   assert(Number.isFinite(frac)&&Math.abs(frac-.5)<1e-12);
