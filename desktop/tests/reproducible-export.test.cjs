@@ -60,7 +60,7 @@ test('JSON payload records case region field units and dimensions',()=>{
     'dimensions,',
     'unit,',
     'provenance:rxProvenance(s)',
-    'statistics:rxStats(points)'
+    'statistics,'
   ]) assert(js.includes(token),'Missing payload token '+token);
 });
 
@@ -292,6 +292,11 @@ test('rendered list updates export selection without an unrelated metadata click
   assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
 });
 
+test('source statistics are calculated from a single exact scan of original finite samples',()=>{
+  assert(js.includes('const {rows,coverage,omittedSourceRanges,statistics}=rxSourceRows(s,dtype,profileTime,logPhysicalTime)'));
+  const start=js.indexOf('function rxPayload(s){'),end=js.indexOf('function rxCsv(payload){',start);
+  assert(!js.slice(start,end).includes('const points=rxFinitePoints(s)'),'no N-point intermediary duplicate');
+});
 test('single-pass original export matches the independent reference for all scientific axis families',()=>{
   const sources=[
     {datasetType:'timeseries',t:[0,null,1,2,3],y:[0,1,2,NaN]},
