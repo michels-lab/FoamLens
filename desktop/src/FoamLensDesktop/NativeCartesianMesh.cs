@@ -217,7 +217,37 @@ internal static class NativeCartesianMesh
         {bool denied=false;try{RequireTools(invalid,"blockMesh");}catch(NotSupportedException){denied=true;}if(!denied)throw new InvalidOperationException("Invalid preflight accepted.");}
         bool splitDenied=false;try{RequireTools(probe,"blockMesh",true);}catch(NotSupportedException){splitDenied=true;}if(!splitDenied)throw new InvalidOperationException("Missing splitMeshRegions accepted.");
         var hashDir=Path.Combine(Path.GetTempPath(),"foamlens-input-test-"+Guid.NewGuid().ToString("N"));
-        try{Directory.CreateDirectory(hashDir);File.WriteAllText(Path.Combine(hashDir,"source.msh"),"abc");var h=HashStagingInputs(hashDir,CancellationToken.None).GetAwaiter().GetResult();if(h.Length!=1||h[0].Path!="source.msh"||h[0].Bytes!=3||h[0].Sha256!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")throw new InvalidOperationException("Staging SHA256 mismatch.");}finally{Directory.Delete(hashDir,true);}
+        try
+        {
+            Directory.CreateDirectory(hashDir);
+            string file=Path.Combine(hashDir,"source.msh");
+            File.WriteAllText(file,"abc");
+            var h=HashStagingInputs(hashDir,CancellationToken.None).GetAwaiter().GetResult();
+            if(h.Length!=1||h[0].Path!="source.msh"||h[0].Bytes!=3||
+               h[0].Sha256!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+                throw new InvalidOperationException("Staging SHA256 mismatch.");
+            VerifyStagingInputsUnmodifiedAsync(hashDir,h,CancellationToken.None).GetAwaiter().GetResult();
+            File.WriteAllText(file,"abd"); // identical length, different scientific source
+            bool rejected=false;
+            try{VerifyStagingInputsUnmodifiedAsync(hashDir,h,CancellationToken.None).GetAwaiter().GetResult();}
+            catch(InvalidOperationException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Changed original native source silently accepted.");
+            File.WriteAllText(file,"abc");
+            File.WriteAllText(Path.Combine(hashDir,"new-polyMesh-output"),"native output");
+            VerifyStagingInputsUnmodifiedAsync(hashDir,h,CancellationToken.None).GetAwaiter().GetResult();
+            foreach(var unsafeReceipt in new[]{
+                new[]{h[0] with {Path="../source.msh"}},
+                new[]{h[0],h[0]},
+                new[]{h[0] with {Bytes=4}}
+            })
+            {
+                bool denied=false;
+                try{VerifyStagingInputsUnmodifiedAsync(hashDir,unsafeReceipt,CancellationToken.None).GetAwaiter().GetResult();}
+                catch(InvalidOperationException){denied=true;}
+                if(!denied)throw new InvalidOperationException("Unsafe original source provenance accepted.");
+            }
+        }
+        finally{if(Directory.Exists(hashDir))Directory.Delete(hashDir,true);}
         var installed=new[]{new WslDistribution("Ubuntu 24.04",true),new WslDistribution("Ubuntu-26.04",false)};
         if(ResolveDistribution(null,installed)!="Ubuntu 24.04"||ResolveDistribution("Ubuntu-26.04",installed)!="Ubuntu-26.04")throw new InvalidOperationException("WSL selection failed.");
         if(!WslArgs("Ubuntu 24.04","wslpath","-a","a b").SequenceEqual(new[]{"--distribution","Ubuntu 24.04","--exec","wslpath","-a","a b"}))throw new InvalidOperationException("WSL argument boundary failed.");
@@ -992,6 +1022,33 @@ internal static class NativeCartesianMesh
         }
         return entries.ToArray();
     }
+    // Native tools operate in an isolated case, but generated proof must still
+    // belong to the exact original inputs. Rehash only the initial inputs
+    // after Foundation finishes; do NOT hash the new potentially huge mesh
+    // or confuse native output files with source inputs.
+    internal static async Task VerifyStagingInputsUnmodifiedAsync(string dir,IReadOnlyList<StagedInput> original,CancellationToken token)
+    {
+        if(original.Count==0)throw new InvalidOperationException("No frozen native input receipt.");
+        var seen=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var expected in original)
+        {
+            token.ThrowIfCancellationRequested();
+            string relative=expected.Path;
+            if(string.IsNullOrEmpty(relative)||relative.StartsWith('/')||relative.Contains('\\')||
+               relative.Split('/').Any(x=>x.Length==0||x is "." or "..")||
+               !seen.Add(relative))
+                throw new InvalidOperationException("Ambiguous or unsafe native input receipt.");
+            string path=Path.Combine(dir,relative.Replace('/',Path.DirectorySeparatorChar));
+            var info=new FileInfo(path);
+            if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length!=expected.Bytes)
+                throw new InvalidOperationException("Original native staging input missing, linked, or modified: "+relative);
+            using var stream=File.OpenRead(path);
+            string actual=Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream,token)).ToLowerInvariant();
+            if(actual!=expected.Sha256)
+                throw new InvalidOperationException("Original native staging input changed during OpenFOAM execution: "+relative);
+        }
+    }
+
     internal static async Task<object> ProbeAsync(string version, CancellationToken token,string? requestedDistribution=null)
     {
         if(version is not ("13" or "14"))throw new ArgumentException("Select Foundation OpenFOAM 13 or 14.");
@@ -1053,6 +1110,7 @@ internal static class NativeCartesianMesh
             var linux=translated.Stdout.Trim();
             if(translated.ExitCode!=0 || !linux.StartsWith("/") || linux.Contains('\n') || linux.Contains('\r'))throw new NotSupportedException("WSL path mapping failed.");
             var run=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"/bin/bash","-lc",Script,"foamlens-blockmesh",linux,version,utility,split?"split":"single"),TimeSpan.FromSeconds(split?2600:snappy?1040:520),token);
+            await VerifyStagingInputsUnmodifiedAsync(dir,stagingInputs,token);
             string Clean(string s)=>s.Replace(linux,"<temporary case>",StringComparison.Ordinal).Replace(dir,"<temporary case>",StringComparison.OrdinalIgnoreCase);
             async Task<string?> Small(string file,int limit)
             {
