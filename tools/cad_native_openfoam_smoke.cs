@@ -293,6 +293,15 @@ using var stream=new MemoryStream();using(var bw=new BinaryWriter(stream,Encodin
         catch(ArgumentException e) when(e.Message.Contains("inside or on closed CAD cuboid",StringComparison.Ordinal)){blocked=true;}
         if(!blocked)throw new InvalidOperationException("Native accepted physical retained point inside/on staged closed STL.");
     }
+    foreach(var onGrid in new[]{new[]{.125,.11,.11},new[]{.11,.5,.11},new[]{.11,.11,.75}})
+    {
+        bool blocked=false;
+        try{NativeCartesianMesh.BuildSnappy(Request(onGrid),512);}
+        catch(ArgumentException e) when(e.Message.Contains("known Cartesian mesh face planes",StringComparison.Ordinal)){blocked=true;}
+        if(!blocked)throw new InvalidOperationException("Native accepted a retained point on a provable Cartesian cell-face plane.");
+    }
+    if(NativeCartesianMesh.RetainedPointGridPlanes(JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>()}),new[]{.11,.11,.11}).Length!=0)
+        throw new InvalidOperationException("Native falsely rejected an interior retained fluid point.");
     var good=NativeCartesianMesh.BuildSnappy(Request(new[]{.11,.11,.11}),512);
     if(good.Surfaces.Count!=1||!good.Dictionary.Contains("insidePoint (0.11 0.11 0.11);"))
         throw new InvalidOperationException("Native rejected valid exterior retained fluid point.");
