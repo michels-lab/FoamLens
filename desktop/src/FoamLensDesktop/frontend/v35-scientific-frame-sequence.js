@@ -241,17 +241,29 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
 async function sqVerifySelectedParts(files,progress=()=>{},
  digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes)){
  if(!Array.isArray(files)||!files.length||typeof progress!=='function'||typeof digest!=='function')
-  throw Error('Select all scientific sequence ZIP parts for local verification');
+  throw Error('Select one scientific PNG ZIP or all matching sequence ZIP parts for local verification');
  const receipts=[];
  for(let i=0;i<files.length;i++){
   const file=files[i];
   if(!Number.isSafeInteger(file?.size)||file.size<22||file.size>sqBudget()||
      typeof file.arrayBuffer!=='function')
-   throw Error('Scientific ZIP part exceeds the safe local input budget or is invalid');
+   throw Error('Scientific ZIP exceeds the safe local input budget or is invalid');
   const bytes=new Uint8Array(await file.arrayBuffer());
   if(bytes.byteLength!==file.size)throw Error('Selected ZIP changed while being read');
   const audit=await sqAuditArchive(bytes,digest);
-  if(!audit.batch)throw Error('Selected ZIP is not a verified scientific sequence part');
+  if(!audit.batch){
+   // The default single-ZIP export is atomic and has no batch descriptor.
+   // Its complete PNG/manifest/CRC/SHA/decode verification is just as useful
+   // after downloading as the chained verifier for long time ranges.
+   if(files.length!==1)
+    throw Error('Standalone scientific PNG ZIP must be selected alone; for batches select all matching ZIP parts');
+   progress(1,1);
+   return {mode:'single',complete:true,verifiedFrames:audit.frameCount,
+    expectedFrames:audit.frameCount,verifiedParts:1,
+    originalStart:audit.originalStart,originalEnd:audit.originalEnd,
+    integrity:'local ZIP CRC + manifest/PNG SHA-256 + decoded original PNG pixels',
+    simulationValidated:false}
+  }
   receipts.push({...audit.batch,frameCount:audit.frameCount,
    firstCatalogIndex:audit.firstCatalogIndex,lastCatalogIndex:audit.lastCatalogIndex,
    firstPhysicalTime:audit.originalStart,lastPhysicalTime:audit.originalEnd,
@@ -498,9 +510,9 @@ function sqInstall(){
  modeLabel.appendChild(mode);print.insertAdjacentElement('afterend',modeLabel);
  const verify=document.createElement('button');verify.id='fvSequenceVerify';
  verify.type='button';verify.className='btn soft';
- verify.setAttribute('data-fl-en','Verify downloaded PNG ZIP parts');
- verify.setAttribute('data-fl-es','Verificar partes ZIP PNG descargadas');
- verify.textContent=vaUi('Verify downloaded PNG ZIP parts','Verificar partes ZIP PNG descargadas');
+ verify.setAttribute('data-fl-en','Verify downloaded scientific PNG ZIP / parts');
+ verify.setAttribute('data-fl-es','Verificar ZIP científico PNG / partes descargadas');
+ verify.textContent=vaUi('Verify downloaded scientific PNG ZIP / parts','Verificar ZIP científico PNG / partes descargadas');
  const picker=document.createElement('input');picker.type='file';picker.hidden=true;
  picker.multiple=true;picker.accept='.zip,application/zip';picker.id='fvSequenceVerifyInput';
  modeLabel.insertAdjacentElement('afterend',verify);
@@ -515,17 +527,20 @@ function sqInstall(){
   sqAuditInProgress=true;verify.disabled=true;button.disabled=true;
   try{
    const report=await sqVerifySelectedParts(selected,(current,total)=>
-    vaSetStatus(vaUi('Checking original ZIP parts','Verificando partes ZIP originales')+
+    vaSetStatus(vaUi('Checking original PNG ZIP','Verificando ZIP PNG original')+
      ' · '+current+'/'+total));
    vaSetStatus(vaUi('Complete verified scientific PNG sequence','Secuencia científica PNG completa y verificada')+
     ' · '+report.verifiedFrames+' '+vaUi('original frames','fotogramas originales')+
-    ' · '+report.verifiedParts+' ZIP · SHA-256 / CRC / PNG')
+    ' · '+(report.mode==='single'?
+      vaUi('single verified ZIP','ZIP único verificado'):
+      report.verifiedParts+' '+vaUi('verified ZIP parts','partes ZIP verificadas'))+
+    ' · SHA-256 / CRC / PNG')
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}
   finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false}
  });
  const hint=document.createElement('div');hint.className='smallnote';
- const hintEn='One real PNG per selected physical time. Single ZIP is all-or-nothing. Large ranges: choose verified ZIP parts; each is independently audited and SHA-256 linked. A cancelled run may leave COMPLETE individual parts but an INCOMPLETE full sequence until the final part.';
- const hintEs='Un PNG real por tiempo físico. ZIP único: todo o nada. Intervalos extensos: elige partes ZIP verificadas y encadenadas con SHA-256. Al cancelar pueden quedar partes íntegras, pero la secuencia es INCOMPLETA hasta la última parte.';
+ const hintEn='One real PNG per selected physical time. Downloaded single ZIPs can be re-verified individually; long sequences require selecting ALL matching SHA-256-linked ZIP parts. A cancelled run may leave complete individual parts but an INCOMPLETE overall sequence.';
+ const hintEs='Un PNG real por tiempo físico. Puedes volver a verificar cada ZIP único descargado; para secuencias extensas selecciona TODAS las partes ZIP encadenadas por SHA-256. Al cancelar pueden quedar partes íntegras, pero la secuencia total estará INCOMPLETA.';
  hint.setAttribute('data-fl-en',hintEn);hint.setAttribute('data-fl-es',hintEs);
  hint.textContent=vaUi(hintEn,hintEs);
  button.parentElement?.insertAdjacentElement('afterend',hint);

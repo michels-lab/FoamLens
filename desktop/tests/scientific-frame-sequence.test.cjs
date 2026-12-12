@@ -383,7 +383,11 @@ test('live English/Spanish changes cannot remove the scientific DPI selector or 
   button=walk(root,'fvVideoFrames');
  assert(select);assert(button);assert.equal(select.children.length,3);
  assert(mode);assert.equal(mode.children.length,2);
- assert(walk(root,'fvSequenceVerify'),'Original downloaded-part verifier must be visible');
+ const verifier=walk(root,'fvSequenceVerify');
+ assert(verifier,'Downloaded scientific PNG verifier must be visible');
+ assert.match(verifier.textContent,/ZIP/);
+ assert.match(verifier.attributes['data-fl-en'],/ZIP \/ parts/);
+ assert.match(verifier.attributes['data-fl-es'],/ZIP científico PNG/);
  const picker=walk(root,'fvSequenceVerifyInput');
  assert(picker&&picker.multiple===true&&picker.type==='file');
  translation='data-fl-es';translated(root);
@@ -546,6 +550,46 @@ test('rehashed ZIP part with changed source field or annotation cannot impersona
   await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
    /batch source\/annotation session SHA-256 mismatch|batch metadata|original frame time|PNG evidence/i)
  }
+});
+test('user can verify the default single downloaded scientific PNG ZIP without a batch descriptor',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const packaged=await api.sqAssembleArchive(entries,manifest,digest);
+ const progress=[];
+ const receipt=await api.sqVerifySelectedParts([
+  new Blob([packaged.zip],{type:'application/zip'})
+ ],(current,total)=>progress.push([current,total]),digest);
+ assert.equal(receipt.mode,'single');
+ assert.equal(receipt.complete,true);
+ assert.equal(receipt.verifiedFrames,2);
+ assert.equal(receipt.expectedFrames,2);
+ assert.equal(receipt.verifiedParts,1);
+ assert.equal(receipt.originalStart,0);
+ assert.equal(receipt.originalEnd,20);
+ assert.equal(receipt.simulationValidated,false,'A rendered screenshot never validates CFD');
+ assert.match(receipt.integrity,/CRC.*SHA-256.*decoded/i);
+ assert.deepEqual(progress,[[1,1]],'Each downloaded ZIP is verified exactly once');
+});
+test('single ZIP and batch ZIP receipts are exclusive and bad downloaded originals fail closed',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const packaged=await api.sqAssembleArchive(entries,manifest,digest);
+ const single=new Blob([packaged.zip],{type:'application/zip'});
+ await assert.rejects(()=>api.sqVerifySelectedParts([single,single],()=>{},digest),
+  /Standalone scientific PNG ZIP must be selected alone/);
+ const damaged=new Uint8Array(packaged.zip);
+ damaged[50]^=0x20;
+ await assert.rejects(()=>api.sqVerifySelectedParts([
+  new Blob([damaged],{type:'application/zip'})],()=>{},digest),
+  /CRC|SHA-256|ZIP|PNG/i);
+ const parts=await sequenceFailureTrial('batches');
+ assert(parts.downloads.length>1);
+ const capped=makeApi({meBundleBudgetBytes:20000});
+ const batch=new Blob([parts.downloads[0].data],{type:'application/zip'});
+ await assert.rejects(()=>capped.sqVerifySelectedParts([batch,single],()=>{},digest),
+  /Standalone scientific PNG ZIP must be selected alone/);
+ await assert.rejects(()=>capped.sqVerifySelectedParts([single,batch],()=>{},digest),
+  /Standalone scientific PNG ZIP must be selected alone/);
+ await assert.rejects(()=>capped.sqVerifySelectedParts([batch],()=>{},digest),
+  /incomplete|missing/i,'An incomplete batch must not masquerade as a standalone ZIP');
 });
 test('user can re-open all downloaded original ZIP parts and prove physical-time completeness',async()=>{
  const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
