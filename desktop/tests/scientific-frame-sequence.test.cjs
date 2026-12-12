@@ -6,6 +6,7 @@ const directory=path.join(__dirname,'../src/FoamLensDesktop/frontend');
 const source=fs.readFileSync(path.join(directory,'v35-scientific-frame-sequence.js'),'utf8');
 const photo=fs.readFileSync(path.join(directory,'v16-multipanel-export.js'),'utf8');
 const video=fs.readFileSync(path.join(directory,'v14-animation-export.js'),'utf8');
+const originalShell=fs.readFileSync(path.join(directory,'index.html'),'utf8');
 assert.doesNotThrow(()=>new Function(source));
 const slice=(s,a,b)=>{const from=s.indexOf(a);assert(from>=0,a);const end=s.indexOf(b,from);assert(end>from,b);return s.slice(from,end)};
 const pngFns=new Function(slice(photo,'const mePngCrcTable=','async function meScientificArchiveEntries')+
@@ -16,6 +17,10 @@ const verifyPng=new Function('mePngChunk','mePngCrcUpdate',
 const readZip=new Function('meBundleBudgetBytes','mePngCrcUpdate',
  slice(photo,'function meZipStoredEntries(','async function meDecodePngBlob(')+
  ';return meZipStoredEntries')(128*1024*1024,pngFns.mePngCrcUpdate);
+const originalDimUnit=new Function(
+ slice(originalShell,'function pmParseDimensions(','function pmDimensionsString(')+
+ slice(originalShell,'function pmUnitFromDimensions(','function pmFieldDimensionInfo(')+
+ ';return pmUnitFromDimensions')();
 const digest=bytes=>webcrypto.subtle.digest('SHA-256',bytes);
 const densityApi=new Function(slice(photo,'function mePrintDensity(','function mePrintDensityMarkup(')+
  ';return {mePrintDensity,meApplyPrintDensity,meVerifyPrintDensity,mePrintDensityLabel}')();
@@ -65,27 +70,28 @@ function makeApi(overrides={}){
   mePrintDensity:densityApi.mePrintDensity,
   meVerifyPrintDensity:densityApi.meVerifyPrintDensity,
   mePrintDensityLabel:densityApi.mePrintDensityLabel,
+  pmUnitFromDimensions:originalDimUnit,
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,
   vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote,sqBatchDownloadName,sqArchiveRegionChoices}')(
   ...Object.values(deps))
 }
 async function specimen(){
  const api=makeApi();
  const times=[0,20],pngs=times.map(()=>png()),selected={start:0,end:1,step:1,total:2,requestedStart:0,requestedEnd:20};
- const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'K',
-  identity:{caseId:1,region:'metal',association:'volume'}}];
+ const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'[0 0 0 1 0 0 0]',
+  identity:{caseId:'B13',region:'metal',association:'volume'}}];
  const manifest=api.sqArchiveManifest(selected,2,2,{scale:true,time:true,axes:false},views),entries=[];
  for(let i=0;i<times.length;i++){
   const data=pngs[i],file=api.sqFile(i);
   entries.push({name:file,data});
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
-   source:{physicalTime:times[i],caseId:'B13',regions:[]},
+   source:{physicalTime:times[i],caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:'T',sourceTime:times[i],dimensions:'[0 0 0 1 0 0 0]',opacity:1}]},
    views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
-     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],targetTime:times[i]},
+     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],sourceTimes:[times[i]],targetTime:times[i],delta:0,independent:false},
      paintedLegends:[],physicalAxes:false}]})
  }
  return {api,entries,manifest}
@@ -156,7 +162,7 @@ test('multi-view A/B physical-time support remains independent and verified per 
  for(const frame of manifest.frames){
   frame.views.push({...structuredClone(independent),sourceTime:10,renderedTime:10,
    timeSupport:{basis:'native',sourceTime:10,renderedTime:10,targetTime:10,
-    sourceTimes:[10],independent:true},
+    sourceTimes:[10],delta:0,independent:true},
    paintedLegends:[],physicalAxes:false});
  }
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
@@ -466,8 +472,8 @@ async function sequenceFailureTrial(mode){
    return descriptors()
   },
   meSources:()=>actualSources,meFreezeFigureSources:()=>()=>{},
-  vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[]}),
-  vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,targetTime:t}],
+  vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:mode==='qualified'?'phaseChangeSource:alpha1':'T',sourceTime:time,dimensions:null,opacity:1}]}),
+  vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,sourceTimes:[t],targetTime:t,delta:0,independent:false}],
   vaDrawComposite:async(out,w,h)=>{out.width=w;out.height=h;return[{key:'primary',legends:[],physicalAxes:false}]},
   meEncodeFigurePng:async()=>{
    encoded++;
@@ -529,6 +535,8 @@ test('large physical-time selection exports independently audited, SHA-linked or
  for(let i=0;i<r.downloads.length;i++){
   const download=r.downloads[i];
   assert(!names.has(download.name),'No batch may overwrite a previously delivered part');
+  assert.match(download.name, /^B13_T_0-220s_2x2_session_[0-9a-f]{20}_part_\d{5}_of_12_frames\.zip$/i,
+   'Filename must carry real physical bounds, resolution and immutable original session hash');
   names.add(download.name);
   assert(download.data.byteLength<=20000,'Every part fits its independent bounded memory budget');
   const audit=await api.sqAuditArchive(download.data,digest);
@@ -707,4 +715,366 @@ test('physical-time UI is bilingual, shared with the actual video session and ca
   "select.id='fvSequenceDpi'",'mePrintDensityLabel(','meVerifyPrintDensity('
  ])assert(source.includes(token),token);
  assert(source.includes("if(options?.download!==false)"));
+});
+
+test('reconstructed ZIP cannot hide wrong physical-time basis, target, delta or interpolation',async()=>{
+ const {api,manifest}=await specimen();
+ for(const mutation of [
+  m=>{m.frames[0].views[0].timeSupport.delta=20},
+  m=>{m.frames[1].views[0].timeSupport.sourceTimes=[0]},
+  m=>{m.frames[1].views[0].timeSupport.independent=true},
+  m=>{m.frames[1].views[0].timeSupport.basis='nearest'},
+  m=>{m.frames[1].views[0].timeSupport.targetTime=0},
+  m=>{m.frames[1].views[0].timeSupport.sourceTimes=[10,20]},
+  m=>{m.frames[0].views[0].timeSupport.basis='interpolated';m.frames[0].views[0].timeSupport.sourceTime=null;m.frames[0].views[0].sourceTime=null;m.frames[0].views[0].timeSupport.sourceTimes=[-10,10];m.frames[0].views[0].timeSupport.weight=.8}
+ ]){
+  const changed=structuredClone(manifest);mutation(changed);
+  assert.throws(()=>api.sqValidateManifest(changed),/original frame time|support|PNG evidence/i)
+ }
+ const add=(m,support,key='view2')=>{
+  const view={key,caseName:'C14',fieldName:'U',component:'magnitude',dimensions:'m/s',
+   identity:{caseId:'C14',region:'metal',association:'volume'}};
+  m.views.push(view);
+  m.frames.forEach(f=>f.views.push({...structuredClone(view),
+   renderedTime:support.renderedTime,sourceTime:support.sourceTime,
+   timeSupport:structuredClone(support),paintedLegends:[],physicalAxes:false}))
+ };
+ for(const support of [
+  {basis:'nearest',sourceTime:19,renderedTime:19,sourceTimes:[19],targetTime:20,delta:-1,independent:true},
+  {basis:'tolerance-match',sourceTime:20.000000001,renderedTime:20.000000001,sourceTimes:[20.000000001],targetTime:20,delta:20.000000001-20,independent:true},
+  {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:true}
+ ]){
+  const m=structuredClone(manifest);add(m,support);
+  assert.doesNotThrow(()=>api.sqValidateManifest(m),'Supported native comparison basis must remain valid');
+  const wrong=structuredClone(m);wrong.frames[0].views[1].timeSupport.delta=42;
+  assert.throws(()=>api.sqValidateManifest(wrong),/original frame time|support|PNG evidence/i)
+ }
+});
+test('scientific legend receipts must match real units, range, source time and physical interpolation basis',async()=>{
+ const {api,manifest}=await specimen();
+ const legend={region:'metal',field:'T',component:'value',unit:'K',
+  sourceTime:0,min:0,max:1,palette:'viridis'};
+ manifest.frames[0].views[0].paintedLegends=[legend];
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const velocity=structuredClone(manifest);
+ velocity.frames=velocity.frames.slice(0,1);
+ velocity.timeSelection.expectedFrames=1;
+ velocity.timeSelection.requestedEnd=0;
+ velocity.frames[0].views[0].paintedLegends[0].unit='m/s';
+ velocity.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]';
+ velocity.frames[0].views[0].dimensions='[0 1 -1 0 0 0 0]';
+ velocity.views[0].dimensions='[0 1 -1 0 0 0 0]';
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate scientific velocity units contain a slash');
+ velocity.frames[0].views[0].paintedLegends[0].unit='W/(m·K)';
+ velocity.frames[0].source.regions[0].dimensions='[1 1 -3 -1 0 0 0]';
+ velocity.frames[0].views[0].dimensions='[1 1 -3 -1 0 0 0]';
+ velocity.views[0].dimensions='[1 1 -3 -1 0 0 0]';
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate heat-flux units must remain literal');
+ velocity.frames[0].source.regions[0].dimensions=null;
+ velocity.frames[0].views[0].dimensions='';
+ velocity.views[0].dimensions='';
+ velocity.frames[0].views[0].paintedLegends[0].unit=null;
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Unknown source dimensions may preserve an explicitly unknown unit');
+ const mismatched=structuredClone(manifest);
+ mismatched.frames[0].views[0].paintedLegends[0].unit='m/s';
+ assert.throws(()=>api.sqValidateManifest(mismatched),/original frame|source order|PNG evidence/i,
+  'A temperature scale cannot be relabeled as velocity in a rehashed ZIP');
+ const falselyDimensionless=structuredClone(manifest);
+ falselyDimensionless.frames[0].views[0].paintedLegends[0].unit='dimensionless';
+ assert.throws(()=>api.sqValidateManifest(falselyDimensionless),/original frame|source order|PNG evidence/i);
+ const qualified=structuredClone(manifest);
+ qualified.views[0].fieldName='phaseChangeSource:alpha1';
+ qualified.views[0].dimensions='[0 0 0 0 0 0 0]';
+ for(const frame of qualified.frames){
+  frame.views[0].fieldName='phaseChangeSource:alpha1';
+  frame.source.regions[0].field='phaseChangeSource:alpha1';
+  frame.source.regions[0].dimensions='[0 0 0 0 0 0 0]';
+  frame.views[0].dimensions='[0 0 0 0 0 0 0]';
+ }
+ qualified.frames[0].views[0].paintedLegends[0].field='phaseChangeSource:alpha1';
+ qualified.frames[0].views[0].paintedLegends[0].unit='dimensionless';
+ assert.doesNotThrow(()=>api.sqValidateManifest(qualified),'Exact qualified OpenFOAM field name must survive all archive provenance levels');
+ for(const change of [
+  m=>{m.frames[0].views[0].paintedLegends[0].field='U'},
+  m=>{m.frames[0].views[0].paintedLegends[0].region='mold'},
+  m=>{m.frames[0].views[0].paintedLegends[0].sourceTime=20},
+  m=>{m.frames[0].source.regions[0].field='U'},
+  m=>{m.frames[0].views[0].fieldName='Ux';m.views[0].fieldName='Ux'}
+ ]){
+  const corrupted=structuredClone(manifest);change(corrupted);
+  assert.throws(()=>api.sqValidateManifest(corrupted),/original frame|source|PNG evidence/i)
+ }
+ for(const mutate of [
+  v=>{v.min=2;v.max=1},v=>{v.min=NaN},v=>{v.max=Infinity},
+  v=>{v.sourceTime=null},v=>{v.field='/home/owner/private/T'},
+  v=>{v.region='C:\\private'},v=>{v.palette='javascript:alert(1)'},
+  v=>{v.unit='m\ns'},v=>{v.unit='/home/private'},v=>{v.unit='C:\\Users\\private'},v=>{v.unit=12},v=>{v.timeBasis='interpolated';v.renderedTime=0;v.sourceTime=null},
+  v=>{v.timeBasis='tolerance-match';v.targetTime=0;v.delta=10}
+ ]){
+  const m=structuredClone(manifest),v=m.frames[0].views[0].paintedLegends[0];
+  mutate(v);assert.throws(()=>api.sqValidateManifest(m),/legend|scale|source order|PNG evidence/i)
+ }
+});
+test('CRC, manifest and PNG SHA-256 rehash cannot launder wrong time support or scientific scale',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const archived=await api.sqAssembleArchive(entries,manifest,digest);
+ for(const mutate of [
+  m=>{m.frames[1].views[0].timeSupport.delta=99},
+  m=>{m.frames[0].views[0].paintedLegends=[{region:'metal',field:'T',component:'value',unit:'K',sourceTime:0,min:300,max:200,palette:'viridis'}]}
+ ]){
+  const files=[...readZip(archived.zip)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+  const declaration=files.find(x=>x.name==='manifest.json'),m=JSON.parse(new TextDecoder().decode(declaration.data));
+  mutate(m);declaration.data=new TextEncoder().encode(JSON.stringify(m)+'\n');
+  files.find(x=>x.name==='manifest.json.sha256').data=
+   new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\n');
+  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/support|legend|scale|PNG evidence|source order/i)
+ }
+});
+
+test('original OpenFOAM region metadata preserves measured vs hidden vs geometry-only with no invented field',async()=>{
+ const {api,manifest}=await specimen();
+ const source=manifest.frames[0].source;
+ source.regions.push({region:'mold',visible:true,state:'geometry-only',field:null,
+  sourceTime:null,dimensions:null,opacity:.35});
+ source.regions.push({region:'air',visible:false,state:'hidden',field:null,
+  sourceTime:null,dimensions:null,opacity:null});
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const mutate of [
+  m=>{m.frames[0].source.regions[0].sourceTime=20},
+  m=>{m.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]'},
+  m=>{m.frames[0].source.regions[0].state='geometry-only'},
+  m=>{m.frames[0].source.regions[0].field='/private/case/metal/T'},
+  m=>{m.frames[0].source.regions[0].dimensions='K\\home'},
+  m=>{m.frames[0].source.regions[1].field='T'},
+  m=>{m.frames[0].source.regions[2].sourceTime=0},
+  m=>{m.frames[0].source.regions[2].visible=true},
+  m=>{m.frames[0].source.regions[0].opacity=2},
+  m=>{m.frames[0].source.regions.push({...m.frames[0].source.regions[0]})},
+  m=>{m.frames[0].source.regions=[]},
+  m=>{m.frames[0].source.regions[0].region='another'},
+  m=>{m.frames[0].source.caseId='/private/owner'},
+  m=>{m.frames[0].source.caseId='C14'},
+  m=>{m.frames[0].views[0].identity.caseId='C14';m.views[0].identity.caseId='C14'}
+ ]){
+  const altered=structuredClone(manifest);mutate(altered);
+  assert.throws(()=>api.sqValidateManifest(altered),/source|region|provenance|PNG evidence/i)
+ }
+});
+
+test('verified source-time counts distinguish native OpenFOAM samples from interpolated and independent comparison views',async()=>{
+ const {api,manifest}=await specimen();
+ const second={key:'view2',caseName:'C14',fieldName:'T',component:'value',dimensions:'K',
+  identity:{caseId:'C14',region:'mold',association:'volume'}};
+ manifest.views.push(second);
+ for(const frame of manifest.frames){
+  const t=frame.physicalTime;
+  const support=t===0?
+   {basis:'nearest',sourceTime:10,renderedTime:10,sourceTimes:[10],targetTime:0,delta:10,independent:false}:
+   {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:false};
+  frame.views.push({...structuredClone(second),sourceTime:support.sourceTime,
+   renderedTime:support.renderedTime,timeSupport:support,paintedLegends:[],physicalAxes:false})
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const counts=api.sqCountTimeBases(manifest);
+ assert.equal(counts[0].native,2);
+ assert.equal(counts[1].nearest,1);
+ assert.equal(counts[1].interpolated,1);
+ assert.equal(counts[1].native,0,'An interpolated source cannot be called a native CFD sample');
+ assert.equal(counts[1].independentFrames,0);
+ assert.match(api.sqTimeBasisNote(counts),/view2: 0 native, 1 nearest, 0 tolerance, 1 interpolated/);
+ const accumulated=api.sqCombineTimeBases([counts,counts]);
+ assert.equal(accumulated[1].interpolated,2);
+ assert.equal(accumulated[1].nearest,2);
+ assert.equal(accumulated[0].native,4);
+ assert.throws(()=>api.sqCombineTimeBases([counts,counts.slice().reverse()]),/view order/i);
+ const packed=await api.sqAssembleArchive(await Promise.all(manifest.frames.map(async(frame,i)=>({
+  name:api.sqFile(i),data:png()
+ }))),manifest,digest);
+ assert.equal(packed.audit.timeBasis[1].interpolated,1);
+ assert.equal(packed.audit.timeBasis[1].nearest,1);
+ assert.equal(packed.audit.simulationValidated,false);
+});
+
+test('the ORIGINAL FoamLens physical dimension map owns export unit labels without a divergent table',async()=>{
+ const {api,manifest}=await specimen();
+ const original=originalDimUnit('[0 0 0 1 0 0 0]');
+ assert.equal(original,'K');
+ assert.equal(originalDimUnit('[0 1 -1 0 0 0 0]'),'m/s');
+ assert.equal(originalDimUnit('[1 1 -3 -1 0 0 0]'),'W/(m·K)');
+ const frame=manifest.frames[0];
+ frame.views[0].paintedLegends=[{region:'metal',field:'T',component:'value',
+  unit:original,sourceTime:0,min:250,max:1400,palette:'viridis'}];
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const bad of ['m/s','dimensionless','°C','Pa']){
+  const m=structuredClone(manifest);m.frames[0].views[0].paintedLegends[0].unit=bad;
+  assert.throws(()=>api.sqValidateManifest(m),/original frame|source order|PNG evidence/i)
+ }
+ const unknown=structuredClone(manifest);
+ unknown.frames=unknown.frames.slice(0,1);
+ unknown.timeSelection.expectedFrames=1;
+ unknown.timeSelection.requestedEnd=0;
+ unknown.frames[0].source.regions[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.views[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.frames[0].views[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.frames[0].views[0].paintedLegends[0].unit='';
+ assert.doesNotThrow(()=>api.sqValidateManifest(unknown),
+  'Unmapped physical dimensions must remain unknown rather than guessed');
+});
+test('viewport B must keep its own measured units even when A is Kelvin and B is nearest time',async()=>{
+ const {api,manifest}=await specimen();
+ const b={key:'view2',caseName:'C14',fieldName:'U',component:'magnitude',
+  dimensions:'[0 1 -1 0 0 0 0]',
+  identity:{caseId:'C14',region:'metal',association:'volume'}};
+ manifest.views.push(b);
+ for(const f of manifest.frames){
+  const sourceTime=f.physicalTime+1,support={basis:'nearest',
+   sourceTime,renderedTime:sourceTime,sourceTimes:[sourceTime],
+   targetTime:f.physicalTime,delta:1,independent:false};
+  f.views.push({...structuredClone(b),sourceTime,renderedTime:sourceTime,
+   timeSupport:support,paintedLegends:[{region:'metal',field:'U',
+    component:'magnitude',unit:'m/s',sourceTime,min:0,max:9,palette:'turbo'}],
+   physicalAxes:false})
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest),
+  'A/K and B/m/s with separate real OpenFOAM dimensions must both survive');
+ const wrongUnit=structuredClone(manifest);
+ wrongUnit.frames[1].views[1].paintedLegends[0].unit='K';
+ assert.throws(()=>api.sqValidateManifest(wrongUnit),/original frame|source order|PNG evidence/i,
+  'Cannot label the independent comparison velocity as the primary temperature');
+ const duplicated=structuredClone(manifest);
+ duplicated.frames[0].views[1].paintedLegends.push(
+  {...duplicated.frames[0].views[1].paintedLegends[0]});
+ assert.throws(()=>api.sqValidateManifest(duplicated),/original frame|source order|PNG evidence/i,
+  'One visible OpenFOAM field must not be counted twice as separate measured scales');
+ const safeHidden=structuredClone(manifest);
+ safeHidden.frames[0].views[1].paintedLegends=[];
+ assert.doesNotThrow(()=>api.sqValidateManifest(safeHidden),
+  'A legitimate hidden comparison scale must not invent an obligatory source');
+});
+test('shareable PNG ZIP records actual sorted independent region view settings without paths',async()=>{
+ const {api,manifest}=await specimen();
+ const choices=[
+  {region:'mold',visible:true,field:'phaseChangeSource:alpha1',storage:'volume',
+   component:'value',opacity:.25,palette:'coolwarm'},
+  {region:'metal',visible:true,field:'T',
+   storage:'volume',component:'value',opacity:1,palette:'viridis'},
+  {region:'air',visible:false,field:'',storage:'',
+   component:'value',opacity:null,palette:''}
+ ];
+ manifest.views[0].regionChoices=api.sqArchiveRegionChoices(choices);
+ for(const frame of manifest.frames){
+  frame.source.regions.push(
+   {region:'mold',visible:true,state:'field',field:'phaseChangeSource:alpha1',
+    sourceTime:frame.physicalTime,dimensions:'[0 0 0 0 0 0 0]',opacity:.25},
+   {region:'air',visible:false,state:'hidden',field:null,
+    sourceTime:null,dimensions:null,opacity:null});
+  frame.views[0].paintedLegends.push({region:'mold',field:'phaseChangeSource:alpha1',
+   component:'value',unit:'dimensionless',sourceTime:frame.physicalTime,
+   min:0,max:1,palette:'coolwarm'})
+ }
+
+ assert.deepEqual(manifest.views[0].regionChoices.map(c=>c.region),
+  ['air','metal','mold']);
+ assert.equal(manifest.views[0].regionChoices[2].field,'phaseChangeSource:alpha1');
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const uncolored=structuredClone(manifest);
+ uncolored.frames[0].views[0].paintedLegends=
+  uncolored.frames[0].views[0].paintedLegends.filter(x=>x.region!=='mold');
+ assert.doesNotThrow(()=>api.sqValidateManifest(uncolored),
+  'A physically measured original region can be deliberately uncolored without a scale');
+ const built=api.sqArchiveManifest({requestedStart:0,requestedEnd:20,step:1,total:2},
+  1920,1080,{scale:true,time:true,axes:true},
+  [{key:'primary',caseName:'B13',fieldName:'T',component:'value',
+   dimensions:'[0 0 0 1 0 0 0]',
+   identity:{caseId:'B13',region:'metal'},regionChoices:choices}]);
+ assert.equal(built.views[0].regionChoices[1].opacity,1);
+ assert.equal(built.views[0].regionChoices[2].opacity,.25);
+ assert.equal(built.views[0].regionChoices[2].palette,'coolwarm');
+ assert.equal(built.views[0].regionChoices[0].visible,false);
+ const altered={...built,views:[{...built.views[0],regionChoices:built.views[0].regionChoices.map(c=>({...c}))}]};
+ altered.views[0].regionChoices[2].opacity=.8;
+ assert.notEqual(await api.sqHash(JSON.stringify(built),digest),
+  await api.sqHash(JSON.stringify(altered),digest),
+  'The original session hash must bind independent region opacity and palette');
+ for(const change of [
+  m=>{m.views[0].regionChoices[0].visible=null},
+  m=>{m.views[0].regionChoices[0].visible=true},
+  m=>{m.views[0].regionChoices[2].opacity=.8},
+  m=>{m.views[0].regionChoices[2].palette='turbo'},
+  m=>{m.views[0].regionChoices[2].field='U'},
+  m=>{m.views[0].regionChoices[1].field='C:\\Users\\private'},
+  m=>{m.views[0].regionChoices[1].palette='unknown'},
+  m=>{m.views[0].regionChoices[2].opacity=2},
+  m=>{m.views[0].regionChoices[1].storage='C:/private'},
+  m=>{m.views[0].regionChoices[1].region='../metal'},
+  m=>{m.views[0].regionChoices.push({...m.views[0].regionChoices[2]})},
+  m=>{m.views[0].regionChoices.reverse()}
+ ]){
+  const copy=structuredClone(manifest);change(copy);
+  assert.throws(()=>api.sqValidateManifest(copy),/region|original|visualization/i,
+   'Tampered archived original region selection must not be accepted')
+ }
+ const legacy=structuredClone(manifest);
+ delete legacy.views[0].regionChoices;
+ assert.doesNotThrow(()=>api.sqValidateManifest(legacy),
+  'Historic scientific PNG ZIPs without new UI state stay verifiable');
+});
+test('derived A-minus-B frame receipt cannot impersonate native sample, and operand time is independently audited',async()=>{
+ const {api,manifest}=await specimen();
+ const diff={key:'difference',caseName:'B13 - C14',fieldName:'T delta',component:'value',
+  dimensions:'K',identity:{primary:{caseId:'B13',region:'metal'},comparison:{caseId:'C14',region:'metal'},mode:'absolute'}};
+ manifest.views.push(diff);
+ for(const frame of manifest.frames){
+  const t=frame.physicalTime,primary=structuredClone(frame.views[0].timeSupport);
+  const comparison=t===0?
+    {basis:'native',sourceTime:t,renderedTime:t,sourceTimes:[t],targetTime:t,delta:0,independent:false}:
+    {basis:'nearest',sourceTime:t+1,renderedTime:t+1,sourceTimes:[t+1],targetTime:t,delta:1,independent:false};
+  const support={basis:'difference',sourceTime:null,renderedTime:t,targetTime:t,delta:null,
+   independent:false,operands:{primary,comparison}};
+  frame.views.push({...structuredClone(diff),sourceTime:null,renderedTime:t,
+   timeSupport:support,paintedLegends:[],physicalAxes:false});
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const basis=api.sqCountTimeBases(manifest);
+ assert.equal(basis[1].difference,2);
+ assert.equal(basis[1].differenceOperandNearest,1);
+ assert.equal(basis[1].native,0,'A-derived-B must never count as an original CFD field');
+ for(const mutation of [
+  m=>{m.frames[0].views[1].timeSupport.basis='native'},
+  m=>{m.frames[0].views[1].timeSupport.delta=0},
+  m=>{m.frames[0].views[1].timeSupport.operands.primary.sourceTimes=[20]},
+  m=>{m.frames[1].views[1].timeSupport.operands.comparison.delta=0},
+  m=>{m.frames[1].views[1].timeSupport.independent=true}
+ ]){
+  const corrupt=structuredClone(manifest);mutation(corrupt);
+  assert.throws(()=>api.sqValidateManifest(corrupt),/original frame|source order|PNG evidence/i)
+ }
+});
+test('scientific ZIP part names encode physical interval, resolution and immutable SHA session',()=>{
+ const api=makeApi(),source={requestedStart:2.5,requestedEnd:300,step:2,total:75},
+   session='a'.repeat(64),other='b'.repeat(64);
+ const a=api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,1920,1080,session);
+ assert.equal(a,'C14_phaseChangeSource_alpha1_2.5-300s_1920x1080_session_'+
+  'a'.repeat(20)+'_part_00001_of_75_frames.zip');
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,1920,1080,other));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,
+  {...source,requestedStart:3},1920,1080,session));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,3840,2160,session));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',2,source,1920,1080,session));
+ const longValidCase='OriginalScientificCase_'+('v'.repeat(400));
+ const safe=api.sqBatchDownloadName(longValidCase,1,source,1920,1080,session);
+ assert(safe.length<255,'Long OpenFOAM names must fit Windows filename limits');
+ assert(!safe.includes('v'.repeat(100)),'The source name remains full inside the ZIP, not filesystem filename');
+ assert.match(safe,/session_[a-f0-9]{20}_part_00001/);
+
+ for(const [name,n,sel,width,height,sha] of [
+  ['../private',1,source,1920,1080,session],
+  ['B13',0,source,1920,1080,session],
+  ['B13',1,source,0,1080,session],
+  ['B13',1,source,1920,1080,'invalid'],
+  ['B13',1,{...source,total:0},1920,1080,session],
+  ['B13',1,{...source,requestedStart:NaN},1920,1080,session]
+ ]){
+  assert.throws(()=>api.sqBatchDownloadName(name,n,sel,width,height,sha),/source identity/i)
+ }
 });
