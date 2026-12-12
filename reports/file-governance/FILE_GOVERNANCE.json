@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "e8e297e186f8f1a1cdc87a10f9669cc44e391b3dd400c3cc03e80421ee189bbf",
-  "evidence_fingerprint": "39b71ee9e96a3d645647c4bce7d273beef2b282552fa6de8f6aabca2c722c4c0",
+  "inventory_fingerprint": "dcfe2a24c2cdbe98bfe9b801b80da1032c3b624428773af4b417755a177fc107",
+  "evidence_fingerprint": "66be148f4a1634fc4e58a699610283f370d063a59a8dc9e453511703b91e7d3a",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -645,7 +645,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "c605efb2cc70949a317d430038f885f4b966746e"
+      "blob": "48bd6bb301bb5bcde005db3441790e2c010eb1ab"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "b7ad247d53172d03323814c0e6f1af2fd920bc40"
+      "blob": "3875543b1cffe7ca4022edf2ba207a0844d92c42"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "b69351a2c4878f07f3ef38ff4d85071301e02554"
+      "blob": "29cdb9b33a013934ec1ef2e8fb50e703f86300b1"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -736,7 +736,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "8af6e83d0f01da6efdd24738a29c704323788101"
+      "blob": "ca4619da8214278573eb1c489092c1a6b9cf3e7b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -4367,11 +4367,11 @@
   ],
   "findings": [
     {
-      "id": "94a6da05fab48be9",
+      "id": "7dce4a7b35a6eac7",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "11 implementation/config paths changed since this log's last commit; examples: .github/workflows/cad-surface-fast.yml, desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js, desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js",
+      "observation": "12 implementation/config paths changed since this log's last commit; examples: .github/workflows/cad-surface-fast.yml, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
