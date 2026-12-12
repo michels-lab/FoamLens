@@ -548,6 +548,57 @@ internal static class NativeCartesianMesh
         return new(stage,layers?"layers":snap?"snapped":"castellated",snap,layers);
     }
 
+    // Only prove containment for a VERIFIED, outward-wound, closed axis-aligned
+    // 12-triangle cuboid. An AABB alone is NEVER a solid membership test for
+    // concave/rotated/hollow OpenFOAM CAD. Arbitrary STL still goes through the
+    // real native surfaceCheck and the configured insidePoint.
+    internal sealed record ExactStlCuboid(double[] Min,double[] Max);
+    internal static ExactStlCuboid? TryExactStlCuboid(byte[] bytes)
+    {
+        if(bytes.Length!=684||System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(80,4))!=12)return null;
+        var xyz=new float[12,3,3];var min=new double[]{double.PositiveInfinity,double.PositiveInfinity,double.PositiveInfinity};
+        var max=new double[]{double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity};
+        for(int t=0;t<12;t++)for(int v=0;v<3;v++)for(int d=0;d<3;d++)
+        {
+            float n=System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(96+50*t+12*v+4*d,4));
+            if(!float.IsFinite(n))return null;
+            xyz[t,v,d]=n;min[d]=Math.Min(min[d],n);max[d]=Math.Max(max[d],n);
+        }
+        if(Enumerable.Range(0,3).Any(d=>!(max[d]>min[d])))return null;
+        var faces=Enumerable.Range(0,6).Select(_=>new List<int[]>()).ToArray();
+        for(int t=0;t<12;t++)
+        {
+            var ids=new int[3];var sides=new int[3,3];
+            for(int v=0;v<3;v++)
+            {
+                for(int d=0;d<3;d++)
+                {
+                    float x=xyz[t,v,d];
+                    if(x==min[d])sides[v,d]=0;
+                    else if(x==max[d])sides[v,d]=1;
+                    else return null; // exact corner geometry only
+                }
+                ids[v]=sides[v,0]+2*sides[v,1]+4*sides[v,2];
+            }
+            if(ids.Distinct().Count()!=3)return null;
+            var flat=Enumerable.Range(0,3).Where(d=>sides[0,d]==sides[1,d]&&sides[1,d]==sides[2,d]).ToArray();
+            if(flat.Length!=1)return null;
+            int axis=flat[0],side=sides[0,axis],a=(axis+1)%3,b=(axis+2)%3;
+            double ux=xyz[t,1,a]-xyz[t,0,a],uy=xyz[t,1,b]-xyz[t,0,b];
+            double vx=xyz[t,2,a]-xyz[t,0,a],vy=xyz[t,2,b]-xyz[t,0,b];
+            double area=ux*vy-uy*vx;
+            if(!double.IsFinite(area)||(side==1?area<=0:area>=0))return null;
+            faces[2*axis+side].Add(ids);
+        }
+        foreach(var triangles in faces)
+        {
+            if(triangles.Count!=2||triangles.SelectMany(x=>x).Distinct().Count()!=4)return null;
+            var shared=triangles[0].Where(x=>triangles[1].Contains(x)).Distinct().ToArray();
+            if(shared.Length!=2||(shared[0]^shared[1]) is not (3 or 5 or 6))return null;
+        }
+        return new(min,max);
+    }
+
     internal static (string Dictionary, Dictionary<string,byte[]> Surfaces) BuildSnappy(JsonElement root, long cells)
     {
         var settings=root.GetProperty("snappy");
@@ -573,6 +624,9 @@ internal static class NativeCartesianMesh
                 float x=System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(84+50*t+12+12*p+4*d,4));
                 if(x<=axes[d][0]||x>=axes[d][^1])throw new ArgumentException("Every selected surface must lie strictly inside the background mesh; expand bounds first.");
             }
+            var closed=TryExactStlCuboid(data);
+            if(closed is not null&&Enumerable.Range(0,3).All(d=>inside[d]>=closed.Min[d]&&inside[d]<=closed.Max[d]))
+                throw new ArgumentException("Retained point lies inside or on closed CAD cuboid "+(i+1)+"; select the desired exterior fluid region explicitly.");
             surfaces.Add("surface_"+(i+1).ToString("D3",CultureInfo.InvariantCulture)+".stl",data);
         }
         bool snapEnabled=!settings.TryGetProperty("snapEnabled",out var snapNode)||snapNode.GetBoolean();
