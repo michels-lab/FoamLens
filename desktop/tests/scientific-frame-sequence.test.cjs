@@ -744,10 +744,18 @@ test('reconstructed ZIP cannot hide wrong physical-time basis, target, delta or 
 });
 test('scientific legend receipts must match real units, range, source time and physical interpolation basis',async()=>{
  const {api,manifest}=await specimen();
- const legend={region:'metal',field:'phaseChangeSource:alpha1',component:'value',unit:'1',
+ const legend={region:'metal',field:'T',component:'value',unit:'K',
   sourceTime:0,min:0,max:1,palette:'viridis'};
  manifest.frames[0].views[0].paintedLegends=[legend];
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const qualified=structuredClone(manifest);
+ qualified.views[0].fieldName='phaseChangeSource:alpha1';
+ for(const frame of qualified.frames){
+  frame.views[0].fieldName='phaseChangeSource:alpha1';
+  frame.source.regions[0].field='phaseChangeSource:alpha1';
+ }
+ qualified.frames[0].views[0].paintedLegends[0].field='phaseChangeSource:alpha1';
+ assert.doesNotThrow(()=>api.sqValidateManifest(qualified),'Exact qualified OpenFOAM field name must survive all archive provenance levels');
  for(const change of [
   m=>{m.frames[0].views[0].paintedLegends[0].field='U'},
   m=>{m.frames[0].views[0].paintedLegends[0].region='mold'},
