@@ -9304,13 +9304,27 @@ function exportSVG(){
 
   if(exportError){flSetIssue('status','export-source-missing',{view:'Scientific SVG',expected:exportError});return}
   // Portable, compact evidence without private absolute research directories.
-  const figureReceipt={schema:'foamlens/scientific-svg/1',
+  const figureReceipt={schema:'foamlens/scientific-svg/2',
     sampling:'original-finite-paired-samples',interpolation:'none',
-    xSemantic:currentDataView==='profile'?'spatial-coordinate':currentDataView==='log'?'original-log-axis':'physical-time',
-    sources:vis.map(s=>({caseName:s.caseName||'',region:s.region||s.regionName||'',
-      field:s.field?.canonical||s.field?.raw||'',unit:s.field?.unit||'',
-      dimensions:s.field?.dimensions||'',component:s.component||'',sourceId:s.id??null,
-      coverage:flSvgSourceDomain([s])}))};
+    xSemantic:currentDataView==='profile'?'spatial-coordinate':
+      currentDataView==='log'?'original-log-axis':'physical-time',
+    temperatureDisplayUnit:$('tempUnit')?.value==='C'?'°C':'K',
+    axisSource:'original-observations-or-explicit-display-lock',
+    sources:vis.map(s=>({
+      sourceId:s.id??null,caseId:s.caseId??null,caseName:s.caseName||'',
+      region:s.region||s.regionName||s.field?.region||'',
+      field:s.field?.canonical||s.field?.raw||'',sourceUnit:s.field?.unit||'',
+      dimensions:s.field?.dimensions||'',component:s.component||s.field?.component||'',
+      association:s.association||s.field?.association||'',
+      datasetType:s.datasetType|| (s.profileTime!=null?'profile':
+        s.logFamily||s.derivedKind==='log_evolution'?'log':'timeseries'),
+      profilePhysicalTime_s:flSvgNumber(s.profileTime),
+      profileAxis:s.profileAxis||'',profileCoordinateUnit:s.profileCoordUnit||'',
+      logPhysicalTime_s:flSvgNumber(s.logPhysicalTime),
+      logSubIteration:flSvgNumber(s.logSubIter),
+      originalXCount:s.t?.length??0,originalYCount:s.y?.length??0,
+      validPairCoverage:flSvgSourceDomain([s])
+    }))};
   const metadata='<metadata>'+svgEscape(JSON.stringify(figureReceipt))+'</metadata>';
   const logoMark=`<g transform="translate(${W-96} 16)" opacity=".88"><circle cx="22" cy="22" r="14" fill="none" stroke="#4d91d1" stroke-width="2"/><path d="M4 15 C14 12 16 19 23 18 C31 17 34 12 42 13 M4 22 C14 20 17 23 23 22 C31 21 35 19 43 20 M4 30 C14 33 17 27 23 28 C31 29 35 34 43 32" fill="none" stroke="#74afe3" stroke-width="1.5" stroke-linecap="round"/><path d="M32 32 L44 44" stroke="#456b8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="22" cy="22" r="2" fill="#c9a63c"/></g>`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${metadata}${body}${logoMark}<text x="70" y="${H-8}" font-family="Arial" font-size="10" fill="#8795a6">FoamLens · by Michel Duarte</text></svg>`;
