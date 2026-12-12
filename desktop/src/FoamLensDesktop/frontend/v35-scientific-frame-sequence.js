@@ -210,7 +210,21 @@ function sqVerifyOpenFoamRegions(source,primary,physicalTime){
     (r.state==='geometry-only'&&!r.visible))return false
  }
  const primaryRegion=primary?.identity?.region;
- return typeof primaryRegion!=='string'||!primaryRegion||names.has(primaryRegion)
+ if(typeof primaryRegion!=='string'||!primaryRegion)return true;
+ const measured=source.regions.find(r=>r.region===primaryRegion);
+ if(!measured)return false;
+ // The initial Field region may be intentionally hidden; do not invent a
+ // measured value. Otherwise its *original* field must match viewport A.
+ return measured.state!=='field'||measured.field===primary.fieldName
+}
+function sqVerifyPrimaryLegends(source,legends){
+ if(!Array.isArray(legends))return false;
+ for(const legend of legends){
+  const actual=source.regions.find(r=>r.region===legend.region);
+  if(!actual||actual.state!=='field'||actual.field!==legend.field||
+     actual.sourceTime!==legend.sourceTime)return false;
+ }
+ return true
 }
 function sqValidateManifest(manifest){
  if(manifest?.schema!==sqSchema||!Number.isSafeInteger(manifest.resolution?.width)||
@@ -283,6 +297,7 @@ function sqValidateManifest(manifest){
       v.physicalAxes!==annotations.axes||
       !Array.isArray(v.paintedLegends)||
       v.paintedLegends.some(legend=>!sqVerifyPaintedLegend(legend,v.timeSupport))||
+      (v.key==='primary'&&!sqVerifyPrimaryLegends(frame.source,v.paintedLegends))||
       (!annotations.scale&&v.paintedLegends.length!==0)||
       (v.key==='primary'&&
        (v.timeSupport.sourceTime!==frame.physicalTime||
