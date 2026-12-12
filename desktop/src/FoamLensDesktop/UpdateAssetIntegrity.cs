@@ -18,6 +18,14 @@ internal static class UpdateAssetIntegrity
         @"\A([0-9a-fA-F]{64})[ \t]+(\*?)([^\r\n]+)\z",
         RegexOptions.CultureInvariant);
 
+    // GitHub /releases/latest normally excludes prereleases, but a release
+    // tagged vX.Y.Z-rc could be incorrectly marked "stable" by its publisher.
+    // The updater must still refuse to download/execute it. Exactly three
+    // canonical decimal components are supported by the native package scheme.
+    private static readonly Regex StableReleaseTag = new(
+        @"\Av(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z",
+        RegexOptions.CultureInvariant);
+
     internal static string RequireExactSha256(string checksumText, string expectedInstallerName)
     {
         if (string.IsNullOrWhiteSpace(expectedInstallerName) ||
@@ -45,7 +53,10 @@ internal static class UpdateAssetIntegrity
     internal static Uri RequireOfficialReleaseAsset(string url, string tag, string expectedAssetName)
     {
         if (!IsSafeSingleFilename(expectedAssetName) ||
-            string.IsNullOrWhiteSpace(tag) ||
+            string.IsNullOrWhiteSpace(tag) || tag.Length > 40 ||
+            !StableReleaseTag.IsMatch(tag) ||
+            !Version.TryParse(tag[1..], out var releaseVersion) ||
+            releaseVersion is null || releaseVersion.Build < 0 || releaseVersion.Revision != -1 ||
             !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort ||
             !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
