@@ -689,7 +689,11 @@ function tsdRefreshTimeSeriesControls(){
   panel.classList.toggle('hidden',!tsdShouldShowPanel(true));
   const oldV=vSel.value||'',oldV2=v2Sel.value||'',oldP=pSel.value||'',oldF=fSel.value||'',vars=tsdFields(ts),showAll=vSel.dataset.showAll==='1';
   vSel.innerHTML=vars.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${tsdUnitHint(f)}</option>`).join('');
-  vSel.value=tsdPrimaryChoice(vars,oldV);
+  // Keep the original global-context default when the user has not yet
+  // chosen a variable. Discovering other cases must not open an empty plot
+  // because the alphabetically first field belongs to an unselected case.
+  const defaultField=oldV||tsdPrimaryChoice(tsdFields(timeSeriesOptionsBase()),'');
+  vSel.value=tsdPrimaryChoice(vars,defaultField);
   vSel.dataset.autoinit='1';
   let secondary=tsdPopulateSecondary(vars,vSel.value,showAll?'':oldV2);
   if(showAll){v2Sel.value='';v2Sel.disabled=true;secondary=''}
