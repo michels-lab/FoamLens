@@ -5822,54 +5822,95 @@ function initPhaseMomentumUi(){
 }
 function workspacePayload(){return{format:'FoamLens Workspace',schemaVersion:2,productVersion:'v50',savedAt:new Date().toISOString(),projectName:projectDisplayName(),ui:{language:$('language').value,theme:$('theme').value,activeAppMode,currentDataView,activeContextCaseRoot:caseById(activeContextCaseId)?.rootPath||'',activeContextRegion,visual:currentVisualConfig()},cases:cases.map(c=>({name:c.name,rootPath:c.rootPath,visible:c.visible!==false,dash:c.dash})),seriesState:series.map(s=>({key:seriesWorkspaceKey(s),visible:s.visible!==false,color:s.color,width:s.width,dash:s.dash,opacity:s.opacity,axis:s.axis,customLabel:s.customLabel||''})),findings:{pinned:[...pinnedFindingKeys],dismissed:[...dismissedFindingKeys]},phaseMomentum:pmWorkspaceState()}}
 function saveFoamLensWorkspace(){downloadText(`${projectDisplayName().replace(/[^A-Za-z0-9_-]+/g,'_')||'FoamLens'}.foamlens.json`,JSON.stringify(workspacePayload(),null,2),'application/json')}
-function applyWorkspacePayload(payload){if(!payload||payload.format!=='FoamLens Workspace')throw new Error('Not a FoamLens workspace file.');pendingWorkspaceRestore=payload;if(payload.findings){pinnedFindingKeys=new Set(payload.findings.pinned||[]);dismissedFindingKeys=new Set(payload.findings.dismissed||[])}if(payload.ui?.language)$('language').value=payload.ui.language;if(payload.ui?.theme)$('theme').value=payload.ui.theme;if(payload.ui?.visual)for(const[id,v]of Object.entries(payload.ui.visual))if($(id)&&!['elementOffsets','seriesPanelHidden','sidebarWidth','sidebarCollapsed','sideLegendWidth','workspaceZoom'].includes(id))writeControlValue(id,v);if(payload.phaseMomentum)pmRestoreWorkspaceState(payload.phaseMomentum);applyPendingWorkspaceRestore();applyLanguage();refreshWorkspaceReview();draw()}
+// Web v50 is a separate entrypoint from the Windows v51 frontend. Keep
+// the same scientific identity contract without depending on a native bridge.
+function webWorkspaceReferences(p){
+  if(!p||p.format!=='FoamLens Workspace'||p.schemaVersion!==2||
+     !p.ui||typeof p.ui!=='object'||Array.isArray(p.ui)||
+     !Array.isArray(p.cases)||!Array.isArray(p.seriesState))return false;
+  const ids=new Set(),names=new Map(),fallbacks=new Set(),keys=new Set();
+  for(const item of p.cases){
+    if(!item||typeof item!=='object'||typeof item.name!=='string'||
+       (item.rootPath!=null&&typeof item.rootPath!=='string'))return false;
+    const root=typeof item.rootPath==='string'?item.rootPath:'';
+    if(!root.trim()&&!item.name.trim())return false;
+    const id=root.trim()?'root:'+root:'name:'+item.name;
+    if(ids.has(id))return false;
+    ids.add(id);
+    if(item.name.trim())names.set(item.name,(names.get(item.name)||0)+1);
+    if(!root.trim())fallbacks.add(item.name);
+  }
+  if([...fallbacks].some(name=>names.get(name)!==1))return false;
+  for(const x of p.seriesState){
+    if(!x||typeof x!=='object'||typeof x.key!=='string'||!x.key.trim()||keys.has(x.key))return false;
+    keys.add(x.key);
+  }
+  const root=p.ui.activeContextCaseRoot;
+  if(root!=null&&(typeof root!=='string'||root.trim()&&!ids.has('root:'+root)))return false;
+  return true
+}
+function applyWorkspacePayload(payload){
+  // No user settings or scientific bindings mutate until the source
+  // references are guaranteed to have one unambiguous interpretation.
+  if(!webWorkspaceReferences(payload))throw new Error(
+    diagEs()?'Archivo Workspace inválido: referencias vacías, duplicadas o incompatibles.':'Invalid Workspace: empty, duplicate or incompatible source references.');
+  pendingWorkspaceRestore=payload;
+  if(payload.findings){
+    pinnedFindingKeys=new Set(payload.findings.pinned||[]);
+    dismissedFindingKeys=new Set(payload.findings.dismissed||[])
+  }
+  if(payload.ui?.language)$('language').value=payload.ui.language;
+  if(payload.ui?.theme)$('theme').value=payload.ui.theme;
+  if(payload.ui?.visual)for(const[id,v]of Object.entries(payload.ui.visual))
+    if($(id)&&!['elementOffsets','seriesPanelHidden','sidebarWidth','sidebarCollapsed','sideLegendWidth','workspaceZoom'].includes(id))writeControlValue(id,v);
+  if(payload.phaseMomentum)pmRestoreWorkspaceState(payload.phaseMomentum);
+  applyPendingWorkspaceRestore();applyLanguage();refreshWorkspaceReview();draw()
+}
+function webWorkspaceRestorePlan(p){
+  if(!p||!hasRealWorkspaceEvidence())return null;
+  const contextRoot=String(p.ui?.activeContextCaseRoot||'');
+  const matchingContext=contextRoot?cases.filter(c=>String(c.rootPath||'')===contextRoot):[];
+  if(contextRoot&&matchingContext.length!==1)return null;
+  const pairs=[],usedCases=new Set();
+  for(const x of p.cases){
+    const root=String(x.rootPath||''),name=String(x.name||'');
+    const matches=cases.filter(c=>root?String(c.rootPath||'')===root:!!name&&String(c.name||'')===name);
+    if(matches.length!==1||usedCases.has(matches[0]))return null;
+    usedCases.add(matches[0]);pairs.push([x,matches[0]])
+  }
+  const loadedKeys=new Map(),savedKeys=new Set();
+  for(const entry of series){const key=seriesWorkspaceKey(entry);loadedKeys.set(key,(loadedKeys.get(key)||0)+1)}
+  for(const x of p.seriesState){
+    if(savedKeys.has(x.key)||loadedKeys.get(x.key)!==1)return null;
+    savedKeys.add(x.key)
+  }
+  return {pairs,context:matchingContext[0]||null}
+}
 function applyPendingWorkspaceRestore(){
   const p=pendingWorkspaceRestore;
-  if(!p||!hasRealWorkspaceEvidence())return false;
-
-  // During incremental case import, wait until the saved context case actually exists.
-  const requestedRoot=p.ui?.activeContextCaseRoot||'';
-  if(requestedRoot){
-    const requestedCase=cases.find(c=>c.rootPath===requestedRoot)||cases.find(c=>c.name===requestedRoot);
-    if(!requestedCase)return false
-  }
-
-  // Clear the pending pointer only after the required context is available.
+  if(!p)return false;
+  const plan=webWorkspaceRestorePlan(p);
+  if(!plan)return false;
+  // Commit atomically only when all original source references exist once.
   pendingWorkspaceRestore=null;
-
-  for(const x of p.cases||[]){
-    const c=cases.find(c=>c.rootPath===x.rootPath)||cases.find(c=>c.name===x.name);
-    if(c){c.visible=x.visible!==false;c.dash=x.dash||c.dash}
+  for(const [x,c] of plan.pairs){c.visible=x.visible!==false;c.dash=x.dash||c.dash}
+  const by=new Map(p.seriesState.map(x=>[x.key,x]));
+  for(const item of series){
+    const x=by.get(seriesWorkspaceKey(item));
+    if(!x)continue;
+    item.visible=x.visible!==false;
+    item.color=x.color||item.color;
+    item.width=Number(x.width)||item.width;
+    item.dash=x.dash||item.dash;
+    item.opacity=Number.isFinite(Number(x.opacity))?Number(x.opacity):item.opacity;
+    item.axis=x.axis||item.axis;
+    item.customLabel=x.customLabel||''
   }
-
-  const by=new Map((p.seriesState||[]).map(x=>[x.key,x]));
-  for(const s of series){
-    const x=by.get(seriesWorkspaceKey(s));
-    if(x){
-      s.visible=x.visible!==false;
-      s.color=x.color||s.color;
-      s.width=Number(x.width)||s.width;
-      s.dash=x.dash||s.dash;
-      s.opacity=Number.isFinite(Number(x.opacity))?Number(x.opacity):s.opacity;
-      s.axis=x.axis||s.axis;
-      s.customLabel=x.customLabel||''
-    }
-  }
-
-  const root=p.ui?.activeContextCaseRoot;
-  const cc=cases.find(c=>c.rootPath===root)||cases.find(c=>c.name===root);
-  activeContextCaseId=cc?.id??null;
+  activeContextCaseId=plan.context?.id??null;
   activeContextRegion=p.ui?.activeContextRegion||'';
-  const savedView=p.ui?.currentDataView;
-
-  // Populate top-level selectors from the restored context before refreshing dependent controls.
-  refreshGlobalContext();
-  renderCaseManager();
-  refreshDatasetControls();
-  if(savedView)setDataView(savedView);
-  renderList();
-  updateMeta();
-  draw();
+  refreshGlobalContext();renderCaseManager();refreshDatasetControls();
+  if(p.ui?.currentDataView)setDataView(p.ui.currentDataView);
+  renderList();updateMeta();draw();
   return true
 }
 async function openFoamLensWorkspaceFile(file){const payload=JSON.parse(await file.text());applyWorkspacePayload(payload);if(!hasRealWorkspaceEvidence())$('launchCopy').textContent=diagEs()?'Workspace cargado. Ahora abre los datos OpenFOAM correspondientes para restaurar estilos, visibilidad y contexto.':'Workspace loaded. Now open the matching OpenFOAM data to restore styles, visibility, and context.'}
