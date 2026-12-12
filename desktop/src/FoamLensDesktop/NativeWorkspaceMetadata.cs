@@ -84,11 +84,44 @@ internal sealed class NativeWorkspaceMetadata
         ArrayProperty(root, name) && root.GetProperty(name).EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && valid(x));
     private static bool TextItems(JsonElement root, string name) =>
         ArrayProperty(root, name) && root.GetProperty(name).EnumerateArray().All(x => x.ValueKind == JsonValueKind.String);
+    // Exactly the same identity rule as workspaceRestorePlan: a real source
+    // root is authoritative; name-only references must be unambiguous.
+    // Refuse an unrecoverable snapshot before it replaces durable generations.
+    private static bool UniqueWorkspaceReferences(JsonElement root)
+    {
+        var identities = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in root.GetProperty("cases").EnumerateArray())
+        {
+            var name = item.GetProperty("name").GetString() ?? "";
+            var path = item.TryGetProperty("rootPath", out var rootPath) &&
+                rootPath.ValueKind == JsonValueKind.String ? rootPath.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(path) && string.IsNullOrWhiteSpace(name)) return false;
+            var identity = !string.IsNullOrWhiteSpace(path) ? "root:" + path : "name:" + name;
+            if (!identities.Add(identity)) return false;
+        }
+        var seriesKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in root.GetProperty("seriesState").EnumerateArray())
+        {
+            var key = item.GetProperty("key").GetString() ?? "";
+            if (string.IsNullOrWhiteSpace(key) || !seriesKeys.Add(key)) return false;
+        }
+        if (identities.Count == 0 && seriesKeys.Count == 0) return false;
+        var ui = root.GetProperty("ui");
+        if (ui.TryGetProperty("activeContextCaseRoot", out var active))
+        {
+            if (active.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) return false;
+            if (active.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(active.GetString()) &&
+                !identities.Contains("root:" + active.GetString())) return false;
+        }
+        return true;
+    }
     private static bool WorkspaceShape(JsonElement root)
     {
         if (!ObjectProperty(root, "ui") || !ObjectProperty(root, "findings") || !ObjectProperty(root, "phaseMomentum") ||
             !ObjectItems(root, "cases", x => TextProperty(x, "name", true) && TextProperty(x, "rootPath")) ||
             !ObjectItems(root, "seriesState", x => TextProperty(x, "key", true))) return false;
+        if (!UniqueWorkspaceReferences(root)) return false;
         var findings = root.GetProperty("findings");
         if (!TextItems(findings, "pinned") || !TextItems(findings, "dismissed")) return false;
         var phase = root.GetProperty("phaseMomentum");
@@ -341,6 +374,24 @@ internal sealed class NativeWorkspaceMetadata
             try { store.Write(key, repaired.Token, first, repair: true); throw new Exception("Repair replaced verified data"); } catch (InvalidOperationException) { }
             if (Valid(WorkspaceKey, "{\"format\":\"FoamLens Workspace\",\"schemaVersion\":2,\"ui\":{},\"cases\":[null],\"seriesState\":[],\"findings\":{\"pinned\":[],\"dismissed\":[]},\"phaseMomentum\":{}}"))
                 throw new Exception("Invalid nested workspace accepted");
+            // Invalid identities must never replace the last verified
+            // workspace, including same-name cases on different roots.
+            const string workspaceGood = """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/A"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""";
+            if (!Valid(WorkspaceKey, workspaceGood)) throw new Exception("Two original same-name case roots must remain recoverable");
+            var workspaceRecord = store.Write(WorkspaceKey, null, workspaceGood);
+            foreach (var bad in new[]
+            {
+                workspaceGood.Replace("case/B", "case/A"),
+                workspaceGood.Replace("T|B", "T|A"),
+                """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/missing"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""",
+                """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{},"cases":[],"seriesState":[],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}"""
+            })
+            {
+                if (Valid(WorkspaceKey, bad)) throw new Exception("Ambiguous/orphan workspace reference accepted");
+                try { store.Write(WorkspaceKey, workspaceRecord.Token, bad); throw new Exception("Invalid snapshot replaced original"); }
+                catch (InvalidDataException) { }
+                if (store.ReadAll()[WorkspaceKey].Value != workspaceGood) throw new Exception("Validated snapshot was overwritten");
+            }
             // Failure before first primary publish leaves a verified recovery
             // copy; failure to publish a backup cannot acknowledge a write.
             const string freshKey = "foamlens.fieldWorkspace.ux.v2";

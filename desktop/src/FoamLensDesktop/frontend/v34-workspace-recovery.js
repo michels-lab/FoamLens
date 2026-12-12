@@ -46,7 +46,15 @@
     return {payload,integrity:'sha256-verified'}
   }
   let readingPreview=false,previewIntegrity=null,exportingBackup=false;
-  function readSaved(){try{const p=JSON.parse(localStorage.getItem(key)||'null');return p?.format==='FoamLens Workspace'&&p.schemaVersion===2&&Array.isArray(p.cases)&&Array.isArray(p.seriesState)?p:null}catch{return null}}
+  function readSaved(){
+    try{
+      const raw=localStorage.getItem(key);
+      // An older or damaged browser generation must never be treated as a
+      // restorable scientific session, even if its outer format looks right.
+      if(!raw||!durable.validValue(key,raw))return null;
+      return JSON.parse(raw)
+    }catch{return null}
+  }
   saved=readSaved();
   function rootsReady(payload,loaded){
     return payload.cases.every(x=>loaded.filter(c=>x.rootPath?String(c.rootPath||'')===String(x.rootPath):String(c.name||'')===String(x.name||'')).length===1)

@@ -39,6 +39,54 @@ assert(session.includes('if(flSessionPending)return false'));
 new Function(session);
 console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
 
+// The native owner and document-created bootstrap must reject logically
+// unrecoverable snapshots BEFORE writing them over previously verified data.
+const workspaceKey='foamlens.workspace.recovery.v1';
+const workspaceFixture={
+ format:'FoamLens Workspace',schemaVersion:2,
+ ui:{activeContextCaseRoot:'case/A'},
+ cases:[{name:'same',rootPath:'case/A'},{name:'same',rootPath:'case/B'}],
+ seriesState:[{key:'T|A'},{key:'T|B'}],
+ findings:{pinned:[],dismissed:[]},phaseMomentum:{}
+};
+const workspaceValue=v=>JSON.stringify(v);
+const one=setup({[workspaceKey]:{status:'current',token:'w1',value:workspaceValue(workspaceFixture)}});
+assert(one.win.FoamLensDurableMetadata.validValue(workspaceKey,workspaceValue(workspaceFixture)),
+  'Distinct original roots with equal display names must remain recoverable');
+const invalidWorkspaces=[
+ {...workspaceFixture,cases:[workspaceFixture.cases[0],workspaceFixture.cases[0]]},
+ {...workspaceFixture,seriesState:[workspaceFixture.seriesState[0],workspaceFixture.seriesState[0]]},
+ {...workspaceFixture,ui:{activeContextCaseRoot:'case/missing'}},
+ {...workspaceFixture,cases:[],seriesState:[],ui:{}},
+ {...workspaceFixture,cases:[{name:' ',rootPath:''}]},
+ {...workspaceFixture,seriesState:[{key:'  '}]}
+];
+for(const bad of invalidWorkspaces){
+ const serialized=workspaceValue(bad);
+ assert.equal(one.win.FoamLensDurableMetadata.validValue(workspaceKey,serialized),false,
+   'Accepted an ambiguous/blank/orphan workspace reference');
+ assert.throws(()=>one.win.localStorage.setItem(workspaceKey,serialized),/Invalid FoamLens durable metadata/);
+ assert.equal(one.win.localStorage.getItem(workspaceKey),workspaceValue(workspaceFixture),
+   'Invalid workspace replaced a verified original copy');
+ const legacy=setup({[workspaceKey]:{status:'missing',token:null,value:null}},{[workspaceKey]:serialized});
+ assert.equal(legacy.outgoing.length,0,'Invalid legacy workspace was migrated into native storage');
+ assert(legacy.win.FoamLensDurableMetadata.status().failed);
+}
+const seriesOnly={...workspaceFixture,ui:{},cases:[]};
+assert(one.win.FoamLensDurableMetadata.validValue(workspaceKey,workspaceValue(seriesOnly)),
+  'A real source-series-only workspace must remain recoverable');
+const currentWithInvalidSeed=setup({[workspaceKey]:{status:'current',token:'w2',value:workspaceValue(invalidWorkspaces[0])}});
+assert(currentWithInvalidSeed.win.FoamLensDurableMetadata.status().failed,
+  'Unexpected corrupt native workspace seed passed client validation');
+const recoveryRead=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
+assert(recoveryRead.includes('durable.validValue(key,raw)'),
+  'Recovery UI bypassed the authoritative durable workspace contract');
+const nativeShape=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+assert(nativeShape.includes('UniqueWorkspaceReferences(root)'),
+  'Native persistence must reject unresolvable identities independently');
+console.log('Workspace identity contract PASS: unique source roots, unique series, active source, empty/blank rejection, original generation preservation.');
+
+
 // Source-native Field F2 recovery. These are real values saved by the
 // independent A-D viewport/deck/floating layout module, not test-only keys.
 const fieldLayouts=[
