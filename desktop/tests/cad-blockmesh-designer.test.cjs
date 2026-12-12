@@ -684,7 +684,7 @@ async function testNativeStlSha256SourceBinding(){
  }
  const mutated=mk('surface_001.stl',[1,2,3,4,6]);
  await assert.rejects(verify([mutated,second],report,hash),/SHA-256 differs/);
- await assert.rejects(verify([second,first],report,hash),/path, size, or checksum/);
+ await assert.rejects(verify([second,first],report,hash),/Original CAD source snapshot unavailable|path, size, or checksum/);
  await assert.rejects(verify([first,second],{stagingInputs:[]},hash));
  await assert.rejects(verify([first,second],report,async()=>new Uint8Array(8).buffer),/SHA-256 differs/);
  assert(src.includes('await cmbVerifyStagedStlSha256(surface,r);if(token!==revision)return;'));
