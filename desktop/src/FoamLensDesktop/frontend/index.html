@@ -8328,9 +8328,9 @@ function buildState(W,H,panelField=null){
   if(panelField)vis=vis.filter(s=>s.field.quantity===panelField);
   if(!vis.length)return null;
 
-  let xmin=$('xmin').value?Number($('xmin').value):Math.min(...vis.map(s=>s.t[0]));
-  let xmax=$('xmax').value?Number($('xmax').value):Math.max(...vis.map(s=>s.t.at(-1)));
-  if(!(xmax>xmin)){xmin=0;xmax=1}
+  const xDomain=flSvgAxisDomain(vis,$('xmin').value,$('xmax').value);
+  if(!xDomain)return null;
+  let [xmin,xmax]=xDomain;
 
   const asg=assignments(vis),left=vis.filter(s=>asg.get(s.id)==='left'),right=vis.filter(s=>asg.get(s.id)==='right');
 
@@ -8338,19 +8338,18 @@ function buildState(W,H,panelField=null){
     let mn=Infinity,mx=-Infinity;
     for(const s of ss){
       for(let i=0;i<s.t.length;i++){
-        if(s.t[i]>=xmin&&s.t[i]<=xmax&&Number.isFinite(s.y[i])){
-          const y=yPlot(s,s.y[i]);mn=Math.min(mn,y);mx=Math.max(mx,y)
+        const x=flSvgNumber(s.t[i]),raw=flSvgNumber(s.y[i]);
+        if(x!==null&&x>=xmin&&x<=xmax&&raw!==null){
+          const y=yPlot(s,raw);if(Number.isFinite(y)){mn=Math.min(mn,y);mx=Math.max(mx,y)}
         }
       }
     }
-    if(!Number.isFinite(mn)){mn=0;mx=1}
-    if(mn===mx){const d=Math.abs(mn||1)*.05;mn-=d;mx+=d}
-    const pad=(mx-mn)*.06;
-    return[mn-pad,mx+pad]
+    return Number.isFinite(mn)?flSvgPaddedRange(mn,mx):null
   };
 
-  let[yl0,yl1]=range(left.length?left:vis);
-  let[yr0,yr1]=range(right.length?right:left.length?left:vis);
+  const yLeft=range(left.length?left:vis),yRight=range(right.length?right:left.length?left:vis);
+  if(!yLeft||!yRight)return null;
+  let[yl0,yl1]=yLeft,[yr0,yr1]=yRight;
   if($('leftYMode').value==='custom'){
     const c=validCustomRange('leftYMin','leftYMax');if(c){yl0=c[0];yl1=c[1]}
   }
@@ -8383,11 +8382,13 @@ function buildState(W,H,panelField=null){
   const B=68;
   const pw=W-L-R,ph=H-T-B;
 
+  if(![xmin,xmax,yl0,yl1,yr0,yr1,pw,ph].every(Number.isFinite)||
+    !(xmax>xmin)||!(yl1>yl0)||!(yr1>yr0)||pw<=100||ph<=100)return null;
   return{
     vis,asg,left,right,xmin,xmax,yl0,yl1,yr0,yr1,L,R,T,B,pw,ph,legendPos,sideLegendWidth,
-    X:x=>L+(x-xmin)/(xmax-xmin)*pw,
-    YL:y=>T+(yl1-y)/(yl1-yl0)*ph,
-    YR:y=>T+(yr1-y)/(yr1-yr0)*ph
+    X:x=>L+flSvgFraction(x,xmin,xmax)*pw,
+    YL:y=>T+(1-flSvgFraction(y,yl0,yl1))*ph,
+    YR:y=>T+(1-flSvgFraction(y,yr0,yr1))*ph
   }
 }
 
