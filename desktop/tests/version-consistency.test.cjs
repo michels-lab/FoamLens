@@ -46,8 +46,19 @@ assert(program.includes('ProductDataFolder, "Desktop", DesktopVersionText, "app"
 assert(program.includes('private static string DesktopVersionText'),'Desktop host does not expose one shared assembly-version source for runtime paths/UI.');
 assert(!/"FoamLens",\s*"Desktop",\s*"\d+\.\d+\.\d+",\s*"app"/.test(program),
   'Desktop app bundle root must not be pinned to any release version');
-assert(index.includes("function flDesktopVersion(){return document.documentElement.dataset.foamLensDesktopVersion||'"+desktopVersion+"'}"),
-  'Frontend Desktop version helper must align with native project version');
+// The installed host always injects versioned assembly metadata. Browser-only
+// HTML must NOT impersonate any published Desktop release when that metadata
+// is absent (prevents a stale hardcoded number on every subsequent release).
+const desktopHelper="function flDesktopVersion(){return document.documentElement.dataset.foamLensDesktopVersion||'—'}";
+assert(index.includes(desktopHelper),
+  'Desktop HTML must use host-provided version; no stale/future hardcoded fallback');
+const readVersion=new Function('document',desktopHelper+';return flDesktopVersion()');
+assert.strictEqual(readVersion({documentElement:{dataset:{foamLensDesktopVersion:desktopVersion}}}),desktopVersion,
+  'Installed Windows identity must use exact injected assembly version');
+assert.strictEqual(readVersion({documentElement:{dataset:{}}}),'—',
+  'Standalone browser HTML must never falsely claim an installed Desktop version');
+assert(!/function flDesktopVersion\(\)[^\n]*\|\|['"]\d+\.\d+\.\d+['"]/.test(index),
+  'Browser HTML may not hardcode an obsolete Desktop release identity');
 assert(!/<html[^>]*\sdata-desktop-version(?:\s|=|>)/i.test(index),'The root HTML element must never carry the visible data-desktop-version label attribute.');
 assert(program.includes('GetName().Version?.ToString(3)')&&program.includes('data-foamlens-desktop-version'), 'Desktop host does not bind the packaged frontend to isolated assembly-version metadata.');
 assert(!program.includes('$"<html lang=\"en\" data-desktop-version='),'Desktop host still puts the presentation label attribute on the root HTML element.');
@@ -59,8 +70,16 @@ assert(!/\?\?\s*["']v?\d+\.\d+\.\d+(?:\.\d+)?["']/.test(program),
 assert(program.includes('FoamLens assembly version metadata is unavailable.'),
   'Desktop host must fail clearly instead of impersonating a historical release version.');
 assert(!index.includes('FoamLens · v39')&&!index.includes('Desktop v1.3.2'), 'About still contains stale version literals.');
-assert(installer.includes('#define MyAppVersion "'+desktopVersion+'"'),
-  'Windows Setup standalone version must match native project version');
+// The real Windows pipeline passes the exact .csproj version into ISCC.
+// Do not leave an implicit fallback that might brand a standalone installer
+// with stale metadata when run by a developer or another CI workflow.
+assert(installer.includes('#ifndef MyAppVersion')&&
+  installer.includes('#error MyAppVersion must be supplied from native FoamLensDesktop.csproj'),
+  'Inno Setup must reject standalone builds without explicit native version');
+assert(!/#define MyAppVersion\s+["']\d+\.\d+\.\d+["']/.test(installer),
+  'Inno Setup must never silently default to an earlier release version');
+assert(workflow.includes('"/DMyAppVersion=$v"'),
+  'Windows CI must explicitly pass the version resolved from the native project');
 assert(workflow.includes('# FoamLens CI — release validation'),'CI workflow does not use the version-agnostic release-validation identity.');
 assert(!/FoamLens CI — v\d+\.\d+\.\d+ release validation/.test(workflow),'CI workflow identity is still pinned to a product version.');
 assert(workflow.includes('FoamLens-Windows-v${{ steps.ver.outputs.version }}'),'CI artifact version is not derived from the project version.');

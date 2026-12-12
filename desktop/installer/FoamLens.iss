@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.8.27"
+  #error MyAppVersion must be supplied from native FoamLensDesktop.csproj
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish"

@@ -1,4 +1,8 @@
-# FoamLens Desktop v1.8.27
+# FoamLens Desktop v1.8.28
+
+**FoamLens Desktop v1.8.28 with frontend v51** is the integrated Windows source target only; no v1.8.28 release has been published. Native executable, installed Setup, Portable, CI, scientific export, integrity and updater QA are required on the exact source SHA. Michel's physical and visual review happens after publication, never as a prerequisite.
+
+## Latest published stable: v1.8.27
 
 **FoamLens Desktop v1.8.27 with frontend v51** is the [official verified Windows stable release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.27), exact tag `8114f8786109e3954f64524fa180d993b908597d`. [Protected Windows/QuickCup, G5 and public binary audit](https://github.com/michels-lab/FoamLens/actions/runs/48175729561) succeeded. Setup and Portable have exact SHA-256 sidecars; unsigned binaries may show SmartScreen. Includes #400/#402/#403/#404. #407 optional figure provenance integrated after the release source, not included in v1.8.27; #386/#405/#408 excluded. No physical or experimental acceptance implied.
 
