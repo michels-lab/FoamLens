@@ -242,6 +242,29 @@ function sqVerifyOpenFoamRegions(source,primary,physicalTime){
   !(typeof primary.dimensions==='string'&&primary.dimensions&&
     measured.dimensions!==primary.dimensions)
 }
+// Each A/B/C/D viewport owns its own OpenFOAM field and dimensions. A
+// comparison may display an interpolated time, but its physical *unit* is
+// still that of the original selected field, not that of viewport A.
+function sqVerifyPerViewUnits(v,declared){
+ if(!Array.isArray(v?.paintedLegends)||!declared||
+    typeof pmUnitFromDimensions!=='function')return false;
+ const units=new Set();
+ for(const legend of v.paintedLegends){
+  const id=legend.region+'\\0'+legend.field;
+  if(units.has(id))return false;
+  units.add(id)
+ }
+ if(v.key==='difference')return true;
+ const region=declared.identity?.region;
+ if(typeof region!=='string'||!region||
+    typeof declared.dimensions!=='string'||!declared.dimensions)return true;
+ const originalUnit=pmUnitFromDimensions(declared.dimensions);
+ return v.paintedLegends.every(legend=>{
+  if(legend.region!==region||legend.field!==declared.fieldName)return true;
+  return originalUnit?legend.unit===originalUnit:
+   legend.unit===''||legend.unit===null
+ })
+}
 function sqVerifyPrimaryLegends(source,legends){
  if(!Array.isArray(legends)||typeof pmUnitFromDimensions!=='function')return false;
  for(const legend of legends){
@@ -377,6 +400,7 @@ function sqValidateManifest(manifest){
       v.physicalAxes!==annotations.axes||
       !Array.isArray(v.paintedLegends)||
       v.paintedLegends.some(legend=>!sqVerifyPaintedLegend(legend,v.timeSupport))||
+      !sqVerifyPerViewUnits(v,manifest.views[k])||
       (v.key==='primary'&&!sqVerifyPrimaryLegends(frame.source,v.paintedLegends))||
       (!annotations.scale&&v.paintedLegends.length!==0)||
       (v.key==='primary'&&
