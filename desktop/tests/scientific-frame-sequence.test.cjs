@@ -82,7 +82,7 @@ async function specimen(){
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
    source:{physicalTime:times[i],caseId:'B13',regions:[]},
    views:[{...manifest.views[0],renderedTime:times[i],sourceTime:times[i],
-     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i]},
+     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],targetTime:times[i]},
      paintedLegends:[],physicalAxes:false}]})
  }
  return {api,entries,manifest}
@@ -131,7 +131,8 @@ test('original PNG receipts bind every frame to frozen case, field, component, d
   m=>{m.frames[1].views[0].identity.region='mold'},
   m=>{delete m.frames[1].views[0].identity},
   m=>{m.frames[0].views[0].timeSupport.sourceTime=1},
-  m=>{m.frames[0].views[0].timeSupport.renderedTime=1}
+  m=>{m.frames[0].views[0].timeSupport.renderedTime=1},
+  m=>{m.frames[0].views[0].timeSupport.targetTime=null}
  ]){
   const changed=structuredClone(manifest);change(changed);
   assert.throws(()=>api.sqValidateManifest(changed),
@@ -142,6 +143,31 @@ test('original PNG receipts bind every frame to frozen case, field, component, d
  const sparse=structuredClone(manifest);
  sparse.timeSelection.requestedEnd=21;
  assert.doesNotThrow(()=>api.sqValidateManifest(sparse));
+});
+test('multi-view A/B physical-time support remains independent and verified per panel',async()=>{
+ const {api,manifest}=await specimen();
+ const independent={key:'view2',caseName:'C14',fieldName:'T',component:'value',
+  dimensions:'K',identity:{caseId:'C14',region:'mold',association:'volume'}};
+ manifest.views.push(independent);
+ for(const frame of manifest.frames){
+  frame.views.push({...independent,sourceTime:10,renderedTime:10,
+   timeSupport:{basis:'native',sourceTime:10,renderedTime:10,targetTime:10,
+    sourceTimes:[10],independent:true},
+   paintedLegends:[],physicalAxes:false});
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const mutate of [
+  v=>{v.sourceTime=20},
+  v=>{v.renderedTime=20},
+  v=>{v.timeSupport.targetTime=null},
+  v=>{v.identity.region='metal'},
+  v=>{v.fieldName='U'},
+  v=>{v.physicalAxes=true}
+ ]){
+  const copy=structuredClone(manifest);mutate(copy.frames[1].views[1]);
+  assert.throws(()=>api.sqValidateManifest(copy),
+   /original frame time|source order|PNG evidence/i);
+ }
 });
 test('scientific frame range and independent XYZ/scale overlays cannot contradict their receipt',async()=>{
  const {api,manifest}=await specimen();
