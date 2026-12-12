@@ -8532,12 +8532,12 @@ function drawLegend(ctx,st){
 }
 
 function drawReferenceLines(ctx,st){
-  const C=plotColors(),drawH=(y,label,axis='left')=>{const Y=axis==='right'?st.YR:st.YL,py=Y(y);if(py<st.T||py>st.T+st.ph)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='right';ctx.fillText(label,st.L+st.pw-6,py-4);ctx.restore()},drawV=(x,label)=>{const px=st.X(x);if(px<st.L||px>st.L+st.pw)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,st.T);ctx.lineTo(px,st.T+st.ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='left';ctx.fillText(label,px+5,st.T+13);ctx.restore()};
+  const C=plotColors(),drawH=(y,label,axis='left')=>{const Y=axis==='right'?st.YR:st.YL,py=Y(y);if(!Number.isFinite(py)||py<st.T||py>st.T+st.ph)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='right';ctx.fillText(label,st.L+st.pw-6,py-4);ctx.restore()},drawV=(x,label)=>{const px=st.X(x);if(!Number.isFinite(px)||px<st.L||px>st.L+st.pw)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,st.T);ctx.lineTo(px,st.T+st.ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='left';ctx.fillText(label,px+5,st.T+13);ctx.restore()};
   if($('refAlphaHalf')?.checked){const q=st.vis.find(s=>s.field.canonical==='phaseChangeSource:alpha1'||s.field.canonical==='alpha1'||s.field.quantity==='liquid_fraction');if(q)drawH(.5,'α_l = 0.5',st.asg.get(q.id)||'left')}
   if($('refUyZero')?.checked){const q=st.vis.find(s=>s.field.canonical==='U_y');if(q)drawH(0,'Uy = 0',st.asg.get(q.id)||'left')}
   if($('refCenterX')?.checked&&currentDataView==='profile')drawV(20,'x = 20 mm');
-  if($('refCustomX')?.checked){const v=Number($('refCustomXValue')?.value);if(Number.isFinite(v))drawV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
-  if($('refCustomY')?.checked){const v=Number($('refCustomYValue')?.value);if(Number.isFinite(v))drawH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
+  if($('refCustomX')?.checked){const v=flSvgNumber($('refCustomXValue')?.value);if(v!==null)drawV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
+  if($('refCustomY')?.checked){const v=flSvgNumber($('refCustomYValue')?.value);if(v!==null)drawH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
   if(Number.isFinite(diagnosticFocusTime)&&currentDataView!=='profile'&&!(currentDataView==='log'&&logEvolutionActive))drawV(diagnosticFocusTime,`${diagEs()?'Evento':'Event'} t=${diagFmt(diagnosticFocusTime)} s`)
 }
 
@@ -8552,10 +8552,10 @@ function drawPhaseLines(ctx,st){
   const Y=tempLeft?st.YL:st.YR;
   const unit=$('tempUnit').value==='C'?'°C':'K';
 
-  for(const [v,name] of [[Number($('tliq').value),tr('liquidus')],[Number($('tsol').value),tr('solidus')]]){
-    if(!Number.isFinite(v))continue;
+  for(const [v,name] of [[flSvgNumber($('tliq').value),tr('liquidus')],[flSvgNumber($('tsol').value),tr('solidus')]]){
+    if(v===null)continue;
     const py=Y(v);
-    if(py<st.T||py>st.T+st.ph)continue;
+    if(!Number.isFinite(py)||py<st.T||py>st.T+st.ph)continue;
     ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.2;ctx.setLineDash([6,5]);
     ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle=C.tick;ctx.font='11px Segoe UI,Arial';ctx.textAlign='right';
