@@ -9110,9 +9110,14 @@ function exportSVG(){
     if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(!v){exportError='Invalid physical right Y-axis bounds. Provide two finite decimal values.';return ''}yrRight=v}
     if(!yrLeft||!yrRight){exportError='No finite source-backed Y range in the visible curves. Check original data and units.';return ''}
     const [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
-    const legendEnabled=$('legend').checked,legendOutside=legendEnabled&&$('legendPos').value==='outside';
-    const L=88,R=right.length?88:42,B=68,pw=W-L-R;
-    const legend=flSvgLegendPlan(legendEnabled?panelVis.map(labelFor):[],pw,h,tp.legend,legendOutside);
+    const legendEnabled=$('legend').checked,legendPos=$('legendPos').value,
+      legendOutside=legendEnabled&&legendPos==='outside',
+      sideLeft=legendEnabled&&legendPos==='outside-left',
+      sideRight=legendEnabled&&legendPos==='outside-right',side=sideLeft||sideRight,
+      sideWidth=Math.max(220,Math.min(380,Math.round(W*.23)));
+    const L=88+(sideLeft?sideWidth:0),R=(right.length?88:42)+(sideRight?sideWidth:0),
+      B=68,pw=W-L-R,labels=legendEnabled?panelVis.map(labelFor):[];
+    const legend=flSvgLegendPlan(labels,side?sideWidth-24:pw,h,tp.legend,legendOutside);
     if(!legend){exportError='Legend cannot fit without covering or clipping plot: enlarge preset or hide legend.';return ''}
     const T=legend.top,ph=h-T-B;
     const X=x=>L+flSvgFraction(x,xmin,xmax)*pw;
@@ -9188,7 +9193,9 @@ function exportSVG(){
     if(legendEnabled){
       // Outside legend reserves its own space below the title; inside legend
       // uses an explicit bounded overlay. None of the original series vanish.
-      const lx=legendOutside?L:L+pw-legend.boxWidth,ly=legendOutside?y0+40:y0+T+8;
+      const lx=sideLeft?12:sideRight?L+pw+(right.length?88:42)+12:
+        legendOutside?L:L+pw-legend.boxWidth,
+        ly=legendOutside?y0+40:y0+T+8;
       s+='<rect x="'+lx+'" y="'+ly+'" width="'+legend.boxWidth+
         '" height="'+legend.height+'" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>';
       panelVis.forEach((ser,i)=>{
