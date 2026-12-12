@@ -249,7 +249,12 @@ async function exactTimeRegression(){
     const x=fixture({time});assert.equal(await x.run(),expected.length===1);assert.deepEqual(x.loads,expected)
   }
   for(const opts of [{time:9.8,fieldName:'U'},{time:9.8,component:'x'}]){const x=fixture(opts);assert.equal(await x.run(),false);assert.deepEqual(x.loads,[])}
-  const shifted=fixture({time:9.8,times:[null,9.8,10]});assert.equal(await shifted.run(),true);assert.deepEqual(shifted.loads,[0]);
+  const shifted=fixture({time:9.8,times:[null,9.8,10]});
+  assert.equal(await shifted.run(),false,'Invalid original times must not be silently filtered before session restore');
+  assert.deepEqual(shifted.loads,[]);
+  const duplicate=fixture({time:9.8,times:[0,9.8,9.8,10]});
+  assert.equal(await duplicate.run(),false,'Duplicate physical samples are ambiguous even if saved time exists');
+  assert.deepEqual(duplicate.loads,[]);
   for(const observed of [{time:10},{component:'x'},{fieldName:'U'}]){const x=fixture({time:9.8,observed});assert.equal(await x.run(),false);assert.deepEqual(x.loads,[1])}
   console.log('Exact field, component, physical time, unknown time and observed frame identity PASS');
 }
