@@ -416,18 +416,36 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     });
     grid.clientWidth=420;pvFloatApply(grid,views);
     event('pointerdown',100,100);event('pointermove',120,140);event('pointerup',120,140);
-    assert.equal(pvFloating.fvViewport.w,420,
-      'explicit narrow-screen drag commits exactly the visible window, not old wide X');
+    assert.equal(pvFloating.fvViewport.w,600,
+      'moving the header at 200% DPI must preserve preferred wide viewport width');
+    assert.equal(pvFloating.fvViewport.x,0,
+      'moving the displayed window explicitly commits its new CSS X position');
     assert.equal(pvFloating.fvViewport.y,110,
-      'explicit pointer release persists the new Y');
+      'explicit pointer release persists the requested new Y');
     grid.clientWidth=1640;pvFloatApply(grid,views);
-    assert.equal(pvFloatRendered.fvViewport.w,420,
-      'a genuine edit persists after widening; temporary reflow did not');
+    assert.equal(pvFloatRendered.fvViewport.w,600,
+      'a MOVE must not unintentionally resize the original 600 px scientific pane');
     grid.clientWidth=420;pvFloatApply(grid,views);
     handlers.keydown({key:'ArrowDown',shiftKey:true,
       preventDefault(){},stopImmediatePropagation(){}});
     assert.equal(pvFloating.fvViewport.y,150,
       'accessible keyboard movement commits from displayed coordinates');
+    assert.equal(pvFloating.fvViewport.w,600,
+      'keyboard move must not quietly persist a 200% DPI-clamped width');
+    // Explicit resize is different: the user actually asked to resize a
+    // window, so its new physical CSS width MUST be retained on restart.
+    const edgeHandlers={};
+    const edge={addEventListener:(k,fn)=>{edgeHandlers[k]=fn},setPointerCapture(){}};
+    pvFloatBind(edge,views[0],'e');
+    const edgeEvent=(kind,x)=>edgeHandlers[kind]({pointerId:9,clientX:x,
+      clientY:100,button:0,isPrimary:true,preventDefault(){},stopImmediatePropagation(){}});
+    edgeEvent('pointerdown',100);edgeEvent('pointermove',70);edgeEvent('pointerup',70);
+    assert.equal(pvFloating.fvViewport.w,390,
+      'a genuine east-edge resize commits the 390 px result after 200% DPI clamp');
+    grid.clientWidth=1640;pvFloatApply(grid,views);
+    assert.equal(pvFloatRendered.fvViewport.w,390,
+      'the intentional resize (unlike a MOVE) persists after widening');
+    grid.clientWidth=420;pvFloatApply(grid,views);
     pvFloatMinimized.add('fcViewport');pvFloatApply(grid,views);
     assert(pvFloatMinimized.has('fcViewport'),
       'minimized state remains separate from viewport dimensions');
@@ -437,8 +455,8 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     pvFloating={};pvFloatLoad();grid.clientWidth=1640;pvFloatApply(grid,views);
     assert.equal(pvFloatRendered.fcViewport.x,450,
       'app restart must restore an untouched independent B placement after high DPI');
-    assert.equal(pvFloatRendered.fvViewport.w,420,
-      'app restart must honor explicitly committed placement A');
+    assert.equal(pvFloatRendered.fvViewport.w,390,
+      'app restart must honor the explicit A resize, not DPI-driven temporary clamps');
     // G60: recover four independent windows on a different display with one
     // real contextual action, without resetting the approved Field workspace.
     const initialSaved={...pvFloating.fcViewport};
