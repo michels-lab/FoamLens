@@ -8684,29 +8684,48 @@ function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){
     }
   }
 
-  for(const s of st.vis){
-    const Y=st.asg.get(s.id)==='right'?st.YR:st.YL;
-    ctx.save();ctx.strokeStyle=s.color;ctx.globalAlpha=s.opacity;ctx.lineWidth=s.width;ctx.setLineDash(dashArray(s.dash));
-    ctx.beginPath();let started=false;
-    for(let i=0;i<s.t.length;i++){
-      const x=s.t[i],rawY=s.y[i];
-      if(x<st.xmin||x>st.xmax||!Number.isFinite(rawY))continue;
-      const px=st.X(x),py=Y(yPlot(s,rawY));
-      if(!started){ctx.moveTo(px,py);started=true}else ctx.lineTo(px,py)
+  // Same physical geometry contract for PNG, live preview and SVG:
+  // clip to the actual axes but retain boundary-crossing segments and never
+  // join original observations across missing/nonfinite source samples.
+  ctx.save();ctx.beginPath();ctx.rect(st.L,st.T,st.pw,st.ph);ctx.clip();
+  for(const source of st.vis){
+    const Y=st.asg.get(source.id)==='right'?st.YR:st.YL;
+    ctx.save();ctx.strokeStyle=source.color;ctx.globalAlpha=source.opacity;
+    ctx.lineWidth=source.width;ctx.setLineDash(dashArray(source.dash));
+    ctx.beginPath();let run=0,last=null;const singles=[];
+    const count=Math.min(source.t?.length||0,source.y?.length||0);
+    for(let i=0;i<count;i++){
+      const x=flSvgNumber(source.t[i]),raw=flSvgNumber(source.y[i]);
+      let px=NaN,py=NaN;
+      if(x!==null&&raw!==null){
+        const y=yPlot(source,raw);
+        if(Number.isFinite(y)){px=st.X(x);py=Y(y)}
+      }
+      if(!Number.isFinite(px)||!Number.isFinite(py)){
+        if(run===1&&last)singles.push(last);
+        run=0;continue
+      }
+      if(!run)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+      run++;last=[px,py]
     }
-    ctx.stroke();
-
+    if(run===1&&last)singles.push(last);
+    ctx.stroke();ctx.setLineDash([]);
+    // A lone measured value must remain visible even without marker mode.
+    ctx.fillStyle=source.color;
+    for(const point of singles){ctx.beginPath();ctx.arc(point[0],point[1],2.8,0,Math.PI*2);ctx.fill()}
     if($('markers').checked){
-      ctx.fillStyle=s.color;
-      const step=Math.max(1,Math.floor(s.t.length/35));
-      for(let i=0;i<s.t.length;i+=step){
-        const x=s.t[i],rawY=s.y[i];
-        if(x<st.xmin||x>st.xmax||!Number.isFinite(rawY))continue;
-        ctx.beginPath();ctx.arc(st.X(x),Y(yPlot(s,rawY)),2.1,0,Math.PI*2);ctx.fill()
+      const step=Math.max(1,Math.floor(count/35));
+      for(let i=0;i<count;i+=step){
+        const x=flSvgNumber(source.t[i]),raw=flSvgNumber(source.y[i]);
+        if(x===null||raw===null||x<st.xmin||x>st.xmax)continue;
+        const y=yPlot(source,raw);if(!Number.isFinite(y))continue;
+        const px=st.X(x),py=Y(y);if(!Number.isFinite(px)||!Number.isFinite(py))continue;
+        ctx.beginPath();ctx.arc(px,py,2.1,0,Math.PI*2);ctx.fill()
       }
     }
     ctx.restore()
   }
+  ctx.restore();
 
   drawPhaseLines(ctx,st);
   drawReferenceLines(ctx,st);
@@ -8947,6 +8966,13 @@ function exportPNG(){
   if(!vis.length){flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'PNG export'});return}flClearIssue('status');
 
   const [W,H]=presetSize();
+  const split=$('layout').value==='panels'&&vis.some(s=>s.field?.quantity==='temperature')&&
+    vis.some(s=>s.field?.quantity==='liquid_fraction');
+  const valid=split?
+    (buildState(W,(H-34)/2,'temperature')&&buildState(W,(H-34)/2,'liquid_fraction')):
+    buildState(W,H);
+  if(!valid){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+    expected:'Finite original samples and representable physical axes/legend at selected size'});return}
   const c=document.createElement('canvas');
   c.width=W;c.height=H;
 
