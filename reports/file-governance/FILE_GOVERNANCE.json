@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "812a30854477d913e0d68aab3cbe8c8844cbdce0601780ce4aba83c56e1a3426",
-  "evidence_fingerprint": "f9c493d63b69f323bb35847d3cedf6aee96106e7bae14ea0932bf3688c575f91",
+  "inventory_fingerprint": "95dc7374fd1191d565845a8d160b5762fbf6462d44382aaef42b7a58eea77901",
+  "evidence_fingerprint": "97ad5a8ffdd61772a57edea5c1908ec4bb7fc9493fb70bb5fc0e6a6c84db0542",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "86770300826070837967413a449bd989b5a2b118"
+      "blob": "2eed33c89dbb8e8e1dfd3b16ba207126ab032184"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1345,7 +1345,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9af03bc4277e3aefb33bbd708ae87328827d2f5a"
+      "blob": "e8b602b3b7aad8a9182f1389f5034f33c4aea1de"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -2094,7 +2094,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "03b813785947d17f5a07e8bda5e042e886a7c5f9"
+      "blob": "b48909ebe55ebcc78a90f40c6722a08553f19c1c"
     },
     {
       "path": "desktop/tests/scientific-import-index.test.cjs",
@@ -2430,7 +2430,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d3bf471274553330d79300dd60aaef456a0014ee"
+      "blob": "77eae4e8b6dfa7c7d94cbf9b05eb4b56fd0d269a"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3270,7 +3270,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "f99799cb9d01152d28b1845a653ba94ca49e6dfa"
+      "blob": "50ed71a7d2668985f6e9776793139bb99f5750f0"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "98be4b9de75a8af4",
+      "id": "1645799a5e4b54b5",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/timeseries-source-fast.yml, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v14-dual-timeseries.js, desktop/tests/dual-timeseries-source-slots.test.cjs",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
