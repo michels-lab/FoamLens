@@ -782,10 +782,20 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
   assert.equal(list[2].time,0,'Real zero remains valid');
   nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
-  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
-  const selection=new Function(animationSource.slice(a,b)+';return vaFrameSelection')();
+  // Evaluate the real source validation dependency, not a hand-written
+  // replacement; Field View's source-alone test must follow the export API.
+  const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog('),
+   catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart),
+   a=animationSource.indexOf('function vaFrameSelection('),
+   b=animationSource.indexOf('async function vaExport(',a);
+  assert(catalogStart>=0&&catalogEnd>catalogStart&&a>=0&&b>a);
+  const selection=new Function('vaUi',
+   animationSource.slice(catalogStart,catalogEnd)+animationSource.slice(a,b)+
+   ';return vaFrameSelection')((en)=>en);
   assert.equal(selection([0,1,2],'0','0','1').end,0,'Explicit first-frame end must not expand to entire timeline');
   assert.throws(()=>selection([0,1,2],'0','bad','1'));assert.throws(()=>selection([0,1,2],'0','-1','1'));
+  assert.throws(()=>selection([0,1,1,2],'0','3','1'),/catalog|catálogo/,'Duplicate times must fail instead of producing a misleading video');
+  assert.throws(()=>selection([0,NaN,2],'0','2','1'),/catalog|catálogo/,'Missing physical timestamps must not be silently dropped');
   assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
   assert(animationSource.includes('sourceTime:supports[k].sourceTime'),'Unknown or derived view time cannot be serialized as a measured timestamp');
 });
