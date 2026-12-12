@@ -131,7 +131,8 @@ check('Real UI keeps source evidence updated and scoped to Time Series',()=>{
     "panel.id='tsdScientificEvidence'",
     "document.createElement('section')",
     "panel.setAttribute('aria-labelledby',title.id)",
-    "pages.set(e.canonical,detailLimit+pageSize)",
+    "pages.set(e.canonical,index)",
+    "jumpButton.onclick",
     "localizedFieldName.__tsdEvidencePatched=true"
   ])assert(src.includes(token),'Missing production integration: '+token);
 });
@@ -247,11 +248,36 @@ check('Actual provenance DOM refresh follows case and field filters and removes 
     'Summary must show actual finite/original counts without hiding incomplete frames');
   assert(group.children.some(c=>String(c.textContent||'').includes('QuickCup B3 [B3]')),
     'Case, region, units and actual coverage must remain visible');
-  const next=group.children.find(c=>c.tag==='button');
-  assert(next&&typeof next.onclick==='function','All original source records must remain accessible');
+  let nav=group.children.find(c=>c.tag==='nav');
+  assert(nav,'Original source records need actual previous/next/jump navigation');
+  let next=nav.children.find(c=>c.className==='btn soft tsdEvidenceNext');
+  assert(next&&typeof next.onclick==='function','Next page must be a real keyboard-accessible button');
   next.onclick();panel=nodes.tsdScientificEvidence;group=panel.children[1];
-  assert.equal(records().length,16,'User action must reveal exactly eight additional original receipts');
-  assert.equal(rows.length,3008,'Pagination is DOM-only; original samples unchanged');
+  assert.equal(records().length,8,'Every page MUST remain bounded to 8 source receipts');
+  assert(group.children.length<40,'Page navigation must not grow a 3008-row DOM');
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-8.dat')),
+    'Next page must expose the next ORIGINAL source file');
+  nav=group.children.find(c=>c.tag==='nav');
+  const previous=nav.children.find(c=>c.className==='btn soft tsdEvidencePrevious');
+  previous.onclick();panel=nodes.tsdScientificEvidence;group=panel.children[1];
+  assert.equal(records().length,8);
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-0.dat')),
+    'Previous returns to the exact first original source file');
+  nav=group.children.find(c=>c.tag==='nav');
+  const label=nav.children.find(c=>c.tag==='label'),input=label.children.find(c=>c.tag==='input');
+  const jump=nav.children.find(c=>c.className==='btn soft tsdEvidenceJump');
+  input.value='376';jump.onclick();
+  panel=nodes.tsdScientificEvidence;group=panel.children[1];
+  assert.equal(records().length,8,'Jump to last of 376 pages must still render only eight receipts');
+  assert(group.children.length<40,'Jump must not render the 3008-source history DOM');
+  assert(group.children.some(c=>String(c.textContent||'').includes('history-3000.dat')),
+    'Final-page jump must preserve exact last indexed original source files');
+  nav=group.children.find(c=>c.tag==='nav');
+  const invalid=nav.children.find(c=>c.tag==='label').children.find(c=>c.tag==='input');
+  invalid.value='377';nav.children.find(c=>c.className==='btn soft tsdEvidenceJump').onclick();
+  assert.equal(nodes.tsdScientificEvidence.children[1],group,
+    'Out-of-range page input must never mutate original source UI');
+  assert.equal(rows.length,3008,'Navigation is DOM-only; original samples unchanged');
   rows.push(s('U','C3/mold/U.dat','m/s','[0 1 -1 0 0 0 0]','velocity',{
     caseId:'C3',caseName:'QuickCup C3',region:'mold'
   }));
