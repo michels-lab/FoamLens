@@ -8338,7 +8338,7 @@ function buildState(W,H,panelField=null){
     let mn=Infinity,mx=-Infinity;
     for(const s of ss){
       for(let i=0;i<s.t.length;i++){
-        const x=flSvgNumber(s.t[i]),raw=flSvgNumber(s.y[i]);
+        const pair=flSvgOriginalPair(s,i),x=pair?.x??null,raw=pair?.value??null;
         if(x!==null&&x>=xmin&&x<=xmax&&raw!==null){
           const y=yPlot(s,raw);if(Number.isFinite(y)){mn=Math.min(mn,y);mx=Math.max(mx,y)}
         }
@@ -8695,7 +8695,7 @@ function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){
     ctx.beginPath();let run=0,last=null;const singles=[];
     const count=Math.min(source.t?.length||0,source.y?.length||0);
     for(let i=0;i<count;i++){
-      const x=flSvgNumber(source.t[i]),raw=flSvgNumber(source.y[i]);
+      const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
       let px=NaN,py=NaN;
       if(x!==null&&raw!==null){
         const y=yPlot(source,raw);
@@ -8716,7 +8716,7 @@ function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){
     if($('markers').checked){
       const step=Math.max(1,Math.floor(count/35));
       for(let i=0;i<count;i+=step){
-        const x=flSvgNumber(source.t[i]),raw=flSvgNumber(source.y[i]);
+        const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
         if(x===null||raw===null||x<st.xmin||x>st.xmax)continue;
         const y=yPlot(source,raw);if(!Number.isFinite(y))continue;
         const px=st.X(x),py=Y(y);if(!Number.isFinite(px)||!Number.isFinite(py))continue;
@@ -9004,13 +9004,22 @@ function flSvgNumber(value){
     !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return null;
   const n=Number(value);return Number.isFinite(n)?n:null
 }
+function flSvgOriginalPair(source,index){
+  const x=flSvgNumber(source?.t?.[index]),value=flSvgNumber(source?.y?.[index]);
+  if(x===null||value===null)return null;
+  // A foamLog sub-iteration is an exact original integer index, never a
+  // fractional, negative, or unsafe synthetic clock.
+  if(source?.derivedKind==='log_evolution'&&(!Number.isSafeInteger(x)||x<0))return null;
+  return{x,value}
+}
 function flSvgSourceDomain(sources){
   let min=Infinity,max=-Infinity,count=0;
   for(const s of sources||[]){
     const xs=s?.t,ys=s?.y,length=Math.min(xs?.length||0,ys?.length||0);
     for(let i=0;i<length;i++){
-      const x=flSvgNumber(xs[i]),y=flSvgNumber(ys[i]);
-      if(x===null||y===null)continue;
+      const pair=flSvgOriginalPair(s,i);
+      if(!pair)continue;
+      const {x}=pair;
       if(x<min)min=x;if(x>max)max=x;count++
     }
   }
@@ -9049,7 +9058,7 @@ function flSvgGeometry(source,mapX,mapY,transform){
   const xs=source?.t,ys=source?.y,length=Math.min(xs?.length||0,ys?.length||0);
   let path='',current=0,valid=0,missing=0,lastPoint=null;const singles=[];
   for(let i=0;i<length;i++){
-    const x=flSvgNumber(xs[i]),raw=flSvgNumber(ys[i]);
+    const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
     let px=NaN,py=NaN;
     if(x!==null&&raw!==null){
       const y=transform(raw);
@@ -9104,7 +9113,7 @@ function exportSVG(){
     const range=ss=>{
       let mn=Infinity,mx=-Infinity;
       for(const s of ss)for(let i=0;i<s.t.length;i++){
-        const xx=flSvgNumber(s.t[i]),raw=flSvgNumber(s.y[i]);
+        const pair=flSvgOriginalPair(s,i),xx=pair?.x??null,raw=pair?.value??null;
         if(xx!==null&&xx>=xmin&&xx<=xmax&&raw!==null){
           const yy=yPlot(s,raw);
           if(Number.isFinite(yy)){mn=Math.min(mn,yy);mx=Math.max(mx,yy)}
