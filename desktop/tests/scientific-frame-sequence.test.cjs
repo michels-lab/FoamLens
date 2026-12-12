@@ -434,6 +434,28 @@ test('large physical-time selection exports independently audited, SHA-linked or
  assert.equal(r.ranges.at(-1),null);
  assert.equal(r.restores,1);
 });
+test('rehashed ZIP part with changed source field or annotation cannot impersonate the frozen scientific session',async()=>{
+ const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
+ const original=[...readZip(r.downloads[0].data)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+ for(const change of [
+  m=>{m.views[0].fieldName='U'},
+  m=>{m.annotations.axes=!m.annotations.axes},
+  m=>{m.resolution.width=3}
+ ]){
+  const files=original.map(x=>({name:x.name,data:new Uint8Array(x.data)}));
+  const file=files.find(x=>x.name==='manifest.json');
+  const manifest=JSON.parse(new TextDecoder().decode(file.data));
+  change(manifest);
+  const payload=new TextEncoder().encode(JSON.stringify(manifest)+'\n');
+  file.data=payload;
+  files.find(x=>x.name==='manifest.json.sha256').data=new TextEncoder().encode(
+   (await api.sqHash(payload,digest))+'  manifest.json\n');
+  // A normal ZIP CRC and manifest SHA-256 no longer suffice if the claimed
+  // immutable original-case/time/annotation session has been altered.
+  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
+   /batch source\/annotation session SHA-256 mismatch|batch metadata/i)
+ }
+});
 test('user can re-open all downloaded original ZIP parts and prove physical-time completeness',async()=>{
  const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
  assert(r.downloads.length>=2);
