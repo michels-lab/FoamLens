@@ -8852,6 +8852,20 @@ function sizeExactPreviewCanvas(containerW,containerH,exportW,exportH){
   };
 }
 
+// Visible source identity is not the same as renderable physical evidence.
+// Explain an empty/invalid scientific canvas rather than silently showing an
+// old frame or a new branded but data-free frame.
+function flPlotShowUnrenderable(canvas,ctx){
+  const empty=$('empty');
+  if(ctx&&canvas){ctx.clearRect(0,0,canvas.width,canvas.height)}
+  empty.classList.remove('hidden');
+  empty.innerHTML='<div><b>'+flUi('Selected scientific curves cannot be drawn',
+    'No se pueden dibujar las curvas científicas seleccionadas')+'</b><p>'+
+    flUi('Original source pairs contain no finite observations in the requested axes, or the physical plot area is too small. Inspect units and bounds or enlarge the panel. No simulation samples were changed.',
+      'No hay muestras originales finitas en los ejes solicitados o el área física de la gráfica es demasiado pequeña. Revisa unidades y límites o amplía el panel. No se modificaron datos de simulación.')+'</p></div>';
+  $('plotInfo').textContent=flUi('Scientific figure unavailable · original sources preserved',
+    'Figura científica no disponible · fuentes originales conservadas');
+}
 function draw(){
   const c=$('canvas'),wrap=c.closest('.chartwrap');
   updateChartSurfaceBounds();
@@ -8910,7 +8924,8 @@ function draw(){
 
     const ctx=c.getContext('2d');
     ctx.setTransform(1,0,0,1,0,0);
-    renderExportComposition(ctx,W,H,true);
+    const completePreview=renderExportComposition(ctx,W,H,true);
+    if(!completePreview){flPlotShowUnrenderable(c,ctx);return}
 
     // Build hit-test blocks from the same export geometry so hover/pins still work.
     const previewRect=c.getBoundingClientRect();
@@ -8961,6 +8976,13 @@ function draw(){
   }else{
     const st=renderSingle(ctx,r.width,r.height,null,false,true);
     if(st)lastCanvasBlocks.push({state:st,yOffset:0,height:r.height,scaleX:1,scaleY:1,exact:false})
+  }
+  const split=$('layout').value==='panels'&&
+    vis.some(q=>q.field?.quantity==='temperature')&&
+    vis.some(q=>q.field?.quantity==='liquid_fraction');
+  if(lastCanvasBlocks.length!==(split?2:1)){
+    flPlotShowUnrenderable(c,ctx);
+    return
   }
   refreshSelectedFigureElementRegion();
 }
