@@ -62,15 +62,34 @@
     }catch{return false}
   };
   const notify=()=>win.dispatchEvent(new win.CustomEvent('foamlens-durable-metadata-status'));
+  // WebView2 may lose a native reply during renderer teardown or host failure.
+  // A timed-out CAS is UNKNOWN, never an assumed failed write: do not replay
+  // blindly or overwrite a potentially committed native generation. Preserve
+  // both the browser edit and last acknowledged native value for export.
+  const nativeReplyDeadlineMs=5000;
+  function retireRequest(id,request){
+    requests.delete(id);
+    if(request.timer!=null&&typeof win.clearTimeout==='function')win.clearTimeout(request.timer)
+  }
   function send(key){
     const state=states.get(key);if(!state||state.pending||state.blocked||state.next===undefined)return;
     const value=state.next;state.next=undefined;
     if(state.status==='current'&&state.value===value){
       state.browserConflict=undefined;failed=[...states.values()].some(s=>s.blocked);notify();return
     }
-    const id='workspace_metadata_'+(++sequence);state.pending=id;const repair=state.repair===true;state.repair=false;requests.set(id,{key,value});
+    const id='workspace_metadata_'+(++sequence);state.pending=id;const repair=state.repair===true;state.repair=false;
+    const request={key,value,timer:null};requests.set(id,request);
+    request.timer=win.setTimeout(()=>{
+      if(requests.get(id)!==request)return;
+      retireRequest(id,request);
+      state.pending=null;state.blocked=true;state.timedOut=true;
+      if(typeof value==='string'&&value!==state.value)state.browserConflict=value;
+      failed=true;notify()
+    },nativeReplyDeadlineMs);
+    // Node regression harnesses should not be held alive by a dead bridge.
+    request.timer?.unref?.();
     try{bridge.postMessage({type:'workspaceMetadataWrite',requestId:id,key,expected:state.token,value,repair})}
-    catch{requests.delete(id);state.pending=null;state.blocked=true;failed=true;notify()}
+    catch{retireRequest(id,request);state.pending=null;state.blocked=true;failed=true;notify()}
   }
   function queue(key,value){
     const state=states.get(key);if(!state)return;
@@ -79,9 +98,9 @@
   }
   bridge.addEventListener('message',event=>{
     const m=event.data||{},request=requests.get(m.requestId);if(m.type!=='nativeReply'||!request)return;
-    requests.delete(m.requestId);const state=states.get(request.key);state.pending=null;
+    retireRequest(m.requestId,request);const state=states.get(request.key);state.pending=null;
     if(!m.ok||m.data?.status!=='current'||typeof m.data?.token!=='string'){state.blocked=true;failed=true;notify();return}
-    state.status='current';state.token=m.data.token;state.value=request.value;state.browserConflict=undefined;
+    state.status='current';state.token=m.data.token;state.value=request.value;state.browserConflict=undefined;state.timedOut=false;
     failed=[...states.values()].some(s=>s.blocked);send(request.key);notify()
   });
   for(const key of keys){
@@ -120,24 +139,31 @@
     if(importing||rollbackFailed||win.FoamLensMetadataReloading)return;
     const owned=keys.flatMap(key=>{const v=read.call(storage,key);return v===null?[]:[[key,v]]});
     clear.call(this);
-    for(const [key,value] of owned){
-      try{write.call(storage,key,value)}
-      catch(error){
-        const state=states.get(key);state.blocked=true;failed=true;rollbackFailed=true;
-        if(state.rollbackOriginal===undefined)state.rollbackOriginal=value;
-        notify();throw error
+    try{
+      for(const [key,value] of owned)write.call(storage,key,value)
+    }catch(error){
+      // The clear already ran. If restoring key B fails, browser copies of
+      // C..Z have also disappeared. Keep the WHOLE original snapshot in a
+      // separate exportable generation, not only the first failed key.
+      for(const [key,value] of owned){
+        const state=states.get(key);
+        if(state.cleanupOriginal===undefined)state.cleanupOriginal=value
       }
+      rollbackFailed=true;failed=true;notify();throw error
     }
   };
   win.FoamLensDurableMetadata={
     validValue:(key,value)=>states.has(key)&&valid(key,value),
-    status:()=>({failed:failed||rollbackFailed,rollbackFailed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
-    flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},
+    status:()=>({failed:failed||rollbackFailed,rollbackFailed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length,timedOut:keys.filter(k=>states.get(k).timedOut===true).length}),
+    flush:async()=>{for(let i=0;i<100;i++){
+      if(!requests.size&&!importing&&!rollbackFailed&&![...states.values()].some(s=>s.pending||s.next!==undefined))return !failed;
+      await new Promise(r=>win.setTimeout(r,25))
+    }return false},
     // Each backup generation is independently selectable. Never infer a
     // deletion from a missing key or silently prefer browser over native.
     previewBackup:(payload,generation='values')=>{
       if(!object(payload)||payload.format!=='FoamLens Local Metadata'||payload.schemaVersion!==1||
-        !['values','verifiedNativeValues','unacknowledgedBrowserValues','preImportBrowserValues'].includes(generation)||!object(payload[generation]))
+        !['values','verifiedNativeValues','unacknowledgedBrowserValues','preImportBrowserValues','preCleanupBrowserValues'].includes(generation)||!object(payload[generation]))
         throw Error('Invalid FoamLens metadata backup generation.');
       const entries=Object.entries(payload[generation]);
       if(!entries.length||entries.some(([k,v])=>!states.has(k)||typeof v!=='string'||!valid(k,v)))
@@ -196,7 +222,14 @@
       // A failed rollback can have FOUR distinct generations. Preserve the
       // pre-import browser value separately; absence is audit evidence only.
       preImportBrowserValues:Object.fromEntries(keys.flatMap(key=>{const value=states.get(key).rollbackOriginal;return typeof value==='string'&&valid(key,value)?[[key,value]]:[]})),
-      preImportBrowserMissingKeys:keys.filter(key=>states.get(key).rollbackOriginal===null)
+      preImportBrowserMissingKeys:keys.filter(key=>states.get(key).rollbackOriginal===null),
+      // A failed localStorage.clear() restoration must not erase later keys:
+      // include every original browser-owned value, even if it is absent now.
+      preCleanupBrowserValues:Object.fromEntries(keys.flatMap(key=>{const value=states.get(key).cleanupOriginal;return typeof value==='string'&&valid(key,value)?[[key,value]]:[]})),
+      unacknowledgedBrowserMissingKeys:keys.filter(key=>{
+        const s=states.get(key);
+        return s.token&&s.value!==null&&read.call(storage,key)===null
+      })
     })
   };
 })
