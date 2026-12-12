@@ -660,3 +660,34 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
   assert(src.includes(token),'Original UI must own strict byte-confirmation path');
  console.log('Original CAD per-surface immutable byte confirmations, STL mutation, offset, unit and layer IDs PASS');
 }
+
+async function testNativeStlSha256SourceBinding(){
+ const core=src.slice(a,b),verify=new Function(core+';return cmbVerifyStagedStlSha256')();
+ const hash=async(method,bytes)=>{assert.equal(method,'SHA-256');return require('node:crypto').webcrypto.subtle.digest(method,bytes)};
+ const mk=(name,bytes)=>({file:name,bytes:Uint8Array.from(bytes)});
+ const first=mk('surface_001.stl',[1,2,3,4,5]),second=mk('surface_002.stl',[6,7,8,9]);
+ const digestHex=async b=>Buffer.from(await hash('SHA-256',b)).toString('hex');
+ const report={stagingInputs:[
+  {path:'system/controlDict',bytes:10,sha256:'f'.repeat(64)},
+  {path:'constant/geometry/surface_001.stl',bytes:5,sha256:await digestHex(first.bytes)},
+  {path:'constant/geometry/surface_002.stl',bytes:4,sha256:await digestHex(second.bytes)}
+ ]};
+ assert.equal(await verify([first,second],report,hash),true,'Actual original frozen STL SHA-256 must bind WSL receipt');
+ for(const invalid of [
+  {...report,stagingInputs:report.stagingInputs.filter(v=>!v.path.endsWith('surface_002.stl'))},
+  {...report,stagingInputs:[...report.stagingInputs,report.stagingInputs[1]]},
+  {...report,stagingInputs:report.stagingInputs.map(v=>v.path.endsWith('surface_001.stl')?{...v,bytes:6}:v)},
+  {...report,stagingInputs:report.stagingInputs.map(v=>v.path.endsWith('surface_001.stl')?{...v,sha256:'0'.repeat(64)}:v)},
+  {...report,stagingInputs:report.stagingInputs.map(v=>v.path.endsWith('surface_001.stl')?{...v,path:'constant/geometry/surface_003.stl'}:v)}
+ ]){
+  await assert.rejects(verify([first,second],invalid,hash));
+ }
+ const mutated=mk('surface_001.stl',[1,2,3,4,6]);
+ await assert.rejects(verify([mutated,second],report,hash),/SHA-256 differs/);
+ await assert.rejects(verify([second,first],report,hash),/path, size, or checksum/);
+ await assert.rejects(verify([first,second],{stagingInputs:[]},hash));
+ await assert.rejects(verify([first,second],report,async()=>new Uint8Array(8).buffer),/SHA-256 differs/);
+ assert(src.includes('await cmbVerifyStagedStlSha256(surface,r);if(token!==revision)return;'));
+ console.log('Original native WSL provenance: frozen STL hashes, missing/swapped/mutated source and manifest negatives PASS');
+}
+testNativeStlSha256SourceBinding().catch(e=>{console.error(e);process.exitCode=1});
