@@ -219,11 +219,18 @@ function sqVerifyOpenFoamRegions(source,primary,physicalTime){
  return measured.state!=='field'||measured.field===primary.fieldName
 }
 function sqVerifyPrimaryLegends(source,legends){
- if(!Array.isArray(legends))return false;
+ if(!Array.isArray(legends)||typeof pmUnitFromDimensions!=='function')return false;
  for(const legend of legends){
   const actual=source.regions.find(r=>r.region===legend.region);
   if(!actual||actual.state!=='field'||actual.field!==legend.field||
      actual.sourceTime!==legend.sourceTime)return false;
+  // The SAME original OpenFOAM dimension-to-unit mapper used by the Field
+  // color legend must be used for a re-opened PNG ZIP. A syntactically safe
+  // string (m/s, Pa, dimensionless) is not evidence that T was measured in it.
+  // Unknown original dimensions must remain unknown; never manufacture units.
+  const expected=actual.dimensions?pmUnitFromDimensions(actual.dimensions):'';
+  if(typeof expected!=='string'||(expected?
+      legend.unit!==expected:legend.unit!==''&&legend.unit!==null))return false;
  }
  return true
 }
