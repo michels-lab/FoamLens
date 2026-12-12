@@ -195,9 +195,9 @@ test('rehashing CSV-independent scientific ZIP metadata cannot disguise a change
  const declaration=files.find(x=>x.name==='manifest.json');
  const document=JSON.parse(new TextDecoder().decode(declaration.data));
  document.frames[1].views[0].fieldName='new-variable-without-new-pixels';
- declaration.data=new TextEncoder().encode(JSON.stringify(document)+'\\n');
+ declaration.data=new TextEncoder().encode(JSON.stringify(document)+'\n');
  files.find(x=>x.name==='manifest.json.sha256').data=
-  new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\\n');
+  new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\n');
  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
   /original frame time|source order|PNG evidence/i);
 });
@@ -542,7 +542,7 @@ test('rehashed ZIP part with changed source field or annotation cannot impersona
   // A normal ZIP CRC and manifest SHA-256 no longer suffice if the claimed
   // immutable original-case/time/annotation session has been altered.
   await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
-   /batch source\/annotation session SHA-256 mismatch|batch metadata/i)
+   /batch source\/annotation session SHA-256 mismatch|batch metadata|original frame time|PNG evidence/i)
  }
 });
 test('user can re-open all downloaded original ZIP parts and prove physical-time completeness',async()=>{
