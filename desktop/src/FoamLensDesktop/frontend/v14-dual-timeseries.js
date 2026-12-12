@@ -97,7 +97,7 @@ function tsdSourceEvidence(allSeries,canonical){
     const h=s.fieldHistoryEvidence||{};
     const caseId=String(s.caseId??h.caseId??'').trim();
     const name=String(s.caseName??h.caseName??'').trim();
-    const region=String(s.region??h.region??'').trim();
+    const region=String((typeof tsdSourceRegion==='function'?tsdSourceRegion(s):s.region)||h.region||'').trim();
     const label=name&&caseId&&name!==caseId?name+' ['+caseId+']':(name||caseId);
     return[label,region].filter(Boolean).join(' · ')
   }));
@@ -151,6 +151,35 @@ function tsdPlotAxisPreflight(visible){
   return {ok:true,reason:'',groups:groups.length,axisById}
 }
 
+// Original histories may record their physical region in the series,
+// regionName or field metadata. The global chart already uses seriesRegion()
+// to recover a region from verified case discovery when no header exists.
+function tsdSourceRegion(record){
+  const explicit=record?.region??record?.regionName??record?.field?.region;
+  if(explicit!=null)return String(explicit);
+  return typeof seriesRegion==='function'?String(seriesRegion(record)||''):''
+}
+// A source slot is an original case + region + optional probe identity.
+// JSON arrays avoid delimiter collisions in arbitrary imported names/IDs.
+// An empty probe selects ALL original probes within that exact case/region.
+function tsdScopeKey(caseId,region,probe=''){
+  return JSON.stringify([String(caseId??''),String(region??''),String(probe??'')])
+}
+function tsdScopeMatches(record,choice){
+  if(!choice)return true;
+  let key;
+  try{key=JSON.parse(choice)}catch{return false}
+  if(!Array.isArray(key)||key.length!==3||key.some(x=>typeof x!=='string')||!key[0])return false;
+  return String(record?.caseId??'')===key[0]&&tsdSourceRegion(record)===key[1]&&
+    (!key[2]||String(record?.probe??'')===key[2])
+}
+function tsdSlotsMatch(record,primary,secondary,source1='',source2='',showAll=false){
+  if(showAll||!primary)return true;
+  const name=String(record?.field?.canonical??'');
+  return name===primary&&tsdScopeMatches(record,source1)||
+    !!secondary&&name===secondary&&tsdScopeMatches(record,source2)
+}
+
 /* FOAMLENS_DUAL_TIMESERIES_CORE_END */
 
 function tsdUi(en,es){try{return typeof flUi==='function'?flUi(en,es):(document.getElementById('language')?.value==='es'?es:en)}catch{return en}}
@@ -171,6 +200,12 @@ function tsdInjectCss(){
   if(document.getElementById('tsdStyle'))return;
   const style=document.createElement('style');style.id='tsdStyle';style.textContent=`
 .timeSeriesControls .tsdGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr);gap:7px}
+.tsdSlotScopeGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;margin:8px 0 10px;min-width:0}
+.tsdSlotScopeGrid .field{min-width:0;display:grid;gap:5px}
+.tsdSlotScopeGrid select{width:100%;min-width:0;max-width:100%;min-height:36px;font-size:12px}
+.tsdSlotScopeGrid label{font-size:11px;font-weight:750;line-height:1.4;overflow-wrap:anywhere}
+#tsdAxisSafetyNotice{margin:8px 0;padding:9px 11px;border:1px solid var(--warning,#b86b24);border-radius:9px;color:var(--text);font-size:11px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+#tsdAxisSafetyNotice[hidden]{display:none}
 .tsdAxisHint{display:inline-flex;margin-left:5px;padding:1px 5px;border:1px solid var(--line);border-radius:999px;font-size:8px;font-weight:800;color:var(--muted);vertical-align:middle}
 #timeSeriesVariable2:disabled{opacity:.55}
 .tsdScientificEvidence{margin-top:10px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
@@ -185,7 +220,7 @@ function tsdInjectCss(){
 .tsdEvidencePager input{width:64px;min-width:0;min-height:34px;box-sizing:border-box}
 .tsdEvidencePager :is(input,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tsdEvidenceWarning{margin:4px 0;color:var(--warning,#b86b24);font-size:11px;line-height:1.5;font-weight:750}
-@media(max-width:640px){.timeSeriesControls .tsdGrid{grid-template-columns:1fr}}
+@media(max-width:720px){.timeSeriesControls .tsdGrid,.tsdSlotScopeGrid{grid-template-columns:1fr}}
 `;document.head.appendChild(style)
 }
 function tsdEnsureUi(){
@@ -197,13 +232,31 @@ function tsdEnsureUi(){
     const field=document.createElement('div');field.className='field';field.id='timeSeriesVariable2Field';
     field.innerHTML='<label for="timeSeriesVariable2" id="timeSeriesVariable2Label"></label><select id="timeSeriesVariable2"></select>';
     primaryField.insertAdjacentElement('afterend',field);secondary=field.querySelector('select')
+  }else{
+    // Windows v51 originally puts Variable 2 in a different row, leaving
+    // Variable 1 and Probe before it. MOVE its original field into the
+    // three-column scientific selection row; never clone its event handlers.
+    const originalField=secondary.closest?.('.field');
+    if(originalField&&originalField.parentElement!==row)
+      primaryField.insertAdjacentElement('afterend',originalField)
+  }
+  let scopes=document.getElementById('tsdSlotScopeGrid');
+  if(!scopes){
+    scopes=document.createElement('div');
+    scopes.id='tsdSlotScopeGrid';scopes.className='tsdSlotScopeGrid';
+    scopes.innerHTML='<div class="field"><label id="tsdSource1Label" for="tsdSource1"></label><select id="tsdSource1"></select></div>'+
+      '<div class="field"><label id="tsdSource2Label" for="tsdSource2"></label><select id="tsdSource2"></select></div>';
+    row.insertAdjacentElement('afterend',scopes)
   }
   tsdUpdateLabels();return true
 }
 function tsdUpdateLabels(){
   const p=document.querySelector('label[for="timeSeriesVariable"]'),s=document.getElementById('timeSeriesVariable2Label');
   if(p)p.innerHTML=tsdEsc(tsdUi('Variable 1','Variable 1'))+' <span class="tsdAxisHint">'+tsdEsc(tsdUi('left Y','Y izq.'))+'</span>';
-  if(s)s.innerHTML=tsdEsc(tsdUi('Variable 2 (optional)','Variable 2 (opcional)'))+' <span class="tsdAxisHint">'+tsdEsc(tsdUi('auto Y','Y auto'))+'</span>'
+  if(s)s.innerHTML=tsdEsc(tsdUi('Variable 2 (optional)','Variable 2 (opcional)'))+' <span class="tsdAxisHint">'+tsdEsc(tsdUi('auto Y','Y auto'))+'</span>';
+  const first=document.getElementById('tsdSource1Label'),second=document.getElementById('tsdSource2Label');
+  if(first)first.textContent=tsdUi('Variable 1 · original case/region/probe','Variable 1 · caso/región/sonda originales');
+  if(second)second.textContent=tsdUi('Variable 2 · original case/region/probe','Variable 2 · caso/región/sonda originales')
 }
 function tsdFields(ts){
   // A canonical name may occur in several original cases/regions. The
@@ -229,18 +282,98 @@ function tsdFields(ts){
 function tsdPopulateSecondary(vars,primary,preferred=''){
   const sel=document.getElementById('timeSeriesVariable2');if(!sel)return'';
   if(!primary){sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>';sel.value='';sel.disabled=true;return''}
-  sel.disabled=false;const choices=vars.filter(f=>f.canonical!==primary);
+  // Selecting T twice is meaningful for independent physical cases/probes.
+  sel.disabled=false;const choices=vars;
   sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>'+choices.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${tsdUnitHint(f)}</option>`).join('');
   if(choices.some(f=>f.canonical===preferred))sel.value=preferred;else sel.value='';
   return sel.value
 }
+
+// All available imported curves are discoverable in Data. The GLOBAL case
+// context still controls plotted curves unless explicit source slots are set.
+function tsdAllTimeSeries(){
+  return typeof series!=='undefined'&&Array.isArray(series)?
+    series.filter(s=>datasetTypeOf(s)==='timeseries'&&s.derivedKind!=='difference'):
+    timeSeriesOptionsBase()
+}
+function tsdScopedSlotsActive(){
+  const first=document.getElementById('tsdSource1'),second=document.getElementById('tsdSource2'),
+    primary=document.getElementById('timeSeriesVariable');
+  return !!primary?.value&&primary.dataset.showAll!=='1'&&!!(first?.value||second?.value)
+}
+function tsdSourceChoices(records,canonical){
+  const groups=new Map(),probes=new Map();
+  for(const row of records){
+    if(String(row?.field?.canonical??'')!==canonical||row?.caseId==null)continue;
+    const caseId=String(row.caseId),region=tsdSourceRegion(row);
+    const group=tsdScopeKey(caseId,region);
+    const label=String(caseById(row.caseId)?.name||row.caseName||caseId)+
+      ' ['+caseId+'] · '+(region||tsdUi('default region','región predeterminada'));
+    groups.set(group,label);
+    const probe=String(row.probe??'');
+    if(probe){
+      const key=tsdScopeKey(caseId,region,probe);
+      probes.set(key,label+' · '+tsdUi('probe','sonda')+' '+probe)
+    }
+  }
+  const sort=(a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true})||
+    a[0].localeCompare(b[0]);
+  return [...groups,...probes].sort(sort)
+}
+function tsdUpdateSourceSlots(records,primary,secondary,showAll){
+  for(const [id,canonical,number] of [['tsdSource1',primary,1],['tsdSource2',secondary,2]]){
+    const select=document.getElementById(id);if(!select)continue;
+    const chosen=select.value,choices=canonical?tsdSourceChoices(records,canonical):[];
+    const defaultText=tsdUi('All original sources','Todas las fuentes originales');
+    const signature=JSON.stringify([canonical,defaultText,choices]);
+    // Some 3,008-record cases refresh the controls frequently. Preserve
+    // native <select> focus/open state when the actual source list is stable.
+    if(!select.dataset||select.dataset.tsdScopeSignature!==signature){
+      select.innerHTML='<option value="">'+tsdEsc(defaultText)+'</option>'+
+        choices.map(([key,label])=>'<option value="'+tsdEsc(key)+'">'+tsdEsc(label)+'</option>').join('');
+      if(select.dataset)select.dataset.tsdScopeSignature=signature
+    }
+    select.value=choices.some(([key])=>key===chosen)?chosen:'';
+    select.disabled=showAll||!canonical;
+    select.setAttribute('aria-label',tsdUi('Original case, region and probe for variable ','Caso, región y sonda originales para variable ')+number);
+  }
+}
+function tsdExplicitSourceAllows(record){
+  if(typeof activeAppMode!=='undefined'&&activeAppMode!=='data')return null;
+  if(typeof currentDataView!=='undefined'&&currentDataView!=='timeseries')return null;
+  return tsdScopedSlotsActive()?tsdMatchesFilters(record):null
+}
+function tsdUpdateAxisSafety(visibleRecords){
+  const host=document.getElementById('timeSeriesFilterHint');
+  if(!host)return;
+  let warning=document.getElementById('tsdAxisSafetyNotice');
+  if(!warning){
+    warning=document.createElement('div');warning.id='tsdAxisSafetyNotice';
+    warning.setAttribute('role','alert');host.insertAdjacentElement('afterend',warning)
+  }
+  const p=tsdPlotAxisPreflight(visibleRecords);
+  warning.hidden=p.ok;warning.textContent=p.ok?'':p.reason==='more-than-two-physical-axes'?
+    tsdUi('Plot blocked: more than two distinct physical Y scales are selected. Narrow the original source slots or choose two compatible fields. No curve data were changed.',
+      'Gráfica bloqueada: hay más de dos escalas físicas Y distintas. Limita las fuentes originales o elige dos campos compatibles. No se modificaron los datos.'):
+    tsdUi('Plot blocked: the same field label has conflicting original dimensions or units. Select a compatible case/region; no silent unit conversion or time interpolation was applied.',
+      'Gráfica bloqueada: el mismo nombre de campo tiene dimensiones o unidades originales incompatibles. Selecciona caso/región compatibles; no se convirtieron unidades ni interpolaron tiempos.')
+}
 function tsdMatchesFilters(s){
-  if(datasetTypeOf(s)!=='timeseries')return false;
+  // Derived difference curves are not original probe/history sources.
+  // Keep the Data plot identical to the existing source catalog exclusion.
+  if(datasetTypeOf(s)!=='timeseries'||s?.derivedKind==='difference')return false;
   const primaryEl=document.getElementById('timeSeriesVariable'),primary=primaryEl?.value||'',secondary=document.getElementById('timeSeriesVariable2')?.value||'',showAll=primaryEl?.dataset.showAll==='1';
   const probe=document.getElementById('timeSeriesProbe')?.value||'',caseFilter=document.getElementById('timeSeriesFamily')?.value||'';
-  if(!showAll&&!tsdMatchesVariable(s?.field?.canonical,primary,secondary))return false;
-  if(probe!==''&&String(s.probe)!==String(probe))return false;
-  if(caseFilter&&caseFilter.startsWith('case:')&&String(s.caseId)!==caseFilter.slice(5))return false;
+  const scoped=typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive();
+  if(typeof tsdSlotsMatch==='function'?
+    !tsdSlotsMatch(s,primary,secondary,
+      document.getElementById('tsdSource1')?.value||'',
+      document.getElementById('tsdSource2')?.value||'',showAll):
+    !showAll&&!tsdMatchesVariable(s?.field?.canonical,primary,secondary))return false;
+  // The legacy global Case/Probe selectors are fallback filters. When a
+  // source slot is explicitly selected they MUST NOT discard the other slot.
+  if(!scoped&&probe!==''&&String(s.probe)!==String(probe))return false;
+  if(!scoped&&caseFilter&&caseFilter.startsWith('case:')&&String(s.caseId)!==caseFilter.slice(5))return false;
   return true
 }
 // Existing curves and available 3D OpenFOAM fields are different catalogs.
@@ -319,7 +452,7 @@ function tsdUpdateSourceCatalog(){
     const actions=panel.querySelector('.timeSeriesActions');
     (actions||panel).insertAdjacentElement('afterend',info)
   }
-  const catalog=tsdSourceFieldCatalog(),datasets=timeSeriesOptionsBase();
+  const catalog=tsdSourceFieldCatalog(),datasets=typeof tsdAllTimeSeries==='function'?tsdAllTimeSeries():timeSeriesOptionsBase();
   // Different OpenFOAM associations are distinct sources, even with one
   // physical field name: T on cells, faces and points is not one history.
   const unique=new Set(catalog.map(g=>JSON.stringify([
@@ -363,7 +496,7 @@ function tsdUpdateScientificEvidence(){
     secondary=document.getElementById('timeSeriesVariable2');
   if(!hint||!primary)return;
   let panel=document.getElementById('tsdScientificEvidence');
-  const rows=timeSeriesOptionsBase().filter(tsdMatchesFilters);
+  const rows=(typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive()&&typeof tsdAllTimeSeries==='function'?tsdAllTimeSeries():timeSeriesOptionsBase()).filter(tsdMatchesFilters);
   if(!rows.length||primary.dataset.showAll==='1'){
     if(panel)panel.remove();
     return
@@ -552,7 +685,7 @@ function tsdShouldShowPanel(hasCurves){
 function tsdRefreshTimeSeriesControls(){
   const panel=document.getElementById('timeSeriesControls'),vSel=document.getElementById('timeSeriesVariable'),v2Sel=document.getElementById('timeSeriesVariable2'),pSel=document.getElementById('timeSeriesProbe'),fSel=document.getElementById('timeSeriesFamily');
   if(!panel||!vSel||!v2Sel||!pSel||!fSel)return;
-  const ts=timeSeriesOptionsBase();
+  const ts=typeof tsdAllTimeSeries==='function'?tsdAllTimeSeries():timeSeriesOptionsBase();
   if(!ts.length){
     // Never hide the Field History builder merely because no histories have
     // been generated; that is precisely when it must be discoverable.
@@ -560,6 +693,7 @@ function tsdRefreshTimeSeriesControls(){
     vSel.innerHTML='<option value="">'+tsdEsc(tsdUi('No generated curves yet','Aún no hay curvas generadas'))+'</option>';
     v2Sel.innerHTML='<option value="">'+tsdEsc(tsdUi('None','Ninguna'))+'</option>';
     v2Sel.disabled=true;pSel.innerHTML='';fSel.innerHTML='';
+    if(typeof tsdUpdateSourceSlots==='function')tsdUpdateSourceSlots([], '', '', false);
     document.getElementById('timeSeriesFocusBadge').textContent=tsdUi('0 existing curves','0 curvas existentes');
     const emptyHint=document.getElementById('timeSeriesFilterHint');
     emptyHint.setAttribute('role','status');emptyHint.setAttribute('aria-live','polite');
@@ -572,10 +706,15 @@ function tsdRefreshTimeSeriesControls(){
   panel.classList.toggle('hidden',!tsdShouldShowPanel(true));
   const oldV=vSel.value||'',oldV2=v2Sel.value||'',oldP=pSel.value||'',oldF=fSel.value||'',vars=tsdFields(ts),showAll=vSel.dataset.showAll==='1';
   vSel.innerHTML=vars.map(f=>`<option value="${tsdEsc(f.canonical)}">${tsdEsc(localizedFieldName(f))}${tsdUnitHint(f)}</option>`).join('');
-  vSel.value=tsdPrimaryChoice(vars,oldV);
+  // Keep the original global-context default when the user has not yet
+  // chosen a variable. Discovering other cases must not open an empty plot
+  // because the alphabetically first field belongs to an unselected case.
+  const defaultField=oldV||tsdPrimaryChoice(tsdFields(timeSeriesOptionsBase()),'');
+  vSel.value=tsdPrimaryChoice(vars,defaultField);
   vSel.dataset.autoinit='1';
   let secondary=tsdPopulateSecondary(vars,vSel.value,showAll?'':oldV2);
   if(showAll){v2Sel.value='';v2Sel.disabled=true;secondary=''}
+  if(typeof tsdUpdateSourceSlots==='function')tsdUpdateSourceSlots(ts,vSel.value,secondary,showAll);
   const selected=showAll?[]:tsdVariableSet(vSel.value,secondary);
   const byVars=selected.length?ts.filter(s=>selected.includes(s.field.canonical)):ts;
   // Resolve cases before probes. The previous byProbe -> caseMap path hid
@@ -596,9 +735,14 @@ function tsdRefreshTimeSeriesControls(){
     .sort((a,b)=>Number(a)-Number(b)||String(a).localeCompare(String(b),undefined,{numeric:true}));
   pSel.innerHTML='<option value="">'+tsdEsc(tsdUi('All probes','Todas las sondas'))+'</option>'+probeEntries.map(v=>`<option value="${tsdEsc(v)}">${tsdEsc(tr('probe'))} ${tsdEsc(v)}</option>`).join('');
   pSel.value=probeEntries.some(v=>String(v)===String(oldP))?String(oldP):'';
+  const scoped=typeof tsdScopedSlotsActive==='function'&&tsdScopedSlotsActive();
+  if(scoped){fSel.value='';pSel.value=''}
+  fSel.disabled=scoped;pSel.disabled=scoped;
+  fSel.title=pSel.title=scoped?tsdUi('Per-variable original source slots override these global filters',
+    'Las fuentes independientes de cada variable sustituyen estos filtros globales'):'';
   pSel.dataset.autoinit='1';
   const caseLabel=document.querySelector('label[for="timeSeriesFamily"]');if(caseLabel)caseLabel.textContent=tsdUi('Cases','Casos');
-  const matching=timeSeriesOptionsBase().filter(tsdMatchesFilters),uniqueCases=new Set(matching.map(s=>s.caseId)).size;
+  const matching=(scoped?tsdAllTimeSeries():timeSeriesOptionsBase()).filter(tsdMatchesFilters),uniqueCases=new Set(matching.map(s=>s.caseId)).size;
   const selectedCase=caseOptions.find(c=>`case:${c.id}`===fSel.value);
   const caseContext=selectedCase?String(selectedCase.name||`${tsdUi('Case','Caso')} ${selectedCase.id}`):tsdUi('all matching cases','todos los casos coincidentes');
   document.getElementById('timeSeriesFocusBadge').textContent=`${matching.length} ${tsdUi('curves','curvas')}`;
@@ -616,6 +760,11 @@ function tsdRefreshTimeSeriesControls(){
     `No curves match · ${caseContext} · ${varsText} · ${probeText}. Try All probes, All matching cases or Show all variables.`,
     `No hay curvas coincidentes · ${caseContext} · ${varsText} · ${probeText}. Prueba Todas las sondas, Todos los casos coincidentes o Mostrar todas las variables.`
   );
+  // Share the same records and safety gate used by the actual chart path.
+  const plotRecords=matching.filter(s=>s?.visible!==false&&
+    (typeof isCaseVisible!=='function'||isCaseVisible(s.caseId))&&
+    (typeof seriesFamilyVisible!=='function'||seriesFamilyVisible(s)));
+  if(typeof tsdUpdateAxisSafety==='function')tsdUpdateAxisSafety(plotRecords);
   tsdUpdateSourceCatalog();tsdUpdateScientificEvidence()
 }
 function tsdPatchAssignments(){
@@ -667,10 +816,21 @@ function tsdInstall(){
   if(secondary&&!secondary.dataset.tsdWired){
     secondary.dataset.tsdWired='1';secondary.addEventListener('change',()=>{if(primary)delete primary.dataset.showAll;stopAllPlayback();animationLockedRanges=null;refreshTimeSeriesControls();activeId=null;pinnedPoints=[];renderList();updateMeta();draw()})
   }
-  const reset=document.getElementById('timeSeriesResetFilters');if(reset&&!reset.dataset.tsdWired){reset.dataset.tsdWired='1';reset.addEventListener('click',()=>{if(primary)delete primary.dataset.showAll;if(secondary)secondary.value=''},true)}
-  const all=document.getElementById('timeSeriesShowAllVars');if(all&&!all.dataset.tsdWired){all.dataset.tsdWired='1';all.addEventListener('click',()=>{if(primary){if(primary.dataset.showAll==='1')delete primary.dataset.showAll;else primary.dataset.showAll='1'}if(secondary)secondary.value=''},true)}
+  const reset=document.getElementById('timeSeriesResetFilters');if(reset&&!reset.dataset.tsdWired){reset.dataset.tsdWired='1';reset.addEventListener('click',()=>{if(primary)delete primary.dataset.showAll;if(secondary)secondary.value='';for(const id of ['tsdSource1','tsdSource2']){const el=document.getElementById(id);if(el)el.value=''}},true)}
+  const all=document.getElementById('timeSeriesShowAllVars');if(all&&!all.dataset.tsdWired){all.dataset.tsdWired='1';all.addEventListener('click',()=>{if(primary){if(primary.dataset.showAll==='1')delete primary.dataset.showAll;else primary.dataset.showAll='1'}if(secondary)secondary.value='';for(const id of ['tsdSource1','tsdSource2']){const el=document.getElementById(id);if(el)el.value=''}},true)}
+  for(const id of ['tsdSource1','tsdSource2']){
+    const el=document.getElementById(id);
+    if(el&&el.dataset.tsdWired!=='1'){
+      el.dataset.tsdWired='1';
+      el.addEventListener('change',()=>{
+        stopAllPlayback();animationLockedRanges=null;
+        refreshTimeSeriesControls();activeId=null;pinnedPoints=[];
+        renderList();updateMeta();draw()
+      })
+    }
+  }
   document.addEventListener('foamlens-language-change',()=>{tsdUpdateLabels();refreshTimeSeriesControls()});
   refreshTimeSeriesControls();return true
 }
 tsdInstall();
-window.FoamLensDualTimeSeries={tsdFieldAxisKey,tsdVariableSet,tsdPrimaryChoice,tsdMatchesVariable,tsdAxisPlan,tsdPlotAxisPreflight,tsdUnverifiedColumn,tsdEvidenceFieldLabel,tsdSourceEvidence,tsdRefreshTimeSeriesControls};
+window.FoamLensDualTimeSeries={tsdFieldAxisKey,tsdVariableSet,tsdPrimaryChoice,tsdMatchesVariable,tsdAxisPlan,tsdPlotAxisPreflight,tsdUnverifiedColumn,tsdEvidenceFieldLabel,tsdSourceEvidence,tsdRefreshTimeSeriesControls,tsdExplicitSourceAllows,tsdScopeKey,tsdScopeMatches,tsdSlotsMatch};
