@@ -1,3 +1,10 @@
+## 11-dic-2026 — Granada P0: recuperación científica determinista Windows + web
+
+- **Código integrado en main:** [#456](https://github.com/michels-lab/FoamLens/pull/456) squash [`90a24393`](https://github.com/michels-lab/FoamLens/commit/90a24393a074329e722a27c20e9ba67f155bb6ef), head probado `0280f2bcb75a27eb1f38931c02a92bbb32676b80`; 10 checks PASS y 2 etapas de publicación SKIPPED, sin fails. Dos Windows completos Setup + Portable, autoprueba nativa empaquetada, puente WebView2, pruebas QuickCup y smoke. Sin release.
+- **Causa raíz:** metadatos aceptados como backups válidos con raíces duplicadas, fallback por nombre ambiguo, series repetidas o contexto huérfano; en la importación manual se podía descartar la sesión antes de detectar incompatibilidad. Ahora el guardado nativo y el frontend tienen una regla común, rechazan antes de sobrescribir la última generación y conservan los casos con nombre idéntico y raíz distinta, settings-only y series-only legítimos.
+- **Segundo frente independiente:** [#457](https://github.com/michels-lab/FoamLens/pull/457) `0e8866ef8b15a2a555d6b12c69169cfd54271145` candidato web v50: espera TODOS los casos/series antes de mutar vistas, evita `cases.find` ambiguo, guarda el restore pendiente y valida importación y hallazgos antes de aplicar. Regresión ejecutable directa + scripts completos sintácticamente válidos; en checkpoint CI 12 PASS y 2 builds Windows en curso. No solapa #456 ni #449/#405/#386.
+- **Avance:** sigue **8/15=53%** por hitos verificados. Publicada sigue **v1.8.27**; revisión física del propietario con B14/C14, OS DPI 125–200%, HD y aceptación de release no acreditadas. No se ejecutaron ni alteraron resultados CFD.
+
 ## 11-dic-2026 — Granada Field F2: geometría flotante preservada con DPI y organización A–D/Δ
 **Integración real:** [#455](https://github.com/michels-lab/FoamLens/pull/455) fusionado en [`913a636d`](https://github.com/michels-lab/FoamLens/commit/913a636d31bf26331924b559aac254877758357b). **8/15=53%** sin inflar hitos; estable pública **v1.8.27** sin release nueva.
 

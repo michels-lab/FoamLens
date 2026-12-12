@@ -1,3 +1,11 @@
+## 2026-12-11 — Granada de causa raíz: identidad de sesiones científicas nativas y web
+
+**Base main anterior:** `23fc2c626f9e13641bd9ba4f404eb48f435d3de5`; posterior File Steward independiente `41e9c405157cf66f473d4cdc57e318f8033c173b` sin tocar estos módulos. **#456:** candidate `0280f2bcb75a27eb1f38931c02a92bbb32676b80` → merge `90a24393a074329e722a27c20e9ba67f155bb6ef`, exact-head 10 PASS/2 publish SKIPPED, dos Windows Setup/Portable nativos y autoprueba de recuperación reales, QuickCup. **#457:** head `0e8866ef8b15a2a555d6b12c69169cfd54271145`, 12/14 CI PASS, restantes builds Windows pendientes al checkpoint; no merge declarado ni release.
+
+**Regresiones negativas:** snapshot con raíces de casos duplicadas, claves de serie repetidas, nombre sin raíz ambiguo, contexto activo no presente, nombres/campos vacíos; migración corrupta rechazada antes del overwrite, última generación preservada. Positivos: mismas etiquetas con distintas rutas físicas, configuración sin fuentes y solo series. Importación manual inválida antes borraba copia y cambiaba hallazgos; ahora aborta sin mutaciones. Web v50 antes consumía restore al aparecer un solo caso y elegía otro por nombre; nuevo plan exige todos casos y series unívocos y preserva pendiente hasta completar.
+
+**Responsables respetados:** nativo `NativeWorkspaceMetadata.cs`/`WorkspaceMetadataBootstrap.js`/`v34-workspace-recovery.js`, web raíz `index.html` y suites `workspace-recovery.test.cjs`/`workspace-ux.test.cjs`; ningún código de CAD/Field renderer/export HD, datos ni agentes ajenos modificados. **8/15 sin cambio**. Gates propietarios y release oficial pendientes.
+
 ## 2026-12-11 — Granada Field F2 #455 fusionada: persistencia de geometría y DPI
 **Producto real, sin parches cosméticos:** [PR #455](https://github.com/michels-lab/FoamLens/pull/455) HEAD exacto `e6b87009bee738526bbbf76d7029daf10340e27e`, merge `913a636d31bf26331924b559aac254877758357b`. Se inspeccionaron código, issues/PR/ownership actuales y estándar maestro; se preservaron #449 foto HD y propietarios CAD #386/#405.
 
