@@ -249,7 +249,12 @@ async function exactTimeRegression(){
     const x=fixture({time});assert.equal(await x.run(),expected.length===1);assert.deepEqual(x.loads,expected)
   }
   for(const opts of [{time:9.8,fieldName:'U'},{time:9.8,component:'x'}]){const x=fixture(opts);assert.equal(await x.run(),false);assert.deepEqual(x.loads,[])}
-  const shifted=fixture({time:9.8,times:[null,9.8,10]});assert.equal(await shifted.run(),true);assert.deepEqual(shifted.loads,[0]);
+  const shifted=fixture({time:9.8,times:[null,9.8,10]});
+  assert.equal(await shifted.run(),false,'Invalid original times must not be silently filtered before session restore');
+  assert.deepEqual(shifted.loads,[]);
+  const duplicate=fixture({time:9.8,times:[0,9.8,9.8,10]});
+  assert.equal(await duplicate.run(),false,'Duplicate physical samples are ambiguous even if saved time exists');
+  assert.deepEqual(duplicate.loads,[]);
   for(const observed of [{time:10},{component:'x'},{fieldName:'U'}]){const x=fixture({time:9.8,observed});assert.equal(await x.run(),false);assert.deepEqual(x.loads,[1])}
   console.log('Exact field, component, physical time, unknown time and observed frame identity PASS');
 }
@@ -491,6 +496,91 @@ testFourDistinctRecoveryGenerations().catch(e=>{console.error(e);process.exitCod
   assert.equal(d.win.FoamLensDurableMetadata.status().waiting,false);
   console.log('Native/browser metadata lexical parity and transactional invalid-write recovery PASS');
 }
+
+// Local browser clearing is not the same as an explicit metadata deletion.
+// Reproduce a real storage backend failure restoring B after clear(): the
+// original browser copy of C has already disappeared. Every original value
+// must remain exportable even if only A was restored successfully.
+(function interruptedBrowserCleanupRetainsAllGenerations(){
+ const second='foamlens.analysis.category.v1',third='foamlens.granada.analysis-results-width.v1';
+ const originals={[key]:valid('field'),[second]:'thermal',[third]:'320'};
+ class Storage{
+  constructor(){this.values=new Map(Object.entries(originals));this.cleared=false}
+  getItem(k){return this.values.get(String(k))??null}
+  setItem(k,v){if(this.cleared&&k===second)throw Error('synthetic quota during cleanup restore');
+   this.values.set(String(k),String(v))}
+  removeItem(k){this.values.delete(String(k))}
+  clear(){this.values.clear();this.cleared=true}
+ }
+ const outgoing=[],listeners=[],win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),
+   chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener:(name,fn)=>listeners.push(fn)}},
+   CustomEvent:class{},dispatchEvent(){},setTimeout,clearTimeout};
+ win.top=win;
+ install(Object.fromEntries(Object.entries(originals).map(([k,v],i)=>[k,{status:'current',token:'n'+i,value:v}])),win);
+ assert.throws(()=>win.localStorage.clear(),/synthetic quota/);
+ assert.equal(win.localStorage.getItem(third),null,'A later valid browser value was genuinely erased by cleanup');
+ const api=win.FoamLensDurableMetadata,backup=api.backup();
+ assert.equal(api.status().rollbackFailed,true);
+ assert.equal(api.status().failed,true);
+ assert.deepStrictEqual(backup.preCleanupBrowserValues,originals,'All original browser keys, including post-failure keys, are exportable');
+ assert.equal(api.previewBackup(backup,'preCleanupBrowserValues').length,3);
+ assert.equal(Object.keys(backup.preImportBrowserValues).length,0,'Cleanup evidence must not masquerade as import rollback');
+ assert.equal(outgoing.length,0,'Failed cleanup must not publish speculative native writes');
+ win.localStorage.setItem(key,valid('review'));
+ assert.equal(win.localStorage.getItem(key),valid('field'),'Failed cleanup freezes silent unsaved edits');
+ assert.equal(outgoing.length,0);
+ assert(recovery.includes('preCleanupBrowserValues'),'Original UI must expose the actual pre-cleanup backup generation');
+ console.log('P0 original localStorage cleanup interruption PASS: all pre-clear generations retained and no native overwrite');
+})();
+
+// The real WebView2 host can disappear without sending nativeReply. Exercise
+// deterministic fake deadlines against the exact original bootstrap and
+// preserve both the last verified native generation and new browser edit.
+(function lostNativeAcknowledgementFailsClosed(){
+ function fixture(){
+  class Storage{constructor(){this.values=new Map([[key,valid('field')]])}
+   getItem(k){return this.values.get(String(k))??null}
+   setItem(k,v){this.values.set(String(k),String(v))}
+   removeItem(k){this.values.delete(String(k))}
+   clear(){this.values.clear()}}
+  const timers=new Map(),outgoing=[],listeners=[];let tick=0;
+  const win={location:{origin:'https://foamlens.local',pathname:'/index.html'},Storage,localStorage:new Storage(),
+   chrome:{webview:{postMessage:m=>outgoing.push(m),addEventListener:(n,fn)=>listeners.push(fn)}},
+   CustomEvent:class{},dispatchEvent(){},setTimeout(fn){const id=++tick;timers.set(id,fn);return id},
+   clearTimeout(id){timers.delete(id)}};
+  win.top=win;install({[key]:{status:'current',token:'native-original',value:valid('field')}},win);
+  return{win,timers,outgoing,ack:(m,ok=true)=>listeners.forEach(fn=>fn({data:{type:'nativeReply',requestId:m.requestId,ok,data:ok?{status:'current',token:'confirmed'}:null}})),
+   fire:()=>{assert.equal(timers.size,1);const [id,callback]=timers.entries().next().value;timers.delete(id);callback()}}
+ }
+ const a=fixture();a.win.localStorage.setItem(key,valid('review'));
+ assert.equal(a.outgoing.length,1);
+ assert.equal(a.outgoing[0].expected,'native-original');
+ assert.equal(a.timers.size,1);
+ assert.equal(a.win.FoamLensDurableMetadata.status().waiting,true);
+ a.fire();
+ assert.equal(a.win.FoamLensDurableMetadata.status().timedOut,1);
+ assert.equal(a.win.FoamLensDurableMetadata.status().waiting,false);
+ assert.equal(a.win.FoamLensDurableMetadata.status().failed,true);
+ const backup=a.win.FoamLensDurableMetadata.backup();
+ assert.equal(backup.verifiedNativeValues[key],valid('field'));
+ assert.equal(backup.unacknowledgedBrowserValues[key],valid('review'));
+ assert.equal(backup.values[key],valid('review'));
+ a.ack(a.outgoing[0]); // Belated reply is no longer authorized to ack a stale CAS.
+ assert.equal(a.win.FoamLensDurableMetadata.status().failed,true);
+ assert.equal(a.win.FoamLensDurableMetadata.backup().verifiedNativeValues[key],valid('field'));
+ a.win.localStorage.setItem(key,valid('analysis'));
+ assert.equal(a.outgoing.length,1,'Timed-out original request must never be blindly replayed');
+ const b=fixture();b.win.localStorage.setItem(key,valid('review'));b.ack(b.outgoing[0]);
+ assert.equal(b.timers.size,0,'Confirmed native writes must cancel the watchdog');
+ assert.equal(b.win.FoamLensDurableMetadata.status().timedOut,0);
+ assert.equal(b.win.FoamLensDurableMetadata.status().failed,false);
+ const c=fixture();c.win.localStorage.removeItem(key);assert.equal(c.outgoing[0].value,null);
+ c.fire();
+ assert(c.win.FoamLensDurableMetadata.backup().unacknowledgedBrowserMissingKeys.includes(key),
+  'Unknown native deletion must be disclosed, not misreported as a verified tombstone');
+ assert.equal(c.win.FoamLensDurableMetadata.backup().verifiedNativeValues[key],valid('field'));
+ console.log('P0 native lost-CAS reply PASS: bounded watchdog, late reply ignored, safe export and unknown deletion receipt');
+})();
 
 // Actual SHA-256 with Node's WebCrypto, using the exact functions embedded
 // in the production recovery surface (no digest mock).
