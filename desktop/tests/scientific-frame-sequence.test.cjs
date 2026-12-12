@@ -748,6 +748,12 @@ test('scientific legend receipts must match real units, range, source time and p
   sourceTime:0,min:0,max:1,palette:'viridis'};
  manifest.frames[0].views[0].paintedLegends=[legend];
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const velocity=structuredClone(manifest);
+ velocity.frames[0].views[0].paintedLegends[0].unit='m/s';
+ velocity.frames[0].source.regions[0].dimensions='m/s';
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate scientific velocity units contain a slash');
+ velocity.frames[0].views[0].paintedLegends[0].unit='W/(m K)';
+ assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate heat-flux units must remain literal');
  const qualified=structuredClone(manifest);
  qualified.views[0].fieldName='phaseChangeSource:alpha1';
  for(const frame of qualified.frames){
@@ -770,7 +776,7 @@ test('scientific legend receipts must match real units, range, source time and p
   v=>{v.min=2;v.max=1},v=>{v.min=NaN},v=>{v.max=Infinity},
   v=>{v.sourceTime=null},v=>{v.field='/home/owner/private/T'},
   v=>{v.region='C:\\private'},v=>{v.palette='javascript:alert(1)'},
-  v=>{v.unit='m\ns'},v=>{v.timeBasis='interpolated';v.renderedTime=0;v.sourceTime=null},
+  v=>{v.unit='m\ns'},v=>{v.unit='/home/private'},v=>{v.unit='C:\\Users\\private'},v=>{v.timeBasis='interpolated';v.renderedTime=0;v.sourceTime=null},
   v=>{v.timeBasis='tolerance-match';v.targetTime=0;v.delta=10}
  ]){
   const m=structuredClone(manifest),v=m.frames[0].views[0].paintedLegends[0];
