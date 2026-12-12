@@ -28,7 +28,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "e90210816c2e0e9e9a8b8c962cd32d8d1c8fa0def04b4e00f7702fdd92e4bbf8",
+  "inventory_fingerprint": "b11369fe85d22890feb1ed349629c2038c3172aea64a3fd547f520a5b7a2a31d",
   "evidence_fingerprint": "d779e7b479ad2ba3e842d3c0da4ef5a8c1e5ed5cb77471867db9542631e1e87e",
   "files": [
     {
@@ -1345,7 +1345,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c1afddb3e7c5d941b1c7735e2b138355f22c7d26"
+      "blob": "003e79b31bbd4ffc984c62c81b39a0c4abb0103d"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -2087,7 +2087,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f0dccdd550e23202f06df1e89226aed639388e67"
+      "blob": "c0f0d873bcbefab3831c418dd078328171c86edc"
     },
     {
       "path": "desktop/tests/scientific-import-index.test.cjs",
