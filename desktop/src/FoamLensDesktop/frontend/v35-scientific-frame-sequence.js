@@ -226,6 +226,51 @@ function sqVerifyPrimaryLegends(source,legends){
  }
  return true
 }
+// Audited temporal provenance per original viewport: native OpenFOAM sources
+// stay distinct from nearest/interpolated or derived comparison images.
+function sqCountTimeBases(manifest){
+ const basis=['native','nearest','tolerance-match','interpolated','difference'];
+ return manifest.views.map(view=>{
+  const row={key:view.key,native:0,nearest:0,toleranceMatch:0,
+   interpolated:0,difference:0,independentFrames:0,
+   differenceOperandNearest:0,differenceOperandInterpolated:0};
+  for(const frame of manifest.frames){
+   const support=frame.views.find(v=>v.key===view.key)?.timeSupport;
+   if(!support||!basis.includes(support.basis))
+    throw Error('Missing verified physical time support in scientific frame');
+   row[support.basis==='tolerance-match'?'toleranceMatch':support.basis]++;
+   if(support.independent)row.independentFrames++;
+   if(support.basis==='difference'){
+    if(support.operands?.comparison?.basis==='nearest')row.differenceOperandNearest++;
+    if(support.operands?.comparison?.basis==='interpolated')row.differenceOperandInterpolated++
+   }
+  }
+  return row
+ })
+}
+function sqCombineTimeBases(groups){
+ if(!Array.isArray(groups)||!groups.length)throw Error('No validated frame receipts to summarize');
+ const counts=['native','nearest','toleranceMatch','interpolated','difference',
+  'independentFrames','differenceOperandNearest','differenceOperandInterpolated'];
+ const rows=groups[0].map(x=>({...x}));
+ for(const group of groups.slice(1)){
+  if(group.length!==rows.length||group.some((x,i)=>x.key!==rows[i].key))
+   throw Error('Original comparison view order changed between scientific ZIP parts');
+  group.forEach((x,i)=>counts.forEach(k=>{
+   if(!Number.isSafeInteger(x[k])||x[k]<0||!Number.isSafeInteger(rows[i][k]+x[k]))
+    throw Error('Invalid scientific time-basis summary');
+   rows[i][k]+=x[k]
+  }))
+ }
+ return rows
+}
+function sqTimeBasisNote(rows){
+ return (rows||[]).filter(x=>x.key!=='primary').map(x=>
+  x.key+': '+x.native+' native, '+x.nearest+' nearest, '+
+  x.toleranceMatch+' tolerance, '+x.interpolated+' interpolated, '+
+  x.difference+' derived difference; '+x.independentFrames+' independent'
+ ).join(' | ')
+}
 function sqValidateManifest(manifest){
  if(manifest?.schema!==sqSchema||!Number.isSafeInteger(manifest.resolution?.width)||
     !Number.isSafeInteger(manifest.resolution?.height)||
@@ -343,7 +388,7 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
   originalEnd:manifest.frames[manifest.frames.length-1].physicalTime,
   firstCatalogIndex:manifest.frames[0].catalogIndex,
   lastCatalogIndex:manifest.frames[manifest.frames.length-1].catalogIndex,
-  selectionStep:manifest.timeSelection.step,
+  selectionStep:manifest.timeSelection.step,timeBasis:sqCountTimeBases(manifest),
   size:zip.byteLength,integrity:'ZIP CRC + manifest/PNG SHA-256 + decoded PNG pixels',
   batch:manifest.batch||null,simulationValidated:false}
 }
@@ -371,7 +416,7 @@ async function sqVerifySelectedParts(files,progress=()=>{},
     throw Error('Standalone scientific PNG ZIP must be selected alone; for batches select all matching ZIP parts');
    progress(1,1);
    return {mode:'single',complete:true,verifiedFrames:audit.frameCount,
-    expectedFrames:audit.frameCount,verifiedParts:1,
+    expectedFrames:audit.frameCount,verifiedParts:1,timeBasis:audit.timeBasis,
     originalStart:audit.originalStart,originalEnd:audit.originalEnd,
     integrity:'local ZIP CRC + manifest/PNG SHA-256 + decoded original PNG pixels',
     simulationValidated:false}
@@ -379,11 +424,11 @@ async function sqVerifySelectedParts(files,progress=()=>{},
   receipts.push({...audit.batch,frameCount:audit.frameCount,
    firstCatalogIndex:audit.firstCatalogIndex,lastCatalogIndex:audit.lastCatalogIndex,
    firstPhysicalTime:audit.originalStart,lastPhysicalTime:audit.originalEnd,
-   selectionStep:audit.selectionStep,sha256:await sqHash(bytes,digest)});
+   selectionStep:audit.selectionStep,timeBasis:audit.timeBasis,sha256:await sqHash(bytes,digest)});
   progress(i+1,files.length);
  }
  receipts.sort((a,b)=>a.part-b.part);
- return {...sqAuditSequenceParts(receipts),
+ return {...sqAuditSequenceParts(receipts),timeBasis:sqCombineTimeBases(receipts.map(x=>x.timeBasis)),
   integrity:'local ZIP CRC + PNG SHA-256 + decoded pixels + original-time sequence SHA-256 chain'}
 }
 async function sqAssembleArchive(entries,manifest,digest){
@@ -494,7 +539,7 @@ async function sqExportFrames(options={}){
     firstPhysicalTime:manifest.frames[0].physicalTime,
     lastPhysicalTime:manifest.frames[manifest.frames.length-1].physicalTime,
     selectionStep:selection.step,totalFrames:selection.total,
-    sequenceSha256,previousPartSha256,hasMore:batch.hasMore,sha256:zipSha256});
+    sequenceSha256,previousPartSha256,hasMore:batch.hasMore,timeBasis:packed.audit.timeBasis,sha256:zipSha256});
    previousPartSha256=zipSha256;firstFrameIndex+=entries.length;partNumber++;
    entries=[];manifest={...template,frames:[]};projectedBytes=sqBatchBaseCost(template);
   }
@@ -551,12 +596,13 @@ async function sqExportFrames(options={}){
   await flush();guard();
   if(batched){
    const completion=sqAuditSequenceParts(parts);
-   result={...completion,parts,integrity:'per-part ZIP CRC + SHA-256 + decoded PNG; chained ZIP SHA-256'};
+   result={...completion,parts,timeBasis:sqCombineTimeBases(parts.map(x=>x.timeBasis)),integrity:'per-part ZIP CRC + SHA-256 + decoded PNG; chained ZIP SHA-256'};
   }
   vaSetStatus(vaUi('Verified original physical-time PNG frames','Imágenes PNG de tiempos físicos originales verificadas')+
    ' · '+(batched?result.verifiedFrames:result.audit.frameCount)+
    (batched?' · '+result.verifiedParts+' '+vaUi('verified ZIP parts','partes ZIP verificadas'):'')+
-   ' · '+width+'×'+height+mePrintDensityLabel(width,height,printDpi)+' · SHA-256 / CRC / decode');
+   ' · '+width+'×'+height+mePrintDensityLabel(width,height,printDpi)+' · SHA-256 / CRC / decode'+
+   (sqTimeBasisNote(batched?result.timeBasis:result.audit.timeBasis)?' · '+sqTimeBasisNote(batched?result.timeBasis:result.audit.timeBasis):''));
  }catch(error){
   console.error(error);
   result=null;
@@ -647,7 +693,8 @@ function sqInstall(){
     ' · '+(report.mode==='single'?
       vaUi('single verified ZIP','ZIP único verificado'):
       report.verifiedParts+' '+vaUi('verified ZIP parts','partes ZIP verificadas'))+
-    ' · SHA-256 / CRC / PNG')
+    ' · SHA-256 / CRC / PNG'+
+    (sqTimeBasisNote(report.timeBasis)?' · '+sqTimeBasisNote(report.timeBasis):''))
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}
   finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false}
  });
