@@ -552,7 +552,7 @@ test('large typed original source remains intact and all valid source samples ar
   assert.strictEqual(geom.missing,1);
   assert.strictEqual(geom.unpaired,0);
   assert(geom.path.includes('M0.000 20.000'));
-  assert(geom.path.includes('M7500.125 20.000')===false,'Missing sample 60000 never reappears');
+  assert(geom.path.includes('M750.013 20.000'),'First original finite sample after missing frame starts a new path');
   assert(Number.isNaN(y[60000]),'Scientific source must not be mutated');
 });
 test('real original exportSVG renders source-backed gaps, clip, provenance and optional real zero reference',()=>{
@@ -644,6 +644,41 @@ test('actual canvas renderer preserves missing source gaps and clips segment cro
   assert(calls.filled>0,'Measured singleton at the start stays visible');
   assert(Number.isNaN(samples[0].y[1]),'Original source values must not be rewritten');
   assert.strictEqual(st.xmax,3);
+});
+test('actual PNG/reference annotations reject blank liquidus/solidus/custom values without losing measured zero',()=>{
+  const pa=source.indexOf('function drawPhaseLines(ctx,st){');
+  const pe=source.indexOf('\nfunction ',pa+10);
+  const ra=source.indexOf('function drawReferenceLines(ctx,st){');
+  const re=source.indexOf('\nfunction ',ra+10);
+  const renderer=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
+    '\n'+source.slice(pa,pe)+'\n'+source.slice(ra,re)+
+    '\nthis.drawPhaseLines=drawPhaseLines;this.drawReferenceLines=drawReferenceLines;';
+  const state={phaseLines:{checked:true},tliq:{value:''},tsol:{value:''},
+    tempUnit:{value:'K'},refCustomX:{checked:true},refCustomXValue:{value:''},
+    refCustomY:{checked:false},refCenterX:{checked:false},
+    refAlphaHalf:{checked:false},refUyZero:{checked:false}};
+  let strokes=0,labels=[];
+  const canvas={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},
+    stroke(){strokes++},setLineDash(){},fillText:s=>labels.push(s)};
+  const ser={id:1,field:{quantity:'temperature',canonical:'T'}};
+  const plot={left:[ser],right:[],vis:[ser],asg:new Map([[1,'left']]),
+    T:-1,ph:2,L:0,pw:100,YL:v=>v,X:v=>v};
+  const context={$:id=>state[id]||{checked:false,value:''},plotColors:()=>({phase:'#00f',tick:'#111'}),
+    tr:x=>x,trimZeros:x=>x,diagnosticFocusTime:NaN,currentDataView:'timeseries',
+    logEvolutionActive:false,diagEs:()=>false,diagFmt:String};
+  vm.runInNewContext(renderer,context);
+  context.drawPhaseLines(canvas,plot);context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,0,'No fabricated physical zero for blanks');
+  state.tsol.value='0';
+  context.drawPhaseLines(canvas,plot);
+  assert.strictEqual(strokes,1,'A real selected zero reference is valid');
+  assert(labels.some(x=>x.includes('solidus 0')));
+  state.refCustomXValue.value='0x10';
+  context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,1,'Hexadecimal is not a recorded physical coordinate');
+  state.refCustomXValue.value='0';
+  context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,2,'Measured physical zero coordinate remains accepted');
 });
 test('original PNG exports no blank fabricated scientific canvas when source samples are invalid',()=>{
   const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
