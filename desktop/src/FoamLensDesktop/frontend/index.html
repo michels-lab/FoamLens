@@ -8312,8 +8312,8 @@ function applyXRangePreset(){
   saveCurrentXRange();draw();saveVisualDefaults(false)
 }
 function validCustomRange(minId,maxId){
-  const a=Number($(minId).value),b=Number($(maxId).value);
-  return Number.isFinite(a)&&Number.isFinite(b)&&b>a?[a,b]:null
+  const a=flSvgNumber($(minId).value),b=flSvgNumber($(maxId).value);
+  return a!==null&&b!==null&&b>a?[a,b]:null
 }
 function resetAxisRanges(){
   $('xRangePreset').value='full';$('xmin').value='';$('xmax').value='';
@@ -8328,9 +8328,9 @@ function buildState(W,H,panelField=null){
   if(panelField)vis=vis.filter(s=>s.field.quantity===panelField);
   if(!vis.length)return null;
 
-  let xmin=$('xmin').value?Number($('xmin').value):Math.min(...vis.map(s=>s.t[0]));
-  let xmax=$('xmax').value?Number($('xmax').value):Math.max(...vis.map(s=>s.t.at(-1)));
-  if(!(xmax>xmin)){xmin=0;xmax=1}
+  const xDomain=flSvgAxisDomain(vis,$('xmin').value,$('xmax').value);
+  if(!xDomain)return null;
+  let [xmin,xmax]=xDomain;
 
   const asg=assignments(vis),left=vis.filter(s=>asg.get(s.id)==='left'),right=vis.filter(s=>asg.get(s.id)==='right');
 
@@ -8338,24 +8338,23 @@ function buildState(W,H,panelField=null){
     let mn=Infinity,mx=-Infinity;
     for(const s of ss){
       for(let i=0;i<s.t.length;i++){
-        if(s.t[i]>=xmin&&s.t[i]<=xmax&&Number.isFinite(s.y[i])){
-          const y=yPlot(s,s.y[i]);mn=Math.min(mn,y);mx=Math.max(mx,y)
+        const pair=flSvgOriginalPair(s,i),x=pair?.x??null,raw=pair?.value??null;
+        if(x!==null&&x>=xmin&&x<=xmax&&raw!==null){
+          const y=yPlot(s,raw);if(Number.isFinite(y)){mn=Math.min(mn,y);mx=Math.max(mx,y)}
         }
       }
     }
-    if(!Number.isFinite(mn)){mn=0;mx=1}
-    if(mn===mx){const d=Math.abs(mn||1)*.05;mn-=d;mx+=d}
-    const pad=(mx-mn)*.06;
-    return[mn-pad,mx+pad]
+    return Number.isFinite(mn)?flSvgPaddedRange(mn,mx):null
   };
 
-  let[yl0,yl1]=range(left.length?left:vis);
-  let[yr0,yr1]=range(right.length?right:left.length?left:vis);
+  const yLeft=range(left.length?left:vis),yRight=range(right.length?right:left.length?left:vis);
+  if(!yLeft||!yRight)return null;
+  let[yl0,yl1]=yLeft,[yr0,yr1]=yRight;
   if($('leftYMode').value==='custom'){
-    const c=validCustomRange('leftYMin','leftYMax');if(c){yl0=c[0];yl1=c[1]}
+    const c=validCustomRange('leftYMin','leftYMax');if(!c)return null;[yl0,yl1]=c
   }
   if($('rightYMode').value==='custom'){
-    const c=validCustomRange('rightYMin','rightYMax');if(c){yr0=c[0];yr1=c[1]}
+    const c=validCustomRange('rightYMin','rightYMax');if(!c)return null;[yr0,yr1]=c
   }
   if(currentDataView==='profile'&&animationLockedRanges){
     if(!$('xmin').value&&!$('xmax').value){xmin=animationLockedRanges.xmin;xmax=animationLockedRanges.xmax}
@@ -8383,11 +8382,13 @@ function buildState(W,H,panelField=null){
   const B=68;
   const pw=W-L-R,ph=H-T-B;
 
+  if(![xmin,xmax,yl0,yl1,yr0,yr1,pw,ph].every(Number.isFinite)||
+    !(xmax>xmin)||!(yl1>yl0)||!(yr1>yr0)||pw<=100||ph<=100)return null;
   return{
     vis,asg,left,right,xmin,xmax,yl0,yl1,yr0,yr1,L,R,T,B,pw,ph,legendPos,sideLegendWidth,
-    X:x=>L+(x-xmin)/(xmax-xmin)*pw,
-    YL:y=>T+(yl1-y)/(yl1-yl0)*ph,
-    YR:y=>T+(yr1-y)/(yr1-yr0)*ph
+    X:x=>L+flSvgFraction(x,xmin,xmax)*pw,
+    YL:y=>T+(1-flSvgFraction(y,yl0,yl1))*ph,
+    YR:y=>T+(1-flSvgFraction(y,yr0,yr1))*ph
   }
 }
 
@@ -8531,12 +8532,12 @@ function drawLegend(ctx,st){
 }
 
 function drawReferenceLines(ctx,st){
-  const C=plotColors(),drawH=(y,label,axis='left')=>{const Y=axis==='right'?st.YR:st.YL,py=Y(y);if(py<st.T||py>st.T+st.ph)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='right';ctx.fillText(label,st.L+st.pw-6,py-4);ctx.restore()},drawV=(x,label)=>{const px=st.X(x);if(px<st.L||px>st.L+st.pw)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,st.T);ctx.lineTo(px,st.T+st.ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='left';ctx.fillText(label,px+5,st.T+13);ctx.restore()};
+  const C=plotColors(),drawH=(y,label,axis='left')=>{const Y=axis==='right'?st.YR:st.YL,py=Y(y);if(!Number.isFinite(py)||py<st.T||py>st.T+st.ph)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='right';ctx.fillText(label,st.L+st.pw-6,py-4);ctx.restore()},drawV=(x,label)=>{const px=st.X(x);if(!Number.isFinite(px)||px<st.L||px>st.L+st.pw)return;ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.15;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,st.T);ctx.lineTo(px,st.T+st.ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.tick;ctx.font='10px Segoe UI,Arial';ctx.textAlign='left';ctx.fillText(label,px+5,st.T+13);ctx.restore()};
   if($('refAlphaHalf')?.checked){const q=st.vis.find(s=>s.field.canonical==='phaseChangeSource:alpha1'||s.field.canonical==='alpha1'||s.field.quantity==='liquid_fraction');if(q)drawH(.5,'α_l = 0.5',st.asg.get(q.id)||'left')}
   if($('refUyZero')?.checked){const q=st.vis.find(s=>s.field.canonical==='U_y');if(q)drawH(0,'Uy = 0',st.asg.get(q.id)||'left')}
   if($('refCenterX')?.checked&&currentDataView==='profile')drawV(20,'x = 20 mm');
-  if($('refCustomX')?.checked){const v=Number($('refCustomXValue')?.value);if(Number.isFinite(v))drawV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
-  if($('refCustomY')?.checked){const v=Number($('refCustomYValue')?.value);if(Number.isFinite(v))drawH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
+  if($('refCustomX')?.checked){const v=flSvgNumber($('refCustomXValue')?.value);if(v!==null)drawV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
+  if($('refCustomY')?.checked){const v=flSvgNumber($('refCustomYValue')?.value);if(v!==null)drawH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
   if(Number.isFinite(diagnosticFocusTime)&&currentDataView!=='profile'&&!(currentDataView==='log'&&logEvolutionActive))drawV(diagnosticFocusTime,`${diagEs()?'Evento':'Event'} t=${diagFmt(diagnosticFocusTime)} s`)
 }
 
@@ -8551,10 +8552,10 @@ function drawPhaseLines(ctx,st){
   const Y=tempLeft?st.YL:st.YR;
   const unit=$('tempUnit').value==='C'?'°C':'K';
 
-  for(const [v,name] of [[Number($('tliq').value),tr('liquidus')],[Number($('tsol').value),tr('solidus')]]){
-    if(!Number.isFinite(v))continue;
+  for(const [v,name] of [[flSvgNumber($('tliq').value),tr('liquidus')],[flSvgNumber($('tsol').value),tr('solidus')]]){
+    if(v===null)continue;
     const py=Y(v);
-    if(py<st.T||py>st.T+st.ph)continue;
+    if(!Number.isFinite(py)||py<st.T||py>st.T+st.ph)continue;
     ctx.save();ctx.strokeStyle=C.phase;ctx.lineWidth=1.2;ctx.setLineDash([6,5]);
     ctx.beginPath();ctx.moveTo(st.L,py);ctx.lineTo(st.L+st.pw,py);ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle=C.tick;ctx.font='11px Segoe UI,Arial';ctx.textAlign='right';
@@ -8683,29 +8684,48 @@ function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){
     }
   }
 
-  for(const s of st.vis){
-    const Y=st.asg.get(s.id)==='right'?st.YR:st.YL;
-    ctx.save();ctx.strokeStyle=s.color;ctx.globalAlpha=s.opacity;ctx.lineWidth=s.width;ctx.setLineDash(dashArray(s.dash));
-    ctx.beginPath();let started=false;
-    for(let i=0;i<s.t.length;i++){
-      const x=s.t[i],rawY=s.y[i];
-      if(x<st.xmin||x>st.xmax||!Number.isFinite(rawY))continue;
-      const px=st.X(x),py=Y(yPlot(s,rawY));
-      if(!started){ctx.moveTo(px,py);started=true}else ctx.lineTo(px,py)
+  // Same physical geometry contract for PNG, live preview and SVG:
+  // clip to the actual axes but retain boundary-crossing segments and never
+  // join original observations across missing/nonfinite source samples.
+  ctx.save();ctx.beginPath();ctx.rect(st.L,st.T,st.pw,st.ph);ctx.clip();
+  for(const source of st.vis){
+    const Y=st.asg.get(source.id)==='right'?st.YR:st.YL;
+    ctx.save();ctx.strokeStyle=source.color;ctx.globalAlpha=source.opacity;
+    ctx.lineWidth=source.width;ctx.setLineDash(dashArray(source.dash));
+    ctx.beginPath();let run=0,last=null;const singles=[];
+    const count=Math.min(source.t?.length||0,source.y?.length||0);
+    for(let i=0;i<count;i++){
+      const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
+      let px=NaN,py=NaN;
+      if(x!==null&&raw!==null){
+        const y=yPlot(source,raw);
+        if(Number.isFinite(y)){px=st.X(x);py=Y(y)}
+      }
+      if(!Number.isFinite(px)||!Number.isFinite(py)){
+        if(run===1&&last)singles.push(last);
+        run=0;continue
+      }
+      if(!run)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+      run++;last=[px,py]
     }
-    ctx.stroke();
-
+    if(run===1&&last)singles.push(last);
+    ctx.stroke();ctx.setLineDash([]);
+    // A lone measured value must remain visible even without marker mode.
+    ctx.fillStyle=source.color;
+    for(const point of singles){ctx.beginPath();ctx.arc(point[0],point[1],2.8,0,Math.PI*2);ctx.fill()}
     if($('markers').checked){
-      ctx.fillStyle=s.color;
-      const step=Math.max(1,Math.floor(s.t.length/35));
-      for(let i=0;i<s.t.length;i+=step){
-        const x=s.t[i],rawY=s.y[i];
-        if(x<st.xmin||x>st.xmax||!Number.isFinite(rawY))continue;
-        ctx.beginPath();ctx.arc(st.X(x),Y(yPlot(s,rawY)),2.1,0,Math.PI*2);ctx.fill()
+      const step=Math.max(1,Math.floor(count/35));
+      for(let i=0;i<count;i+=step){
+        const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
+        if(x===null||raw===null||x<st.xmin||x>st.xmax)continue;
+        const y=yPlot(source,raw);if(!Number.isFinite(y))continue;
+        const px=st.X(x),py=Y(y);if(!Number.isFinite(px)||!Number.isFinite(py))continue;
+        ctx.beginPath();ctx.arc(px,py,2.1,0,Math.PI*2);ctx.fill()
       }
     }
     ctx.restore()
   }
+  ctx.restore();
 
   drawPhaseLines(ctx,st);
   drawReferenceLines(ctx,st);
@@ -8771,37 +8791,41 @@ function drawFoamLensExportMark(ctx,W,H){
 }
 function renderExportComposition(ctx,W,H,interactive=false){
   const vis=visibleCurrentSeries();
-  if(!vis.length)return;
-
-  exporting=true;
-  interactiveRender=interactive;
+  if(!vis.length)return false;
+  // The compositor has one owner for a complete figure. No partial panel
+  // or branded empty scientific image may count as a successful export.
+  const priorExporting=exporting,priorInteractive=interactiveRender;
+  exporting=true;interactiveRender=interactive;
   if(interactive)figureHitRegions=[];
-  exportBackgroundFill(ctx,W,H);
-
-  const white=$('exportBg').value==='white';
-
-  if($('layout').value==='panels'&&
-     vis.some(s=>s.field.quantity==='temperature')&&
-     vis.some(s=>s.field.quantity==='liquid_fraction')){
-    const gap=34,h=(H-gap)/2;
-
-    ctx.save();
-    ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
-    renderSingle(ctx,W,h,'temperature',true,white);
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(0,h+gap);
-    ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
-    renderSingle(ctx,W,h,'liquid_fraction',true,white);
-    ctx.restore();
-  }else{
-    renderSingle(ctx,W,H,null,true,white);
+  try{
+    exportBackgroundFill(ctx,W,H);
+    const white=$('exportBg').value==='white';
+    let complete=true;
+    if($('layout').value==='panels'&&
+       vis.some(s=>s.field.quantity==='temperature')&&
+       vis.some(s=>s.field.quantity==='liquid_fraction')){
+      const gap=34,h=(H-gap)/2;
+      ctx.save();
+      try{
+        ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
+        complete=!!renderSingle(ctx,W,h,'temperature',true,white);
+      }finally{ctx.restore()}
+      ctx.save();
+      try{
+        ctx.translate(0,h+gap);
+        ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
+        complete=!!renderSingle(ctx,W,h,'liquid_fraction',true,white)&&complete;
+      }finally{ctx.restore()}
+    }else{
+      complete=!!renderSingle(ctx,W,H,null,true,white)
+    }
+    if(!complete)return false;
+    drawFoamLensExportMark(ctx,W,H);
+    return true
+  }finally{
+    exporting=priorExporting;
+    interactiveRender=priorInteractive
   }
-  drawFoamLensExportMark(ctx,W,H);
-
-  exporting=false;
-  interactiveRender=false;
 }
 
 function updatePreviewBadge(){
@@ -8828,6 +8852,20 @@ function sizeExactPreviewCanvas(containerW,containerH,exportW,exportH){
   };
 }
 
+// Visible source identity is not the same as renderable physical evidence.
+// Explain an empty/invalid scientific canvas rather than silently showing an
+// old frame or a new branded but data-free frame.
+function flPlotShowUnrenderable(canvas,ctx){
+  const empty=$('empty');
+  if(ctx&&canvas){ctx.clearRect(0,0,canvas.width,canvas.height)}
+  empty.classList.remove('hidden');
+  empty.innerHTML='<div><b>'+flUi('Selected scientific curves cannot be drawn',
+    'No se pueden dibujar las curvas científicas seleccionadas')+'</b><p>'+
+    flUi('Original source pairs contain no finite observations in the requested axes, or the physical plot area is too small. Inspect units and bounds or enlarge the panel. No simulation samples were changed.',
+      'No hay muestras originales finitas en los ejes solicitados o el área física de la gráfica es demasiado pequeña. Revisa unidades y límites o amplía el panel. No se modificaron datos de simulación.')+'</p></div>';
+  $('plotInfo').textContent=flUi('Scientific figure unavailable · original sources preserved',
+    'Figura científica no disponible · fuentes originales conservadas');
+}
 function draw(){
   const c=$('canvas'),wrap=c.closest('.chartwrap');
   updateChartSurfaceBounds();
@@ -8886,7 +8924,8 @@ function draw(){
 
     const ctx=c.getContext('2d');
     ctx.setTransform(1,0,0,1,0,0);
-    renderExportComposition(ctx,W,H,true);
+    const completePreview=renderExportComposition(ctx,W,H,true);
+    if(!completePreview){flPlotShowUnrenderable(c,ctx);return}
 
     // Build hit-test blocks from the same export geometry so hover/pins still work.
     const previewRect=c.getBoundingClientRect();
@@ -8938,20 +8977,45 @@ function draw(){
     const st=renderSingle(ctx,r.width,r.height,null,false,true);
     if(st)lastCanvasBlocks.push({state:st,yOffset:0,height:r.height,scaleX:1,scaleY:1,exact:false})
   }
+  const split=$('layout').value==='panels'&&
+    vis.some(q=>q.field?.quantity==='temperature')&&
+    vis.some(q=>q.field?.quantity==='liquid_fraction');
+  if(lastCanvasBlocks.length!==(split?2:1)){
+    flPlotShowUnrenderable(c,ctx);
+    return
+  }
   refreshSelectedFigureElementRegion();
 }
 
+// A raster thesis figure cannot silently cut off the original case/field key.
+// This is a figure preflight; interactive workspaces remain scrollable/editable.
+function flPngLegendFits(state){
+  if(!state||!$('legend').checked)return !!state;
+  const rows=legendRowCount(state.vis),row=Math.max(24,typography().legend+8),
+    required=rows*row+20,position=state.legendPos;
+  if(position==='outside')return required<=state.T;
+  if(position==='outside-left'||position==='outside-right')return required<=state.ph;
+  return required+24<=state.ph
+}
 function exportPNG(){
   const vis=visibleCurrentSeries();
   if(!vis.length){flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'PNG export'});return}flClearIssue('status');
 
   const [W,H]=presetSize();
+  const split=$('layout').value==='panels'&&vis.some(s=>s.field?.quantity==='temperature')&&
+    vis.some(s=>s.field?.quantity==='liquid_fraction');
+  const figures=split?[buildState(W,(H-34)/2,'temperature'),buildState(W,(H-34)/2,'liquid_fraction')]:[buildState(W,H)];
+  if(figures.some(st=>!flPngLegendFits(st))){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+    expected:'Finite original samples, valid physical axes and a legend that fully fits at selected size'});return}
   const c=document.createElement('canvas');
   c.width=W;c.height=H;
 
   const ctx=c.getContext('2d');
-  renderExportComposition(ctx,W,H);
-
+  if(!ctx||!renderExportComposition(ctx,W,H)){
+    flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+      expected:'Original source was not renderable as a complete thesis figure.'});
+    return
+  }
   const a=document.createElement('a');
   a.download=currentDataView==='profile'?'FoamLens_spatial_profile_by_Michel_Duarte.png':currentDataView==='log'?'FoamLens_solver_log_by_Michel_Duarte.png':'FoamLens_plot_by_Michel_Duarte.png';
   a.href=c.toDataURL('image/png');
@@ -8959,51 +9023,187 @@ function exportPNG(){
 }
 
 function svgEscape(s){
-  return String(s).replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]))
+  // XML 1.0 text permits CR/LF/TAB but not isolated UTF-16 surrogates,
+  // NUL/control code points or noncharacters. Preserve genuine Unicode.
+  return Array.from(String(s)).filter(c=>{
+    const n=c.codePointAt(0);
+    return n===9||n===10||n===13||
+      (n>=32&&n<=0xD7FF&&!(n>=0x7F&&n<=0x9F)&&!(n>=0xFDD0&&n<=0xFDEF))||
+      (n>=0xE000&&n<=0xFFFD&&n!==0xFFFE&&n!==0xFFFF)||
+      (n>=0x10000&&n<=0x10FFFF&&(n&0xFFFF)!==0xFFFE&&(n&0xFFFF)!==0xFFFF)
+  }).join('').replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]))
 }
-
+/* FOAMLENS_SVG_SCIENTIFIC_CORE_START */
+function flSvgNumber(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  if(typeof value!=='string'||!value.trim()||
+    !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return null;
+  const n=Number(value);return Number.isFinite(n)?n:null
+}
+function flSvgOriginalPair(source,index){
+  const x=flSvgNumber(source?.t?.[index]),value=flSvgNumber(source?.y?.[index]);
+  if(x===null||value===null)return null;
+  // A foamLog sub-iteration is an exact original integer index, never a
+  // fractional, negative, or unsafe synthetic clock.
+  if(source?.derivedKind==='log_evolution'&&(!Number.isSafeInteger(x)||x<0))return null;
+  return{x,value}
+}
+function flSvgSourceDomain(sources){
+  let min=Infinity,max=-Infinity,count=0;
+  for(const s of sources||[]){
+    const xs=s?.t,ys=s?.y,length=Math.min(xs?.length||0,ys?.length||0);
+    for(let i=0;i<length;i++){
+      const pair=flSvgOriginalPair(s,i);
+      if(!pair)continue;
+      const {x}=pair;
+      if(x<min)min=x;if(x>max)max=x;count++
+    }
+  }
+  return count?{min,max,count}:null
+}
+function flSvgAxisDomain(sources,rawMin,rawMax){
+  const observed=flSvgSourceDomain(sources);
+  if(!observed)return null;
+  const hasMin=String(rawMin??'').trim()!=='',hasMax=String(rawMax??'').trim()!=='';
+  const min=hasMin?flSvgNumber(rawMin):observed.min,max=hasMax?flSvgNumber(rawMax):observed.max;
+  if(min===null||max===null||max<min)return null;
+  if(min===max){
+    const pad=Math.max(1,Math.abs(min)*0.05);
+    return Number.isFinite(min-pad)&&Number.isFinite(max+pad)&&max+pad>min-pad?[min-pad,max+pad]:null
+  }
+  return[min,max]
+}
+function flSvgPaddedRange(min,max){
+  if(!Number.isFinite(min)||!Number.isFinite(max)||max<min)return null;
+  if(min===max){
+    const pad=Math.max(Math.abs(min)*0.05,1e-12);
+    return Number.isFinite(min-pad)&&Number.isFinite(max+pad)&&max+pad>min-pad?[min-pad,max+pad]:null
+  }
+  const span=max-min,pad=Number.isFinite(span)?span*.06:0;
+  const a=min-pad,b=max+pad;
+  return Number.isFinite(a)&&Number.isFinite(b)&&b>a?[a,b]:[min,max]
+}
+function flSvgFraction(value,min,max){
+  if(![value,min,max].every(Number.isFinite)||!(max>min))return NaN;
+  const width=max-min,offset=value-min;
+  if(Number.isFinite(width)&&Number.isFinite(offset))return offset/width;
+  const scale=Math.max(Math.abs(value),Math.abs(min),Math.abs(max),Number.MIN_VALUE);
+  return (value/scale-min/scale)/(max/scale-min/scale)
+}
+function flSvgGeometry(source,mapX,mapY,transform){
+  const xs=source?.t,ys=source?.y,length=Math.min(xs?.length||0,ys?.length||0);
+  let path='',current=0,valid=0,missing=0,lastPoint=null;const singles=[];
+  for(let i=0;i<length;i++){
+    const pair=flSvgOriginalPair(source,i),x=pair?.x??null,raw=pair?.value??null;
+    let px=NaN,py=NaN;
+    if(x!==null&&raw!==null){
+      const y=transform(raw);
+      if(Number.isFinite(y)){px=mapX(x);py=mapY(y)}
+    }
+    if(!Number.isFinite(px)||!Number.isFinite(py)){
+      if(current===1&&lastPoint)singles.push(lastPoint);
+      current=0;missing++;continue
+    }
+    const p=px.toFixed(3)+' '+py.toFixed(3);
+    path+=(current?'L':'M')+p+' ';lastPoint=[Number(px.toFixed(3)),Number(py.toFixed(3))];current++;valid++
+  }
+  if(current===1&&lastPoint)singles.push(lastPoint);
+  return{path:path.trim(),singles,valid,missing,unpaired:Math.max(xs?.length||0,ys?.length||0)-length}
+}
+function flSvgStyle(source){
+  const color=String(source?.color??'');
+  return{color:/^#(?:[\da-fA-F]{3}|[\da-fA-F]{4}|[\da-fA-F]{6}|[\da-fA-F]{8})$/.test(color)?color:'#1b6fd8',
+    width:Number.isFinite(source?.width)?Math.min(16,Math.max(.35,source.width)):2,
+    opacity:Number.isFinite(source?.opacity)?Math.min(1,Math.max(0,source.opacity)):1}
+}
+function flSvgLegendPlan(labels,width,height,font=12,outside=true,measure=null){
+  if(!labels.length)return{columns:0,rows:0,top:54,height:0,cellWidth:0,boxWidth:0};
+  let longest=0;
+  for(const label of labels){
+    const measured=typeof measure==='function'?measure(String(label)):NaN;
+    longest=Math.max(longest,Number.isFinite(measured)&&measured>=0?
+      measured:String(label).length*font*.57)
+  }
+  const cellWidth=Math.max(190,Math.ceil(60+longest));
+  const columns=Math.max(1,Math.floor(width/cellWidth));
+  if(cellWidth>width)return null;
+  const rows=Math.ceil(labels.length/columns),boxHeight=rows*23+20,top=outside?56+boxHeight:54;
+  if(height-top-68<130||(!outside&&boxHeight>height-top-68-30))return null;
+  return{columns,rows,top,height:boxHeight,cellWidth,boxWidth:columns*cellWidth}
+}
+/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */
 function exportSVG(){
   const vis=visibleCurrentSeries();
   if(!vis.length){flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'SVG export'});return}flClearIssue('status');
   const[W,H]=presetSize();
   const bg=$('exportBg').value==='white'?`<rect width="100%" height="100%" fill="white"/>`:'';
 
-  // SVG export focuses on real curves/axes/labels, using a clean white thesis style.
+  let exportError='',panelNumber=0;
+  // Original scientific coordinates; missing samples are never connected.
   const makePanel=(panelVis,y0,h,title)=>{
     const tp=typography();
     if(!panelVis.length)return'';
 
-    let xmin=$('xmin').value?Number($('xmin').value):Math.min(...panelVis.map(s=>s.t[0]));
-    let xmax=$('xmax').value?Number($('xmax').value):Math.max(...panelVis.map(s=>s.t.at(-1)));
-    if(!(xmax>xmin)){xmin=0;xmax=1}
+    const domain=flSvgAxisDomain(panelVis,$('xmin').value,$('xmax').value);
+    if(!domain){exportError='No valid original samples or physical X-axis bounds; review source and reset X limits.';return ''}
+    let [xmin,xmax]=domain;
 
     const asg=assignments(panelVis),left=panelVis.filter(s=>asg.get(s.id)==='left'),right=panelVis.filter(s=>asg.get(s.id)==='right');
 
     const range=ss=>{
       let mn=Infinity,mx=-Infinity;
       for(const s of ss)for(let i=0;i<s.t.length;i++){
-        if(s.t[i]>=xmin&&s.t[i]<=xmax&&Number.isFinite(s.y[i])){
-          const yy=yPlot(s,s.y[i]);mn=Math.min(mn,yy);mx=Math.max(mx,yy)
+        const pair=flSvgOriginalPair(s,i),xx=pair?.x??null,raw=pair?.value??null;
+        if(xx!==null&&xx>=xmin&&xx<=xmax&&raw!==null){
+          const yy=yPlot(s,raw);
+          if(Number.isFinite(yy)){mn=Math.min(mn,yy);mx=Math.max(mx,yy)}
         }
       }
-      if(!Number.isFinite(mn)){mn=0;mx=1}
-      if(mn===mx){const d=Math.abs(mn||1)*.05;mn-=d;mx+=d}
-      const p=(mx-mn)*.06;return[mn-p,mx+p]
+      return Number.isFinite(mn)?flSvgPaddedRange(mn,mx):null
     };
 
-    let[yl0,yl1]=range(left.length?left:panelVis),[yr0,yr1]=range(right.length?right:left.length?left:panelVis);
-    if($('leftYMode').value==='custom'){const c=validCustomRange('leftYMin','leftYMax');if(c){yl0=c[0];yl1=c[1]}}
-    if($('rightYMode').value==='custom'){const c=validCustomRange('rightYMin','rightYMax');if(c){yr0=c[0];yr1=c[1]}}
-    const outside=$('legend').checked&&$('legendPos').value==='outside';
-    const rows=outside?Math.min(panelVis.length,20):0;
-    const T=outside?Math.max(92,rows*23+34):54;
-    const L=88,R=right.length?88:42,B=68,pw=W-L-R,ph=h-T-B;
+    let yrLeft=range(left.length?left:panelVis),yrRight=range(right.length?right:left.length?left:panelVis);
+    if($('leftYMode').value==='custom'){const v=validCustomRange('leftYMin','leftYMax');if(!v){exportError='Invalid physical left Y-axis bounds. Provide two finite decimal values.';return ''}yrLeft=v}
+    if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(!v){exportError='Invalid physical right Y-axis bounds. Provide two finite decimal values.';return ''}yrRight=v}
+    if(!yrLeft||!yrRight){exportError='No finite source-backed Y range in the visible curves. Check original data and units.';return ''}
+    let [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
+    // Match the original Canvas/PNG profile playback frame axes exactly.
+    // Locked ranges are a display transform, never a modification of samples.
+    if(currentDataView==='profile'&&animationLockedRanges){
+      const lock=animationLockedRanges;
+      if(!$('xmin').value&&!$('xmax').value){xmin=lock.xmin;xmax=lock.xmax}
+      if($('leftYMode').value!=='custom'){yl0=lock.ymin;yl1=lock.ymax}
+      if(right.length&&$('rightYMode').value!=='custom'&&
+        Number.isFinite(lock.rymin)&&Number.isFinite(lock.rymax)){
+        yr0=lock.rymin;yr1=lock.rymax
+      }
+    }
+    if(![xmin,xmax,yl0,yl1,yr0,yr1].every(Number.isFinite)||
+      !(xmax>xmin)||!(yl1>yl0)||!(yr1>yr0)){
+      exportError='Scientific profile locked axes are invalid; export not generated.';return ''
+    }
+    const legendEnabled=$('legend').checked,legendPos=$('legendPos').value,
+      legendOutside=legendEnabled&&legendPos==='outside',
+      sideLeft=legendEnabled&&legendPos==='outside-left',
+      sideRight=legendEnabled&&legendPos==='outside-right',side=sideLeft||sideRight,
+      sideWidth=Math.max(220,Math.min(380,Math.round(W*.23)));
+    const L=88+(sideLeft?sideWidth:0),R=(right.length?88:42)+(sideRight?sideWidth:0),
+      B=68,pw=W-L-R,labels=legendEnabled?panelVis.map(labelFor):[];
+    // Measure actual browser glyph widths, not character counts: Spanish
+    // names, wide Unicode and long physical-source IDs must remain legible.
+    const measureCanvas=document.createElement('canvas'),measureContext=measureCanvas.getContext?.('2d');
+    if(measureContext)measureContext.font=tp.legend+'px Arial';
+    const measure=measureContext?text=>measureContext.measureText(text).width:null;
+    const legend=flSvgLegendPlan(labels,side?sideWidth-24:pw,h,tp.legend,legendOutside,measure);
+    if(!legend){exportError='Legend cannot fit without covering or clipping plot: enlarge preset or hide legend.';return ''}
+    const T=legend.top,ph=h-T-B;
+    if(pw<=120||ph<=130){exportError='Scientific figure plot area is too small; choose a larger preset.';return ''}
+    const X=x=>L+flSvgFraction(x,xmin,xmax)*pw;
+    const YL=y=>y0+T+(1-flSvgFraction(y,yl0,yl1))*ph;
+    const YR=y=>y0+T+(1-flSvgFraction(y,yr0,yr1))*ph;
 
-    const X=x=>L+(x-xmin)/(xmax-xmin)*pw;
-    const YL=y=>y0+T+(yl1-y)/(yl1-yl0)*ph;
-    const YR=y=>y0+T+(yr1-y)/(yr1-yr0)*ph;
-
-    let s=`<g>`;
+    const clipId='flSvgScientificClip'+(++panelNumber);
+    let s='<g><defs><clipPath id="'+clipId+'"><rect x="'+L+'" y="'+(y0+T)+'" width="'+pw+'" height="'+ph+'"/></clipPath></defs>';
     s+=`<text x="${L}" y="${y0+27}" font-family="Arial" font-size="${tp.title}" font-weight="600" fill="#172a3d">${svgEscape(title)}</text>`;
 
     if($('grid').checked){
@@ -9028,28 +9228,31 @@ function exportSVG(){
       }
     }
 
+    // SVG clipping preserves segments that cross axis boundaries; every NaN
+    // or missing original sample is a true path break, never a joined line.
+    s+='<g clip-path="url(#'+clipId+')">';
     for(const ser of panelVis){
-      const Y=asg.get(ser.id)==='right'?YR:YL,pts=[];
-      for(let i=0;i<ser.t.length;i++){
-        const x=ser.t[i],rawY=ser.y[i];
-        if(x<xmin||x>xmax||!Number.isFinite(rawY))continue;
-        pts.push(`${X(x).toFixed(2)},${Y(yPlot(ser,rawY)).toFixed(2)}`)
-      }
-      if(pts.length){
-        const dash=ser.dash==='dash'?'10 6':ser.dash==='dot'?'2 5':ser.dash==='dashdot'?'10 5 2 5':'';
-        s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${ser.color}" stroke-width="${ser.width}" opacity="${ser.opacity}"${dash?` stroke-dasharray="${dash}"`:''}/>`
-      }
+      const Y=asg.get(ser.id)==='right'?YR:YL,
+        geom=flSvgGeometry(ser,X,Y,v=>yPlot(ser,v)),
+        style=flSvgStyle(ser);
+      const dash=ser.dash==='dash'?'10 6':ser.dash==='dot'?'2 5':ser.dash==='dashdot'?'10 5 2 5':'';
+      if(geom.path)s+='<path d="'+geom.path+'" fill="none" stroke="'+style.color+
+        '" stroke-width="'+style.width+'" opacity="'+style.opacity+
+        '"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>';
+      for(const point of geom.singles)s+='<circle cx="'+point[0]+'" cy="'+point[1]+
+        '" r="2.8" fill="'+style.color+'" opacity="'+style.opacity+'"/>';
     }
+    s+='</g>';
 
     // Physical/configurable reference lines
     const svgH=(y,label,axis='left')=>{const py=(axis==='right'?YR:YL)(y);if(py<y0+T||py>y0+T+ph)return'';return `<line x1="${L}" y1="${py}" x2="${L+pw}" y2="${py}" stroke="#9ba8b7" stroke-width="1.2" stroke-dasharray="4 4"/><text x="${L+pw-6}" y="${py-4}" text-anchor="end" font-family="Arial" font-size="10" fill="#6b7c90">${svgEscape(label)}</text>`};
     const svgV=(x,label)=>{const px=X(x);if(px<L||px>L+pw)return'';return `<line x1="${px}" y1="${y0+T}" x2="${px}" y2="${y0+T+ph}" stroke="#9ba8b7" stroke-width="1.2" stroke-dasharray="4 4"/><text x="${px+5}" y="${y0+T+13}" font-family="Arial" font-size="10" fill="#6b7c90">${svgEscape(label)}</text>`};
-    if($('phaseLines').checked){const tq=panelVis.find(q=>q.field.quantity==='temperature');if(tq){const ax=asg.get(tq.id)||'left';for(const [v,n] of [[Number($('tliq').value),tr('liquidus')],[Number($('tsol').value),tr('solidus')]])if(Number.isFinite(v))s+=svgH(v,`${n} ${trimZeros(v.toFixed(2))}`,ax)}}
+    if($('phaseLines').checked){const tq=panelVis.find(q=>q.field.quantity==='temperature');if(tq){const ax=asg.get(tq.id)||'left';for(const [v,n] of [[flSvgNumber($('tliq').value),tr('liquidus')],[flSvgNumber($('tsol').value),tr('solidus')]])if(v!==null)s+=svgH(v,`${n} ${trimZeros(v.toFixed(2))}`,ax)}}
     if($('refAlphaHalf')?.checked){const q=panelVis.find(q=>q.field.quantity==='liquid_fraction');if(q)s+=svgH(.5,'α_l = 0.5',asg.get(q.id)||'left')}
     if($('refUyZero')?.checked){const q=panelVis.find(q=>q.field.canonical==='U_y');if(q)s+=svgH(0,'Uy = 0',asg.get(q.id)||'left')}
     if($('refCenterX')?.checked&&currentDataView==='profile')s+=svgV(20,'x = 20 mm');
-    if($('refCustomX')?.checked){const v=Number($('refCustomXValue')?.value);if(Number.isFinite(v))s+=svgV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
-    if($('refCustomY')?.checked){const v=Number($('refCustomYValue')?.value);if(Number.isFinite(v))s+=svgH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
+    if($('refCustomX')?.checked){const v=flSvgNumber($('refCustomXValue')?.value);if(v!==null)s+=svgV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
+    if($('refCustomY')?.checked){const v=flSvgNumber($('refCustomYValue')?.value);if(v!==null)s+=svgH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
     if(Number.isFinite(diagnosticFocusTime)&&currentDataView!=='profile'&&!(currentDataView==='log'&&logEvolutionActive))s+=svgV(diagnosticFocusTime,`${diagEs()?'Evento':'Event'} t=${diagFmt(diagnosticFocusTime)} s`);
 
     // pinned points
@@ -9057,25 +9260,34 @@ function exportSVG(){
       const ser=currentViewSeries().find(q=>q.id===p.seriesId)||series.find(q=>q.id===p.seriesId);
       if(!ser||!panelVis.some(q=>q.id===ser.id)||p.index<0||p.index>=ser.t.length)continue;
       const Y=asg.get(ser.id)==='right'?YR:YL,px=X(ser.t[p.index]),py=Y(yPlot(ser,ser.y[p.index]));
-      if(px<L||px>L+pw||py<y0+T||py>y0+T+ph)continue;
-      s+=`<circle cx="${px}" cy="${py}" r="5" fill="${ser.color}" stroke="white" stroke-width="2"/>`
+      if(!Number.isFinite(px)||!Number.isFinite(py)||px<L||px>L+pw||py<y0+T||py>y0+T+ph)continue;
+      s+=`<circle cx="${px}" cy="${py}" r="5" fill="${flSvgStyle(ser).color}" stroke="white" stroke-width="2"/>`
     }
 
     s+=`<text x="${L+pw/2}" y="${y0+h-20}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446">${svgEscape(xAxisLabelText())}</text>`;
     s+=`<text x="20" y="${y0+T+ph/2}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446" transform="rotate(-90 20 ${y0+T+ph/2})">${svgEscape(axisLabel(left[0]||panelVis[0]))}</text>`;
     if(right.length)s+=`<text x="${W-20}" y="${y0+T+ph/2}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446" transform="rotate(90 ${W-20} ${y0+T+ph/2})">${svgEscape(axisLabel(right[0]))}</text>`;
 
-    if($('legend').checked){
-      const lp=$('legendPos').value;
-      if(lp==='outside'){
-        const lx=L,ly=y0+8,bw=pw,bh=panelVis.length*23+20;
-        s+=`<rect x="${lx}" y="${ly}" width="${bw}" height="${bh}" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>`;
-        panelVis.forEach((ser,i)=>{
-          const yy=ly+18+i*23;
-          s+=`<line x1="${lx+12}" y1="${yy}" x2="${lx+36}" y2="${yy}" stroke="${ser.color}" stroke-width="2.5"/>`;
-          s+=`<text x="${lx+43}" y="${yy+4}" font-family="Arial" font-size="${tp.legend}" fill="#213247">${svgEscape(labelFor(ser))}</text>`
-        })
-      }
+    if(legendEnabled){
+      // Outside legend reserves its own space below the title; inside legend
+      // uses an explicit bounded overlay. None of the original series vanish.
+      const insideLeft=legendPos==='top-left'||legendPos==='bottom-left',
+        insideBottom=legendPos==='bottom-left'||legendPos==='bottom-right';
+      const lx=sideLeft?12:sideRight?L+pw+(right.length?88:42)+12:
+        legendOutside?L:insideLeft?L+8:L+pw-legend.boxWidth-8,
+        ly=legendOutside?y0+40:side?y0+T+8:
+          insideBottom?y0+T+ph-legend.height-8:y0+T+8;
+      s+='<rect x="'+lx+'" y="'+ly+'" width="'+legend.boxWidth+
+        '" height="'+legend.height+'" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>';
+      panelVis.forEach((ser,i)=>{
+        const col=Math.floor(i/legend.rows),row=i%legend.rows,
+          x=lx+col*legend.cellWidth,yy=ly+18+row*23;
+        s+='<line x1="'+(x+12)+'" y1="'+yy+'" x2="'+(x+36)+
+          '" y2="'+yy+'" stroke="'+flSvgStyle(ser).color+'" stroke-width="2.5"/>';
+        s+='<text x="'+(x+43)+'" y="'+(yy+4)+
+          '" font-family="Arial" font-size="'+tp.legend+'" fill="#213247">'+
+          svgEscape(labelFor(ser))+'</text>'
+      })
     }
 
     return s+`</g>`
@@ -9090,8 +9302,32 @@ function exportSVG(){
     body+=makePanel(vis,0,H,$('titleInput').value.trim()||autoTitle(vis))
   }
 
+  if(exportError){flSetIssue('status','export-source-missing',{view:'Scientific SVG',expected:exportError});return}
+  // Portable, compact evidence without private absolute research directories.
+  const figureReceipt={schema:'foamlens/scientific-svg/2',
+    sampling:'original-finite-paired-samples',interpolation:'none',
+    xSemantic:currentDataView==='profile'?'spatial-coordinate':
+      currentDataView==='log'?'original-log-axis':'physical-time',
+    temperatureDisplayUnit:$('tempUnit')?.value==='C'?'°C':'K',
+    axisSource:'original-observations-or-explicit-display-lock',
+    sources:vis.map(s=>({
+      sourceId:s.id??null,caseId:s.caseId??null,caseName:s.caseName||'',
+      region:s.region||s.regionName||s.field?.region||'',
+      field:s.field?.canonical||s.field?.raw||'',sourceUnit:s.field?.unit||'',
+      dimensions:s.field?.dimensions||'',component:s.component||s.field?.component||'',
+      association:s.association||s.field?.association||'',
+      datasetType:s.datasetType|| (s.profileTime!=null?'profile':
+        s.logFamily||s.derivedKind==='log_evolution'?'log':'timeseries'),
+      profilePhysicalTime_s:flSvgNumber(s.profileTime),
+      profileAxis:s.profileAxis||'',profileCoordinateUnit:s.profileCoordUnit||'',
+      logPhysicalTime_s:flSvgNumber(s.logPhysicalTime),
+      logSubIteration:flSvgNumber(s.logSubIter),
+      originalXCount:s.t?.length??0,originalYCount:s.y?.length??0,
+      validPairCoverage:flSvgSourceDomain([s])
+    }))};
+  const metadata='<metadata>'+svgEscape(JSON.stringify(figureReceipt))+'</metadata>';
   const logoMark=`<g transform="translate(${W-96} 16)" opacity=".88"><circle cx="22" cy="22" r="14" fill="none" stroke="#4d91d1" stroke-width="2"/><path d="M4 15 C14 12 16 19 23 18 C31 17 34 12 42 13 M4 22 C14 20 17 23 23 22 C31 21 35 19 43 20 M4 30 C14 33 17 27 23 28 C31 29 35 34 43 32" fill="none" stroke="#74afe3" stroke-width="1.5" stroke-linecap="round"/><path d="M32 32 L44 44" stroke="#456b8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="22" cy="22" r="2" fill="#c9a63c"/></g>`;
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${body}${logoMark}<text x="70" y="${H-8}" font-family="Arial" font-size="10" fill="#8795a6">FoamLens · by Michel Duarte</text></svg>`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${metadata}${body}${logoMark}<text x="70" y="${H-8}" font-family="Arial" font-size="10" fill="#8795a6">FoamLens · by Michel Duarte</text></svg>`;
   const blob=new Blob([svg],{type:'image/svg+xml'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=currentDataView==='profile'?'FoamLens_spatial_profile_by_Michel_Duarte.svg':currentDataView==='log'?'FoamLens_solver_log_by_Michel_Duarte.svg':'FoamLens_plot_by_Michel_Duarte.svg';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)

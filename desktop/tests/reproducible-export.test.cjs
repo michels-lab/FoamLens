@@ -432,3 +432,420 @@ delete global.datasetTypeOf;
 
 console.log('Reproducible selected-series export regression suite passed: '+passed.length+' checks.');
 for(const name of passed)console.log('  ✓ '+name);
+
+// FOAMLENS_SVG_REGRESSION_INLINE: exact original PNG/SVG runtime scientific negative fixtures.
+(function(){
+const vm=require('vm');
+const source=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/index.html'),'utf8');
+const start=source.indexOf('function svgEscape(s){');
+const coreEnd=source.indexOf('/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */',start);
+const exportStart=source.indexOf('function exportSVG(){',coreEnd);
+const exportEnd=source.indexOf('/* FOAMLENS_VISIBLE_CSV_CORE_START */',exportStart);
+assert(start>=0&&coreEnd>start&&exportStart>coreEnd&&exportEnd>exportStart,'Actual original SVG exporter and core must be present.');
+const code=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
+  '\n'+source.slice(exportStart,exportEnd);
+const api=new Function(code+'\nreturn {svgEscape,flSvgNumber,flSvgSourceDomain,flSvgAxisDomain,flSvgPaddedRange,flSvgFraction,flSvgGeometry,flSvgStyle,flSvgLegendPlan};')();
+const passed=[];function test(name,fn){fn();passed.push(name)}
+test('full physical X domain comes from all finite paired original samples, not first or last',()=>{
+  const q=[{t:[4,null,8,0,3,Infinity],y:[2,3,4,5,6,7]}];
+  assert.deepStrictEqual(api.flSvgSourceDomain(q),{min:0,max:8,count:4});
+  assert.deepStrictEqual(api.flSvgAxisDomain(q,'',''),[0,8]);
+  assert.deepStrictEqual(api.flSvgAxisDomain(q,'2','7'),[2,7]);
+  assert.strictEqual(api.flSvgAxisDomain(q,'10','-1'),null);
+  assert.strictEqual(api.flSvgAxisDomain(q,'0x10',''),null);
+  assert.strictEqual(api.flSvgSourceDomain([{t:[null,'',false],y:[0,0,0]}]),null);
+  assert.deepStrictEqual(api.flSvgAxisDomain([{t:[0],y:[0]}],'',''),[-1,1]);
+});
+test('strict decimal source values and user annotations preserve measured zero and reject invalid controls',()=>{
+  for(const bad of [null,false,{},[],NaN,Infinity,'','0x10','1foo'])assert.strictEqual(api.flSvgNumber(bad),null,String(bad));
+  assert.strictEqual(api.flSvgNumber(0),0);
+  assert.strictEqual(api.flSvgNumber('  -2.5e2 '),-250);
+});
+test('foamLog evolution axes accept only genuine nonnegative safe integer sub-iterations',()=>{
+  const log={derivedKind:'log_evolution',t:[-1,0,1.5,2,Number.MAX_SAFE_INTEGER+1],y:[1,2,3,4,5]};
+  assert.deepStrictEqual(api.flSvgSourceDomain([log]),{min:0,max:2,count:2});
+  const q=api.flSvgGeometry(log,x=>x,y=>y,v=>v);
+  assert.strictEqual(q.valid,2);
+  assert.strictEqual(q.missing,3);
+  assert.strictEqual(q.path,'M0.000 2.000 M2.000 4.000');
+  const normal={...log,derivedKind:'',t:[-.5,0,1.5,2,4]};
+  assert.strictEqual(api.flSvgSourceDomain([normal]).count,5,'Normal physical-time series may use exact fractional values');
+});
+test('physical axes withstand IEEE extreme finite values without inventing NaN coordinates',()=>{
+  const frac=api.flSvgFraction(0,-1e308,1e308);
+  assert(Number.isFinite(frac)&&Math.abs(frac-.5)<1e-12);
+  assert.deepStrictEqual(api.flSvgPaddedRange(-1e308,1e308),[-1e308,1e308]);
+  assert.deepStrictEqual(api.flSvgPaddedRange(300,300),[285,315]);
+});
+test('missing OpenFOAM source samples create actual SVG path breaks, not scientific interpolation',()=>{
+  const source={t:[0,1,2,3,4],y:[0,NaN,2,3,null]};
+  const g=api.flSvgGeometry(source,x=>x*100,y=>y*10,v=>v);
+  assert.strictEqual(g.valid,3);
+  assert.strictEqual(g.missing,2);
+  assert.strictEqual(g.path,'M0.000 0.000 M200.000 20.000 L300.000 30.000');
+  assert.deepStrictEqual(g.singles,[[0,0]]);
+  assert.deepStrictEqual(source.t,[0,1,2,3,4]);
+  assert(Number.isNaN(source.y[1]));
+  const partial=api.flSvgGeometry({t:new Float64Array([0,1,2]),y:new Float32Array([0,2])},x=>x,y=>y,v=>v);
+  assert.strictEqual(partial.unpaired,1);
+  assert.strictEqual(partial.valid,2);
+});
+test('geometry can cross axis boundary and stays vector-clipped rather than dropping original endpoint',()=>{
+  const q=api.flSvgGeometry({t:[-1,2],y:[0,1]},x=>x*10,y=>y*10,v=>v);
+  assert(q.path.includes('M-10.000 0.000 L20.000 10.000'));
+  assert(!q.path.includes('NaN'));
+  const bad=api.flSvgGeometry({t:[0,1,2],y:[0,1,2]},x=>x,y=>y,v=>v===1?Infinity:v);
+  assert.strictEqual(bad.path,'M0.000 0.000 M2.000 2.000');
+  assert.deepStrictEqual(bad.singles,[[0,0],[2,2]]);
+});
+test('SVG style attributes and XML labels cannot inject scripts or control characters',()=>{
+  const unsafe=api.flSvgStyle({color:'#f00" onload="alert(1)',width:Infinity,opacity:'1" onload="1'});
+  assert.deepStrictEqual(unsafe,{color:'#1b6fd8',width:2,opacity:1});
+  assert.strictEqual(api.flSvgStyle({color:'#001abc',width:2.5,opacity:0}).opacity,0);
+  assert.strictEqual(api.svgEscape('A<&"\u0000B'),'A&lt;&amp;&quot;B');
+  assert.strictEqual(api.svgEscape('X\uD800\uFFFF\u0000🙂<&'), 'X🙂&lt;&amp;');
+  assert.strictEqual(api.flSvgStyle({color:'#12345'}).color,'#1b6fd8');
+});
+test('legend packs all original curves and cannot silently crop an impossible thesis layout',()=>{
+  const labels=Array.from({length:64},(_,i)=>'Original case '+i);
+  const plan=api.flSvgLegendPlan(labels,1450,1200,12,true);
+  assert(plan&&plan.columns>1&&plan.rows*plan.columns>=64);
+  assert(plan.top+68+130<=1200);
+  assert.strictEqual(api.flSvgLegendPlan(Array.from({length:500},()=> 'curve'),1450,1000,12,true),null);
+  assert.strictEqual(api.flSvgLegendPlan(['A label exceeding plot width by a lot'],80,500,12,true),null);
+  const inside=api.flSvgLegendPlan(['A','B','C'],1400,800,12,false);
+  assert(inside&&inside.top===54);
+});
+function makeRuntime(curves,options={}){
+  const controls={preset:{value:options.preset||'wide'},exportBg:{value:'white'},layout:{value:'single'},
+    titleInput:{value:'Synthetic A vs B'},xmin:{value:''},xmax:{value:''},
+    leftYMode:{value:'auto'},rightYMode:{value:'auto'},
+    legend:{checked:options.legend!==false},legendPos:{value:options.legendPos||'outside'},grid:{checked:false},
+    phaseLines:{checked:true},tliq:{value:options.tliq??''},tsol:{value:options.tsol??''},
+    refAlphaHalf:{checked:false},refUyZero:{checked:false},refCenterX:{checked:false},
+    refCustomX:{checked:false},refCustomY:{checked:false}};
+  let svg=null,downloaded=false,errors=[];
+  const ctx={
+    console,
+    $:id=>controls[id]||{value:'',checked:false},
+    visibleCurrentSeries:()=>curves,
+    flSetIssue:(...args)=>errors.push(args),
+    flClearIssue:()=>{},
+    currentDataView:options.dataView||'timeseries',
+    animationLockedRanges:options.locked||null,
+    presetSize:()=>[1600,1000],
+    typography:()=>({title:18,tick:12,axis:14,legend:12}),
+    assignments:vis=>new Map(vis.map(v=>[v.id,'left'])),
+    yPlot:(_s,v)=>v,
+    niceTicks:()=>[],
+    tick:x=>String(x),
+    tr:id=>id,
+    trimZeros:x=>String(x),
+    autoTitle:()=> 'Original physical series',
+    xAxisLabelText:()=> 'Physical time (s)',
+    axisLabel:()=> 'Temperature (K)',
+    labelFor:s=>s.name||s.caseName||'Source',
+    pinnedPoints:[],series:[],currentViewSeries:()=>curves,
+    diagnosticFocusTime:NaN,logEvolutionActive:false,diagEs:()=>false,diagFmt:String,
+    document:{createElement:tag=>tag==='canvas'&&options.measure?{getContext:()=>({font:'',measureText:text=>({width:options.measure(text)})})}:{click(){downloaded=true},set download(v){this.name=v},set href(v){this.link=v}}},
+    Blob:class{constructor(chunks,info){svg=chunks.join('');this.type=info.type}},
+    URL:{createObjectURL:()=> 'blob:original-test',revokeObjectURL:()=>{}},
+    setTimeout:()=>{}
+  };
+  vm.runInNewContext(code+'\nexportSVG();',ctx);
+  return{svg,downloaded,errors};
+}
+test('portable SVG receipt preserves original profiles/time and unit conversion without leaking local case paths',()=>{
+  const source={id:31,caseId:'case-S',caseName:'Synthetic A',region:'metal',
+    field:{quantity:'temperature',canonical:'T',unit:'K',dimensions:'[0 0 0 1 0 0 0]'},
+    association:'point',component:'value',profileTime:20,profileAxis:'y',profileCoordUnit:'mm',
+    t:[0,20,30],y:[300,310,NaN],sourcePath:'/PRIVATE/DO_NOT_EXPORT/OpenFOAM/T',
+    color:'#abc',width:2,opacity:1};
+  const out=makeRuntime([source],{dataView:'profile',legend:false});
+  assert(out.downloaded&&out.svg.includes('foamlens/scientific-svg/2'));
+  assert(out.svg.includes('profilePhysicalTime_s&quot;:20'));
+  assert(out.svg.includes('profileCoordinateUnit&quot;:&quot;mm'));
+  assert(out.svg.includes('association&quot;:&quot;point'));
+  assert(out.svg.includes('originalXCount&quot;:3'));
+  assert(out.svg.includes('sourceUnit&quot;:&quot;K'));
+  assert(!out.svg.includes('PRIVATE')&&!out.svg.includes('DO_NOT_EXPORT'),
+    'Portable figure cannot accidentally expose absolute private research source paths');
+  assert(out.svg.includes('interpolation&quot;:&quot;none'));
+});
+test('SVG honours exact profile animation-locked physical axes and refuses invalid locks',()=>{
+  const curves=[{id:1,name:'Profile original',caseName:'Synthetic A',t:[20,30],y:[10,20],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#125abc',width:2,opacity:1}];
+  const locked={xmin:0,xmax:40,ymin:0,ymax:30};
+  const valid=makeRuntime(curves,{dataView:'profile',locked,legend:false});
+  assert(valid.downloaded&&valid.svg.includes('M823.000 '),
+    'Original x=20 uses locked physical 0..40 rather than replaying independent 20..30 axes');
+  const invalid=makeRuntime(curves,{dataView:'profile',
+    locked:{xmin:40,xmax:0,ymin:0,ymax:30},legend:false});
+  assert(!invalid.downloaded&&invalid.errors.length,
+    'Invalid locked physical axis must prevent figure export');
+});
+test('SVG interior figure legend follows original selected top/bottom and left/right positions',()=>{
+  const curves=[{id:1,name:'Original source',t:[0,1],y:[0,1],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#246aaa',width:2,opacity:1}];
+  const rect=position=>{
+    const exportResult=makeRuntime(curves,{legendPos:position});
+    assert(exportResult.downloaded,'original figure export '+position);
+    const found=exportResult.svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="10"/);
+    assert(found,'Legend rectangle present '+position);
+    return{x:Number(found[1]),y:Number(found[2])}
+  };
+  const tl=rect('top-left'),tr=rect('top-right'),bl=rect('bottom-left'),br=rect('bottom-right');
+  assert(tl.x<tr.x&&bl.x<br.x,'Left and right legend position must be respected');
+  assert(tl.y<bl.y&&tr.y<br.y,'Top and bottom legend position must be respected');
+});
+test('large typed original source remains intact and all valid source samples are counted without arbitrary preview caps',()=>{
+  const t=Float64Array.from({length:120001},(_,i)=>i/8);
+  const y=new Float32Array(t.length);y.fill(2);y[60000]=NaN;y[120000]=4;
+  const domain=api.flSvgSourceDomain([{t,y}]);
+  assert.deepStrictEqual(domain,{min:0,max:15000,count:120000});
+  const geom=api.flSvgGeometry({t,y},x=>x/10,v=>v*10,v=>v);
+  assert.strictEqual(geom.valid,120000);
+  assert.strictEqual(geom.missing,1);
+  assert.strictEqual(geom.unpaired,0);
+  assert(geom.path.includes('M0.000 20.000'));
+  assert(geom.path.includes('M750.013 20.000'),'First original finite sample after missing frame starts a new path');
+  assert(Number.isNaN(y[60000]),'Scientific source must not be mutated');
+});
+test('real original exportSVG renders source-backed gaps, clip, provenance and optional real zero reference',()=>{
+  const curves=[{id:1,name:'Synthetic A T',caseName:'synthetic-A',region:'metal',t:[4,0,1,3,6],y:[300,301,NaN,302,303],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#125abc',width:2,opacity:1}];
+  const out=makeRuntime(curves,{tliq:'',tsol:'0'});
+  assert(out.downloaded&&out.svg.startsWith('<svg'));
+  assert(out.svg.includes('<clipPath id="flSvgScientificClip1">'));
+  assert(out.svg.includes('<metadata>')&&out.svg.includes('original-finite-paired-samples'));
+  assert(out.svg.includes('Synthetic A T'));
+  assert(out.svg.includes('M')&&out.svg.includes(' L'));
+  assert(!out.svg.includes('solidus 0'),'Reference physically outside selected plot must be excluded');
+  assert(!out.svg.includes('liquidus 0'),'Blank source annotation must not become a fabricated 0');
+  const origin=makeRuntime([{...curves[0],y:[-2,-1,0,1,2]}],{tliq:'',tsol:'0'});
+  assert(origin.downloaded&&origin.svg.includes('solidus 0'),'Actual zero reference is valid inside supported range');
+  assert(!origin.svg.includes('liquidus 0'),'Absent reference must never be coerced to zero');
+  assert(!out.svg.includes('NaN')&&!out.svg.includes('Infinity'));
+  assert(!out.svg.includes('onload='));
+});
+test('SVG plans true glyph widths from rendering context, never clips long case labels',()=>{
+  const curves=[{id:1,name:'Original multi-region thermal source',t:[0,1],y:[200,201],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#346def',width:2,opacity:1}];
+  assert.strictEqual(api.flSvgLegendPlan(['Wide unicode'],350,900,12,true,()=>400),null);
+  const good=makeRuntime(curves,{measure:()=>240});
+  assert(good.downloaded&&good.svg.includes('Original multi-region thermal source'));
+  const impossible=makeRuntime(curves,{measure:()=>1700});
+  assert(!impossible.downloaded&&impossible.errors.length,
+    'Figure must reject source labels wider than the available export width');
+});
+test('real SVG renders every legend item beyond historical 20-row cap and inside mode',()=>{
+  const curves=Array.from({length:35},(_,i)=>({id:i,name:'Source '+i,caseName:'B',t:[0,1],y:[i,i+1],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#246aaa',width:2,opacity:1}));
+  for(const pos of ['outside','inside','outside-left','outside-right']){
+    const out=makeRuntime(curves,{legendPos:pos});
+    assert(out.downloaded&&out.svg.includes('Source 34'),pos);
+    assert(!out.svg.includes('NaN'),pos);
+  }
+  const tooMany=makeRuntime(Array.from({length:400},(_,i)=>({id:i,name:'S'+i,t:[0,1],y:[0,1],
+    field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#000000'})));
+  assert(!tooMany.downloaded&&tooMany.errors.some(e=>e[0]==='status'));
+  const sideLong=makeRuntime([{id:1,name:'An impossibly wide outside legend label without enough image width',t:[0,1],y:[0,1],field:{quantity:'temperature',canonical:'T',unit:'K'}}],{legendPos:'outside-left'});
+  assert(!sideLong.downloaded&&sideLong.errors.length,'Side legend cannot silently clip scientific source identity');
+});
+test('shared original PNG and interactive canvas buildState calculate exact full measured physical extents',()=>{
+  const a=source.indexOf('function buildState(W,H,panelField=null){');
+  const b=source.indexOf('\nfunction ',a+10);
+  const renderer=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
+    '\n'+source.slice(a,b)+'\nthis.buildState=buildState;';
+  const samples=[{id:1,t:[4,0,2,6,3],y:[0,1,NaN,3,2],field:{quantity:'temperature',unit:'K'},
+    color:'#2468ab',width:2,opacity:1}];
+  const context={visibleCurrentSeries:()=>samples,$:id=>({
+      xmin:{value:''},xmax:{value:''},legend:{checked:false},leftYMode:{value:'auto'},
+      rightYMode:{value:'auto'}
+    }[id]||{value:'',checked:false}),
+    assignments:vis=>new Map(vis.map(s=>[s.id,'left'])),yPlot:(_s,v)=>v,
+    animationLockedRanges:null,currentDataView:'timeseries',
+    effectiveLegendPosition:()=> 'inside',legendRowCount:()=>0,
+    typography:()=>({legend:12}),sideLegendWidthOverride:NaN};
+  vm.runInNewContext(renderer,context);
+  const st=context.buildState(1600,1000);
+  assert(st&&st.xmin===0&&st.xmax===6,'Not the first / last element [4,3]');
+  assert(st.yl0<0&&st.yl1>3);
+  assert(Number.isFinite(st.X(0))&&Number.isFinite(st.X(6)));
+  const invalid={...context,visibleCurrentSeries:()=>[{...samples[0],y:[null,NaN,null,null,null]}]};
+  vm.runInNewContext(renderer,invalid);
+  assert.strictEqual(invalid.buildState(1600,1000),null,'Invalid source must not render invented 0..1 scientific axes');
+});
+test('actual canvas renderer preserves missing source gaps and clips segment crossings for PNG and preview',()=>{
+  const b=source.indexOf('function buildState(W,H,panelField=null){');
+  const be=source.indexOf('\nfunction ',b+10);
+  const r=source.indexOf('function renderSingle(ctx,W,H,panelField=null,showTitle=true,fillBg=true){');
+  const re=source.indexOf('\nfunction exportBackgroundFill(',r+10);
+  const vr=source.indexOf('function validCustomRange(');
+  const vre=source.indexOf('\nfunction ',vr+10);
+  assert(vr>=0&&vre>vr);
+  const renderer=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
+    '\n'+source.slice(vr,vre)+'\n'+source.slice(b,be)+'\n'+source.slice(r,re)+
+    '\nthis.buildState=buildState;this.renderSingle=renderSingle;';
+  const samples=[{id:1,t:[0,1,2,3],y:[0,NaN,2,3],field:{quantity:'temperature',unit:'K'},
+    color:'#2468ab',width:2,opacity:1,dash:'solid'}];
+  const calls={moves:[],lines:[],rects:[],clips:0,filled:0};
+  const canvas={
+    save(){},restore(){},beginPath(){},closePath(){},rect(...v){calls.rects.push(v)},
+    clip(){calls.clips++},moveTo(...v){calls.moves.push(v)},lineTo(...v){calls.lines.push(v)},
+    stroke(){},strokeRect(){},setLineDash(){},arc(){},fill(){calls.filled++},fillRect(){},
+    fillText(){},translate(){},rotate(){},measureText(text){return {width:String(text).length*10}}
+  };
+  const controls={xmin:{value:''},xmax:{value:''},legend:{checked:false},
+    leftYMode:{value:'auto'},rightYMode:{value:'auto'},grid:{checked:false},
+    minorGrid:{checked:false},markers:{checked:false},titleInput:{value:'Synthetic A'}};
+  const context={visibleCurrentSeries:()=>samples,$:id=>controls[id]||{value:'',checked:false},
+    assignments:vis=>new Map(vis.map(s=>[s.id,'left'])),yPlot:(_s,v)=>v,
+    animationLockedRanges:null,currentDataView:'timeseries',
+    effectiveLegendPosition:()=> 'inside',legendRowCount:()=>0,typography:()=>({legend:12,title:18,axis:12,tick:10}),
+    sideLegendWidthOverride:NaN,plotColors:()=>({bg:'#fff',text:'#000',axis:'#222'}),
+    dashArray:()=>[],offsetFor:()=>({x:0,y:0}),registerHitRegion:()=>{},
+    drawPhaseLines:()=>{},drawReferenceLines:()=>{},drawLegend:()=>{},drawPinnedAndHover:()=>{},
+    autoTitle:()=> 'Synthetic A',tr:()=>'',niceTicks:()=>[],
+    xAxisLabelText:()=> 'Time (s)',axisLabel:()=> 'Temperature (K)'};
+  vm.runInNewContext(renderer,context);
+  const st=context.renderSingle(canvas,1600,1000);
+  assert(st&&calls.clips===1&&calls.rects.length===1);
+  assert.strictEqual(calls.moves.length,2,'Invalid middle sample must start a separate subpath');
+  assert.strictEqual(calls.lines.length,1,'No spurious continuity across NaN');
+  assert(calls.filled>0,'Measured singleton at the start stays visible');
+  assert(Number.isNaN(samples[0].y[1]),'Original source values must not be rewritten');
+  assert.strictEqual(st.xmax,3);
+  // Custom numeric settings are not allowed to silently replace an empty
+  // physical minimum by zero or fall back to a different automatic plot.
+  const custom={...context,$:id=>({
+    xmin:{value:''},xmax:{value:''},legend:{checked:false},
+    leftYMode:{value:'custom'},leftYMin:{value:''},leftYMax:{value:'4'},
+    rightYMode:{value:'auto'}
+  }[id]||{value:'',checked:false})};
+  vm.runInNewContext(renderer,custom);
+  assert.strictEqual(custom.buildState(1600,1000),null,'Missing custom Y min must block the scientific image');
+  const validCustom={...context,$:id=>({
+    xmin:{value:''},xmax:{value:''},legend:{checked:false},
+    leftYMode:{value:'custom'},leftYMin:{value:'0'},leftYMax:{value:'4'},
+    rightYMode:{value:'auto'}
+  }[id]||{value:'',checked:false})};
+  vm.runInNewContext(renderer,validCustom);
+  assert.strictEqual(validCustom.buildState(1600,1000).yl0,0,'Genuine specified zero remains valid');
+});
+test('actual PNG/reference annotations reject blank liquidus/solidus/custom values without losing measured zero',()=>{
+  const pa=source.indexOf('function drawPhaseLines(ctx,st){');
+  const pe=source.indexOf('\nfunction ',pa+10);
+  const ra=source.indexOf('function drawReferenceLines(ctx,st){');
+  const re=source.indexOf('\nfunction ',ra+10);
+  const renderer=source.slice(start,coreEnd+'/* FOAMLENS_SVG_SCIENTIFIC_CORE_END */'.length)+
+    '\n'+source.slice(pa,pe)+'\n'+source.slice(ra,re)+
+    '\nthis.drawPhaseLines=drawPhaseLines;this.drawReferenceLines=drawReferenceLines;';
+  const state={phaseLines:{checked:true},tliq:{value:''},tsol:{value:''},
+    tempUnit:{value:'K'},refCustomX:{checked:true},refCustomXValue:{value:''},
+    refCustomY:{checked:false},refCenterX:{checked:false},
+    refAlphaHalf:{checked:false},refUyZero:{checked:false}};
+  let strokes=0,labels=[];
+  const canvas={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},
+    stroke(){strokes++},setLineDash(){},fillText:s=>labels.push(s)};
+  const ser={id:1,field:{quantity:'temperature',canonical:'T'}};
+  const plot={left:[ser],right:[],vis:[ser],asg:new Map([[1,'left']]),
+    T:-1,ph:2,L:0,pw:100,YL:v=>v,X:v=>v};
+  const context={$:id=>state[id]||{checked:false,value:''},plotColors:()=>({phase:'#00f',tick:'#111'}),
+    tr:x=>x,trimZeros:x=>x,diagnosticFocusTime:NaN,currentDataView:'timeseries',
+    logEvolutionActive:false,diagEs:()=>false,diagFmt:String};
+  vm.runInNewContext(renderer,context);
+  context.drawPhaseLines(canvas,plot);context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,0,'No fabricated physical zero for blanks');
+  state.tsol.value='0';
+  context.drawPhaseLines(canvas,plot);
+  assert.strictEqual(strokes,1,'A real selected zero reference is valid');
+  assert(labels.some(x=>x.includes('solidus 0')));
+  state.refCustomXValue.value='0x10';
+  context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,1,'Hexadecimal is not a recorded physical coordinate');
+  state.refCustomXValue.value='0';
+  context.drawReferenceLines(canvas,plot);
+  assert.strictEqual(strokes,2,'Measured physical zero coordinate remains accepted');
+});
+test('PNG export preflight forbids cropped inside and side legends but retains all original source rows',()=>{
+  const a=source.indexOf('function flPngLegendFits(state){');
+  const b=source.indexOf('\nfunction exportPNG(){',a);
+  assert(a>=0&&b>a);
+  const preflight=new Function('$','legendRowCount','typography',source.slice(a,b)+'\nreturn flPngLegendFits;')(
+    id=>({checked:id==='legend'}),vis=>vis.length,()=>({legend:12}));
+  const state={vis:Array(64).fill({}),ph:2000,T:1600,legendPos:'outside'};
+  assert.strictEqual(preflight(state),true,'All 64 measured sources fit in a sufficiently tall figure');
+  assert.strictEqual(preflight({...state,legendPos:'outside-left',ph:300}),false,'Do not crop side legend');
+  assert.strictEqual(preflight({...state,legendPos:'top-right',ph:500}),false,'Do not overlay all measurements without space');
+  assert.strictEqual(preflight({...state,legendPos:'top-right',ph:2000}),true);
+  assert.strictEqual(preflight(null),false);
+});
+test('original PNG exports no fabricated scientific canvas when source samples are invalid',()=>{
+  const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
+  assert(a>=0&&b>a,'Original PNG entrypoint must exist');
+  const block=source.slice(a,b);
+  assert(block.includes('buildState(W,H)'), 'PNG export checks actual source geometry before rasterizing');
+  assert(block.includes('figures.some(st=>!flPngLegendFits(st))'), 'Invalid source or clipped legend cannot download a fake thesis image');
+  assert(!block.includes('Number(null)'), 'Missing physical data must not be interpreted as zero');
+});
+test('real figure compositor refuses partial PNG and restores export state even if rendering throws',()=>{
+  const a=source.indexOf('function renderExportComposition(ctx,W,H,interactive=false){');
+  const b=source.indexOf('\nfunction ',a+10);
+  assert(a>=0&&b>a,'Original scientific composite must exist');
+  const code='let exporting=false,interactiveRender=false,figureHitRegions=[];\n'+
+    source.slice(a,b)+'\nthis.compose=renderExportComposition;this.flags=()=>[exporting,interactiveRender];';
+  const settings={layout:{value:'panels'},exportBg:{value:'white'}};
+  const curves=[{field:{quantity:'temperature'}},{field:{quantity:'liquid_fraction'}}];
+  let calls=0,logos=0,saves=0,restores=0,fail=false;
+  const env={visibleCurrentSeries:()=>curves,$:id=>settings[id],
+    exportBackgroundFill:()=>{},
+    renderSingle:()=>{calls++;if(fail)throw Error('synthetic render crash');return calls===1?{}:null},
+    drawFoamLensExportMark:()=>logos++};
+  vm.runInNewContext(code,env);
+  const ctx={save(){saves++},restore(){restores++},beginPath(){},rect(){},
+    clip(){},translate(){}};
+  assert.strictEqual(env.compose(ctx,1600,1000,true),false,
+    'Partial chart may not be exported as a complete scientific composition');
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false]);
+  assert.strictEqual(logos,0,'No branding mark on physically incomplete figure');
+  assert.strictEqual(saves,2);assert.strictEqual(restores,2);
+  fail=true;assert.throws(()=>env.compose(ctx,1600,1000),/synthetic render crash/);
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false],'Render exception must restore global preview state');
+  assert.strictEqual(saves,3);assert.strictEqual(restores,3);
+  settings.layout.value='single';calls=0;fail=false;
+  env.renderSingle=()=>({});
+  assert.strictEqual(env.compose(ctx,1600,1000),true);
+  assert.strictEqual(logos,1,'Only fully valid composition gets release branding');
+  assert.deepStrictEqual(Array.from(env.flags()),[false,false]);
+});
+test('real plot displays a bilingual scientific error instead of a blank stale frame',()=>{
+  const a=source.indexOf('function flPlotShowUnrenderable(canvas,ctx){');
+  const b=source.indexOf('\nfunction draw(){',a);
+  assert(a>=0&&b>a,'Original chart empty-state must exist');
+  const elements={empty:{classList:{removed:[],remove(x){this.removed.push(x)}},innerHTML:''},
+    plotInfo:{textContent:''}};
+  let clearArgs=null;
+  const env={$:id=>elements[id],flUi:(en,es)=>es};
+  vm.runInNewContext(source.slice(a,b)+'\nthis.explain=flPlotShowUnrenderable;',env);
+  env.explain({width:320,height:200},{clearRect:(...args)=>clearArgs=args});
+  assert.deepStrictEqual(clearArgs,[0,0,320,200]);
+  assert(elements.empty.classList.removed.includes('hidden'));
+  assert(elements.empty.innerHTML.includes('No se pueden dibujar'));
+  assert(elements.plotInfo.textContent.includes('fuentes originales'));
+  const main=source.slice(source.indexOf('function draw(){'),source.indexOf('\n// A raster thesis figure',source.indexOf('function draw(){')));
+  assert(main.includes('if(!completePreview){flPlotShowUnrenderable(c,ctx);return}'),
+    'Exact export preview must show missing-source diagnosis');
+  assert(main.includes('if(lastCanvasBlocks.length!==(split?2:1))'),
+    'Responsive chart must never leave an invisible failed panel presented as complete');
+});
+test('raster export cannot save a branded empty/partial scientific PNG',()=>{
+  const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
+  const png=source.slice(a,b);
+  assert(png.includes('figures.some(st=>!flPngLegendFits(st))'));
+  assert(png.includes('if(!ctx||!renderExportComposition(ctx,W,H))'));
+  assert(png.indexOf('if(!ctx||!renderExportComposition(ctx,W,H))')<png.indexOf("const a=document.createElement('a')"));
+});
+console.log('Scientific SVG original-source negative regression: '+passed.length+' groups PASS.');
+
+})();
