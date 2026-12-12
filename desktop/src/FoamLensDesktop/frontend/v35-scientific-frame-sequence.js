@@ -50,6 +50,31 @@ async function sqHash(data,digest=bytes=>globalThis.crypto.subtle.digest('SHA-25
  if(hash.length!==32)throw Error('Scientific archive SHA-256 result unavailable');
  return Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')
 }
+// Only original per-region visibility/component/palette/opacity selection goes
+// in the scientific receipt. Absolute paths and private field file locations
+// must NOT leak from the live case catalog into a shareable thesis image ZIP.
+function sqArchiveRegionChoices(choices){
+ if(choices==null)return null;
+ if(!Array.isArray(choices))throw Error('Invalid original per-region visualization state');
+ const names=new Set();
+ const result=choices.map(c=>{
+  if(!c||typeof c.region!=='string'||c.region.length>512||
+     (c.region!==''&&sqPublicLabel(c.region)===null)||names.has(c.region)||
+     typeof c.visible!=='boolean'||typeof c.field!=='string'||
+     (c.field!==''&&sqPublicFieldLabel(c.field)===null)||
+     typeof c.storage!=='string'||c.storage.length>64||
+     (c.storage!==''&&sqPublicLabel(c.storage)===null)||
+     typeof c.component!=='string'||c.component.length>128||
+     (c.component!==''&&sqPublicLabel(c.component)===null)||
+     (c.opacity!==null&&(!Number.isFinite(c.opacity)||c.opacity<0||c.opacity>1))||
+     !['','viridis','turbo','coolwarm'].includes(c.palette))
+    throw Error('Original OpenFOAM region visualization identity/opacity/colormap invalid');
+  names.add(c.region);
+  return {region:c.region,visible:c.visible,field:c.field,storage:c.storage,
+   component:c.component,opacity:c.opacity,palette:c.palette}
+ });
+ return result.sort((a,b)=>a.region<b.region?-1:a.region>b.region?1:0)
+}
 function sqSnapshotControls(){
  const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution','fvSequenceDpi','fvSequenceMode'];
  return JSON.stringify([vaTimeSourceKey(),vaTimes(),...ids.map(id=>{
@@ -123,7 +148,8 @@ function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='def
    step:selection.step,expectedFrames:selection.total},views:plan.map(s=>({
    key:s.key,caseName:sqPublicLabel(s.caseName),fieldName:sqPublicFieldLabel(s.fieldName),
    component:sqPublicLabel(s.component),dimensions:s.dimensions,
-   identity:vaPublicIdentity(s.identity)})),frames:[]}
+   identity:vaPublicIdentity(s.identity),
+   regionChoices:sqArchiveRegionChoices(s.regionChoices)})),frames:[]}
 }
 // A sequence may contain multiple physical views, but their case, field,
 // component, dimensions and source identity are frozen before the first frame.
@@ -362,6 +388,16 @@ function sqValidateManifest(manifest){
       !/^[a-f0-9]{64}$/.test(b.previousPartSha256||''))||
      manifest.frames.some((frame,i)=>frame.globalFrameIndex!==b.firstFrameIndex+i))
     throw Error('Incomplete scientific batch metadata or global frame identity');
+ }
+ // The original source-plan already freezes changes while encoding each PNG.
+ // Persist and validate that scientific viewport state once per ZIP, not once
+ // for every frame (avoids large duplicated metadata for long CFD timelines).
+ for(const view of manifest.views){
+  try{
+   const choices=sqArchiveRegionChoices(view.regionChoices);
+   if(JSON.stringify(choices)!==JSON.stringify(view.regionChoices))
+    throw Error('Original per-region order or payload mutated')
+  }catch{throw Error('Invalid original per-region visualization provenance')}
  }
  const viewKeys=manifest.views.map(v=>v.key);
  if(new Set(viewKeys).size!==viewKeys.length||!viewKeys.includes('primary'))
