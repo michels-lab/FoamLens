@@ -626,12 +626,22 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
 }
 
 {
- const {remember,match}=new Function(src.slice(a,b)+';return{remember:cmbRememberConfirmedSurface,match:cmbSameConfirmedSurface}')();
+ const {remember,match,snapshot}=new Function(src.slice(a,b)+';return{remember:cmbRememberConfirmedSurface,match:cmbSameConfirmedSurface,snapshot:cmbSnapshotStlBytes}')();
  const model={unit:'m',name:'CAD'},part='insert';
  const original=new Uint8Array(684);new DataView(original.buffer).setUint32(80,12,true);original[120]=9;
  const source={model,part,triangles:12,bytes:original},saved=remember(source);
  assert(match(saved,source),'Confirmed original bytes must remain valid');
  assert.notStrictEqual(saved.bytes,source.bytes,'Confirmation must own independent byte storage');
+ const submitted=snapshot(source.bytes);
+ assert.notStrictEqual(submitted,source.bytes);
+ assert.deepEqual([...submitted],[...source.bytes]);
+ const submittedStart=submitted[120];
+ source.bytes[120]^=1;
+ assert.equal(submitted[120],submittedStart,'Asynchronous native report must own source bytes after CAD edit');
+ source.bytes[120]^=1;
+ assert(src.includes('bytes:cmbSnapshotStlBytes(v.bytes),part:v.part'));
+ assert.throws(()=>snapshot(new Uint8Array(0)));
+
  // Regression: edited original triangulation with same object/name/units/count
  // was accepted by metadata-only confirmation and reused the wrong layer IDs.
  original[120]^=1;
