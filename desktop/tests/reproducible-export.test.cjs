@@ -350,6 +350,9 @@ test('visible source bundle retains each original case, region, variable and ind
     ['physical-time','spatial-coordinate','solver-sub-iteration']);
   const csv=payloadApi.rxVisibleCsv(bundle),lines=csv.split('\n');
   assert(lines.includes('"source_index","sample_index","x","physical_time_s","value"'));
+  assert(lines.includes('# generatedBy=FoamLens test'));
+  assert(lines.includes('# schemaVersion=1'));
+  assert(lines.includes('# alignment=none; original independent source samples; no interpolation'));
   assert(lines.includes('"0","1","1.25","1.25","310"'));
   assert(lines.includes('"1","0","20","20","0.3"'));
   assert(lines.includes('"2","1","2","20","0.1"'));
@@ -396,9 +399,9 @@ test('untrusted case metadata cannot inject CSV rows or spreadsheet formulas',()
     sourcePath:'C:\\test\n+SUM(1,2)',t:[0],y:[2],field:{canonical:'T',unit:'K'}
   }]);
   const lines=payloadApi.rxVisibleCsv(p).split('\n');
-  assert.strictEqual(lines.length,6,'three metadata rows, one manifest, one header and one observation are six rows');
+  assert.strictEqual(lines.length,8,'five provenance rows, one manifest, one header and one observation are eight rows');
   assert(!lines.some(line=>/^[=@+]/.test(line)));
-  const manifest=JSON.parse(lines[3].slice('# source[0]='.length));
+  const manifest=JSON.parse(lines[5].slice('# source[0]='.length));
   assert.strictEqual(manifest.dataset.caseName,'measured\n=HYPERLINK("https://invalid.example")');
 });
 test('multi-source selector uses actual rendered visibility and never silently falls back to hidden data',()=>{
