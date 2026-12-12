@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "a33c1a1ded13995f89d920867235b00cde0f6c8b413e3aae9c418d85749fa8ae",
-  "evidence_fingerprint": "53d0e20473e186c4c694b938b6260b1ee69c10d7885e1c3c883b2a4e9512b44c",
+  "inventory_fingerprint": "ad21c8c08cf33028e206c9f0de4b0027f0dd4cbb66d05bbb9e9dc08ce06975f9",
+  "evidence_fingerprint": "750c928266f884505be6c1f1671ab007c51388d6251d30bfb8267863c6b1871c",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "8c39f5b3d9fe5fa31e3cf8a5a99be59299fe1fcf"
+      "blob": "48233d1cfc98959b9ff78c5ecf422edf9dd37b91"
     },
     {
       "path": ".michelslab/project.yml",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "7db61ef0dceed53a22cdb38dc11a38c8e395e606"
+      "blob": "8abccedf2a33849c191ec19df2d1d5c08c759eb1"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -925,7 +925,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b2df92055a9d2d88eddaea3964568dd2e04e0207"
+      "blob": "9b34fab04b2cedb369f8090ba8c97fcb65de2585"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-solidification-analysis.js",
@@ -1198,7 +1198,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e67c194de31cbb85b042044740c17f60f3247369"
+      "blob": "04146d784cea427742e08a9c7db03b72fac02f84"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-granada-global-ux.js",
@@ -1786,7 +1786,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3acab2f0fb92045f26a91f04dbf6e8f44c09a629"
+      "blob": "5cc380131bd6cb46556a6741ff61ed958f3cfaf0"
     },
     {
       "path": "desktop/tests/granada-177-global-ux.spec.cjs",
@@ -2052,7 +2052,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "555bc7c8f63d52fc5793b76a05048d6ccffd6003"
+      "blob": "9e70c3656385da19f72b56459f2d69eba1ad0e83"
     },
     {
       "path": "desktop/tests/review-case-binding.test.cjs",
@@ -2430,7 +2430,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "77eae4e8b6dfa7c7d94cbf9b05eb4b56fd0d269a"
+      "blob": "81bcff1fa8c6a7cdaffb46a03b34c143667c9eba"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3270,7 +3270,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "34641e00481c14e166d7ed138d428bb105cfcbeb"
+      "blob": "c6d7987101f397e91b1b9fb2f12aa383fe6e639b"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "59f51e58f95890e4",
+      "id": "200c9c346ba5755c",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "13 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v23-session-state.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v34-workspace-recovery.js",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs, desktop/tests/reproducible-export.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
