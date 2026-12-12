@@ -8961,6 +8961,16 @@ function draw(){
   refreshSelectedFigureElementRegion();
 }
 
+// A raster thesis figure cannot silently cut off the original case/field key.
+// This is a figure preflight; interactive workspaces remain scrollable/editable.
+function flPngLegendFits(state){
+  if(!state||!$('legend').checked)return !!state;
+  const rows=legendRowCount(state.vis),row=Math.max(24,typography().legend+8),
+    required=rows*row+20,position=state.legendPos;
+  if(position==='outside')return required<=state.T;
+  if(position==='outside-left'||position==='outside-right')return required<=state.ph;
+  return required+24<=state.ph
+}
 function exportPNG(){
   const vis=visibleCurrentSeries();
   if(!vis.length){flSetIssue('status','no-visible-data',{view:currentDataView,analysis:'PNG export'});return}flClearIssue('status');
@@ -8971,8 +8981,9 @@ function exportPNG(){
   const valid=split?
     (buildState(W,(H-34)/2,'temperature')&&buildState(W,(H-34)/2,'liquid_fraction')):
     buildState(W,H);
-  if(!valid){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
-    expected:'Finite original samples and representable physical axes/legend at selected size'});return}
+  const figures=split?[buildState(W,(H-34)/2,'temperature'),buildState(W,(H-34)/2,'liquid_fraction')]:[valid];
+  if(!valid||figures.some(st=>!flPngLegendFits(st))){flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+    expected:'Finite original samples, valid physical axes and a legend that fully fits at selected size'});return}
   const c=document.createElement('canvas');
   c.width=W;c.height=H;
 
