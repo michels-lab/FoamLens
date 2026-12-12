@@ -575,7 +575,7 @@ test('real original exportSVG renders source-backed gaps, clip, provenance and o
 test('real SVG renders every legend item beyond historical 20-row cap and inside mode',()=>{
   const curves=Array.from({length:35},(_,i)=>({id:i,name:'Source '+i,caseName:'B',t:[0,1],y:[i,i+1],
     field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#246aaa',width:2,opacity:1}));
-  for(const pos of ['outside','inside']){
+  for(const pos of ['outside','inside','outside-left','outside-right']){
     const out=makeRuntime(curves,{legendPos:pos});
     assert(out.downloaded&&out.svg.includes('Source 34'),pos);
     assert(!out.svg.includes('NaN'),pos);
@@ -583,6 +583,8 @@ test('real SVG renders every legend item beyond historical 20-row cap and inside
   const tooMany=makeRuntime(Array.from({length:400},(_,i)=>({id:i,name:'S'+i,t:[0,1],y:[0,1],
     field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#000000'})));
   assert(!tooMany.downloaded&&tooMany.errors.some(e=>e[0]==='status'));
+  const sideLong=makeRuntime([{id:1,name:'An impossibly wide outside legend label without enough image width',t:[0,1],y:[0,1],field:{quantity:'temperature',canonical:'T',unit:'K'}}],{legendPos:'outside-left'});
+  assert(!sideLong.downloaded&&sideLong.errors.length,'Side legend cannot silently clip scientific source identity');
 });
 test('shared original PNG and interactive canvas buildState calculate exact full measured physical extents',()=>{
   const a=source.indexOf('function buildState(W,H,panelField=null){');
