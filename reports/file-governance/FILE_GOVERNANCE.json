@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "5d6e2505c2fc63a281672509d79094d31e6f6a8d39f7a629145987237c26b9b8",
-  "evidence_fingerprint": "97ad5a8ffdd61772a57edea5c1908ec4bb7fc9493fb70bb5fc0e6a6c84db0542",
+  "inventory_fingerprint": "46e0cdf34343e839c4ce5e9650a022b42c36f969cc5933b6c7c9861c6cfba735",
+  "evidence_fingerprint": "eec2c67ac1653e022f920f501928dc4bb8b7a5703834d62b695570da26cd7e0f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "2eed33c89dbb8e8e1dfd3b16ba207126ab032184"
+      "blob": "b74da93b3eb9bc6c0cda4d8febe635555d7acc84"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1198,7 +1198,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3d33a6c686bcdf21531c331154c3c4159bba14f3"
+      "blob": "e67c194de31cbb85b042044740c17f60f3247369"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-granada-global-ux.js",
@@ -1786,7 +1786,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "806e8cf1b46562955c7c0f9ea297164b290c39c3"
+      "blob": "3acab2f0fb92045f26a91f04dbf6e8f44c09a629"
     },
     {
       "path": "desktop/tests/granada-177-global-ux.spec.cjs",
@@ -3270,7 +3270,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "50ed71a7d2668985f6e9776793139bb99f5750f0"
+      "blob": "eba38d4003a13bed1b42c63cf741d5f495623238"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "1645799a5e4b54b5",
+      "id": "04b4f2bd76a35645",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs, desktop/tests/scientific-frame-sequence.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
