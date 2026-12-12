@@ -733,6 +733,63 @@ test('original PNG exports no fabricated scientific canvas when source samples a
   assert(block.includes('figures.some(st=>!flPngLegendFits(st))'), 'Invalid source or clipped legend cannot download a fake thesis image');
   assert(!block.includes('Number(null)'), 'Missing physical data must not be interpreted as zero');
 });
+test('real figure compositor refuses partial PNG and restores export state even if rendering throws',()=>{
+  const a=source.indexOf('function renderExportComposition(ctx,W,H,interactive=false){');
+  const b=source.indexOf('\nfunction ',a+10);
+  assert(a>=0&&b>a,'Original scientific composite must exist');
+  const code='let exporting=false,interactiveRender=false,figureHitRegions=[];\n'+
+    source.slice(a,b)+'\nthis.compose=renderExportComposition;this.flags=()=>[exporting,interactiveRender];';
+  const settings={layout:{value:'panels'},exportBg:{value:'white'}};
+  const curves=[{field:{quantity:'temperature'}},{field:{quantity:'liquid_fraction'}}];
+  let calls=0,logos=0,saves=0,restores=0,fail=false;
+  const env={visibleCurrentSeries:()=>curves,$:id=>settings[id],
+    exportBackgroundFill:()=>{},
+    renderSingle:()=>{calls++;if(fail)throw Error('synthetic render crash');return calls===1?{}:null},
+    drawFoamLensExportMark:()=>logos++};
+  vm.runInNewContext(code,env);
+  const ctx={save(){saves++},restore(){restores++},beginPath(){},rect(){},
+    clip(){},translate(){}};
+  assert.strictEqual(env.compose(ctx,1600,1000,true),false,
+    'Partial chart may not be exported as a complete scientific composition');
+  assert.deepStrictEqual(env.flags(),[false,false]);
+  assert.strictEqual(logos,0,'No branding mark on physically incomplete figure');
+  assert.strictEqual(saves,2);assert.strictEqual(restores,2);
+  fail=true;assert.throws(()=>env.compose(ctx,1600,1000),/synthetic render crash/);
+  assert.deepStrictEqual(env.flags(),[false,false],'Render exception must restore global preview state');
+  assert.strictEqual(saves,3);assert.strictEqual(restores,3);
+  settings.layout.value='single';calls=0;fail=false;
+  env.renderSingle=()=>({});
+  assert.strictEqual(env.compose(ctx,1600,1000),true);
+  assert.strictEqual(logos,1,'Only fully valid composition gets release branding');
+  assert.deepStrictEqual(env.flags(),[false,false]);
+});
+test('real plot displays a bilingual scientific error instead of a blank stale frame',()=>{
+  const a=source.indexOf('function flPlotShowUnrenderable(canvas,ctx){');
+  const b=source.indexOf('\nfunction draw(){',a);
+  assert(a>=0&&b>a,'Original chart empty-state must exist');
+  const elements={empty:{classList:{removed:[],remove(x){this.removed.push(x)}},innerHTML:''},
+    plotInfo:{textContent:''}};
+  let clearArgs=null;
+  const env={$:id=>elements[id],flUi:(en,es)=>es};
+  vm.runInNewContext(source.slice(a,b)+'\nthis.explain=flPlotShowUnrenderable;',env);
+  env.explain({width:320,height:200},{clearRect:(...args)=>clearArgs=args});
+  assert.deepStrictEqual(clearArgs,[0,0,320,200]);
+  assert(elements.empty.classList.removed.includes('hidden'));
+  assert(elements.empty.innerHTML.includes('No se pueden dibujar'));
+  assert(elements.plotInfo.textContent.includes('fuentes originales'));
+  const main=source.slice(source.indexOf('function draw(){'),source.indexOf('\n// A raster thesis figure',source.indexOf('function draw(){')));
+  assert(main.includes('if(!completePreview){flPlotShowUnrenderable(c,ctx);return}'),
+    'Exact export preview must show missing-source diagnosis');
+  assert(main.includes('if(lastCanvasBlocks.length!==(split?2:1))'),
+    'Responsive chart must never leave an invisible failed panel presented as complete');
+});
+test('raster export cannot save a branded empty/partial scientific PNG',()=>{
+  const a=source.indexOf('function exportPNG(){'),b=source.indexOf('\nfunction svgEscape(',a+10);
+  const png=source.slice(a,b);
+  assert(png.includes('figures.some(st=>!flPngLegendFits(st))'));
+  assert(png.includes('if(!ctx||!renderExportComposition(ctx,W,H))'));
+  assert(png.indexOf('if(!ctx||!renderExportComposition(ctx,W,H))')<png.indexOf("const a=document.createElement('a')"));
+});
 console.log('Scientific SVG original-source negative regression: '+passed.length+' groups PASS.');
 
 })();
