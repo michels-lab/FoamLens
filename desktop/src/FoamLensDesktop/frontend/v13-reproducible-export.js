@@ -274,6 +274,8 @@ function rxVisibleCsv(payload){
   if(payload.alignment?.mode!=='none'||payload.alignment?.interpolated!==false)
     throw new TypeError('FoamLens visible CSV does not fabricate aligned values');
   const meta=['# FoamLens visible series export',
+    '# generatedBy='+payload.generatedBy,
+    '# schemaVersion='+payload.schemaVersion,
     '# alignment=none; original independent source samples; no interpolation',
     '# sourceCount='+payload.datasets.length];
   const rows=[['source_index','sample_index','x','physical_time_s','value'].map(quote).join(',')];
