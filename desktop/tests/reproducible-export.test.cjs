@@ -555,6 +555,23 @@ function makeRuntime(curves,options={}){
   vm.runInNewContext(code+'\nexportSVG();',ctx);
   return{svg,downloaded,errors};
 }
+test('portable SVG receipt preserves original profiles/time and unit conversion without leaking local case paths',()=>{
+  const source={id:31,caseId:'case-S',caseName:'Synthetic A',region:'metal',
+    field:{quantity:'temperature',canonical:'T',unit:'K',dimensions:'[0 0 0 1 0 0 0]'},
+    association:'point',component:'value',profileTime:20,profileAxis:'y',profileCoordUnit:'mm',
+    t:[0,20,30],y:[300,310,NaN],sourcePath:'/PRIVATE/DO_NOT_EXPORT/OpenFOAM/T',
+    color:'#abc',width:2,opacity:1};
+  const out=makeRuntime([source],{dataView:'profile',legend:false});
+  assert(out.downloaded&&out.svg.includes('foamlens/scientific-svg/2'));
+  assert(out.svg.includes('profilePhysicalTime_s&quot;:20'));
+  assert(out.svg.includes('profileCoordinateUnit&quot;:&quot;mm'));
+  assert(out.svg.includes('association&quot;:&quot;point'));
+  assert(out.svg.includes('originalXCount&quot;:3'));
+  assert(out.svg.includes('sourceUnit&quot;:&quot;K'));
+  assert(!out.svg.includes('PRIVATE')&&!out.svg.includes('DO_NOT_EXPORT'),
+    'Portable figure cannot accidentally expose absolute private research source paths');
+  assert(out.svg.includes('interpolation&quot;:&quot;none'));
+});
 test('SVG honours exact profile animation-locked physical axes and refuses invalid locks',()=>{
   const curves=[{id:1,name:'Profile original',caseName:'Synthetic A',t:[20,30],y:[10,20],
     field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#125abc',width:2,opacity:1}];
