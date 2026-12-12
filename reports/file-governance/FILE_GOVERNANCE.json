@@ -24,11 +24,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "727ca6b66d624ba5f43ff3f5cdb6b015b95b9d0b5b8983174ed6666cdb8ffde6",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "e7f40de76fa5115df0d173b98e22b224330d18d9326322a9c869444b0e76ca4e",
+  "evidence_fingerprint": "e919fdc869d324f267cf174d3155384dc365bf8a00cb60c5787f713adcc9b6cb",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -819,7 +820,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9932a998764e2ac454a0811d935cce03df9e18d6"
+      "blob": "d1e06db80bfa7cd8f82311f708ea7fa1568485ae"
     },
     {
       "path": "desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js",
@@ -3710,7 +3711,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0b7baca70363c595ca839046840966f14b3b3979"
+      "blob": "666beb39d5c23c703182f127dde321fa963f305d"
     },
     {
       "path": "tools/granada_g15_updater_harness/UpdaterHarness.csproj",
@@ -3724,7 +3725,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d0171d75c147d0456a79772a766dd54089b38b4b"
+      "blob": "5194581223f56639f03127e616c4f85a7a147612"
     },
     {
       "path": "tools/granada_g16_wide_play_cascade.test.cjs",
@@ -4344,6 +4345,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "371004705e1be70f",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/UpdateAssetIntegrity.cs, tools/granada_g15_updater_harness/Program.cs, tools/granada_g15_updater_source.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
