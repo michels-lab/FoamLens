@@ -274,7 +274,7 @@ async function sequenceFailureTrial(mode){
  let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
  const elements={
   fvVideoStart:{value:'0'},fvVideoEnd:{value:'1'},
-  fvVideoStep:{value:'1'},fvVideoResolution:{value:'1280x720'},
+  fvVideoStep:{value:'1'},fvVideoResolution:{value:mode==='qualified'?'2x2':'1280x720'},
   fvSequenceDpi:{value:'default'},fvVideoFrames:{disabled:false},
   fvVideoExport:{disabled:false},fvVideoProvenance:{disabled:false},
   fvVideoCancel:{disabled:true},fvRegion:{value:'metal'}
@@ -283,8 +283,8 @@ async function sequenceFailureTrial(mode){
   getElementById:id=>elements[id]||null,
   createElement:tag=>{assert.equal(tag,'canvas');return{width:0,height:0}}
  };
- const actualSources=[{key:'primary',caseName:'B13',fieldName:'T',identity:{caseId:'B13',region:'metal'}}];
- const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:'T',time:currentTime}];
+ const actualSources=[{key:'primary',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',identity:{caseId:'B13',region:'metal'}}];
+ const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',time:currentTime}];
  const api=makeApi({
   document,window:{FoamLensRegionScene:{state:()=>({})}},vaState,
   vaUi:x=>x,vaTimes:()=>[0,20],vaTimeSourceKey:()=>sourceName,
@@ -318,6 +318,23 @@ async function sequenceFailureTrial(mode){
  const result=await api.sqExportFrames({download:true});
  return{result,vaState,downloads,ranges,statuses,encoded,restores,elements}
 }
+test('completed real PNG/ZIP export retains qualified field names in both receipt levels and the download filename',async()=>{
+ const r=await sequenceFailureTrial('qualified');
+ assert(r.result,'Valid original 2x2 scientific frames must finish the actual encoder and verifier');
+ assert.equal(r.result.audit.frameCount,2);
+ assert.equal(r.downloads.length,1);
+ assert.equal(r.downloads[0].name,'B13_phaseChangeSource_alpha1_0-20s_verified_frames.zip');
+ const manifest=r.result.manifest;
+ assert.equal(manifest.views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.deepEqual(manifest.frames.map(f=>f.views[0].fieldName),
+  ['phaseChangeSource:alpha1','phaseChangeSource:alpha1']);
+ const actual=JSON.parse(Buffer.from(readZip(r.downloads[0].data).get('manifest.json')).toString('utf8'));
+ assert.equal(actual.views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.equal(actual.frames[1].views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.equal(r.ranges.at(-1),null);
+ assert.equal(r.restores,1);
+});
+
 test('cancel at second physical time downloads zero partial ZIPs and restores original Field time',async()=>{
  const r=await sequenceFailureTrial('cancel');
  assert.equal(r.result,null);
