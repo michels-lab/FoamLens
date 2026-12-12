@@ -66,7 +66,7 @@ function makeApi(overrides={}){
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -292,6 +292,9 @@ test('live English/Spanish changes cannot remove the scientific DPI selector or 
   button=walk(root,'fvVideoFrames');
  assert(select);assert(button);assert.equal(select.children.length,3);
  assert(mode);assert.equal(mode.children.length,2);
+ assert(walk(root,'fvSequenceVerify'),'Original downloaded-part verifier must be visible');
+ const picker=walk(root,'fvSequenceVerifyInput');
+ assert(picker&&picker.multiple===true&&picker.type==='file');
  translation='data-fl-es';translated(root);
  assert.equal(walk(root,'fvSequenceDpi'),select,'Changing language must not remove the select');
  assert.equal(select.children[0].textContent,'Predeterminado');
@@ -430,6 +433,31 @@ test('large physical-time selection exports independently audited, SHA-linked or
  assert.equal(parts.at(-1).firstFrameIndex+parts.at(-1).frameCount,12);
  assert.equal(r.ranges.at(-1),null);
  assert.equal(r.restores,1);
+});
+test('user can re-open all downloaded original ZIP parts and prove physical-time completeness',async()=>{
+ const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
+ assert(r.downloads.length>=2);
+ const blobs=r.downloads.map(x=>new Blob([x.data],{type:'application/zip'})),progress=[];
+ const report=await api.sqVerifySelectedParts(blobs.slice().reverse(),
+  (index,total)=>progress.push([index,total]),digest);
+ assert.equal(report.complete,true);
+ assert.equal(report.verifiedFrames,12);
+ assert.equal(report.verifiedParts,r.downloads.length);
+ assert.equal(progress.length,r.downloads.length);
+ await assert.rejects(()=>api.sqVerifySelectedParts(blobs.slice(0,-1),()=>{},digest),
+  /incomplete|missing/i);
+ await assert.rejects(()=>api.sqVerifySelectedParts([...blobs,blobs[0]],()=>{},digest),
+  /missing|changed|reordered|incomplete/i);
+ const damaged=new Uint8Array(r.downloads[0].data);
+ damaged[50]^=0x10;
+ await assert.rejects(()=>api.sqVerifySelectedParts([
+  new Blob([damaged],{type:'application/zip'}),...blobs.slice(1)],()=>{},digest),
+  /CRC|SHA-256|PNG|ZIP/i);
+ let accessed=false;
+ await assert.rejects(()=>api.sqVerifySelectedParts([
+  {size:20001,async arrayBuffer(){accessed=true;throw Error('must not read');}}
+ ],()=>{},digest),/input budget/);
+ assert.equal(accessed,false,'Oversized local ZIP must be rejected before file I/O');
 });
 test('cancel after first verified ZIP produces incomplete scientific coverage, never false completion',async()=>{
  const r=await sequenceFailureTrial('batch-cancel');
