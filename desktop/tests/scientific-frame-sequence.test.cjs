@@ -75,7 +75,7 @@ function makeApi(overrides={}){
   vaPublicCaseId:x=>x,vaUi:en=>en,
   vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote,sqBatchDownloadName}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -535,6 +535,8 @@ test('large physical-time selection exports independently audited, SHA-linked or
  for(let i=0;i<r.downloads.length;i++){
   const download=r.downloads[i];
   assert(!names.has(download.name),'No batch may overwrite a previously delivered part');
+  assert.match(download.name, /^B13_T_0-220s_2x2_session_[0-9a-f]{20}_part_\\d{5}_of_12_frames\\.zip$/i,
+   'Filename must carry real physical bounds, resolution and immutable original session hash');
   names.add(download.name);
   assert(download.data.byteLength<=20000,'Every part fits its independent bounded memory budget');
   const audit=await api.sqAuditArchive(download.data,digest);
@@ -926,5 +928,27 @@ test('derived A-minus-B frame receipt cannot impersonate native sample, and oper
  ]){
   const corrupt=structuredClone(manifest);mutation(corrupt);
   assert.throws(()=>api.sqValidateManifest(corrupt),/original frame|source order|PNG evidence/i)
+ }
+});
+test('scientific ZIP part names encode physical interval, resolution and immutable SHA session',()=>{
+ const api=makeApi(),source={requestedStart:2.5,requestedEnd:300,step:2,total:75},
+   session='a'.repeat(64),other='b'.repeat(64);
+ const a=api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,1920,1080,session);
+ assert.equal(a,'C14_phaseChangeSource_alpha1_2.5-300s_1920x1080_session_'+
+  'a'.repeat(20)+'_part_00001_of_75_frames.zip');
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,1920,1080,other));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,
+  {...source,requestedStart:3},1920,1080,session));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',1,source,3840,2160,session));
+ assert.notEqual(a,api.sqBatchDownloadName('C14_phaseChangeSource_alpha1',2,source,1920,1080,session));
+ for(const [name,n,sel,width,height,sha] of [
+  ['../private',1,source,1920,1080,session],
+  ['B13',0,source,1920,1080,session],
+  ['B13',1,source,0,1080,session],
+  ['B13',1,source,1920,1080,'invalid'],
+  ['B13',1,{...source,total:0},1920,1080,session],
+  ['B13',1,{...source,requestedStart:NaN},1920,1080,session]
+ ]){
+  assert.throws(()=>api.sqBatchDownloadName(name,n,sel,width,height,sha),/source identity/i)
  }
 });
