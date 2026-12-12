@@ -85,7 +85,7 @@ async function specimen(){
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
    source:{physicalTime:times[i],caseId:'B13',regions:[]},
    views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
-     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],targetTime:times[i]},
+     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],sourceTimes:[times[i]],targetTime:times[i],delta:0,independent:false},
      paintedLegends:[],physicalAxes:false}]})
  }
  return {api,entries,manifest}
@@ -156,7 +156,7 @@ test('multi-view A/B physical-time support remains independent and verified per 
  for(const frame of manifest.frames){
   frame.views.push({...structuredClone(independent),sourceTime:10,renderedTime:10,
    timeSupport:{basis:'native',sourceTime:10,renderedTime:10,targetTime:10,
-    sourceTimes:[10],independent:true},
+    sourceTimes:[10],delta:0,independent:true},
    paintedLegends:[],physicalAxes:false});
  }
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
@@ -467,7 +467,7 @@ async function sequenceFailureTrial(mode){
   },
   meSources:()=>actualSources,meFreezeFigureSources:()=>()=>{},
   vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[]}),
-  vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,targetTime:t}],
+  vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,sourceTimes:[t],targetTime:t,delta:0,independent:false}],
   vaDrawComposite:async(out,w,h)=>{out.width=w;out.height=h;return[{key:'primary',legends:[],physicalAxes:false}]},
   meEncodeFigurePng:async()=>{
    encoded++;
@@ -707,4 +707,70 @@ test('physical-time UI is bilingual, shared with the actual video session and ca
   "select.id='fvSequenceDpi'",'mePrintDensityLabel(','meVerifyPrintDensity('
  ])assert(source.includes(token),token);
  assert(source.includes("if(options?.download!==false)"));
+});
+
+test('reconstructed ZIP cannot hide wrong physical-time basis, target, delta or interpolation',async()=>{
+ const {api,manifest}=await specimen();
+ for(const mutation of [
+  m=>{m.frames[0].views[0].timeSupport.delta=20},
+  m=>{m.frames[1].views[0].timeSupport.sourceTimes=[0]},
+  m=>{m.frames[1].views[0].timeSupport.independent=true},
+  m=>{m.frames[1].views[0].timeSupport.basis='nearest'},
+  m=>{m.frames[1].views[0].timeSupport.targetTime=0},
+  m=>{m.frames[1].views[0].timeSupport.sourceTimes=[10,20]},
+  m=>{m.frames[0].views[0].timeSupport.basis='interpolated';m.frames[0].views[0].timeSupport.sourceTime=null;m.frames[0].views[0].sourceTime=null;m.frames[0].views[0].timeSupport.sourceTimes=[-10,10];m.frames[0].views[0].timeSupport.weight=.8}
+ ]){
+  const changed=structuredClone(manifest);mutation(changed);
+  assert.throws(()=>api.sqValidateManifest(changed),/original frame time|support|PNG evidence/i)
+ }
+ const add=(m,support,key='view2')=>{
+  const view={key,caseName:'C14',fieldName:'U',component:'magnitude',dimensions:'m/s',
+   identity:{caseId:'C14',region:'metal',association:'volume'}};
+  m.views.push(view);
+  m.frames.forEach(f=>f.views.push({...structuredClone(view),
+   renderedTime:support.renderedTime,sourceTime:support.sourceTime,
+   timeSupport:structuredClone(support),paintedLegends:[],physicalAxes:false}))
+ };
+ for(const support of [
+  {basis:'nearest',sourceTime:19,renderedTime:19,sourceTimes:[19],targetTime:20,delta:-1,independent:false},
+  {basis:'tolerance-match',sourceTime:20.000000001,renderedTime:20.000000001,sourceTimes:[20.000000001],targetTime:20,delta:20.000000001-20,independent:false},
+  {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:false}
+ ]){
+  const m=structuredClone(manifest);add(m,support);
+  assert.doesNotThrow(()=>api.sqValidateManifest(m),'Supported native comparison basis must remain valid');
+  const wrong=structuredClone(m);wrong.frames[0].views[1].timeSupport.delta=42;
+  assert.throws(()=>api.sqValidateManifest(wrong),/original frame time|support|PNG evidence/i)
+ }
+});
+test('scientific legend receipts must match real units, range, source time and physical interpolation basis',async()=>{
+ const {api,manifest}=await specimen();
+ const legend={region:'metal',field:'phaseChangeSource:alpha1',component:'value',unit:'1',
+  sourceTime:0,min:0,max:1,palette:'viridis'};
+ manifest.frames[0].views[0].paintedLegends=[legend];
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const mutate of [
+  v=>{v.min=2;v.max=1},v=>{v.min=NaN},v=>{v.max=Infinity},
+  v=>{v.sourceTime=null},v=>{v.field='/home/owner/private/T'},
+  v=>{v.region='C:\\private'},v=>{v.palette='javascript:alert(1)'},
+  v=>{v.unit='m\ns'},v=>{v.timeBasis='interpolated';v.renderedTime=0;v.sourceTime=null},
+  v=>{v.timeBasis='tolerance-match';v.targetTime=0;v.delta=10}
+ ]){
+  const m=structuredClone(manifest),v=m.frames[0].views[0].paintedLegends[0];
+  mutate(v);assert.throws(()=>api.sqValidateManifest(m),/legend|scale|source order|PNG evidence/i)
+ }
+});
+test('CRC, manifest and PNG SHA-256 rehash cannot launder wrong time support or scientific scale',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const archived=await api.sqAssembleArchive(entries,manifest,digest);
+ for(const mutate of [
+  m=>{m.frames[1].views[0].timeSupport.delta=99},
+  m=>{m.frames[0].views[0].paintedLegends=[{region:'metal',field:'T',component:'value',unit:'K',sourceTime:0,min:300,max:200,palette:'viridis'}]}
+ ]){
+  const files=[...readZip(archived.zip)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+  const declaration=files.find(x=>x.name==='manifest.json'),m=JSON.parse(new TextDecoder().decode(declaration.data));
+  mutate(m);declaration.data=new TextEncoder().encode(JSON.stringify(m)+'\n');
+  files.find(x=>x.name==='manifest.json.sha256').data=
+   new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\n');
+  await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/support|legend|scale|PNG evidence|source order/i)
+ }
 });
