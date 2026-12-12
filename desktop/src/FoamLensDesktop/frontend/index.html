@@ -8312,8 +8312,8 @@ function applyXRangePreset(){
   saveCurrentXRange();draw();saveVisualDefaults(false)
 }
 function validCustomRange(minId,maxId){
-  const a=Number($(minId).value),b=Number($(maxId).value);
-  return Number.isFinite(a)&&Number.isFinite(b)&&b>a?[a,b]:null
+  const a=flSvgNumber($(minId).value),b=flSvgNumber($(maxId).value);
+  return a!==null&&b!==null&&b>a?[a,b]:null
 }
 function resetAxisRanges(){
   $('xRangePreset').value='full';$('xmin').value='';$('xmax').value='';
@@ -8351,10 +8351,10 @@ function buildState(W,H,panelField=null){
   if(!yLeft||!yRight)return null;
   let[yl0,yl1]=yLeft,[yr0,yr1]=yRight;
   if($('leftYMode').value==='custom'){
-    const c=validCustomRange('leftYMin','leftYMax');if(c){yl0=c[0];yl1=c[1]}
+    const c=validCustomRange('leftYMin','leftYMax');if(!c)return null;[yl0,yl1]=c
   }
   if($('rightYMode').value==='custom'){
-    const c=validCustomRange('rightYMin','rightYMax');if(c){yr0=c[0];yr1=c[1]}
+    const c=validCustomRange('rightYMin','rightYMax');if(!c)return null;[yr0,yr1]=c
   }
   if(currentDataView==='profile'&&animationLockedRanges){
     if(!$('xmin').value&&!$('xmax').value){xmin=animationLockedRanges.xmin;xmax=animationLockedRanges.xmax}
@@ -9106,8 +9106,8 @@ function exportSVG(){
     };
 
     let yrLeft=range(left.length?left:panelVis),yrRight=range(right.length?right:left.length?left:panelVis);
-    if($('leftYMode').value==='custom'){const v=validCustomRange('leftYMin','leftYMax');if(v)yrLeft=v}
-    if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(v)yrRight=v}
+    if($('leftYMode').value==='custom'){const v=validCustomRange('leftYMin','leftYMax');if(!v){exportError='Invalid physical left Y-axis bounds. Provide two finite decimal values.';return ''}yrLeft=v}
+    if($('rightYMode').value==='custom'){const v=validCustomRange('rightYMin','rightYMax');if(!v){exportError='Invalid physical right Y-axis bounds. Provide two finite decimal values.';return ''}yrRight=v}
     if(!yrLeft||!yrRight){exportError='No finite source-backed Y range in the visible curves. Check original data and units.';return ''}
     const [yl0,yl1]=yrLeft,[yr0,yr1]=yrRight;
     const legendEnabled=$('legend').checked,legendOutside=legendEnabled&&$('legendPos').value==='outside';
