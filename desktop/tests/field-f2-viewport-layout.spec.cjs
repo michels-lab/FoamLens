@@ -385,8 +385,10 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     pvFloatBind(handle,views[0]);
     const event=(kind,x,y)=>handlers[kind]({pointerId:8,clientX:x,clientY:y,
       button:0,isPrimary:true,preventDefault(){},stopImmediatePropagation(){}});
+    event('pointerdown',100,100);
+    // Pointerdown legitimately raises the Z order; snapshot after focus.
     const savedBefore={...pvFloating.fvViewport};
-    event('pointerdown',100,100);event('pointermove',110,170);
+    event('pointermove',110,170);
     assert.equal(pvFloatRendered.fvViewport.y,140,
       'pointer movement must preview the actual visible frame');
     assert.deepStrictEqual(pvFloating.fvViewport,savedBefore,
