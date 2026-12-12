@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findings: 2.
+Tracked: 623; classified: 619; readable documents: 173; above read cap: 2; findings: 3.
 
 ## File roles
 
@@ -16,12 +16,12 @@ Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findi
 | bitacora | 2 |
 | build_script | 10 |
 | config | 10 |
-| document | 165 |
+| document | 166 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 167 |
-| test | 162 |
+| source | 168 |
+| test | 163 |
 | text_metadata | 1 |
 | unknown | 2 |
 | web_ui | 2 |
@@ -29,6 +29,7 @@ Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findi
 
 ## Findings (human review required)
 
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 11 implementation/config paths changed since this log's last commit; examples: .github/workflows/cad-surface-fast.yml, desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js, desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 94a6da05fab48be9)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
