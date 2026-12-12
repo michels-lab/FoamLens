@@ -174,6 +174,31 @@ async function sqAuditArchive(zip,digest,decode=meDecodePngBlob){
   size:zip.byteLength,integrity:'ZIP CRC + manifest/PNG SHA-256 + decoded PNG pixels',
   batch:manifest.batch||null,simulationValidated:false}
 }
+// Re-verify previously downloaded archives without retaining all ZIPs in RAM.
+// Each input ZIP is independently CRC/SHA/PNG audited, then the cross-part
+// chain must cover every original physical-time sample with no missing part.
+async function sqVerifySelectedParts(files,progress=()=>{},
+ digest=bytes=>globalThis.crypto.subtle.digest('SHA-256',bytes)){
+ if(!Array.isArray(files)||!files.length||typeof progress!=='function'||typeof digest!=='function')
+  throw Error('Select all scientific sequence ZIP parts for local verification');
+ const receipts=[];
+ for(let i=0;i<files.length;i++){
+  const file=files[i];
+  if(!Number.isSafeInteger(file?.size)||file.size<22||file.size>sqBudget()||
+     typeof file.arrayBuffer!=='function')
+   throw Error('Scientific ZIP part exceeds the safe local input budget or is invalid');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.byteLength!==file.size)throw Error('Selected ZIP changed while being read');
+  const audit=await sqAuditArchive(bytes,digest);
+  if(!audit.batch)throw Error('Selected ZIP is not a verified scientific sequence part');
+  receipts.push({...audit.batch,frameCount:audit.frameCount,
+   sha256:await sqHash(bytes,digest)});
+  progress(i+1,files.length);
+ }
+ receipts.sort((a,b)=>a.part-b.part);
+ return {...sqAuditSequenceParts(receipts),
+  integrity:'local ZIP CRC + PNG SHA-256 + decoded pixels + original-time sequence SHA-256 chain'}
+}
 async function sqAssembleArchive(entries,manifest,digest){
  sqValidateManifest(manifest);
  const json=JSON.stringify(manifest,null,2)+'\n',jsonBytes=new TextEncoder().encode(json);
@@ -201,8 +226,9 @@ async function sqAssembleArchive(entries,manifest,digest){
  if(audit.frameCount!==manifest.frames.length)throw Error('Scientific time sequence audit mismatch');
  return {zip,manifest,audit}
 }
+let sqAuditInProgress=false;
 async function sqExportFrames(options={}){
- if(vaState.exporting)return null;
+ if(vaState.exporting||sqAuditInProgress)return null;
  const times=vaTimes(),startControl=document.getElementById('fvVideoStart'),
   endControl=document.getElementById('fvVideoEnd');
  let selection;
@@ -216,6 +242,7 @@ async function sqExportFrames(options={}){
   videoButton=document.getElementById('fvVideoExport'),
   reportButton=document.getElementById('fvVideoProvenance'),
   cancelButton=document.getElementById('fvVideoCancel'),
+  verifyButton=document.getElementById('fvSequenceVerify'),
   originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time,
   printDpi=document.getElementById('fvSequenceDpi')?.value||'default',
   sequenceMode=document.getElementById('fvSequenceMode')?.value||'single';
@@ -223,6 +250,7 @@ async function sqExportFrames(options={}){
  vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';
  if(button)button.disabled=true;if(videoButton)videoButton.disabled=true;
  if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;
+ if(verifyButton)verifyButton.disabled=true;
  try{
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<2||height<2||
      width*height>67108864)throw Error('Invalid or unsafe original PNG frame resolution');
@@ -354,7 +382,8 @@ async function sqExportFrames(options={}){
   }}catch{}
   vaState.exporting=false;vaState.cancelRequested=false;vaState.phase='idle';
   if(button)button.disabled=false;if(videoButton)videoButton.disabled=false;
-  if(cancelButton)cancelButton.disabled=true
+  if(cancelButton)cancelButton.disabled=true;
+  if(verifyButton)verifyButton.disabled=false
  }
  return result
 }
@@ -400,14 +429,43 @@ function sqInstall(){
   option.textContent=vaUi(en,es);mode.appendChild(option)
  }
  modeLabel.appendChild(mode);print.insertAdjacentElement('afterend',modeLabel);
+ const verify=document.createElement('button');verify.id='fvSequenceVerify';
+ verify.type='button';verify.className='btn soft';
+ verify.setAttribute('data-fl-en','Verify downloaded PNG ZIP parts');
+ verify.setAttribute('data-fl-es','Verificar partes ZIP PNG descargadas');
+ verify.textContent=vaUi('Verify downloaded PNG ZIP parts','Verificar partes ZIP PNG descargadas');
+ const picker=document.createElement('input');picker.type='file';picker.hidden=true;
+ picker.multiple=true;picker.accept='.zip,application/zip';picker.id='fvSequenceVerifyInput';
+ modeLabel.insertAdjacentElement('afterend',verify);
+ verify.insertAdjacentElement('afterend',picker);
+ verify.addEventListener('click',()=>{
+  if(vaState.exporting||sqAuditInProgress)return;
+  picker.click()
+ });
+ picker.addEventListener('change',async()=>{
+  const selected=Array.from(picker.files||[]);picker.value='';
+  if(!selected.length||vaState.exporting||sqAuditInProgress)return;
+  sqAuditInProgress=true;verify.disabled=true;button.disabled=true;
+  try{
+   const report=await sqVerifySelectedParts(selected,(current,total)=>
+    vaSetStatus(vaUi('Checking original ZIP parts','Verificando partes ZIP originales')+
+     ' · '+current+'/'+total));
+   vaSetStatus(vaUi('Complete verified scientific PNG sequence','Secuencia científica PNG completa y verificada')+
+    ' · '+report.verifiedFrames+' '+vaUi('original frames','fotogramas originales')+
+    ' · '+report.verifiedParts+' ZIP · SHA-256 / CRC / PNG')
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}
+  finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false}
+ });
  const hint=document.createElement('div');hint.className='smallnote';
  const hintEn='One real PNG per selected physical time. Single ZIP is all-or-nothing. Large ranges: choose verified ZIP parts; each is independently audited and SHA-256 linked. A cancelled run may leave COMPLETE individual parts but an INCOMPLETE full sequence until the final part.';
  const hintEs='Un PNG real por tiempo físico. ZIP único: todo o nada. Intervalos extensos: elige partes ZIP verificadas y encadenadas con SHA-256. Al cancelar pueden quedar partes íntegras, pero la secuencia es INCOMPLETA hasta la última parte.';
  hint.setAttribute('data-fl-en',hintEn);hint.setAttribute('data-fl-es',hintEs);
  hint.textContent=vaUi(hintEn,hintEs);
  button.parentElement?.insertAdjacentElement('afterend',hint);
- try{flApplyBilingualText(button);flApplyBilingualText(print);flApplyBilingualText(modeLabel);flApplyBilingualText(hint)}catch{}
+ try{flApplyBilingualText(button);flApplyBilingualText(print);
+  flApplyBilingualText(modeLabel);flApplyBilingualText(verify);flApplyBilingualText(hint)}catch{}
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
- validateManifest:sqValidateManifest,auditParts:sqAuditSequenceParts,hash:sqHash};
+ validateManifest:sqValidateManifest,auditParts:sqAuditSequenceParts,
+ verifySelectedParts:sqVerifySelectedParts,hash:sqHash};
