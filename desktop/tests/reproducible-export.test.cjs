@@ -10,7 +10,7 @@ const begin='/* FOAMLENS_REPRODUCIBLE_EXPORT_CORE_START */',end='/* FOAMLENS_REP
 const a=js.indexOf(begin),b=js.indexOf(end,a);
 assert(a>=0&&b>a,'Reproducible export core markers missing.');
 const core=js.slice(a,b+end.length);
-const api=new Function(core+'\nreturn {rxFinitePoints,rxStats,rxSafeObject,rxProvenance};')();
+const api=new Function(core+'\nreturn {rxFinitePoints,rxCoverage,rxOmittedSourceRanges,rxStats,rxSafeObject,rxProvenance};')();
 
 const passed=[];function test(name,fn){fn();passed.push(name)}
 
@@ -60,17 +60,17 @@ test('JSON payload records case region field units and dimensions',()=>{
     'dimensions,',
     'unit,',
     'provenance:rxProvenance(s)',
-    'statistics:rxStats(points)'
+    'statistics,'
   ]) assert(js.includes(token),'Missing payload token '+token);
 });
 
 test('solver-log export keeps physical time and timestep index separate',()=>{
-  assert(js.includes("return{sampleIndex:p.index,timestepIndex:p.index,physicalTime:p.x,value:p.value}"));
+  assert(js.includes("else if(dtype==='log')rows.push({sampleIndex:i,timestepIndex:i,physicalTime:point.x,value:v})"));
   assert(js.includes("['sample_index','timestep_index','physical_time_s','value']"));
 });
 
 test('profile export separates coordinate and physical profile time',()=>{
-  assert(js.includes("return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:"));
+  assert(js.includes("if(dtype==='profile')rows.push({sampleIndex:i,coordinate:point.x,value:v,physicalTime:profileTime})"));
   assert(js.includes("['sample_index','coordinate','value','physical_time_s']"));
 });
 
@@ -166,7 +166,7 @@ test('CSV rejects formula strings and non-finite numeric data cells, permits mis
 
 const payloadStart=js.indexOf('function rxSelectedSeries(){');
 const payloadEnd=js.indexOf('\nfunction rxFileStem(',payloadStart);
-const payloadApi=new Function(core+'\n'+js.slice(payloadStart,payloadEnd)+'\nreturn {rxPayload,rxCsv};')();
+const payloadApi=new Function(core+'\n'+js.slice(payloadStart,payloadEnd)+'\nreturn {rxPayload,rxCsv,rxVisiblePayload,rxVisibleCsv,rxVisibleSources};')();
 global.flBuildIdentity=()=> 'FoamLens test';
 global.datasetTypeOf=s=>s.datasetType;
 test('unknown profile time and log subiteration never become measured zero',()=>{
@@ -286,11 +286,147 @@ test('selection follows the current rendered view including transient curves and
 });
 test('rendered list updates export selection without an unrelated metadata click',()=>{
   const a=js.indexOf('function rxInit(){'),b=js.indexOf('\nrxInit();',a);
-  const exercise=new Function('rxBuildUi','rxRefresh','renderList','window','rxFinitePoints','rxStats','rxProvenance','rxPayload','rxCsv',js.slice(a,b)+'\nrxInit();return renderList()');
+  const exercise=new Function('rxBuildUi','rxRefresh','renderList','window','rxFinitePoints','rxStats','rxProvenance','rxPayload','rxCsv','rxVisiblePayload','rxVisibleCsv','rxVisibleSources',js.slice(a,b)+'\nrxInit();return renderList()');
   let refreshed=0,rendered=0;
-  assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
+  assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
   assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
 });
+
+test('source statistics are calculated from a single exact scan of original finite samples',()=>{
+  assert(js.includes('const {rows,coverage,omittedSourceRanges,statistics}=rxSourceRows(s,dtype,profileTime,logPhysicalTime)'));
+  const start=js.indexOf('function rxPayload(s){'),end=js.indexOf('function rxCsv(payload){',start);
+  assert(!js.slice(start,end).includes('const points=rxFinitePoints(s)'),'no N-point intermediary duplicate');
+});
+test('single-pass original export matches the independent reference for all scientific axis families',()=>{
+  const sources=[
+    {datasetType:'timeseries',t:[0,null,1,2,3],y:[0,1,2,NaN]},
+    {datasetType:'profile',profileTime:0,profileCoordUnit:'m',t:[0,1,2],y:[-2,0,5,9]},
+    {datasetType:'log',logSubIter:1,t:[0,1,2],y:[0,NaN,2]},
+    {datasetType:'log',derivedKind:'log_evolution',logPhysicalTime:30,
+      t:[0,1,2.5,-1,4],y:[0,1,99,11,4]},
+    {datasetType:'timeseries',t:new Float64Array([0,1,2]),y:new Float64Array([1e308,-1e308,0])}
+  ];
+  for(const s of sources){
+    const p=payloadApi.rxPayload(s),ref=api.rxFinitePoints(s);
+    assert.deepStrictEqual(p.coverage,api.rxCoverage(s),s.datasetType);
+    assert.deepStrictEqual(p.omittedSourceRanges,api.rxOmittedSourceRanges(s),s.datasetType);
+    assert.deepStrictEqual(p.statistics,api.rxStats(ref),s.datasetType);
+    assert.deepStrictEqual(p.points.map(x=>x.sampleIndex),ref.map(x=>x.index));
+  }
+});
+test('long compact physical source never truncates 120001 original rows or remaps isolated missing indices',()=>{
+  const t=Float64Array.from({length:120001},(_,i)=>i*0.125);
+  const y=new Float32Array(t.length);y.fill(2);y[0]=0;y[60000]=NaN;y[120000]=5;
+  const p=payloadApi.rxPayload({datasetType:'timeseries',t,y,association:'cell'});
+  assert.strictEqual(p.coverage.sourceXCount,120001);
+  assert.strictEqual(p.coverage.exportedCount,120000);
+  assert.deepStrictEqual(p.omittedSourceRanges,[{start:60000,end:60000,reason:'invalid-pair'}]);
+  assert.strictEqual(p.points[0].sampleIndex,0);
+  assert.strictEqual(p.points.at(-1).sampleIndex,120000);
+  assert.strictEqual(p.points.at(-1).physicalTime,15000);
+  assert.strictEqual(p.statistics.min,0);
+  assert.strictEqual(p.statistics.max,5);
+  assert.strictEqual(p.statistics.count,120000);
+  assert(Number.isFinite(p.statistics.mean)&&Number.isFinite(p.statistics.rms));
+  assert(Number.isNaN(y[60000]),'Never modify original CFD source buffers');
+});
+
+test('visible source bundle retains each original case, region, variable and independent coordinate clock',()=>{
+  const sources=[
+    {id:'A-T',datasetType:'timeseries',caseName:'A',region:'metal',field:{canonical:'T',unit:'K'},association:'cell',
+      t:new Float64Array([0,1.25]),y:new Float32Array([300,310])},
+    {id:'B-U',datasetType:'profile',caseName:'B',region:'mold',field:{canonical:'U',unit:'m/s'},
+      component:'x',profileTime:20,profileAxis:'y',profileCoordUnit:'mm',t:[20,30],y:[0.3,0.4]},
+    {id:'C-log',datasetType:'log',derivedKind:'log_evolution',logPhysicalTime:20,
+      caseName:'C',t:[0,2],y:[0,0.1]}
+  ];
+  const bundle=payloadApi.rxVisiblePayload(sources);
+  assert.strictEqual(bundle.format,'FoamLens Visible Series Export');
+  assert.deepStrictEqual(bundle.alignment,{
+    mode:'none',method:'original-source-samples',ordering:'visible-series-then-original-sample-index',interpolated:false
+  });
+  assert.deepStrictEqual(bundle.datasets.map(p=>p.dataset.caseName),['A','B','C']);
+  assert.deepStrictEqual(bundle.datasets.map(p=>p.dataset.xSemantic),
+    ['physical-time','spatial-coordinate','solver-sub-iteration']);
+  const csv=payloadApi.rxVisibleCsv(bundle),lines=csv.split('\n');
+  assert(lines.includes('"source_index","sample_index","x","physical_time_s","value"'));
+  assert(lines.includes('# generatedBy=FoamLens test'));
+  assert(lines.includes('# schemaVersion=1'));
+  assert(lines.includes('# alignment=none; original independent source samples; no interpolation'));
+  assert(lines.includes('"0","1","1.25","1.25","310"'));
+  assert(lines.includes('"1","0","20","20","0.3"'));
+  assert(lines.includes('"2","1","2","20","0.1"'));
+  const manifest=JSON.parse(lines.find(l=>l.startsWith('# source[1]=')).slice('# source[1]='.length));
+  assert.strictEqual(manifest.dataset.field,'U');
+  assert.strictEqual(manifest.dataset.region,'mold');
+  assert.strictEqual(manifest.dataset.unit,'m/s');
+  assert.strictEqual(manifest.dataset.profile.coordinateUnit,'mm');
+  assert.strictEqual(manifest.dataset.component,'x');
+});
+test('all visible sources remain represented, including empty or invalid sources, without data fabrication',()=>{
+  const bundle=payloadApi.rxVisiblePayload([
+    {id:'bad',caseName:'not sampled',datasetType:'timeseries',t:[null,1,2],y:[10,null]},
+    {id:'good',caseName:'real source',datasetType:'profile',profileTime:null,t:[0,null,2],y:[0,5,4]}
+  ]);
+  assert.strictEqual(bundle.datasets.length,2);
+  assert.strictEqual(bundle.datasets[0].points.length,0);
+  assert.strictEqual(bundle.datasets[0].coverage.complete,false);
+  assert.strictEqual(bundle.datasets[1].points.length,2);
+  assert.strictEqual(bundle.datasets[1].points[0].value,0);
+  assert.strictEqual(bundle.datasets[1].points[0].physicalTime,null);
+  const csv=payloadApi.rxVisibleCsv(bundle),lines=csv.split('\n');
+  assert.strictEqual(lines.filter(l=>l.startsWith('# source[')).length,2);
+  assert(lines.includes('"1","0","0","","0"'));
+  assert(lines.includes('"1","2","2","","4"'));
+  assert.strictEqual(payloadApi.rxVisiblePayload([{t:[null],y:[0]}]),null);
+  assert.strictEqual(payloadApi.rxVisiblePayload([]),null);
+});
+test('visible CSV is a finite-only, no-interpolation export and refuses tampered row identities',()=>{
+  const bundle=payloadApi.rxVisiblePayload([{datasetType:'timeseries',t:[0,1],y:[4,5]}]);
+  assert.throws(()=>payloadApi.rxVisibleCsv({...bundle,alignment:{mode:'linear',interpolated:true}}),/does not fabricate aligned/);
+  bundle.datasets[0].points[1].sampleIndex=0;
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/distinct ascending original sample indices/);
+  bundle.datasets[0].points[1].sampleIndex=1;
+  bundle.datasets[0].points[0].value='=HYPERLINK("x")';
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/finite scientific numeric values/);
+  bundle.datasets[0].points[0].value=4;
+  bundle.datasets[0].points[0].physicalTime=Infinity;
+  assert.throws(()=>payloadApi.rxVisibleCsv(bundle),/finite scientific numeric values/);
+});
+test('untrusted case metadata cannot inject CSV rows or spreadsheet formulas',()=>{
+  const p=payloadApi.rxVisiblePayload([{
+    id:'x',datasetType:'timeseries',caseName:'measured\n=HYPERLINK("https://invalid.example")',
+    sourcePath:'C:\\test\n+SUM(1,2)',t:[0],y:[2],field:{canonical:'T',unit:'K'}
+  }]);
+  const lines=payloadApi.rxVisibleCsv(p).split('\n');
+  assert.strictEqual(lines.length,8,'five provenance rows, one manifest, one header and one observation are eight rows');
+  assert(!lines.some(line=>/^[=@+]/.test(line)));
+  const manifest=JSON.parse(lines[5].slice('# source[0]='.length));
+  assert.strictEqual(manifest.dataset.caseName,'measured\n=HYPERLINK("https://invalid.example")');
+});
+test('multi-source selector uses actual rendered visibility and never silently falls back to hidden data',()=>{
+  const visible={id:'shown'},hidden={id:'hidden'};
+  global.visibleCurrentSeries=()=>[visible];
+  global.currentViewSeries=()=>[visible,hidden];
+  try{
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[visible]);
+    global.visibleCurrentSeries=()=>{throw new Error('disposed view')};
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[]);
+    delete global.visibleCurrentSeries;
+    assert.deepStrictEqual(payloadApi.rxVisibleSources(),[]);
+  }finally{
+    delete global.visibleCurrentSeries;
+    delete global.currentViewSeries;
+  }
+});
+test('visible group buttons wire the original downloader with bilingual status, not a detached UI copy',()=>{
+  for(const id of ['rxExportVisibleJson','rxExportVisibleCsv','rxVisibleExportInfo'])assert(js.includes(id));
+  assert(js.includes("document.getElementById('rxExportVisibleJson').onclick=()=>rxDownloadVisible('json')"));
+  assert(js.includes("document.getElementById('rxExportVisibleCsv').onclick=()=>rxDownloadVisible('csv')"));
+  assert(js.includes('independent original samples; no interpolation or time alignment'));
+  assert(js.includes("format==='csv'?rxVisibleCsv(p):JSON.stringify(p,null,2)"));
+});
+
 delete global.flBuildIdentity;
 delete global.datasetTypeOf;
 

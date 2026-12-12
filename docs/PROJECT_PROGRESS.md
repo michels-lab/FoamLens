@@ -1,3 +1,9 @@
+## 12-dic-2026 — Granada de comparación original multi-series, fuente en QA (#465)
+
+- **Implementación de origen propuesta:** [PR #465](https://github.com/michels-lab/FoamLens/pull/465) añade exportaciones visibles conjuntas de series originales de diferentes casos/regiones/variables en CSV y JSON, con información de fuente y tiempos espaciales/foamLog **independientes**, sin interpolación ni falsa sincronización. Conserva fuentes vacías en el manifiesto y protege CSV frente a datos no finitos, filas maliciosas y falsificación de índices; controles bilingües en Data.
+- **Escala sin truncar:** la exportación individual y multi-series comparten un solo recorrido por las muestras para filas, cobertura, rangos omitidos y estadísticas escaladas; regresiones de paridad y prueba de 120001 puntos con NaN sin modificar los originales. Fuente candidata `08adc380f7ab3feeb62505360830f69d69456012`. CI exacto y Windows aún **pendientes de cierre**; no presentar como publicado.
+- **Avance global sin inflación:** 8/15=53% → 8/15=53%. Stable oficial v1.8.27 sin cambio. Sin aceptación física B14/C14, Windows DPI 125–200%, fotos HD ni strict snappy (#449/#405/#386). El registro maestro requiere recibo/validador canónico; `MASTER_SYNC_BLOCKED` hasta contar con esa evidencia.
+
 ## 12-dic-2026 — Granada científica P0 integrada: datos exportados completos y auditables
 
 - **[PR #464](https://github.com/michels-lab/FoamLens/pull/464) integrado al original Windows** como `f4ae0a1b971a9ee7417c521832060386b50dc6ad`: permite exportar series numéricas compactas OpenFOAM que antes el Ribbon deshabilitaba; elimina habilitación por conversiones `false`/hexadecimales y restricciones de foamLog mal interpretadas; valida tiempos/rangos de 3D con números físicos reales; CSV incorpora componente, asociación volumen/superficie/punto, probe/posición y perfil espacial con tiempo y unidades; rangos exactos de índices fuente omitidos y rechazo de índices falsificados o repetidos.
