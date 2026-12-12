@@ -489,7 +489,7 @@ console.log('Granada #149 PASS: independent A–D heights/focus, 1024/1280/1920 
     grid.clientWidth=1640;pvFloatApply(grid,[...views,difference]);
     assert.deepStrictEqual(pvFloatRendered.fcDifferenceViewport,originalFive[4],
       'original Delta independent pane returns after widening without a reset');
-    return {views:views.length+1,recovered:views.length+1,gestureCancel:true,
+    return {views:views.length,recovered:views.length,gestureCancel:true,
       pointerAndKeyboardCommit:true,restartRestores:true,tileWide:true,tileNarrow:true,deltaPreserved:true}
   `);
   const result=run(assert);
