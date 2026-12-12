@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "eb50c02ff200834590189094cdbaa2b804792cf7ebf1aed827096b0444241acb",
-  "evidence_fingerprint": "cfd48c8023b50b2a32619d87b58f82a48464fdc6fb2873b841acbdcc56921911",
+  "inventory_fingerprint": "632880f223033d1ade8034ac1ebe8ff727ad36eb2931fdcf4e2228cde56f533c",
+  "evidence_fingerprint": "8de43763928c0bb3cb4b48a7517aaf901ce22158410fc5650553917dce785b1f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "54de51829dc36762994aa1eac9dfc47b862ddd7d"
+      "blob": "f8405666da2c65be0eb06178e30e636e536d9339"
     },
     {
       "path": ".michelslab/project.yml",
@@ -967,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1b51fc8894e89dbb949cc3c18a9d2cc74e54f6e2"
+      "blob": "cbe3a8320a42af2d4853d2ad9bc38f205235b363"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1366,7 +1366,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c01efb06554a8a09305576f5e2bcb40c6a3ecbf3"
+      "blob": "7be72ee1269020eb773eeca4b741395d01f3727e"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -2430,7 +2430,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "1b71e6223d9b7468e1bed5011fa75311c3eaf374"
+      "blob": "b38e6fcad225d53ca071cdf672234cb1eadec323"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3270,7 +3270,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "3730c70d499c937bc51435636798f831513459e2"
+      "blob": "50376f8f59998cc9a3dfe4490c5cfcf93879085d"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4346,11 +4346,11 @@
   ],
   "findings": [
     {
-      "id": "9cb6d72f6a410edf",
+      "id": "d897b4a1b6d7284d",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/Program.cs",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
