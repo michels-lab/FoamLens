@@ -10,8 +10,8 @@
   "verified_milestones": 8,
   "total_milestones": 15,
   "phase": "Granada 2026-12-11: PR #458 merged 342968047261a78e060fae37c3c0625fb41cb879 (Data Time Series source-slot independent original case/region/probe A/B, same field T/T, true chart/export global-context override, matching original scientific provenance/counts, physical two-axis blocking and accessible notices, responsive no-clone DOM, bounded 3,008 series refresh). Exact head ae66135de45da2357f9c9ee19c3920c155520099 22 CI PASS +1 publish SKIPPED, 0 failure, Windows Setup+Portable, original QuickCup metal/mold, native WebView2. Combined main CI separate. 8/15=53% unchanged; latest stable v1.8.27 and real B14/C14/DPI/HD release gates outstanding.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/458",
-  "source_head_sha": "ae66135de45da2357f9c9ee19c3920c155520099",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/460",
+  "source_head_sha": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -169,26 +169,30 @@
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "scope": "End-to-end Data Time Series: two independent original cases/regions/probes for variables 1/2, including same T across sources, actual plot/export, evidence, scientific axes, and responsive UI.",
-    "verification": "Exact candidate ae66135de45da2357f9c9ee19c3920c155520099 22 success, 1 intentional publish skip, zero fail/pending; T1/T2 both OS, Windows installed Setup + Portable, native WebView2, QuickCup B13 and 3,008 record fast import PASS. Main postmerge CI separate.",
-    "pending": "Main postmerge combined CI and physical owner B14/C14, real OS DPI 125-200%, HD thesis #449 strict Foundation and CAD #405/#386 remains separate.",
+    "scope": "End-to-end original scientific PNG workflow: per-view case/region/field/time/axes/scale provenance and downloaded standalone ZIP or linked batch ZIP re-verification, bilingual UI. No new renderer/parser or numerical CFD edits.",
+    "verification": "Both candidate heads: #459 18295da06afeca1932ba6f7aafad03f000cfb14c and #460 be1b2e52192b5f831badfefa5e417550a6985437, each 10 SUCCESS, 1 intentionally SKIPPED publication, 0 FAILED: direct original PNG/ZIP tests Windows/Ubuntu, QuickCup B13, real WebView2, Windows Setup/Portable smoke and UI evidence. Postmerge main CI separate.",
+    "pending": "Owner physical B14/C14 acceptance at OS DPI 125-200% and HD thesis photo #449; CAD strict Foundation #405/#386; release final gated. Stable v1.8.27 unchanged.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/pull/458",
-      "https://github.com/michels-lab/FoamLens/commit/342968047261a78e060fae37c3c0625fb41cb879",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48931279711",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48931279775",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48931279754"
+      "https://github.com/michels-lab/FoamLens/pull/459",
+      "https://github.com/michels-lab/FoamLens/commit/437fa3a9c4d91ddc561cd98c0a27017ad0dcf386",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48936705928",
+      "https://github.com/michels-lab/FoamLens/pull/460",
+      "https://github.com/michels-lab/FoamLens/commit/6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48937807449"
     ],
-    "source_sha": "342968047261a78e060fae37c3c0625fb41cb879",
-    "source_pr": "https://github.com/michels-lab/FoamLens/pull/458",
+    "source_sha": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
+    "source_pr": "https://github.com/michels-lab/FoamLens/pull/460",
     "commits_this_granada": [
-      "ae66135de45da2357f9c9ee19c3920c155520099",
-      "342968047261a78e060fae37c3c0625fb41cb879"
+      "18295da06afeca1932ba6f7aafad03f000cfb14c",
+      "437fa3a9c4d91ddc561cd98c0a27017ad0dcf386",
+      "be1b2e52192b5f831badfefa5e417550a6985437",
+      "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511"
     ],
     "integrated_prs": [
-      458
+      459,
+      460
     ],
-    "integration_commit": "342968047261a78e060fae37c3c0625fb41cb879",
+    "integration_commit": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
     "release_published": false,
     "blocked_pr": 449
   },
