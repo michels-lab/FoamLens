@@ -24,12 +24,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "95add8a4e3ff54b6e415a843e8ead1ce4b7193f9c939e36d0de532331d1f2e67",
-  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
+  "finding_total": 2,
+  "inventory_fingerprint": "727ca6b66d624ba5f43ff3f5cdb6b015b95b9d0b5b8983174ed6666cdb8ffde6",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -2430,7 +2429,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "a1e2300250c856a7e09e7a23e265fa39acdb2cf9"
+      "blob": "650859a744ceb9fd11b20b37e0053fad2938038e"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3270,7 +3269,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "6d48bde1a43c1c1de0424d85a774ccf88922419b"
+      "blob": "747c0e2712fe148dc20f56ca57961d44db55923d"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4345,15 +4344,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "b4d9ab2d5ec0460d",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
