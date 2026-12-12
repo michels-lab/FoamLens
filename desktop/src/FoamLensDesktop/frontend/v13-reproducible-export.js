@@ -31,6 +31,20 @@ function rxCoverage(s,exportedCount){
   if(exportedCount===undefined){exportedCount=0;for(let i=0;i<pairedCount;i++)if(rxFinitePoint(s,t,y,i))exportedCount++}
   return {sourceXCount,sourceYCount,pairedCount,exportedCount,invalidPairedCount:pairedCount-exportedCount,unpairedXCount:sourceXCount-pairedCount,unpairedYCount:sourceYCount-pairedCount,complete:sourceXCount===sourceYCount&&exportedCount===pairedCount}
 }
+// Preserve exact original sample indices for each dropped or unpaired row.
+ // Adjacent omissions share one interval; valid data are never interpolated.
+ // This is metadata, not a fabricated replacement measurement.
+function rxOmittedSourceRanges(s){
+  const t=rxNumericSequence(s?.t),y=rxNumericSequence(s?.y),count=Math.max(t.length,y.length),ranges=[];
+  for(let i=0;i<count;i++){
+    const reason=i>=t.length?'unpaired-y':i>=y.length?'unpaired-x':rxFinitePoint(s,t,y,i)?null:'invalid-pair';
+    if(reason===null)continue;
+    const prior=ranges[ranges.length-1];
+    if(prior&&prior.reason===reason&&prior.end===i-1)prior.end=i;
+    else ranges.push({start:i,end:i,reason})
+  }
+  return ranges
+}
 function rxStats(points){
   const p=(points||[]).filter(q=>Number.isFinite(q?.value));if(!p.length)return{count:0,min:NaN,max:NaN,mean:NaN,rms:NaN,minX:NaN,maxX:NaN};
   let imin=0,imax=0,mean=0,scale=0,scaledSquares=0;
@@ -84,7 +98,9 @@ function rxField(s){return String(s?.field?.canonical||s?.field?.raw||s?.field?.
 function rxPayload(s){
   if(!s)return null;
   const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=rxScientificNumber(s?.profileTime),logSubIteration=rxScientificNumber(s?.logSubIter);
-  const coverage=rxCoverage(s,points.length),logEvolution=dtype==='log'&&rxLogEvolution(s),logPhysicalTime=rxScientificNumber(s.logPhysicalTime);
+  const coverage=rxCoverage(s,points.length),
+    omittedSourceRanges=coverage.complete?[]:rxOmittedSourceRanges(s),
+    logEvolution=dtype==='log'&&rxLogEvolution(s),logPhysicalTime=rxScientificNumber(s.logPhysicalTime);
   const axis=dtype==='profile'?'spatial-coordinate':logEvolution?'solver-sub-iteration':dtype==='log'?'physical-time / timestep-index':'physical-time';
   const rows=points.map((p,i)=>{
     if(dtype==='profile')return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:Number.isFinite(profileTime)?profileTime:null};
@@ -119,6 +135,7 @@ function rxPayload(s){
       provenance:rxProvenance(s)
     },
     coverage,
+    omittedSourceRanges,
     statistics:rxStats(points),
     points:rows
   }
@@ -148,12 +165,18 @@ function rxCsv(payload){
     '# caseTags='+(d.caseTags||[]).join(','),
     '# region='+d.region,
     '# field='+d.field,
+    '# component='+String(d.component||''),
+    '# association='+String(d.association||''),
+    '# probe='+JSON.stringify(d.probe??null),
+    '# probeLocation='+JSON.stringify(d.probeLocation??null),
+    '# profile='+JSON.stringify(d.profile??{}),
     '# dimensions='+d.dimensions,
     '# unit='+d.unit,
     '# sourcePath='+(d.provenance?.sourcePath||''),
     '# derivedKind='+(d.provenance?.derivedKind||''),
     '# provenance='+JSON.stringify(d.provenance||{}),
     ...(payload.coverage?['# coverage='+JSON.stringify(payload.coverage)]:[]),
+    ...(payload.coverage?.complete===false?['# omittedSourceRanges='+JSON.stringify(payload.omittedSourceRanges||[])]:[]),
     '# statistics='+JSON.stringify(payload.statistics||{})
   ];
   let header;
@@ -162,7 +185,13 @@ function rxCsv(payload){
   else if(d.datasetType==='log')header=['sample_index','timestep_index','physical_time_s','value'];
   else header=['sample_index','physical_time_s','value'];
   const rows=[header];
+  let priorIndex=-1;
   for(const p of payload.points){
+    // CSV sample indices identify ORIGINAL OpenFOAM/foamLog records. An
+    // invented, duplicated or reordered index makes a figure unauditable.
+    if(!Number.isSafeInteger(p?.sampleIndex)||p.sampleIndex<0||p.sampleIndex<=priorIndex)
+      throw new TypeError('FoamLens CSV requires distinct ascending original sample indices');
+    priorIndex=p.sampleIndex;
     if(d.datasetType==='profile')rows.push([p.sampleIndex,p.coordinate,p.value,p.physicalTime]);
     else if(d.datasetType==='log'&&d.log?.axis==='sub-iteration')rows.push([p.sampleIndex,p.subIteration,p.physicalTime,p.value]);
     else if(d.datasetType==='log')rows.push([p.sampleIndex,p.timestepIndex,p.physicalTime,p.value]);
