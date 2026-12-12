@@ -10,8 +10,8 @@
   "verified_milestones": 8,
   "total_milestones": 15,
   "phase": "Granada 2026-12-11: PR #458 merged 342968047261a78e060fae37c3c0625fb41cb879 (Data Time Series source-slot independent original case/region/probe A/B, same field T/T, true chart/export global-context override, matching original scientific provenance/counts, physical two-axis blocking and accessible notices, responsive no-clone DOM, bounded 3,008 series refresh). Exact head ae66135de45da2357f9c9ee19c3920c155520099 22 CI PASS +1 publish SKIPPED, 0 failure, Windows Setup+Portable, original QuickCup metal/mold, native WebView2. Combined main CI separate. 8/15=53% unchanged; latest stable v1.8.27 and real B14/C14/DPI/HD release gates outstanding.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/460",
-  "source_head_sha": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/461",
+  "source_head_sha": "736a01e74b3b3d4e8c212ca63ba1a33b95d45a78",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -169,30 +169,42 @@
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "scope": "End-to-end original scientific PNG workflow: per-view case/region/field/time/axes/scale provenance and downloaded standalone ZIP or linked batch ZIP re-verification, bilingual UI. No new renderer/parser or numerical CFD edits.",
-    "verification": "Both candidate heads: #459 18295da06afeca1932ba6f7aafad03f000cfb14c and #460 be1b2e52192b5f831badfefa5e417550a6985437, each 10 SUCCESS, 1 intentionally SKIPPED publication, 0 FAILED: direct original PNG/ZIP tests Windows/Ubuntu, QuickCup B13, real WebView2, Windows Setup/Portable smoke and UI evidence. Postmerge main CI separate.",
-    "pending": "Owner physical B14/C14 acceptance at OS DPI 125-200% and HD thesis photo #449; CAD strict Foundation #405/#386; release final gated. Stable v1.8.27 unchanged.",
+    "scope": "Four end-to-end scientific export root fixes: original PNG frame identity; independent downloaded single/multipart ZIP verification; full physical-time catalog freeze during PNG/video; source-catalog integrity of the Export Ribbon. No CFD solver values, CAD mesh, or results altered.",
+    "verification": "Integrated #459 candidate 18295da0: 10 SUCCESS + 1 publish SKIPPED; #460 candidate be1b2e52: 10 SUCCESS + 1 publish SKIPPED; #462 candidate 19b7bff4: 12 SUCCESS + 1 publish SKIPPED; #461 candidate 6eb4a9ba: 13 SUCCESS + 1 publish SKIPPED; all zero failed, exact-head Windows Setup+Portable+QuickCup B13+native WebView2, original scientific export regressions Ubuntu/Windows. Postmerge main CI separate.",
+    "pending": "Owner physical B14/C14 and actual Windows OS DPI 125/150/175/200 acceptance, urgent HD thesis photo #449 with strict Foundation 13/14 snappy concave cell failure, independent CAD/WSL #405/#386 and official release QA/authorization. Published v1.8.27 unchanged.",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/459",
       "https://github.com/michels-lab/FoamLens/commit/437fa3a9c4d91ddc561cd98c0a27017ad0dcf386",
       "https://github.com/michels-lab/FoamLens/actions/runs/48936705928",
       "https://github.com/michels-lab/FoamLens/pull/460",
       "https://github.com/michels-lab/FoamLens/commit/6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48937807449"
+      "https://github.com/michels-lab/FoamLens/actions/runs/48937807449",
+      "https://github.com/michels-lab/FoamLens/pull/462",
+      "https://github.com/michels-lab/FoamLens/commit/b5139c019e3676f42a5c953093dff5d92a3e774a",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48939426901",
+      "https://github.com/michels-lab/FoamLens/pull/461",
+      "https://github.com/michels-lab/FoamLens/commit/736a01e74b3b3d4e8c212ca63ba1a33b95d45a78",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48939492917"
     ],
-    "source_sha": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
-    "source_pr": "https://github.com/michels-lab/FoamLens/pull/460",
+    "source_sha": "736a01e74b3b3d4e8c212ca63ba1a33b95d45a78",
+    "source_pr": "https://github.com/michels-lab/FoamLens/pull/461",
     "commits_this_granada": [
       "18295da06afeca1932ba6f7aafad03f000cfb14c",
       "437fa3a9c4d91ddc561cd98c0a27017ad0dcf386",
       "be1b2e52192b5f831badfefa5e417550a6985437",
-      "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511"
+      "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
+      "19b7bff4b5ad8c23f2aae958e8842396b1cc8c7b",
+      "b5139c019e3676f42a5c953093dff5d92a3e774a",
+      "6eb4a9ba275e57dec0ec668a72c33d7850d09893",
+      "736a01e74b3b3d4e8c212ca63ba1a33b95d45a78"
     ],
     "integrated_prs": [
       459,
-      460
+      460,
+      462,
+      461
     ],
-    "integration_commit": "6e1a8b9f4e6d7d5574614330ec0aa88fa53e2511",
+    "integration_commit": "736a01e74b3b3d4e8c212ca63ba1a33b95d45a78",
     "release_published": false,
     "blocked_pr": 449
   },
