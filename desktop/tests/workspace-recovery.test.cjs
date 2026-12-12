@@ -79,6 +79,29 @@ const currentWithInvalidSeed=setup({[workspaceKey]:{status:'current',token:'w2',
 assert(currentWithInvalidSeed.win.FoamLensDurableMetadata.status().failed,
   'Unexpected corrupt native workspace seed passed client validation');
 const recoveryRead=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
+// Explicit .foamlens.json import must use the native contract BEFORE
+// overwriting theme/findings/case state or the previous saved generation.
+const wrapperStart=recoveryRead.indexOf('  const priorApply=applyWorkspacePayload;');
+const wrapperEnd=recoveryRead.indexOf('  const priorReview=refreshWorkspaceReview;',wrapperStart);
+assert(wrapperStart>=0&&wrapperEnd>wrapperStart);
+const runExplicitImport=new Function('durable','key','payload',
+  "let applying=false,saved={original:true},lastContent='prior',calls=0,clears=0,schedules=0;\n"+
+  "const diagEs=()=>false,window={FoamLensSessionState:{clear(){clears++}}};\n"+
+  "const schedule=()=>schedules++;\n"+
+  "let applyWorkspacePayload=function(){calls++;return 'applied'};\n"+
+  recoveryRead.slice(wrapperStart,wrapperEnd)+
+  "\nlet threw=false;try{applyWorkspacePayload(payload)}catch{threw=true}\n"+
+  "return {threw,calls,clears,schedules,saved,lastContent};");
+for(const bad of invalidWorkspaces){
+ const state=runExplicitImport(one.win.FoamLensDurableMetadata,workspaceKey,bad);
+ assert.equal(state.threw,true,'Invalid manual workspace was accepted');
+ assert.equal(state.calls,0,'Invalid import mutated the active scientific workspace');
+ assert.equal(state.clears,0,'Invalid import discarded existing session');
+ assert.deepEqual(state.saved,{original:true},'Invalid import discarded protected backup');
+}
+const goodManual=runExplicitImport(one.win.FoamLensDurableMetadata,workspaceKey,workspaceFixture);
+assert.deepEqual([goodManual.threw,goodManual.calls,goodManual.clears,goodManual.schedules],[false,1,1,1],
+ 'Valid manual workspace should retain its original import flow');
 assert(recoveryRead.includes('durable.validValue(key,raw)'),
   'Recovery UI bypassed the authoritative durable workspace contract');
 const nativeShape=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');

@@ -84,6 +84,10 @@
   }
   const priorApply=applyWorkspacePayload;
   applyWorkspacePayload=function(payload){
+    // Manually selected .foamlens.json uses the same durable contract as
+    // native recovery. Reject before mutating theme/findings/phase/case state.
+    if(!durable.validValue(key,JSON.stringify(payload)))
+      throw Error(diagEs()?'El espacio de trabajo tiene referencias vacías, duplicadas o incompatibles; se conservó la sesión anterior.':'Workspace contains empty, duplicated or incompatible references; previous session preserved.');
     if(applying)return priorApply.apply(this,arguments);
     // Existing explicit Open Workspace supersedes pending auto-recovery only
     // after its loader accepts the chosen file. Never clear on failed import.
