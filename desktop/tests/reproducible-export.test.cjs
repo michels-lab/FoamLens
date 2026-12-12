@@ -65,12 +65,12 @@ test('JSON payload records case region field units and dimensions',()=>{
 });
 
 test('solver-log export keeps physical time and timestep index separate',()=>{
-  assert(js.includes("return{sampleIndex:p.index,timestepIndex:p.index,physicalTime:p.x,value:p.value}"));
+  assert(js.includes("else if(dtype==='log')rows.push({sampleIndex:i,timestepIndex:i,physicalTime:point.x,value:v})"));
   assert(js.includes("['sample_index','timestep_index','physical_time_s','value']"));
 });
 
 test('profile export separates coordinate and physical profile time',()=>{
-  assert(js.includes("return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:"));
+  assert(js.includes("if(dtype==='profile')rows.push({sampleIndex:i,coordinate:point.x,value:v,physicalTime:profileTime})"));
   assert(js.includes("['sample_index','coordinate','value','physical_time_s']"));
 });
 
