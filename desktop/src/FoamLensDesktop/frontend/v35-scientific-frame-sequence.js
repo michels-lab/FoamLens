@@ -162,8 +162,9 @@ function sqVerifyPaintedLegend(v,s){
     sqPublicFieldLabel(v.field)===null||
     typeof v.component!=='string'||
     (v.component!==''&&sqPublicLabel(v.component)===null)||
-    typeof v.unit!=='string'||/[\x00-\x1f\x7f]/.test(v.unit)||/^[\\/]/.test(v.unit)||/^[a-z][a-z0-9+.-]*:/i.test(v.unit)||
-    v.unit.length>128||!['viridis','turbo','coolwarm'].includes(v.palette)||
+    (v.unit!==null&&(typeof v.unit!=='string'||/[\x00-\x1f\x7f]/.test(v.unit)||
+      /^[\\/]/.test(v.unit)||/^[a-z][a-z0-9+.-]*:/i.test(v.unit)||
+      v.unit.length>128))||!['viridis','turbo','coolwarm'].includes(v.palette)||
     !Number.isFinite(v.min)||!Number.isFinite(v.max)||v.min>v.max)return false;
  if(v.timeBasis===undefined)
   return Number.isFinite(v.sourceTime)&&v.renderedTime===undefined&&
