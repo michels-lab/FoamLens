@@ -106,6 +106,19 @@ function makeRuntime(curves,options={}){
   vm.runInNewContext(code+'\nexportSVG();',ctx);
   return{svg,downloaded,errors};
 }
+test('large typed original source remains intact and all valid source samples are counted without arbitrary preview caps',()=>{
+  const t=Float64Array.from({length:120001},(_,i)=>i/8);
+  const y=new Float32Array(t.length);y.fill(2);y[60000]=NaN;y[120000]=4;
+  const domain=api.flSvgSourceDomain([{t,y}]);
+  assert.deepStrictEqual(domain,{min:0,max:15000,count:120000});
+  const geom=api.flSvgGeometry({t,y},x=>x/10,v=>v*10,v=>v);
+  assert.strictEqual(geom.valid,120000);
+  assert.strictEqual(geom.missing,1);
+  assert.strictEqual(geom.unpaired,0);
+  assert(geom.path.includes('M0.000 20.000'));
+  assert(geom.path.includes('M7500.125 20.000')===false,'Missing sample 60000 never reappears');
+  assert(Number.isNaN(y[60000]),'Scientific source must not be mutated');
+});
 test('real original exportSVG renders source-backed gaps, clip, provenance and optional real zero reference',()=>{
   const curves=[{id:1,name:'B14 T',caseName:'B14',region:'metal',t:[4,0,1,3,6],y:[300,301,NaN,302,303],
     field:{quantity:'temperature',canonical:'T',unit:'K'},color:'#125abc',width:2,opacity:1}];
@@ -115,8 +128,11 @@ test('real original exportSVG renders source-backed gaps, clip, provenance and o
   assert(out.svg.includes('<metadata>')&&out.svg.includes('original-finite-paired-samples'));
   assert(out.svg.includes('B14 T'));
   assert(out.svg.includes('M')&&out.svg.includes(' L'));
-  assert(out.svg.includes('solidus 0'));
+  assert(!out.svg.includes('solidus 0'),'Reference physically outside selected plot must be excluded');
   assert(!out.svg.includes('liquidus 0'),'Blank source annotation must not become a fabricated 0');
+  const origin=makeRuntime([{...curves[0],y:[-2,-1,0,1,2]}],{tliq:'',tsol:'0'});
+  assert(origin.downloaded&&origin.svg.includes('solidus 0'),'Actual zero reference is valid inside supported range');
+  assert(!origin.svg.includes('liquidus 0'),'Absent reference must never be coerced to zero');
   assert(!out.svg.includes('NaN')&&!out.svg.includes('Infinity'));
   assert(!out.svg.includes('onload='));
 });
