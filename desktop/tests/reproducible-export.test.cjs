@@ -286,9 +286,9 @@ test('selection follows the current rendered view including transient curves and
 });
 test('rendered list updates export selection without an unrelated metadata click',()=>{
   const a=js.indexOf('function rxInit(){'),b=js.indexOf('\nrxInit();',a);
-  const exercise=new Function('rxBuildUi','rxRefresh','renderList','window','rxFinitePoints','rxStats','rxProvenance','rxPayload','rxCsv',js.slice(a,b)+'\nrxInit();return renderList()');
+  const exercise=new Function('rxBuildUi','rxRefresh','renderList','window','rxFinitePoints','rxStats','rxProvenance','rxPayload','rxCsv','rxVisiblePayload','rxVisibleCsv','rxVisibleSources',js.slice(a,b)+'\nrxInit();return renderList()');
   let refreshed=0,rendered=0;
-  assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
+  assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
   assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
 });
 
