@@ -9164,17 +9164,21 @@ function exportSVG(){
     s+=`<text x="20" y="${y0+T+ph/2}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446" transform="rotate(-90 20 ${y0+T+ph/2})">${svgEscape(axisLabel(left[0]||panelVis[0]))}</text>`;
     if(right.length)s+=`<text x="${W-20}" y="${y0+T+ph/2}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446" transform="rotate(90 ${W-20} ${y0+T+ph/2})">${svgEscape(axisLabel(right[0]))}</text>`;
 
-    if($('legend').checked){
-      const lp=$('legendPos').value;
-      if(lp==='outside'){
-        const lx=L,ly=y0+8,bw=pw,bh=panelVis.length*23+20;
-        s+=`<rect x="${lx}" y="${ly}" width="${bw}" height="${bh}" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>`;
-        panelVis.forEach((ser,i)=>{
-          const yy=ly+18+i*23;
-          s+=`<line x1="${lx+12}" y1="${yy}" x2="${lx+36}" y2="${yy}" stroke="${ser.color}" stroke-width="2.5"/>`;
-          s+=`<text x="${lx+43}" y="${yy+4}" font-family="Arial" font-size="${tp.legend}" fill="#213247">${svgEscape(labelFor(ser))}</text>`
-        })
-      }
+    if(legendEnabled){
+      // Outside legend reserves its own space below the title; inside legend
+      // uses an explicit bounded overlay. None of the original series vanish.
+      const lx=legendOutside?L:L+pw-legend.boxWidth,ly=legendOutside?y0+40:y0+T+8;
+      s+='<rect x="'+lx+'" y="'+ly+'" width="'+legend.boxWidth+
+        '" height="'+legend.height+'" rx="10" fill="white" fill-opacity=".97" stroke="#d7e1ee"/>';
+      panelVis.forEach((ser,i)=>{
+        const col=Math.floor(i/legend.rows),row=i%legend.rows,
+          x=lx+col*legend.cellWidth,yy=ly+18+row*23;
+        s+='<line x1="'+(x+12)+'" y1="'+yy+'" x2="'+(x+36)+
+          '" y2="'+yy+'" stroke="'+flSvgStyle(ser).color+'" stroke-width="2.5"/>';
+        s+='<text x="'+(x+43)+'" y="'+(yy+4)+
+          '" font-family="Arial" font-size="'+tp.legend+'" fill="#213247">'+
+          svgEscape(labelFor(ser))+'</text>'
+      })
     }
 
     return s+`</g>`
@@ -9189,8 +9193,18 @@ function exportSVG(){
     body+=makePanel(vis,0,H,$('titleInput').value.trim()||autoTitle(vis))
   }
 
+  if(exportError){flSetIssue('status','export-source-missing',{view:'Scientific SVG',expected:exportError});return}
+  // Portable, compact evidence without private absolute research directories.
+  const figureReceipt={schema:'foamlens/scientific-svg/1',
+    sampling:'original-finite-paired-samples',interpolation:'none',
+    xSemantic:currentDataView==='profile'?'spatial-coordinate':currentDataView==='log'?'original-log-axis':'physical-time',
+    sources:vis.map(s=>({caseName:s.caseName||'',region:s.region||s.regionName||'',
+      field:s.field?.canonical||s.field?.raw||'',unit:s.field?.unit||'',
+      dimensions:s.field?.dimensions||'',component:s.component||'',sourceId:s.id??null,
+      coverage:flSvgSourceDomain([s])}))};
+  const metadata='<metadata>'+svgEscape(JSON.stringify(figureReceipt))+'</metadata>';
   const logoMark=`<g transform="translate(${W-96} 16)" opacity=".88"><circle cx="22" cy="22" r="14" fill="none" stroke="#4d91d1" stroke-width="2"/><path d="M4 15 C14 12 16 19 23 18 C31 17 34 12 42 13 M4 22 C14 20 17 23 23 22 C31 21 35 19 43 20 M4 30 C14 33 17 27 23 28 C31 29 35 34 43 32" fill="none" stroke="#74afe3" stroke-width="1.5" stroke-linecap="round"/><path d="M32 32 L44 44" stroke="#456b8e" stroke-width="3.5" stroke-linecap="round"/><circle cx="22" cy="22" r="2" fill="#c9a63c"/></g>`;
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${body}${logoMark}<text x="70" y="${H-8}" font-family="Arial" font-size="10" fill="#8795a6">FoamLens · by Michel Duarte</text></svg>`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${metadata}${body}${logoMark}<text x="70" y="${H-8}" font-family="Arial" font-size="10" fill="#8795a6">FoamLens · by Michel Duarte</text></svg>`;
   const blob=new Blob([svg],{type:'image/svg+xml'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=currentDataView==='profile'?'FoamLens_spatial_profile_by_Michel_Duarte.svg':currentDataView==='log'?'FoamLens_solver_log_by_Michel_Duarte.svg':'FoamLens_plot_by_Michel_Duarte.svg';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
