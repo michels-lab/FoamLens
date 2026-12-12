@@ -66,7 +66,7 @@ function makeApi(overrides={}){
   vaPublicIdentity:x=>x,
   vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -193,6 +193,26 @@ test('case names cannot put private paths or URL IDs in image sequence receipts'
  assert.equal(api.sqPublicLabel('QuickCup-B13'),'QuickCup-B13');
 });
 
+test('qualified OpenFOAM physical field names retain exact scientific identity but paths and schemes are rejected',()=>{
+ const api=makeApi();
+ const original='phaseChangeSource:alpha1';
+ // The previous generic scrub treated this as a URI scheme and returned null.
+ assert.equal(api.sqPublicLabel(original),null);
+ assert.equal(api.sqPublicFieldLabel(original),original);
+ assert.equal(api.sqPublicFieldLabel('transportProperties:nu'),'transportProperties:nu');
+ const selection={requestedStart:0,requestedEnd:20,step:1,total:2};
+ const plan=[{key:'primary',caseName:'B14',fieldName:original,component:'value',
+  dimensions:'[0 0 0 0 0 0 0]',identity:{caseId:'B14',region:'metal'}}];
+ const manifest=api.sqArchiveManifest(selection,2,2,{scale:true,time:true,axes:true},plan);
+ assert.equal(manifest.views[0].caseName,'B14');
+ assert.equal(manifest.views[0].fieldName,original,'The original source field cannot silently become null');
+ for(const unsafe of ['C:private','C:\\Users\\private','/home/private','https:token',
+  'file:secret','data:base64','blob:secret','phaseChangeSource:../private',
+  'phaseChangeSource:alpha1\nprivate','phaseChangeSource:alpha1/other'])
+   assert.equal(api.sqPublicFieldLabel(unsafe),null,'Unsafe URI/path: '+unsafe);
+ assert.equal(api.sqPublicLabel(original),null,'Case and generic labels remain strict');
+});
+
 test('live English/Spanish changes cannot remove the scientific DPI selector or its options',()=>{
  class Node{
   constructor(tag){this.tag=tag;this.children=[];this.attributes={};this._text='';this.parentElement=null;this.id=''}
@@ -254,7 +274,7 @@ async function sequenceFailureTrial(mode){
  let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
  const elements={
   fvVideoStart:{value:'0'},fvVideoEnd:{value:'1'},
-  fvVideoStep:{value:'1'},fvVideoResolution:{value:'1280x720'},
+  fvVideoStep:{value:'1'},fvVideoResolution:{value:mode==='qualified'?'2x2':'1280x720'},
   fvSequenceDpi:{value:'default'},fvVideoFrames:{disabled:false},
   fvVideoExport:{disabled:false},fvVideoProvenance:{disabled:false},
   fvVideoCancel:{disabled:true},fvRegion:{value:'metal'}
@@ -263,8 +283,8 @@ async function sequenceFailureTrial(mode){
   getElementById:id=>elements[id]||null,
   createElement:tag=>{assert.equal(tag,'canvas');return{width:0,height:0}}
  };
- const actualSources=[{key:'primary',caseName:'B13',fieldName:'T',identity:{caseId:'B13',region:'metal'}}];
- const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:'T',time:currentTime}];
+ const actualSources=[{key:'primary',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',identity:{caseId:'B13',region:'metal'}}];
+ const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',time:currentTime}];
  const api=makeApi({
   document,window:{FoamLensRegionScene:{state:()=>({})}},vaState,
   vaUi:x=>x,vaTimes:()=>[0,20],vaTimeSourceKey:()=>sourceName,
@@ -298,6 +318,23 @@ async function sequenceFailureTrial(mode){
  const result=await api.sqExportFrames({download:true});
  return{result,vaState,downloads,ranges,statuses,encoded,restores,elements}
 }
+test('completed real PNG/ZIP export retains qualified field names in both receipt levels and the download filename',async()=>{
+ const r=await sequenceFailureTrial('qualified');
+ assert(r.result,'Valid original 2x2 scientific frames must finish the actual encoder and verifier');
+ assert.equal(r.result.audit.frameCount,2);
+ assert.equal(r.downloads.length,1);
+ assert.equal(r.downloads[0].name,'B13_phaseChangeSource_alpha1_0-20s_verified_frames.zip');
+ const manifest=r.result.manifest;
+ assert.equal(manifest.views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.deepEqual(manifest.frames.map(f=>f.views[0].fieldName),
+  ['phaseChangeSource:alpha1','phaseChangeSource:alpha1']);
+ const actual=JSON.parse(Buffer.from(readZip(r.downloads[0].data).get('manifest.json')).toString('utf8'));
+ assert.equal(actual.views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.equal(actual.frames[1].views[0].fieldName,'phaseChangeSource:alpha1');
+ assert.equal(r.ranges.at(-1),null);
+ assert.equal(r.restores,1);
+});
+
 test('cancel at second physical time downloads zero partial ZIPs and restores original Field time',async()=>{
  const r=await sequenceFailureTrial('cancel');
  assert.equal(r.result,null);
