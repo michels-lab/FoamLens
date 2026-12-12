@@ -1,10 +1,12 @@
 # FoamLens Desktop v1.8.29
 
-**FoamLens Desktop v1.8.29 with frontend v51** is an integrated Windows source candidate, not a published release. [PR #474](https://github.com/michels-lab/FoamLens/pull/474) adds selected Foundation WSL distribution, exact OpenFOAM 13/14 preflight, original source SHA-256/nonce-verified isolated staging and actual native polyMesh multi-region topology with interface area and normals. Applicable Windows native install/Portable and QuickCup QA required at exact candidate SHA before official stable publication. The experimental refined `snappyHexMesh` quality failures remain open in #386, and owner physical B14/C14 review follows release.
+## Latest published stable: v1.8.29
 
-## Latest published stable: v1.8.28
+**FoamLens Desktop v1.8.29 with frontend v51** is the [official latest stable Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.29), exact release source `ba7dd66f4c2c55137bf28b7e9ac2a4912d22cf69`. [Protected QuickCup, Windows Setup/Portable, G5 36/36 and public SHA-256 publication](https://github.com/michels-lab/FoamLens/actions/runs/49025365308) **SUCCESS**; [independent public executable/checksum verification](https://github.com/michels-lab/FoamLens/actions/runs/49026494852) **SUCCESS**. Integrated #474 selects actual installed WSL Foundation 13/14, performs isolated SHA-256 and challenge-bound staging of original source files, and verifies native multi-region `polyMesh`/interface geometry. Experimental strict `snappyHexMesh` #386 still FAIL and is excluded; owner B14/C14 and personal WSL verification are postrelease.
 
-**FoamLens Desktop v1.8.28 with frontend v51** is the [official latest stable Setup + Portable](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.28) from exact source `1c1d574e42548a71a9fd095ced45553654af08ab`. [Protected Windows/QuickCup/G5 36/36 pipeline](https://github.com/michels-lab/FoamLens/actions/runs/49015494259) **SUCCESS** and [independent downloaded Setup, Portable and SHA-256 audit](https://github.com/michels-lab/FoamLens/actions/runs/49016633626) **SUCCESS**. Native HD Photo, original source-backed scientific figures and physical-time PNG/ZIP included. Strict snappyHexMesh #386/#405 is experimental and still fails; B14/C14 owner testing and visual review are post-release.
+## Previous published stable: v1.8.28
+
+**FoamLens Desktop v1.8.28 with frontend v51** is the [previous official stable Setup + Portable](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.28) from exact source `1c1d574e42548a71a9fd095ced45553654af08ab`. [Protected Windows/QuickCup/G5 36/36 pipeline](https://github.com/michels-lab/FoamLens/actions/runs/49015494259) **SUCCESS** and [independent downloaded Setup, Portable and SHA-256 audit](https://github.com/michels-lab/FoamLens/actions/runs/49016633626) **SUCCESS**. Native HD Photo, original source-backed scientific figures and physical-time PNG/ZIP included. Strict snappyHexMesh #386/#405 is experimental and still fails; B14/C14 owner testing and visual review are post-release.
 
 ## Previous published stable: v1.8.27
 
