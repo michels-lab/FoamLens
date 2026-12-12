@@ -1015,11 +1015,20 @@ test('Field and video reject false zero timestamps from empty OpenFOAM metadata'
   const a=animationSource.indexOf('function vaTimes()'),b=animationSource.indexOf('function vaRefreshTimeSelectors()',a);
   assert(a>=0&&b>a);
   const snippet=animationSource.slice(a,b);
-  const mk=(times,window)=>new Function('vaPrimaryGroup','window',snippet+';return vaTimes()')(
-    ()=>({times}),window);
+  const mk=(times,window)=>new Function('vaPrimaryGroup','window','vaUi',
+    snippet+';return {timeline:vaTimes(),freeze:vaFreezeTimeCatalog}')(
+    ()=>({times}),window,en=>en);
   const valid=t=>(typeof t==='number'||typeof t==='string')&&String(t).trim()!==''&&Number.isFinite(Number(t))?Number(t):NaN;
-  assert.deepStrictEqual(mk([null,'',false,undefined,NaN,'invalid','0',9.8],{FoamLensRegionScene:{physicalTime:valid}}),[0,9.8]);
-  assert.deepStrictEqual(mk([null,false,'',3],{}),[3]);
+  const invalidWithResolver=mk([null,'',false,undefined,NaN,'invalid','0',9.8],{FoamLensRegionScene:{physicalTime:valid}});
+  assert.equal(invalidWithResolver.timeline.length,8,'No raw physical index may be silently dropped');
+  assert.deepStrictEqual(invalidWithResolver.timeline.filter(Number.isFinite),[0,9.8]);
+  assert.throws(()=>invalidWithResolver.freeze(invalidWithResolver.timeline),/catalog/);
+  const invalidNative=mk([null,false,'',3],{});
+  assert.equal(invalidNative.timeline.length,4);
+  assert.throws(()=>invalidNative.freeze(invalidNative.timeline),/catalog/);
+  const actual=mk(['0',9.8],{});
+  assert.deepStrictEqual(actual.timeline,[0,9.8]);
+  assert.doesNotThrow(()=>actual.freeze(actual.timeline));
   assert(source.includes("(g.times||[]).map(fvRegionPhysicalTime).filter(Number.isFinite)"));
   assert(source.includes("if(!times.length)throw new Error('Selected OpenFOAM field has no valid physical timestamps."));
   assert(source.includes("(typeof t==='number'||typeof t==='string')&&String(t).trim()!==''&&Number.isFinite(Number(t))&&!!fvMeshSnapshotForTime(mesh,t)"));
@@ -3011,7 +3020,10 @@ test('native video test checks actual media and recording cancellation',()=>{
 
 test('Scientific video selection rejects stale indices and reports the actual sampled end',()=>{
  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')();
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const api=new Function('vaUi',animationSource.slice(catalogStart,catalogEnd)+
+  animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')(en=>en);
  const times=[0,1e-11,1,2,3,4,5];
  assert.deepStrictEqual(api.vaFrameSelection(times,'0','5','2'),{start:0,end:5,step:2,total:3,last:4,requestedStart:0,requestedEnd:4,lastTime:3});
  assert.equal(api.vaFrameSelection(times,'1','1','99').lastTime,1e-11);
@@ -3063,7 +3075,10 @@ test('Video time provenance distinguishes original, nearest, interpolated, indep
 
 test('Video selectors bind exact source and physical times, not mutable catalog indices',()=>{
  const a=animationSource.indexOf('function vaOptionTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')();
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const api=new Function('vaUi',animationSource.slice(catalogStart,catalogEnd)+
+  animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')(en=>en);
  const key='case A|metal|T',other='case B|metal|T',times=[0,1e-11,1,2],option=(value,time,k=key)=>({value:String(value),dataset:{videoSourceKey:k},selectedOptions:[{dataset:{physicalTime:String(time)}}]});
  assert.equal(api.vaRebindTimeIndex(times,key,key,1,0),2);
  assert.equal(api.vaRebindTimeIndex(times,key,key,1e-11,0),1);
