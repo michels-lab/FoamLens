@@ -106,6 +106,16 @@ function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='def
    component:sqPublicLabel(s.component),dimensions:s.dimensions,
    identity:vaPublicIdentity(s.identity)})),frames:[]}
 }
+// A sequence may contain multiple physical views, but their case, field,
+// component, dimensions and source identity are frozen before the first frame.
+// Comparing only viewport keys would accept contradictory scientific captions
+// after a source switch or a rewritten (rehashed) local archive.
+function sqSameFrameViewSource(frameView,declared){
+ if(!frameView||!declared)return false;
+ for(const key of ['key','caseName','fieldName','component','dimensions'])
+  if(frameView[key]!==declared[key])return false;
+ return JSON.stringify(frameView.identity??null)===JSON.stringify(declared.identity??null)
+}
 function sqValidateManifest(manifest){
  if(manifest?.schema!==sqSchema||!Number.isSafeInteger(manifest.resolution?.width)||
     !Number.isSafeInteger(manifest.resolution?.height)||
@@ -117,6 +127,14 @@ function sqValidateManifest(manifest){
     manifest.timeSelection.step<1||
     manifest.frames.length!==manifest.timeSelection.expectedFrames)
   throw Error('Incomplete original scientific frame-sequence manifest');
+ const selection=manifest.timeSelection,annotations=manifest.annotations;
+ if(typeof selection.requestedStart!=='number'||
+    typeof selection.requestedEnd!=='number'||
+    !Number.isFinite(selection.requestedStart)||
+    !Number.isFinite(selection.requestedEnd)||
+    selection.requestedEnd<selection.requestedStart||
+    !annotations||['scale','time','axes'].some(key=>typeof annotations[key]!=='boolean'))
+  throw Error('Invalid original physical-time range or figure annotations');
  if(manifest.batch!==undefined){
   const b=manifest.batch;
   if(!b||b.schema!=='foamlens/scientific-time-frame-batch/1'||
@@ -147,6 +165,9 @@ function sqValidateManifest(manifest){
    frame.catalogIndex<0||
    (i>0&&frame.catalogIndex!==lastIndex+manifest.timeSelection.step)||
    frame.catalogIndex<=lastIndex||
+   (typeof frame.physicalTime==='number'&&
+    (frame.physicalTime<selection.requestedStart||
+     frame.physicalTime>selection.requestedEnd))||
    (i===0&&(!manifest.batch||manifest.batch.firstFrameIndex===0)&&
     frame.physicalTime!==manifest.timeSelection.requestedStart)||
    typeof frame.physicalTime!=='number'||
@@ -158,8 +179,17 @@ function sqValidateManifest(manifest){
    frame.image?.file!==sqFile(i)||!Number.isSafeInteger(frame.image.bytes)||
    frame.image.bytes<45||!/^[a-f0-9]{64}$/.test(frame.image.sha256||'')||
    !Array.isArray(frame.views)||frame.views.length!==viewKeys.length||
-   frame.views.some((v,k)=>v.key!==viewKeys[k]||!Number.isFinite(v.renderedTime)||
-      !v.timeSupport))
+   frame.views.some((v,k)=>!sqSameFrameViewSource(v,manifest.views[k])||
+      !Number.isFinite(v.renderedTime)||!v.timeSupport||
+      v.renderedTime!==v.timeSupport.renderedTime||
+      v.sourceTime!==v.timeSupport.sourceTime||
+      !Number.isFinite(v.timeSupport.targetTime)||
+      v.physicalAxes!==annotations.axes||
+      !Array.isArray(v.paintedLegends)||
+      (!annotations.scale&&v.paintedLegends.length!==0)||
+      (v.key==='primary'&&
+       (v.timeSupport.sourceTime!==frame.physicalTime||
+        v.timeSupport.renderedTime!==frame.physicalTime))))
    throw Error('Original frame time, source order or PNG evidence is inconsistent');
   lastIndex=frame.catalogIndex;lastTime=frame.physicalTime
  }

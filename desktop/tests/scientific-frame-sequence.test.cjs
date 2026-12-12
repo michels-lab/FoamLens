@@ -81,8 +81,9 @@ async function specimen(){
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
    source:{physicalTime:times[i],caseId:'B13',regions:[]},
-   views:[{key:'primary',renderedTime:times[i],sourceTime:times[i],
-     timeSupport:{basis:'native',sourceTime:times[i]}}]})
+   views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
+     timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],targetTime:times[i]},
+     paintedLegends:[],physicalAxes:false}]})
  }
  return {api,entries,manifest}
 }
@@ -118,6 +119,89 @@ test('invalid physical time is never converted to 0; index/time and original vie
   const item=structuredClone(manifest);edit(item);
   assert.throws(()=>api.sqValidateManifest(item),/original|frame time|source identities/i)
  }
+});
+test('original PNG receipts bind every frame to frozen case, field, component, dimensions and region',async()=>{
+ const {api,manifest}=await specimen();
+ let mutationIndex=0;
+ for(const change of [
+  m=>{m.frames[1].views[0].caseName='Different simulation'},
+  m=>{m.frames[1].views[0].fieldName='Ux'},
+  m=>{m.frames[1].views[0].component='magnitude'},
+  m=>{m.frames[1].views[0].dimensions='m/s'},
+  m=>{m.frames[1].views[0].identity.caseId='C14'},
+  m=>{m.frames[1].views[0].identity.region='mold'},
+  m=>{delete m.frames[1].views[0].identity},
+  m=>{m.frames[0].views[0].timeSupport.sourceTime=1},
+  m=>{m.frames[0].views[0].timeSupport.renderedTime=1},
+  m=>{m.frames[0].views[0].timeSupport.targetTime=null}
+ ]){
+  const changed=structuredClone(manifest);change(changed);
+  assert.throws(()=>api.sqValidateManifest(changed),
+   /original frame time|source order|PNG evidence/i,'frozen-view mutation '+mutationIndex++);
+ }
+ // The verifier should not force the requested end time to be a sampled
+ // time: a valid positive stride can end at t=20 inside [0,21] seconds.
+ const sparse=structuredClone(manifest);
+ sparse.timeSelection.requestedEnd=21;
+ assert.doesNotThrow(()=>api.sqValidateManifest(sparse));
+});
+test('multi-view A/B physical-time support remains independent and verified per panel',async()=>{
+ const {api,manifest}=await specimen();
+ const independent={key:'view2',caseName:'C14',fieldName:'T',component:'value',
+  dimensions:'K',identity:{caseId:'C14',region:'mold',association:'volume'}};
+ manifest.views.push(independent);
+ for(const frame of manifest.frames){
+  frame.views.push({...structuredClone(independent),sourceTime:10,renderedTime:10,
+   timeSupport:{basis:'native',sourceTime:10,renderedTime:10,targetTime:10,
+    sourceTimes:[10],independent:true},
+   paintedLegends:[],physicalAxes:false});
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ let panelMutationIndex=0;
+ for(const mutate of [
+  v=>{v.sourceTime=20},
+  v=>{v.renderedTime=20},
+  v=>{v.timeSupport.targetTime=null},
+  v=>{v.identity.region='metal'},
+  v=>{v.fieldName='U'},
+  v=>{v.physicalAxes=true}
+ ]){
+  const copy=structuredClone(manifest);mutate(copy.frames[1].views[1]);
+  assert.throws(()=>api.sqValidateManifest(copy),
+   /original frame time|source order|PNG evidence/i,'A/B physical-source mutation '+panelMutationIndex++);
+ }
+});
+test('scientific frame range and independent XYZ/scale overlays cannot contradict their receipt',async()=>{
+ const {api,manifest}=await specimen();
+ for(const change of [
+  m=>{m.timeSelection.requestedEnd=10},
+  m=>{m.timeSelection.requestedEnd=NaN},
+  m=>{m.timeSelection.requestedEnd=null},
+  m=>{m.timeSelection.requestedStart=21},
+  m=>{m.timeSelection.requestedStart='0'},
+  m=>{m.annotations.axes=true},
+  m=>{m.annotations.time=null},
+  m=>{m.frames[0].views[0].physicalAxes=true},
+  m=>{m.frames[0].views[0].paintedLegends=null},
+  m=>{m.annotations.scale=false;m.frames[0].views[0].paintedLegends=[{field:'T'}]}
+ ]){
+  const changed=structuredClone(manifest);change(changed);
+  assert.throws(()=>api.sqValidateManifest(changed),
+   /original physical-time range|figure annotations|original frame time|PNG evidence/i);
+ }
+});
+test('rehashing CSV-independent scientific ZIP metadata cannot disguise a changed field',async()=>{
+ const {api,entries,manifest}=await specimen();
+ const packed=await api.sqAssembleArchive(entries,manifest,digest);
+ const files=[...readZip(packed.zip)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+ const declaration=files.find(x=>x.name==='manifest.json');
+ const document=JSON.parse(new TextDecoder().decode(declaration.data));
+ document.frames[1].views[0].fieldName='new-variable-without-new-pixels';
+ declaration.data=new TextEncoder().encode(JSON.stringify(document)+'\n');
+ files.find(x=>x.name==='manifest.json.sha256').data=
+  new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\n');
+ await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
+  /original frame time|source order|PNG evidence/i);
 });
 test('archive tampering detected even if new ZIP CRC remains valid',async()=>{
  const {api,entries,manifest}=await specimen(),result=await api.sqAssembleArchive(entries,manifest,digest);
@@ -460,7 +544,7 @@ test('rehashed ZIP part with changed source field or annotation cannot impersona
   // A normal ZIP CRC and manifest SHA-256 no longer suffice if the claimed
   // immutable original-case/time/annotation session has been altered.
   await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),
-   /batch source\/annotation session SHA-256 mismatch|batch metadata/i)
+   /batch source\/annotation session SHA-256 mismatch|batch metadata|original frame time|PNG evidence/i)
  }
 });
 test('user can re-open all downloaded original ZIP parts and prove physical-time completeness',async()=>{
