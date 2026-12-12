@@ -179,8 +179,11 @@ function tsdInjectCss(){
 .tsdEvidenceGroup>strong{font-size:12px;color:var(--text)}
 .tsdEvidenceQuick{font-size:11px;line-height:1.5;color:var(--text);font-weight:650;overflow-wrap:anywhere}
 .tsdEvidenceDetail{font-size:10px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
-.tsdEvidenceMore{min-height:34px;justify-self:start;font-size:11px;white-space:normal;padding:7px 10px}
-.tsdEvidenceMore:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tsdEvidencePager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:2px 0 0}
+.tsdEvidencePager button{min-height:34px;font-size:11px;white-space:normal;padding:7px 10px}
+.tsdEvidencePager label{font-size:11px;display:inline-flex;gap:5px;align-items:center}
+.tsdEvidencePager input{width:64px;min-width:0;min-height:34px;box-sizing:border-box}
+.tsdEvidencePager :is(input,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tsdEvidenceWarning{margin:4px 0;color:var(--warning,#b86b24);font-size:11px;line-height:1.5;font-weight:750}
 @media(max-width:640px){.timeSeriesControls .tsdGrid{grid-template-columns:1fr}}
 `;document.head.appendChild(style)
@@ -396,8 +399,13 @@ function tsdUpdateScientificEvidence(){
     const line=document.createElement('strong');
     line.textContent=e.canonical+' · '+e.curves+' '+tsdUi('curve(s)','curva(s)');
     group.appendChild(line);
-    const bounded=Math.min(e.histories.length,Math.max(pageSize,pages.get(e.canonical)||pageSize)),
-      detailLimit=Math.max(pageSize,pages.get(e.canonical)||pageSize);
+    const totalRecords=Math.max(e.histories.length,e.origins.length,e.sources.length,
+      e.sourceFields.length),totalPages=Math.max(1,Math.ceil(totalRecords/pageSize)),
+      page=Math.min(totalPages-1,Math.max(0,pages.get(e.canonical)||0)),
+      pageStart=page*pageSize,pageEnd=pageStart+pageSize,
+      // Small provenance dimensions/regions remain visible on every page.
+      pageOf=items=>items.length<=pageSize?items.slice(0,pageSize):
+        items.slice(pageStart,pageEnd);
     // Never imply unit, physical-time coverage, or interpolation provenance
     // for imported CSV rows lacking original per-frame evidence.
     const knownCoverage=e.histories.length===e.curves&&e.histories.every(h=>
@@ -423,7 +431,7 @@ function tsdUpdateScientificEvidence(){
       node.textContent=label+': '+(values.length?values.join(' | '):tsdUi('not available','no disponible'));
       group.appendChild(node)
     };
-    for(const h of e.histories.slice(0,bounded)){
+    for(const h of e.histories.slice(pageStart,pageEnd)){
       const detail=document.createElement('div');detail.className='tsdEvidenceDetail';
       detail.textContent=tsdUi('Source history','Historia de origen')+': '+
         h.caseName+' ['+h.caseId+'] · '+(h.region||tsdUi('default region','región predeterminada'))+
@@ -455,14 +463,13 @@ function tsdUpdateScientificEvidence(){
         group.appendChild(probe)
       }
     }
-    entry(tsdUi('Original case/region sources','Casos/regiones originales'),
-      e.origins.slice(0,detailLimit));
-    if(e.origins.length>detailLimit)entry(tsdUi('Additional case/region sources','Casos/regiones adicionales'),[String(e.origins.length-detailLimit)]);
-    entry(tsdUi('Original source fields','Campos originales'),e.sourceFields.slice(0,detailLimit));
+    entry(tsdUi('Original case/region sources','Casos/regiones originales'),pageOf(e.origins));
+    if(e.origins.length>pageSize)entry(tsdUi('Total original case/region sources','Total de fuentes caso/región'),[String(e.origins.length)]);
+    entry(tsdUi('Original source fields','Campos originales'),pageOf(e.sourceFields));
     entry(tsdUi('Units','Unidades'),e.units);
     entry(tsdUi('Dimensions','Dimensiones'),e.dimensions);
-    entry(tsdUi('Source files','Archivos de origen'),e.sources.slice(0,detailLimit));
-    if(e.sources.length>detailLimit)entry(tsdUi('Additional sources','Fuentes adicionales'),[String(e.sources.length-detailLimit)]);
+    entry(tsdUi('Source files','Archivos de origen'),pageOf(e.sources));
+    if(e.sources.length>pageSize)entry(tsdUi('Total original source files','Total de archivos de origen'),[String(e.sources.length)]);
     const notices=[];
     if(e.unknownColumns)notices.push(tsdUi(
       'Numeric column identifier is not a verified physical field. Confirm its source header before interpreting the curve.',
@@ -489,19 +496,44 @@ function tsdUpdateScientificEvidence(){
     if(notices.length){const warning=document.createElement('p');
       warning.className='tsdEvidenceWarning';warning.textContent=notices.join(' ');
       group.appendChild(warning)}
-    const remaining=Math.max(e.histories.length,e.origins.length,e.sources.length,
-      e.sourceFields.length)-detailLimit;
-    if(remaining>0){
-      const more=document.createElement('button');more.type='button';
-      more.className='btn soft tsdEvidenceMore';
-      more.textContent=tsdUi('Show next original source records','Mostrar siguientes registros de origen')+
-        ' ('+Math.min(pageSize,remaining)+' / '+remaining+')';
-      more.setAttribute('aria-label',more.textContent+' · '+e.canonical);
-      more.onclick=()=>{
-        pages.set(e.canonical,detailLimit+pageSize);
-        tsdUpdateScientificEvidence()
+    if(totalPages>1){
+      const pager=document.createElement('nav');pager.className='tsdEvidencePager';
+      pager.setAttribute('aria-label',tsdUi('Original source record pages for ','Páginas de origen de ')+e.canonical);
+      const go=index=>{
+        if(!Number.isSafeInteger(index)||index<0||index>=totalPages)return false;
+        pages.set(e.canonical,index);
+        tsdUpdateScientificEvidence();return true
       };
-      group.appendChild(more)
+      const previous=document.createElement('button');previous.type='button';
+      previous.className='btn soft tsdEvidencePrevious';
+      previous.textContent=tsdUi('Previous 8','8 anteriores');
+      previous.disabled=page===0;previous.onclick=()=>go(page-1);
+      pager.appendChild(previous);
+      const range=document.createElement('span');
+      range.textContent=(pageStart+1)+'–'+Math.min(pageEnd,totalRecords)+' / '+totalRecords;
+      pager.appendChild(range);
+      const next=document.createElement('button');next.type='button';
+      next.className='btn soft tsdEvidenceNext';
+      next.textContent=tsdUi('Next 8','8 siguientes');
+      next.disabled=page===totalPages-1;next.onclick=()=>go(page+1);
+      pager.appendChild(next);
+      // An explicit page jump gives access to history 3008 without
+      // constructing 3008 DOM nodes or requiring hundreds of clicks.
+      const jumpLabel=document.createElement('label');
+      jumpLabel.textContent=tsdUi('Page','Página');
+      const jump=document.createElement('input');jump.type='number';jump.min='1';
+      jump.max=String(totalPages);jump.step='1';jump.value=String(page+1);
+      jump.setAttribute('aria-label',tsdUi('Original record page','Página de registros originales')+' · '+e.canonical);
+      jumpLabel.appendChild(jump);pager.appendChild(jumpLabel);
+      const jumpButton=document.createElement('button');jumpButton.type='button';
+      jumpButton.className='btn soft tsdEvidenceJump';
+      jumpButton.textContent=tsdUi('Go','Ir');
+      jumpButton.onclick=()=>{
+        const requested=Number(jump.value);
+        if(Number.isSafeInteger(requested))go(requested-1)
+      };
+      pager.appendChild(jumpButton);
+      group.appendChild(pager)
     }
     panel.appendChild(group)
   }
