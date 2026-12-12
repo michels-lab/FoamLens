@@ -393,6 +393,9 @@ function sqValidateManifest(manifest){
  // Persist and validate that scientific viewport state once per ZIP, not once
  // for every frame (avoids large duplicated metadata for long CFD timelines).
  for(const view of manifest.views){
+  // Older genuine scientific ZIPs predate this optional visibility receipt.
+  // Verify their original fields/frames without inventing missing region data.
+  if(view.regionChoices===undefined)continue;
   try{
    const choices=sqArchiveRegionChoices(view.regionChoices);
    if(JSON.stringify(choices)!==JSON.stringify(view.regionChoices))
