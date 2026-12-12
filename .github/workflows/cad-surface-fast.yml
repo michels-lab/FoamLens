@@ -10,6 +10,9 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_refinement_evidence.cjs'
+      - 'tools/cad_recovery_native_fixture.cjs'
+      - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -20,6 +23,9 @@ on:
       - 'desktop/tests/cad-openfoam-staging.test.cjs'
       - 'desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'
       - 'desktop/tests/cad-blockmesh-designer.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v25-case-builder.js'
+      - 'desktop/tests/case-builder.test.cjs'
+      - 'tools/case_builder_native_smoke.cjs'
       - 'desktop/tests/cad-mesh-studio.test.cjs'
       - 'desktop/tests/cad-openfoam-staging-ui.test.cjs'
       - '.github/workflows/cad-surface-fast.yml'
@@ -32,6 +38,9 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_refinement_evidence.cjs'
+      - 'tools/cad_recovery_native_fixture.cjs'
+      - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -42,6 +51,9 @@ on:
       - 'desktop/tests/cad-openfoam-staging.test.cjs'
       - 'desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'
       - 'desktop/tests/cad-blockmesh-designer.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v25-case-builder.js'
+      - 'desktop/tests/case-builder.test.cjs'
+      - 'tools/case_builder_native_smoke.cjs'
       - 'desktop/tests/cad-mesh-studio.test.cjs'
       - 'desktop/tests/cad-openfoam-staging-ui.test.cjs'
       - '.github/workflows/cad-surface-fast.yml'
@@ -62,8 +74,12 @@ jobs:
         run: node desktop/tests/cad-assembly-visibility.test.cjs
       - name: OpenFOAM Foundation vs .com staging of original physical STL surfaces and geometry references
         run: node desktop/tests/cad-openfoam-staging.test.cjs
+      - name: Native recovery fixture producer and consumer manifest contract
+        run: node desktop/tests/cad-recovery-manifest.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
+      - name: Case Builder Foundation draft and boundary integrity
+        run: node desktop/tests/case-builder.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
         run: node desktop/tests/cad-mesh-studio.test.cjs
       - name: CAD OpenFOAM staging UI with edition gate and explicit per-part role mapping
@@ -115,6 +131,36 @@ jobs:
           echo 'deb [arch=amd64] http://dl.openfoam.org/ubuntu noble main' | sudo tee /etc/apt/sources.list.d/foamlens-openfoam.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "openfoam$FOAM_VERSION"
+      - name: Validate generated solid fixture dictionaries and mesh (no CFD)
+        if: matrix.suite == 'core'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -eo pipefail
+          source "/opt/openfoam$FOAM_VERSION/etc/bashrc"
+          work="$(mktemp -d)"
+          mkdir -p "$GITHUB_WORKSPACE/case-builder-native-evidence"
+          evidence="$GITHUB_WORKSPACE/case-builder-native-evidence"
+          node tools/case_builder_native_smoke.cjs "$FOAM_VERSION" "$work/case"
+          blockMesh -case "$work/case" 2>&1 | tee "$evidence/blockMesh.log"
+          before="$(sha256sum "$work/case/0/T")"
+          bash "$work/case/execution/prepare-run.sh" "$work/case" --check 2>&1 | tee "$evidence/helper.log"
+          isolated="$(sed -n 's/^Isolated case: //p' "$evidence/helper.log" | head -1)"
+          [[ "$isolated" == /tmp/foamlens-run.*/case ]]
+          cp -a "$(dirname "$isolated")/logs/." "$evidence/"
+          test ! -e "$evidence/solver.log"
+          test ! -e "$isolated/0.02"
+          test ! -e "$work/case/0.02"
+          [[ "$(sha256sum "$work/case/0/T")" == "$before" ]]
+          printf 'Generated solid case passed dictionary/mesh preflight only; original initial field unchanged; CFD acceptance local and pending.\n' | tee "$evidence/result.txt"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'core'
+        with:
+          name: Case-Builder-native-Foundation-${{ matrix.version }}
+          path: case-builder-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Execute actual native meshing, splitting and quality checks
         shell: bash
         env:
@@ -126,7 +172,23 @@ jobs:
           dotnet new console --framework net8.0 --output "$work" --no-restore
           cp desktop/src/FoamLensDesktop/NativeCartesianMesh.cs desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs "$work/"
           cp tools/cad_native_openfoam_smoke.cs "$work/Program.cs"
-          dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+          if [[ "$FOAM_SUITE" == snappy ]]; then
+            mkdir -p "$GITHUB_WORKSPACE/cad-native-evidence"
+            fixture="$GITHUB_WORKSPACE/cad-native-evidence/recovery-fixtures.json"
+            node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture"
+            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
+          else
+            mkdir -p "$GITHUB_WORKSPACE/cad-native-evidence"
+            fixture="$GITHUB_WORKSPACE/cad-native-evidence/cuboid-region-fixtures.json"
+            node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture" core
+            dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
+          fi
+      - name: Inspect actual native snappy defect sets with production Mesh Studio parser
+        if: always() && matrix.suite == 'snappy'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: node tools/cad_native_refinement_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
