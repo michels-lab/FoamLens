@@ -748,6 +748,16 @@ test('scientific legend receipts must match real units, range, source time and p
   sourceTime:0,min:0,max:1,palette:'viridis'};
  manifest.frames[0].views[0].paintedLegends=[legend];
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const change of [
+  m=>{m.frames[0].views[0].paintedLegends[0].field='U'},
+  m=>{m.frames[0].views[0].paintedLegends[0].region='mold'},
+  m=>{m.frames[0].views[0].paintedLegends[0].sourceTime=20},
+  m=>{m.frames[0].source.regions[0].field='U'},
+  m=>{m.frames[0].views[0].fieldName='Ux';m.views[0].fieldName='Ux'}
+ ]){
+  const corrupted=structuredClone(manifest);change(corrupted);
+  assert.throws(()=>api.sqValidateManifest(corrupted),/original frame|source|PNG evidence/i)
+ }
  for(const mutate of [
   v=>{v.min=2;v.max=1},v=>{v.min=NaN},v=>{v.max=Infinity},
   v=>{v.sourceTime=null},v=>{v.field='/home/owner/private/T'},
