@@ -2952,6 +2952,53 @@ internal sealed class FoamLensForm : Form
                         }
                         const photoOverlaySecondary=(await photoOverlayPixels(7,'B','black')).valid;
                         const photoOverlayRestored=primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
+
+                        // Original installed/portable WebView2 preview: exercise the
+                        // user-visible button, decoded native <img>, B source and
+                        // synchronous cancellation on changed science annotations.
+                        multiApi.openPhoto('B');
+                        const hdPhotoDialog=document.getElementById('mePhotoDialog'),
+                          hdPhotoButton=document.getElementById('mePhotoPreviewButton'),
+                          hdPhotoImage=document.getElementById('mePhotoPreviewImage'),
+                          hdPhotoSourceText=document.getElementById('mePhotoSource'),
+                          hdPhotoStatus=document.getElementById('mePhotoPreviewStatus'),
+                          hdPhotoAxesToggle=document.getElementById('mePhotoAxes');
+                        if(!hdPhotoDialog?.open||!hdPhotoButton||!hdPhotoImage||!hdPhotoAxesToggle)
+                          throw Error('Native original HD preview controls unavailable');
+                        let photoPreviewOriginalSource=false,photoPreviewToggleInvalidates=false,
+                          photoPreviewRestored=false;
+                        try{
+                          hdPhotoButton.click();
+                          const deadline=performance.now()+25000;
+                          while((hdPhotoImage.hidden||!hdPhotoImage.complete||hdPhotoImage.naturalWidth<2)&&
+                            performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
+                          photoPreviewOriginalSource=!hdPhotoImage.hidden&&hdPhotoImage.complete&&
+                            Math.max(hdPhotoImage.naturalWidth,hdPhotoImage.naturalHeight)===960&&
+                            hdPhotoSourceText.textContent.includes(view2.caseName)&&
+                            hdPhotoStatus.textContent.includes('3840')&&
+                            hdPhotoImage.src.startsWith('blob:');
+                          const oldAxes=hdPhotoAxesToggle.checked;
+                          hdPhotoAxesToggle.checked=!oldAxes;
+                          hdPhotoAxesToggle.dispatchEvent(new Event('change',{bubbles:true}));
+                          photoPreviewToggleInvalidates=hdPhotoImage.hidden&&
+                            !hdPhotoImage.hasAttribute('src')&&hdPhotoStatus.textContent==='';
+                          hdPhotoAxesToggle.checked=oldAxes;
+                          hdPhotoAxesToggle.dispatchEvent(new Event('change',{bubbles:true}));
+                        }finally{
+                          // HTMLDialogElement 'close' is dispatched as a queued task.
+                          // Wait for the real cleanup handler, not a synchronous assumption.
+                          if(hdPhotoDialog.open){
+                            await new Promise(resolve=>{
+                              hdPhotoDialog.addEventListener('close',resolve,{once:true});
+                              hdPhotoDialog.close();
+                            });
+                          }
+                          photoPreviewRestored=hdPhotoImage.hidden&&!hdPhotoImage.hasAttribute('src')&&
+                            primaryCanvas.width===primaryWidthBefore&&primaryCanvas.height===primaryHeightBefore;
+                        }
+                        if(!photoPreviewOriginalSource||!photoPreviewToggleInvalidates||!photoPreviewRestored)
+                          throw Error('Native original View B PNG preview did not render or revoke correctly');
+
                         const multiResult=await multiApi.compose(multiSources.filter(x=>x.key==='primary'||x.key==='view2').slice(0,2));
                         const multiPanelSourceCount=multiResult?.sources?.length||0;
                         const multiPanelWidth=Number(multiResult?.canvas?.width||0);
@@ -3186,6 +3233,7 @@ internal sealed class FoamLensForm : Form
                           hiRes3DHeight,
                           highResRerendered,
                           photoPngHeader,photoSizeValid,photoContentValid,photoRestored,photoOverlayCombinations,photoOverlaySecondary,photoOverlayRestored,
+                          photoPreviewOriginalSource,photoPreviewToggleInvalidates,photoPreviewRestored,
                           primaryRestored,
                           multiPanelWidth,
                           multiPanelHeight,
@@ -3248,6 +3296,9 @@ internal sealed class FoamLensForm : Form
                         !root.TryGetProperty("photoOverlayCombinations", out var photoOverlayCombinations) || !photoOverlayCombinations.GetBoolean() ||
                         !root.TryGetProperty("photoOverlaySecondary", out var photoOverlaySecondary) || !photoOverlaySecondary.GetBoolean() ||
                         !root.TryGetProperty("photoOverlayRestored", out var photoOverlayRestored) || !photoOverlayRestored.GetBoolean() ||
+                        !root.TryGetProperty("photoPreviewOriginalSource", out var photoPreviewOriginalSource) || !photoPreviewOriginalSource.GetBoolean() ||
+                        !root.TryGetProperty("photoPreviewToggleInvalidates", out var photoPreviewToggleInvalidates) || !photoPreviewToggleInvalidates.GetBoolean() ||
+                        !root.TryGetProperty("photoPreviewRestored", out var photoPreviewRestored) || !photoPreviewRestored.GetBoolean() ||
                         !root.TryGetProperty("primaryRestored", out var primaryRestored) || !primaryRestored.GetBoolean() ||
                         !root.TryGetProperty("multiPanelWidth", out var multiPanelWidth) || multiPanelWidth.GetInt32() != 2400 ||
                         !root.TryGetProperty("multiPanelHeight", out var multiPanelHeight) || multiPanelHeight.GetInt32() != 1600 ||

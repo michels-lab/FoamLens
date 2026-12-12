@@ -744,3 +744,89 @@ async function testAsyncOriginalHdSourceGuard(){
 testAsyncOriginalHdSourceGuard().then(
  ()=>console.log('Original PNG/ZIP final asynchronous source-drift guards PASS')
 ).catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function testScientificPreviewOriginal(){
+ const start=multipanel.indexOf('function mePhotoPreviewInputs('),end=multipanel.indexOf('function mePhotoRefresh(',start);
+ assert(start>=0&&end>start,'Original HD photo preview source functions missing');
+ const code=multipanel.slice(start,end);
+ function make({defer=false,drift=false}={}){
+  const nodes={},events=[];
+  for(const id of ['mePhotoDialog','mePhotoPreviewButton','mePhotoPreviewStatus','mePhotoPreviewImage',
+    'mePhotoEdge','mePhotoBackground','mePhotoPrintDpi','mePhotoScale','mePhotoTime','mePhotoAxes',
+    'mePhotoArchive','mePhotoSave']){
+   nodes[id]={id,value:'',checked:false,disabled:false,hidden:false,textContent:'',
+    removeAttribute(k){if(k==='src')delete this.src}}
+  }
+  Object.assign(nodes.mePhotoDialog,{open:true});
+  Object.assign(nodes.mePhotoPreviewImage,{hidden:true});
+  Object.assign(nodes.mePhotoEdge,{value:'3840'});
+  Object.assign(nodes.mePhotoBackground,{value:'white'});
+  Object.assign(nodes.mePhotoPrintDpi,{value:'300'});
+  for(const k of ['mePhotoScale','mePhotoTime','mePhotoAxes'])nodes[k].checked=true;
+  let resume;
+  const deps={
+   document:{getElementById:id=>nodes[id]||null},
+   URL:{createObjectURL(){events.push('created');return 'blob:preview'},
+     revokeObjectURL(url){events.push('revoked:'+url)}},
+   meScientificTransactionBusy:()=>false,
+   mePhotoSource:()=>({aspect:1.5,limits:{width:8192,height:8192}}),
+   mePhotoDimensions:(v,aspect)=>({width:v,height:Math.round(v/aspect)}),
+   mePhotoRefresh:()=>{events.push('refreshed');nodes.mePhotoSave.disabled=false},
+   meCapturePhoto:async(view,edge,bg,flags)=>{
+    events.push('capture:'+view+':'+edge+':'+bg);
+    assert.equal(edge,960);
+    assert.deepStrictEqual(flags,{scale:true,time:true,axes:true});
+    if(defer)await new Promise(r=>resume=r);
+    return{size:{width:960,height:640},blob:{type:'image/png'},
+      verify(){events.push('verified');if(drift)throw Error('physical source changed')}}
+   },meUi:x=>x
+  };
+  const api=new Function(...Object.keys(deps),
+    "let mePhotoView='B',mePhotoBusy=false,mePhotoPreviewSeq=0,mePhotoPreviewUrl=null;"+
+    code+";return{preview:mePreviewPhoto,invalidate:mePhotoInvalidatePreview,"+
+    "status:()=>({busy:mePhotoBusy,url:mePhotoPreviewUrl})}")(...Object.values(deps));
+  return{...api,nodes,events,finish:()=>resume?.()}
+ }
+ const ok=make();await ok.preview();
+ assert.equal(ok.nodes.mePhotoPreviewImage.src,'blob:preview');
+ assert.equal(ok.nodes.mePhotoPreviewImage.hidden,true);
+ ok.nodes.mePhotoPreviewImage.naturalWidth=960;
+ ok.nodes.mePhotoPreviewImage.naturalHeight=640;
+ ok.nodes.mePhotoPreviewImage.onload();
+ assert.equal(ok.nodes.mePhotoPreviewImage.hidden,false);
+ assert.match(ok.nodes.mePhotoPreviewStatus.textContent,/960 × 640/);
+ assert.match(ok.nodes.mePhotoPreviewStatus.textContent,/3840 × 2560/);
+ assert.deepStrictEqual(ok.events.slice(0,3),['capture:B:960:white','verified','created']);
+ ok.invalidate();
+ assert.equal(ok.nodes.mePhotoPreviewImage.hidden,true);
+ assert.equal(ok.status().url,null);
+ assert(ok.events.includes('revoked:blob:preview'));
+ const late=make({defer:true}),pending=late.preview();
+ assert.equal(late.nodes.mePhotoSave.disabled,true);
+ late.nodes.mePhotoAxes.checked=false;late.invalidate();late.finish();await pending;
+ assert.equal(late.nodes.mePhotoPreviewImage.hidden,true);
+ assert(!late.events.includes('created'),'Changed annotations must discard asynchronous preview');
+ assert.equal(late.nodes.mePhotoPreviewButton.disabled,false);
+ const bad=make({drift:true});await bad.preview();
+ assert(!bad.events.includes('created'),'Changed original CFD source must never be displayed');
+ assert.match(bad.nodes.mePhotoPreviewStatus.textContent,/physical source changed/);
+ const mismatch=make();await mismatch.preview();
+ mismatch.nodes.mePhotoPreviewImage.naturalWidth=11;
+ mismatch.nodes.mePhotoPreviewImage.naturalHeight=640;
+ mismatch.nodes.mePhotoPreviewImage.onload();
+ assert.equal(mismatch.nodes.mePhotoPreviewImage.hidden,true);
+ assert(mismatch.events.includes('revoked:blob:preview'));
+ assert.match(mismatch.nodes.mePhotoPreviewStatus.textContent,/Decoded preview pixels/);
+ const imageFail=make();await imageFail.preview();
+ imageFail.nodes.mePhotoPreviewImage.onerror();
+ assert.equal(imageFail.nodes.mePhotoPreviewImage.hidden,true);
+ assert(imageFail.events.includes('revoked:blob:preview'));
+ assert.match(imageFail.nodes.mePhotoPreviewStatus.textContent,/could not be displayed/);
+ const open=multipanel.indexOf('function meOpenPhoto('),next=multipanel.indexOf('/* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */',open);
+ assert(multipanel.slice(open,next).includes('mePhotoInvalidatePreview();mePhotoView=view'));
+ assert(multipanel.includes("dialog.addEventListener('close',mePhotoInvalidatePreview)"));
+ assert(multipanel.includes('mePhotoPreviewButton'));
+}
+testScientificPreviewOriginal().then(()=>console.log('Original HD PNG preview + stale source/annotations + object URL cleanup PASS'))
+ .catch(e=>{console.error(e);process.exitCode=1});

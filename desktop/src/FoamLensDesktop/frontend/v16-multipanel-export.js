@@ -232,8 +232,78 @@ function mePhotoSource(view){
  };
  return {key,state,descriptor,src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
 }
-let mePhotoView=null,mePhotoBusy=false;
+let mePhotoView=null,mePhotoBusy=false,mePhotoPreviewSeq=0,mePhotoPreviewUrl=null;
 function mePhotoStatus(message,error=false){const el=document.getElementById('mePhotoStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
+// Original-source scientific preview. Never enlarge a low-res frame for HD export.
+function mePhotoPreviewInputs(){
+ return JSON.stringify(['mePhotoEdge','mePhotoBackground','mePhotoPrintDpi','mePhotoScale',
+  'mePhotoTime','mePhotoAxes','mePhotoArchive'].map(id=>{
+  const el=document.getElementById(id);return [id,el?.value??null,el?.checked===true]
+ }))
+}
+function mePhotoInvalidatePreview(){
+ mePhotoPreviewSeq++;
+ if(mePhotoPreviewUrl){URL.revokeObjectURL(mePhotoPreviewUrl);mePhotoPreviewUrl=null}
+ const image=document.getElementById('mePhotoPreviewImage');
+ if(image){image.onload=null;image.onerror=null;image.removeAttribute('src');image.hidden=true}
+ const caption=document.getElementById('mePhotoPreviewStatus');
+ if(caption)caption.textContent=''
+}
+async function mePreviewPhoto(){
+ if(meScientificTransactionBusy())return;
+ const dialog=document.getElementById('mePhotoDialog'),button=document.getElementById('mePhotoPreviewButton');
+ if(!dialog?.open||!button)return;
+ mePhotoInvalidatePreview();
+ const seq=mePhotoPreviewSeq,view=mePhotoView,inputs=mePhotoPreviewInputs(),
+  image=document.getElementById('mePhotoPreviewImage'),
+  caption=document.getElementById('mePhotoPreviewStatus');
+ if(!image||!caption)return;
+ mePhotoBusy=true;button.disabled=true;
+ const save=document.getElementById('mePhotoSave');if(save)save.disabled=true;
+ try{
+  const source=mePhotoSource(view),requested=Number(document.getElementById('mePhotoEdge').value),
+   target=mePhotoDimensions(requested,source.aspect,source.limits),
+   edge=Math.min(requested,960,source.limits.width,source.limits.height);
+  const options={scale:document.getElementById('mePhotoScale')?.checked===true,
+    time:document.getElementById('mePhotoTime')?.checked===true,
+    axes:document.getElementById('mePhotoAxes')?.checked===true};
+  caption.textContent=meUi('Rendering original-source preview…','Renderizando vista previa de la fuente original…');
+  const capture=await meCapturePhoto(view,edge,document.getElementById('mePhotoBackground').value,options);
+  if(seq!==mePhotoPreviewSeq||!dialog.open||view!==mePhotoView||
+    inputs!==mePhotoPreviewInputs())return;
+  capture.verify();
+  const url=URL.createObjectURL(capture.blob);
+  if(seq!==mePhotoPreviewSeq||!dialog.open){URL.revokeObjectURL(url);return}
+  mePhotoPreviewUrl=url;image.hidden=true;
+  const readyText=meUi('Preview ','Vista previa ')+capture.size.width+' × '+capture.size.height+
+    ' px · '+meUi('Final PNG rerenders at ','El PNG final se renderiza de nuevo a ')+
+    target.width+' × '+target.height+' px. '+meUi(
+    'This is a captured original frame, not a live view.',
+    'Es una captura del frame original, no una vista en vivo.');
+  image.onload=()=>{
+   if(seq!==mePhotoPreviewSeq||!dialog.open)return;
+   try{
+    if(inputs!==mePhotoPreviewInputs()||view!==mePhotoView)
+      throw Error(meUi('Preview settings changed; capture again','Cambió la configuración; vuelve a capturar'));
+    capture.verify();
+    if(image.naturalWidth!==capture.size.width||image.naturalHeight!==capture.size.height)
+      throw Error(meUi('Decoded preview pixels do not match the original PNG',
+        'Los píxeles decodificados no coinciden con el PNG original'));
+    image.hidden=false;caption.textContent=readyText;
+   }catch(e){mePhotoInvalidatePreview();caption.textContent=String(e?.message||e)}
+  };
+  image.onerror=()=>{
+   if(seq!==mePhotoPreviewSeq)return;
+   mePhotoInvalidatePreview();
+   caption.textContent=meUi('PNG preview could not be displayed; retry capture',
+     'No se pudo mostrar el PNG; reintenta la captura')
+  };
+  caption.textContent=meUi('Decoding verified PNG preview…',
+    'Decodificando PNG verificado de vista previa…');
+  image.src=url;
+ }catch(e){if(seq===mePhotoPreviewSeq)caption.textContent=String(e?.message||e)}
+ finally{mePhotoBusy=false;button.disabled=false;mePhotoRefresh()}
+}
 function mePhotoRefresh(){
  const out=document.getElementById('mePhotoResolution'),btn=document.getElementById('mePhotoSave');
  try{
@@ -252,7 +322,7 @@ function mePhotoRefresh(){
 }
 function meOpenPhoto(view){
  meInstallPhoto();const dialog=document.getElementById('mePhotoDialog');if(mePhotoBusy)return;
- mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
+ mePhotoInvalidatePreview();mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
 /* FOAMLENS_SCIENTIFIC_FIGURE_ARCHIVE_START */
@@ -496,12 +566,18 @@ function meInstallPhoto(){
  if(document.getElementById('mePhotoDialog'))return;
  const dialog=document.createElement('dialog');dialog.id='mePhotoDialog';
  dialog.style.cssText='width:min(460px,92vw);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px';
- dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size; keeps viewport proportions. Select the scientific annotations to burn into the PNG.','Render a los píxeles solicitados; conserva proporciones. Elige las anotaciones científicas que aparecerán en el PNG.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div>'+mePrintDensityMarkup('mePhotoPrintDpi')+'<fieldset style="margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoScale" checked>'+meUi('Color scale','Escala de color')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoTime" checked>'+meUi('Simulation time','Tiempo de simulación')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoAxes">'+meUi('Physical XYZ axes','Ejes físicos XYZ')+'</label></fieldset><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
+ dialog.innerHTML='<div class="meHead"><h3 id="mePhotoTitle"></h3><button class="btn tiny" id="mePhotoClose" type="button" aria-label="Close">×</button></div><p id="mePhotoSource" class="smallnote"></p><p class="smallnote">'+meUi('Render at the requested pixel size; keeps viewport proportions. Select the scientific annotations to burn into the PNG.','Render a los píxeles solicitados; conserva proporciones. Elige las anotaciones científicas que aparecerán en el PNG.')+'</p><div class="field"><label>'+meUi('Long edge (px)','Lado largo (px)')+'</label><input id="mePhotoEdge" type="number" min="2" step="1" value="3840"><div class="meActions"><button class="btn soft" type="button" data-me-edge="1920">1920</button><button class="btn soft" type="button" data-me-edge="3840">3840 · 4K</button><button class="btn soft" type="button" data-me-edge="7680">7680 · 8K</button></div></div><div class="field"><label>'+meUi('Background','Fondo')+'</label><select id="mePhotoBackground"><option value="white">'+meUi('White','Blanco')+'</option><option value="black">'+meUi('Black','Negro')+'</option><option value="transparent">'+meUi('Transparent','Transparente')+'</option></select></div>'+mePrintDensityMarkup('mePhotoPrintDpi')+'<fieldset style="margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoScale" checked>'+meUi('Color scale','Escala de color')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoTime" checked>'+meUi('Simulation time','Tiempo de simulación')+'</label><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoAxes">'+meUi('Physical XYZ axes','Ejes físicos XYZ')+'</label></fieldset><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mePhotoArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><p id="mePhotoResolution" aria-live="polite"></p><button type="button" class="btn soft" id="mePhotoPreviewButton">'+meUi('Preview original figure','Vista previa de la figura original')+'</button><figure style="margin:10px 0"><img id="mePhotoPreviewImage" hidden alt="'+meUi('Original scientific figure preview','Vista previa de figura científica original')+'" style="max-width:100%;max-height:38vh;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:repeating-conic-gradient(#d8dfe7 0 25%,#f7f9fb 0 50%) 0 0/22px 22px"><figcaption id="mePhotoPreviewStatus" class="smallnote" role="status" aria-live="polite"></figcaption></figure><button type="button" class="btn primary" id="mePhotoSave">'+meUi('Download HD PNG','Descargar PNG HD')+'</button><p id="mePhotoStatus" aria-live="polite" class="smallnote"></p>';
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
- document.getElementById('mePhotoEdge').oninput=mePhotoRefresh;document.getElementById('mePhotoPrintDpi').onchange=mePhotoRefresh;
- for(const id of ['mePhotoScale','mePhotoTime','mePhotoAxes'])document.getElementById(id).onchange=mePhotoRefresh;
- dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{document.getElementById('mePhotoEdge').value=b.dataset.meEdge;mePhotoRefresh()});
+ dialog.addEventListener('close',mePhotoInvalidatePreview);
+ const changed=()=>{mePhotoInvalidatePreview();mePhotoRefresh()};
+ document.getElementById('mePhotoEdge').oninput=changed;
+ for(const id of ['mePhotoPrintDpi','mePhotoBackground','mePhotoArchive','mePhotoScale','mePhotoTime','mePhotoAxes'])
+  document.getElementById(id).onchange=changed;
+ dialog.querySelectorAll('[data-me-edge]').forEach(b=>b.onclick=()=>{
+  document.getElementById('mePhotoEdge').value=b.dataset.meEdge;changed()
+ });
+ document.getElementById('mePhotoPreviewButton').onclick=()=>void mePreviewPhoto();
  document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto()
 }
 /* FOAMLENS_MULTIPANEL_CONTRACT_START */
