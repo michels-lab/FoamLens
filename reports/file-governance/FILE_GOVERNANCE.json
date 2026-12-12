@@ -24,12 +24,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "76833d31ac197bcb5fd8a179fe337897b70e34e65b8760e7dfd7af8957d1e7ce",
-  "evidence_fingerprint": "d9a731b2cfd3d678213cf5de2a91cea2fa3bc2931426b8ce7f4480d8686c68ad",
+  "finding_total": 2,
+  "inventory_fingerprint": "84185fe377ccfca9fd65ab29c570628a89d0eec1d28b8ecf25b1bd1ee7daaca9",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +623,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "203d6168d4a3f90c0a32a7057efc56a9e4d9dc4a"
+      "blob": "e035860403288f160603ca69d5a53d1ed4024ef2"
     },
     {
       "path": ".michelslab/project.yml",
@@ -666,7 +665,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "7126297e94e4ac0468f59d915a669e4c4cbc1936"
+      "blob": "b7ad247d53172d03323814c0e6f1af2fd920bc40"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +679,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "fe3eb798fd0a09ab0b0b0e210c5a407a6a8d05f6"
+      "blob": "b69351a2c4878f07f3ef38ff4d85071301e02554"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -2430,7 +2429,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b4d8e80be65e5a6b14816e51e174630ce6c75e0b"
+      "blob": "2cac9f0ca681a220c2482791e1c0052c9e64b208"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3270,7 +3269,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "41ca63bfdef493923f3fc0211bbb08afa6efb8b4"
+      "blob": "e861a69ef7d49906a389c985429af58295afbe84"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4345,15 +4344,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "43d30adc65c20366",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "7 implementation/config paths changed since this log's last commit; examples: desktop/installer/FoamLens.iss, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/index.html, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/scientific-frame-sequence.test.cjs, desktop/tests/version-consistency.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
