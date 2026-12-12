@@ -9124,28 +9124,31 @@ function exportSVG(){
       }
     }
 
+    // SVG clipping preserves segments that cross axis boundaries; every NaN
+    // or missing original sample is a true path break, never a joined line.
+    s+='<g clip-path="url(#'+clipId+')">';
     for(const ser of panelVis){
-      const Y=asg.get(ser.id)==='right'?YR:YL,pts=[];
-      for(let i=0;i<ser.t.length;i++){
-        const x=ser.t[i],rawY=ser.y[i];
-        if(x<xmin||x>xmax||!Number.isFinite(rawY))continue;
-        pts.push(`${X(x).toFixed(2)},${Y(yPlot(ser,rawY)).toFixed(2)}`)
-      }
-      if(pts.length){
-        const dash=ser.dash==='dash'?'10 6':ser.dash==='dot'?'2 5':ser.dash==='dashdot'?'10 5 2 5':'';
-        s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${ser.color}" stroke-width="${ser.width}" opacity="${ser.opacity}"${dash?` stroke-dasharray="${dash}"`:''}/>`
-      }
+      const Y=asg.get(ser.id)==='right'?YR:YL,
+        geom=flSvgGeometry(ser,X,Y,v=>yPlot(ser,v)),
+        style=flSvgStyle(ser);
+      const dash=ser.dash==='dash'?'10 6':ser.dash==='dot'?'2 5':ser.dash==='dashdot'?'10 5 2 5':'';
+      if(geom.path)s+='<path d="'+geom.path+'" fill="none" stroke="'+style.color+
+        '" stroke-width="'+style.width+'" opacity="'+style.opacity+
+        '"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>';
+      for(const point of geom.singles)s+='<circle cx="'+point[0]+'" cy="'+point[1]+
+        '" r="2.8" fill="'+style.color+'" opacity="'+style.opacity+'"/>';
     }
+    s+='</g>';
 
     // Physical/configurable reference lines
     const svgH=(y,label,axis='left')=>{const py=(axis==='right'?YR:YL)(y);if(py<y0+T||py>y0+T+ph)return'';return `<line x1="${L}" y1="${py}" x2="${L+pw}" y2="${py}" stroke="#9ba8b7" stroke-width="1.2" stroke-dasharray="4 4"/><text x="${L+pw-6}" y="${py-4}" text-anchor="end" font-family="Arial" font-size="10" fill="#6b7c90">${svgEscape(label)}</text>`};
     const svgV=(x,label)=>{const px=X(x);if(px<L||px>L+pw)return'';return `<line x1="${px}" y1="${y0+T}" x2="${px}" y2="${y0+T+ph}" stroke="#9ba8b7" stroke-width="1.2" stroke-dasharray="4 4"/><text x="${px+5}" y="${y0+T+13}" font-family="Arial" font-size="10" fill="#6b7c90">${svgEscape(label)}</text>`};
-    if($('phaseLines').checked){const tq=panelVis.find(q=>q.field.quantity==='temperature');if(tq){const ax=asg.get(tq.id)||'left';for(const [v,n] of [[Number($('tliq').value),tr('liquidus')],[Number($('tsol').value),tr('solidus')]])if(Number.isFinite(v))s+=svgH(v,`${n} ${trimZeros(v.toFixed(2))}`,ax)}}
+    if($('phaseLines').checked){const tq=panelVis.find(q=>q.field.quantity==='temperature');if(tq){const ax=asg.get(tq.id)||'left';for(const [v,n] of [[flSvgNumber($('tliq').value),tr('liquidus')],[flSvgNumber($('tsol').value),tr('solidus')]])if(v!==null)s+=svgH(v,`${n} ${trimZeros(v.toFixed(2))}`,ax)}}
     if($('refAlphaHalf')?.checked){const q=panelVis.find(q=>q.field.quantity==='liquid_fraction');if(q)s+=svgH(.5,'α_l = 0.5',asg.get(q.id)||'left')}
     if($('refUyZero')?.checked){const q=panelVis.find(q=>q.field.canonical==='U_y');if(q)s+=svgH(0,'Uy = 0',asg.get(q.id)||'left')}
     if($('refCenterX')?.checked&&currentDataView==='profile')s+=svgV(20,'x = 20 mm');
-    if($('refCustomX')?.checked){const v=Number($('refCustomXValue')?.value);if(Number.isFinite(v))s+=svgV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
-    if($('refCustomY')?.checked){const v=Number($('refCustomYValue')?.value);if(Number.isFinite(v))s+=svgH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
+    if($('refCustomX')?.checked){const v=flSvgNumber($('refCustomXValue')?.value);if(v!==null)s+=svgV(v,$('refCustomXName')?.value.trim()||`X = ${v}`)}
+    if($('refCustomY')?.checked){const v=flSvgNumber($('refCustomYValue')?.value);if(v!==null)s+=svgH(v,$('refCustomYName')?.value.trim()||`Y = ${v}`,$('refCustomYAxis')?.value==='right'?'right':'left')}
     if(Number.isFinite(diagnosticFocusTime)&&currentDataView!=='profile'&&!(currentDataView==='log'&&logEvolutionActive))s+=svgV(diagnosticFocusTime,`${diagEs()?'Evento':'Event'} t=${diagFmt(diagnosticFocusTime)} s`);
 
     // pinned points
@@ -9153,8 +9156,8 @@ function exportSVG(){
       const ser=currentViewSeries().find(q=>q.id===p.seriesId)||series.find(q=>q.id===p.seriesId);
       if(!ser||!panelVis.some(q=>q.id===ser.id)||p.index<0||p.index>=ser.t.length)continue;
       const Y=asg.get(ser.id)==='right'?YR:YL,px=X(ser.t[p.index]),py=Y(yPlot(ser,ser.y[p.index]));
-      if(px<L||px>L+pw||py<y0+T||py>y0+T+ph)continue;
-      s+=`<circle cx="${px}" cy="${py}" r="5" fill="${ser.color}" stroke="white" stroke-width="2"/>`
+      if(!Number.isFinite(px)||!Number.isFinite(py)||px<L||px>L+pw||py<y0+T||py>y0+T+ph)continue;
+      s+=`<circle cx="${px}" cy="${py}" r="5" fill="${flSvgStyle(ser).color}" stroke="white" stroke-width="2"/>`
     }
 
     s+=`<text x="${L+pw/2}" y="${y0+h-20}" text-anchor="middle" font-family="Arial" font-size="${tp.axis}" fill="#233446">${svgEscape(xAxisLabelText())}</text>`;
