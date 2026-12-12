@@ -10,8 +10,8 @@
   "verified_milestones": 8,
   "total_milestones": 15,
   "phase": "Granada 2026-12-11: PR #458 merged 342968047261a78e060fae37c3c0625fb41cb879 (Data Time Series source-slot independent original case/region/probe A/B, same field T/T, true chart/export global-context override, matching original scientific provenance/counts, physical two-axis blocking and accessible notices, responsive no-clone DOM, bounded 3,008 series refresh). Exact head ae66135de45da2357f9c9ee19c3920c155520099 22 CI PASS +1 publish SKIPPED, 0 failure, Windows Setup+Portable, original QuickCup metal/mold, native WebView2. Combined main CI separate. 8/15=53% unchanged; latest stable v1.8.27 and real B14/C14/DPI/HD release gates outstanding.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/463",
-  "source_head_sha": "acff59335c64413be0af63ccfbe219446673ade9",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/464",
+  "source_head_sha": "f4ae0a1b971a9ee7417c521832060386b50dc6ad",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -169,31 +169,31 @@
     "progress_after": 53,
     "verified_milestones": 8,
     "total_milestones": 15,
-    "scope": "One complete Windows original workspace-recovery P0 functional flow with five source fixes: preserve all pre-cleanup browser metadata generations; lost WebView2 native CAS acknowledgements; strict flush barrier; unknown native deletion evidence; original scientific OpenFOAM Field association and exact time restore.",
-    "verification": "PR #463 exact candidate 62ece8902efaf34a1441489ef28a32a3a45e6a69: 8 GitHub Actions checks SUCCESS, 1 publication SKIPPED, 0 failures; original browser recovery/session regression tests in Windows builder, native metadata self-test, QuickCup B13 metal/mold, Windows WebView2, real Setup/Portable smoke including local synthetic recovery and visual evidence. Merge acff59335c64413be0af63ccfbe219446673ade9. Combined postmerge main checks are separate. User B14/C14/DPI not validated.",
-    "pending": "Owner acceptance on genuine B14/C14 source cases and Windows OS DPI 125/150/175/200; thesis HD photo PR #449 still failed strict Foundation 13/14 snappy quality; CAD/WSL #405/#386 separately owned. Official stable remains v1.8.27 with no new release.",
+    "scope": "Five integrated original-source scientific data exports: typed-array readiness, strict native physical numeric values and foamLog ordinal source, 3D field source clocks and ranges, full quantitative CSV provenance (field/association/component/probe/spatial profile), exact omitted original source sample ranges and non-forgeable sample IDs.",
+    "verification": "PR #464 exact candidate 1796d3e6eaaff08531d1b269faa8c0dda76e81ab: 12 GitHub Actions SUCCESS, 1 intentional publishing SKIPPED, 0 FAILED, Windows+Ubuntu original numerical G38 and native Ribbon regressions, original QuickCup B13 metal/mold, true Windows WebView2, installed Setup and Portable smoke/uninstall and G5 screenshots. Squash main f4ae0a1b971a9ee7417c521832060386b50dc6ad; postmerge exact main QA separately pending at checkpoint.",
+    "pending": "Owner final original B14/C14 and Windows DPI/HD scientific figure acceptance not certified, open photographic #449 fails genuine strict Foundation 13/14 snappy; CAD/WSL #405/#386 independently owned. Official v1.8.27 unchanged; no release for this Granada.",
     "evidence": [
-      "https://github.com/michels-lab/FoamLens/pull/463",
-      "https://github.com/michels-lab/FoamLens/commit/acff59335c64413be0af63ccfbe219446673ade9",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48943142937",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48943142915",
-      "https://github.com/michels-lab/FoamLens/actions/runs/48943142916"
+      "https://github.com/michels-lab/FoamLens/pull/464",
+      "https://github.com/michels-lab/FoamLens/commit/f4ae0a1b971a9ee7417c521832060386b50dc6ad",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48944707747",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48944707764",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48944707749",
+      "https://github.com/michels-lab/FoamLens/actions/runs/48944707770"
     ],
-    "source_sha": "acff59335c64413be0af63ccfbe219446673ade9",
-    "source_pr": "https://github.com/michels-lab/FoamLens/pull/463",
+    "source_sha": "f4ae0a1b971a9ee7417c521832060386b50dc6ad",
+    "source_pr": "https://github.com/michels-lab/FoamLens/pull/464",
     "commits_this_granada": [
-      "832b0138c75fdbd5d3427fb58e00602dbc0c8642",
-      "54a631a36922300a29efe0a48c6483b025d46a6a",
-      "25d8da1307bfd1211726d4838b0ae328af248860",
-      "c6e3e84e8d25232ee49d5f9c465200f97b9548ce",
-      "ef432c7b06b48829027bdf3c0b1d3a527905504e",
-      "62ece8902efaf34a1441489ef28a32a3a45e6a69",
-      "acff59335c64413be0af63ccfbe219446673ade9"
+      "e2c4c5a45ee35da5c874139de9f29b6802cda441",
+      "c7f72c73c3e052dfcadb6d5e5898bed200b6bddd",
+      "d23c4a25cbc8b46d39790053a3b6dbf2d3471f2d",
+      "25c7239ebbd3cffa79246dbb7e2fca16a8e2e094",
+      "1796d3e6eaaff08531d1b269faa8c0dda76e81ab",
+      "f4ae0a1b971a9ee7417c521832060386b50dc6ad"
     ],
     "integrated_prs": [
-      463
+      464
     ],
-    "integration_commit": "acff59335c64413be0af63ccfbe219446673ade9",
+    "integration_commit": "f4ae0a1b971a9ee7417c521832060386b50dc6ad",
     "release_published": false,
     "blocked_pr": 449
   },
