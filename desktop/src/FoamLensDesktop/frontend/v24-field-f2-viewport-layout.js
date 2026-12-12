@@ -138,65 +138,133 @@ function pvEl(id){return document.getElementById(id)}
 let pvHeights={},pvFocus=null,pvFrame=0,pvObserver=null,pvObservedGrid=null,pvEscapeGrid=null,pvLast=null;
 let pvDeckMode='auto',pvDeckHeight='balanced',pvDeckRO=null,pvDeckPanel=null;
 const pvFloatKey='foamlens.field.floating.geometry.v1';
-let pvFloating={},pvFloatMinimized=new Set(),pvFloatZ=1;
+// Persisted placement belongs to the user's wide desktop. A CSS/DPI resize
+// changes only the rendered rectangle until the user explicitly moves/resizes.
+let pvFloating={},pvFloatRendered={},pvFloatMinimized=new Set(),pvFloatZ=1;
 function pvFloatLoad(){
   try{const p=JSON.parse(localStorage.getItem(pvFloatKey)||'{}');if(p.schema!==1)return;
     pvFloating=Object.fromEntries(Object.entries(p.rects||{}).filter(([id,r])=>pvViews[id]&&r&&['x','y','w','h','z'].every(k=>Number.isFinite(r[k]))).map(([id,r])=>[id,pvFloatRect(r,10000)]));
     pvFloatZ=Math.max(1,...Object.values(pvFloating).map(r=>r.z));
     pvFloatMinimized=new Set((Array.isArray(p.minimized)?p.minimized:[]).filter(id=>pvViews[id]));
   }catch{pvFloating={}}
+  pvFloatRendered={};
 }
 function pvFloatSave(){try{localStorage.setItem(pvFloatKey,JSON.stringify({schema:1,rects:pvFloating,minimized:[...pvFloatMinimized]}))}catch{}}
 function pvFloatActive(grid){return !!grid&&pvDeckMode==='floating'&&!pvFocus&&!document.fullscreenElement}
 function pvFloatWidth(grid){return Math.max(1,Math.floor(grid.clientWidth||grid.getBoundingClientRect().width||1))}
-function pvFloatSet(view,r){
+function pvFloatSet(view,r,commit=true){
   const grid=pvEl('fcViewGrid');if(!grid||!pvViews[view.id])return;
-  const rect=pvFloatRect(r,pvFloatWidth(grid));pvFloating[view.id]=rect;
+  const rect=pvFloatRect(r,pvFloatWidth(grid));
+  pvFloatRendered[view.id]=rect;
+  if(commit)pvFloating[view.id]={...rect};
   let changed=false;
   const apply=(node,key,value)=>{if(node.style.getPropertyValue(key)!==value){node.style.setProperty(key,value);changed=true}};
   for(const [key,value] of Object.entries(rect))apply(view,'--pvFloat'+key.toUpperCase(),key==='z'?String(value):value+'px');
   const live=[...grid.children].filter(v=>pvViews[v.id]&&!v.classList.contains('hidden'));
-  const bottom=Math.max(0,...live.map(v=>{const q=pvFloating[v.id];return q?q.y+(pvFloatMinimized.has(v.id)?48:q.h):0}));
+  const bottom=Math.max(0,...live.map(v=>{const q=pvFloatRendered[v.id];return q?q.y+(pvFloatMinimized.has(v.id)?48:q.h):0}));
   apply(grid,'--pvFloatExtent',Math.max(480,window.innerHeight-210,bottom+12)+'px');
   if(changed)pvRedraw()
 }
 function pvFloatFront(view){
   if(!pvFloatActive(view.parentElement)||!pvFloating[view.id])return;
-  if(pvFloatZ>=9900){const entries=Object.entries(pvFloating).sort((a,b)=>a[1].z-b[1].z);pvFloatZ=0;for(const [id,r] of entries){r.z=++pvFloatZ;pvEl(id)?.style.setProperty('--pvFloatZ',String(r.z))}}
-  pvFloatSet(view,{...pvFloating[view.id],z:++pvFloatZ});pvFloatSave()
+  if(pvFloatZ>=9900){
+    const entries=Object.entries(pvFloating).sort((a,b)=>a[1].z-b[1].z);pvFloatZ=0;
+    for(const [id,r] of entries){
+      r.z=++pvFloatZ;
+      if(pvFloatRendered[id])pvFloatRendered[id].z=r.z;
+      pvEl(id)?.style.setProperty('--pvFloatZ',String(r.z))
+    }
+  }
+  const source=pvFloating[view.id],current=pvFloatRendered[view.id]||source;
+  // Raising Z must not persist the narrow CSS-clamped X/W/H coordinates.
+  const z=++pvFloatZ;source.z=z;pvFloatSet(view,{...current,z},false);pvFloatSave()
 }
 function pvFloatApply(grid,views){
   const active=pvFloatActive(grid);if(grid.classList.contains('pvFloating')!==active)grid.classList.toggle('pvFloating',active);
   if(!active){grid.style.removeProperty('--pvFloatExtent');return}
   if(grid.getBoundingClientRect().width<2)return;
   const width=pvFloatWidth(grid);
-  views.forEach((v,i)=>{const rect=pvFloating[v.id]||{x:Math.min(i*32,width-320),y:i*30,w:Math.min(width,Math.max(420,Math.floor(width*.65))),h:560,z:i+1};
-    pvFloatZ=Math.max(pvFloatZ,rect.z);pvFloatSet(v,rect);
+  views.forEach((v,i)=>{
+    const fallback={x:Math.min(i*32,width-320),y:i*30,
+      w:Math.min(width,Math.max(420,Math.floor(width*.65))),h:560,z:i+1};
+    if(!pvFloating[v.id])pvFloating[v.id]=pvFloatRect(fallback,width);
+    const rect=pvFloating[v.id];
+    pvFloatZ=Math.max(pvFloatZ,rect.z);pvFloatSet(v,rect,false);
     if(v.classList.contains('pvFloatMinimized')!==pvFloatMinimized.has(v.id))v.classList.toggle('pvFloatMinimized',pvFloatMinimized.has(v.id));
     const mini=v.querySelector('.pvFloatMin'),label=pvFloatMinimized.has(v.id)?pvFocusLabel('Restore','Restaurar'):pvFocusLabel('Minimize','Minimizar');if(mini&&mini.textContent!==label)mini.textContent=label;
   })
+}
+// Explicit recovery for a monitor/DPI transition: arrange only the original
+// A–D viewport rectangles into a readable grid. The saved wide geometry is
+// deliberately changed ONLY when the user activates this command.
+function pvFloatTile(){
+  const grid=pvEl('fcViewGrid');
+  if(!pvFloatActive(grid))return false;
+  const views=Array.from(grid.children).filter(v=>pvViews[v.id]&&
+    !v.classList.contains('hidden'));
+  if(!views.length)return false;
+  const width=pvFloatWidth(grid),columns=pvDeckColumns('auto',views.length,width),
+    gap=12,margin=8,rows=Math.ceil(views.length/columns),
+    cellHeight=Math.max(340,Math.min(780,
+      Math.floor((Math.max(480,window.innerHeight)-220-gap*(rows+1))/rows)));
+  views.forEach((view,i)=>{
+    const col=i%columns,row=Math.floor(i/columns),
+      // Last row is allowed to use its REAL available width. With A–D/Δ,
+      // do not squeeze the fifth difference viewport into a quarter-width
+      // tile while three quarters of the row go unused.
+      rowCount=Math.min(columns,views.length-row*columns),
+      safeWidth=Math.max(1,Math.floor((width-2*margin-gap*(rowCount-1))/rowCount)),
+      cellWidth=Math.min(width,Math.max(Math.min(320,width),safeWidth)),
+      x=margin+col*(cellWidth+gap);
+    pvFloatSet(view,{x:Math.min(x,Math.max(0,width-cellWidth)),
+      y:margin+row*(cellHeight+gap),w:cellWidth,h:cellHeight,
+      z:pvFloating[view.id]?.z||i+1},true);
+  });
+  pvFloatSave();
+  return true
+}
+// A MOVE changes X/Y, never preferred W/H. A RESIZE changes the actual
+// dimensions. The old path silently shrank a wide saved pane just because
+// its MOVE header was dragged inside a narrow/200% DPI window.
+function pvFloatCommit(view,rendered,resize){
+  if(resize){pvFloatSet(view,rendered,true);return}
+  const preferred=pvFloating[view.id]||rendered;
+  pvFloatSet(view,rendered,false);
+  pvFloating[view.id]={...preferred,x:rendered.x,y:rendered.y,z:rendered.z}
 }
 function pvFloatBind(handle,view,resize=false){
   if(!handle)return;let gesture=null;
   handle.addEventListener('pointerdown',e=>{
     if(!pvFloatActive(view.parentElement)||e.button!==0||e.isPrimary===false||!pvFloating[view.id])return;
     e.preventDefault();e.stopImmediatePropagation();pvFloatFront(view);
-    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:{...pvFloating[view.id]}};handle.setPointerCapture?.(e.pointerId)
+    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,
+      start:{...(pvFloatRendered[view.id]||pvFloating[view.id])}};handle.setPointerCapture?.(e.pointerId)
   },true);
   handle.addEventListener('pointermove',e=>{
     if(!gesture||gesture.id!==e.pointerId)return;e.preventDefault();e.stopImmediatePropagation();
-    pvFloatSet(view,pvFloatMove(gesture.start,e.clientX-gesture.x,e.clientY-gesture.y,pvFloatWidth(view.parentElement),resize))
+    pvFloatSet(view,pvFloatMove(gesture.start,e.clientX-gesture.x,e.clientY-gesture.y,pvFloatWidth(view.parentElement),resize),false)
   },true);
   for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,e=>{
     if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;gesture=null;e.stopImmediatePropagation();
-    if(type==='pointerup')pvFloatSet(view,pvFloatMove(g.start,e.clientX-g.x,e.clientY-g.y,pvFloatWidth(view.parentElement),resize));
-    else pvFloatSet(view,g.start);
-    pvFloatSave()
+    if(type==='pointerup'){
+      // A genuine release commits the user's *displayed* placement.
+      pvFloatCommit(view,pvFloatMove(g.start,e.clientX-g.x,e.clientY-g.y,
+        pvFloatWidth(view.parentElement),resize),resize);
+      pvFloatSave()
+    }else{
+      // Cancelled/lost gestures discard temporary movement. Never destroy
+      // a saved wide-screen position when the pointer capture is lost.
+      pvFloatSet(view,g.start,false)
+    }
   },true);
   handle.addEventListener('keydown',e=>{
     if(!pvFloatActive(view.parentElement)||!pvFloating[view.id]||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
     e.preventDefault();e.stopImmediatePropagation();
-    const d=e.shiftKey?40:10;pvFloatSet(view,pvFloatMove(pvFloating[view.id],e.key==='ArrowLeft'?-d:e.key==='ArrowRight'?d:0,e.key==='ArrowUp'?-d:e.key==='ArrowDown'?d:0,pvFloatWidth(view.parentElement),resize));pvFloatSave()
+    const d=e.shiftKey?40:10;
+    const displayed=pvFloatRendered[view.id]||pvFloating[view.id];
+    pvFloatCommit(view,pvFloatMove(displayed,e.key==='ArrowLeft'?-d:e.key==='ArrowRight'?d:0,
+      e.key==='ArrowUp'?-d:e.key==='ArrowDown'?d:0,pvFloatWidth(view.parentElement),resize),resize);
+    pvFloatSave()
   },true)
 }
 async function pvToggleFullscreen(view){
@@ -518,6 +586,7 @@ function pvApplyDeck(){
     if(count.textContent!==msg)count.textContent=msg;
   }
   const mode=pvEl('pvDeckMode'),heightSelect=pvEl('pvDeckHeight');
+  const tile=pvEl('pvFloatTile');if(tile)tile.hidden=!pvFloatActive(grid);
   if(mode&&mode.value!==pvDeckMode)mode.value=pvDeckMode;
   if(heightSelect&&heightSelect.value!==pvDeckHeight)heightSelect.value=pvDeckHeight;
   pvFloatApply(grid,views);
@@ -537,7 +606,7 @@ function pvAlignToolbars(grid,views,cols){
 }
 function pvDeckLabels(){
   const bar=pvEl('pvDeckBar');if(!bar)return;
-  const pairs={pvDeckLabel:['Comparison layout','Disposición de comparación'],pvDeckModeLabel:['Arrangement','Distribución'],pvDeckHeightLabel:['Scene height','Altura de escena'],pvDeckReset:['Reset layout','Restablecer disposición'],pvDeckOrderReset:['Reset view order','Restablecer orden'],pvDeckDragHint:pvDeckMode==='floating'?['Drag view headers freely; resize from any edge or corner','Arrastra libremente las cabeceras; redimensiona desde cualquier borde o esquina']:['Drag view headers to reorder','Arrastra las cabeceras para reordenar']};
+  const pairs={pvDeckLabel:['Comparison layout','Disposición de comparación'],pvDeckModeLabel:['Arrangement','Distribución'],pvDeckHeightLabel:['Scene height','Altura de escena'],pvDeckReset:['Reset layout','Restablecer disposición'],pvDeckOrderReset:['Reset view order','Restablecer orden'],pvFloatTile:['Fit floating views','Acomodar ventanas flotantes'],pvDeckDragHint:pvDeckMode==='floating'?['Drag view headers freely; resize from any edge or corner','Arrastra libremente las cabeceras; redimensiona desde cualquier borde o esquina']:['Drag view headers to reorder','Arrastra las cabeceras para reordenar']};
   for(const [id,[en,es]] of Object.entries(pairs)){const e=pvEl(id);if(e&&e.textContent!==pvFocusLabel(en,es))e.textContent=pvFocusLabel(en,es)}
   const modes=pvEl('pvDeckMode'),heights=pvEl('pvDeckHeight');
   const modeLabels=[['auto','Automatic','Automática'],['two','Two columns','Dos columnas'],['row','Widest safe row','Fila más amplia posible'],['floating','Floating windows','Ventanas flotantes']];
@@ -552,16 +621,17 @@ function pvMountDeck(grid){
   const bar=document.createElement('section');bar.id='pvDeckBar';bar.className='pvDeckBar';
   bar.innerHTML='<strong id="pvDeckLabel"></strong><label class="pvDeckChoice"><span id="pvDeckModeLabel"></span><select id="pvDeckMode"><option value="auto"></option><option value="two"></option><option value="row"></option><option value="floating"></option></select></label>'+
     '<label class="pvDeckChoice"><span id="pvDeckHeightLabel"></span><select id="pvDeckHeight"><option value="individual"></option><option value="compact"></option><option value="balanced"></option><option value="large"></option></select></label>'+
-    '<button id="pvDeckReset" class="btn soft" type="button"></button><button id="pvDeckOrderReset" class="btn soft" type="button"></button><span id="pvDeckDragHint" class="smallnote"></span><span id="pvDeckStatus" class="smallnote" aria-live="polite"></span>';
+    '<button id="pvDeckReset" class="btn soft" type="button"></button><button id="pvDeckOrderReset" class="btn soft" type="button"></button><button id="pvFloatTile" class="btn soft" type="button" hidden></button><span id="pvDeckDragHint" class="smallnote"></span><span id="pvDeckStatus" class="smallnote" aria-live="polite"></span>';
   grid.parentElement.insertBefore(bar,grid);
   pvEl('pvDeckMode').onchange=e=>{pvDeckMode=pvDeckModes.includes(e.target.value)?e.target.value:'auto';pvSaveDeck();pvDeckLabels();pvApplyDeck()};
   pvEl('pvDeckHeight').onchange=e=>{pvDeckHeight=e.target.value;pvSaveDeck();pvApplyDeck()};
   pvEl('pvDeckReset').onclick=()=>{
-    pvDeckMode='auto';pvDeckHeight='balanced';pvHeights={};pvFloating={};pvFloatMinimized.clear();pvFloatSave();pvSave();pvSaveDeck();pvResetFocus();pvDeckLabels();
+    pvDeckMode='auto';pvDeckHeight='balanced';pvHeights={};pvFloating={};pvFloatRendered={};pvFloatMinimized.clear();pvFloatSave();pvSave();pvSaveDeck();pvResetFocus();pvDeckLabels();
     for(const id of Object.keys(pvViews)){const v=pvEl(id);if(v){v.style.removeProperty('--pvHeight');v.style.removeProperty('--pvDeckHeight')}}
     pvApplyDeck()
   };
   pvEl('pvDeckOrderReset').onclick=()=>{if(typeof fcRestoreViewportOrder==='function')fcRestoreViewportOrder(grid,true)};
+  pvEl('pvFloatTile').onclick=pvFloatTile;
   pvDeckLabels();pvApplyDeck()
 }
 
@@ -579,6 +649,7 @@ function pvStyles(){
     '#fcViewGrid.pvFloating>.pvViewport .fcViewportScene{flex:1 1 auto!important;height:auto!important;min-height:100px!important}',
     '#fcViewGrid.pvFloating>.pvViewport .fcViewportCaption{flex:0 1 auto;max-height:26%;overflow:auto}',
     '#fcViewGrid .pvFloatResize,#fcViewGrid .pvFloatMin,#fcViewGrid .pvFloatRestore,.pvFullExit{display:none}',
+    '.pvDeckBar #pvFloatTile[hidden]{display:none!important}',
     '#fcViewGrid.pvFloating .pvFloatMin{display:inline-flex}',
     '#fcViewGrid.pvFloating .pvFloatResize{display:block;position:absolute;z-index:15;touch-action:none;padding:0;border:0;background:transparent;border-radius:0}',
     '#fcViewGrid.pvFloating .pvFloatResize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--panel2)}',
