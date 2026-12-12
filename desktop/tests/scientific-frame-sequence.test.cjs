@@ -975,6 +975,11 @@ test('shareable PNG ZIP records actual sorted independent region view settings w
   ['air','metal','mold']);
  assert.equal(manifest.views[0].regionChoices[2].field,'phaseChangeSource:alpha1');
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const uncolored=structuredClone(manifest);
+ uncolored.frames[0].views[0].paintedLegends=
+  uncolored.frames[0].views[0].paintedLegends.filter(x=>x.region!=='mold');
+ assert.doesNotThrow(()=>api.sqValidateManifest(uncolored),
+  'A physically measured original region can be deliberately uncolored without a scale');
  const built=api.sqArchiveManifest({requestedStart:0,requestedEnd:20,step:1,total:2},
   1920,1080,{scale:true,time:true,axes:true},
   [{key:'primary',caseName:'B13',fieldName:'T',component:'value',
