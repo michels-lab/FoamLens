@@ -535,7 +535,7 @@ test('large physical-time selection exports independently audited, SHA-linked or
  for(let i=0;i<r.downloads.length;i++){
   const download=r.downloads[i];
   assert(!names.has(download.name),'No batch may overwrite a previously delivered part');
-  assert.match(download.name, /^B13_T_0-220s_2x2_session_[0-9a-f]{20}_part_\\d{5}_of_12_frames\\.zip$/i,
+  assert.match(download.name, /^B13_T_0-220s_2x2_session_[0-9a-f]{20}_part_\d{5}_of_12_frames\.zip$/i,
    'Filename must carry real physical bounds, resolution and immutable original session hash');
   names.add(download.name);
   assert(download.data.byteLength<=20000,'Every part fits its independent bounded memory budget');
