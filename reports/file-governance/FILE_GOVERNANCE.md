@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findings: 3.
+Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findings: 2.
 
 ## File roles
 
@@ -29,7 +29,6 @@ Tracked: 620; classified: 616; readable documents: 172; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs, desktop/tests/reproducible-export.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 200c9c346ba5755c)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
