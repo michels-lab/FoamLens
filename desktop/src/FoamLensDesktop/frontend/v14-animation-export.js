@@ -401,6 +401,35 @@ async function vaEncodedSampleEvidence(blob,ext,sourceCount,guard=()=>{}){
 }
 // Scientific sample dwell starts AFTER painting, not before disk/mesh loading.
 // Real-time capture may still encode duplicates; receipt never claims 1:1 mapping.
+// Request one original, fully painted 3D source frame only after its CFD state
+// has been loaded. A timed captureStream silently samples the old image while
+// expensive OpenFOAM frames are loading; that makes duplicate/stale frames.
+// requestFrame() is a browser capability, not proof of encoded 1:1 mapping.
+function vaCreateFrameCapture(canvas,fps){
+ if(!canvas||typeof canvas.captureStream!=='function')throw Error('Scientific canvas capture unavailable');
+ let candidate=null,video=null;
+ try{
+  candidate=canvas.captureStream(0);
+  const videoTracks=typeof candidate?.getVideoTracks==='function'?candidate.getVideoTracks()
+    :(candidate?.getTracks?.()||[]).filter(track=>track?.kind==='video');
+  if(videoTracks.length===1&&typeof videoTracks[0]?.requestFrame==='function'&&
+     videoTracks[0].readyState!=='ended')video=videoTracks[0];
+ }catch(error){/* An unsupported zero-rate stream is allowed to use timed mode. */}
+ if(video){
+  let requested=0;
+  return {stream:candidate,mode:'source-frame-request',requestFrame(){
+    if(video.readyState==='ended')throw Error('Scientific capture track ended during original frame export');
+    video.requestFrame();requested++;return true
+   },requestedFrames:()=>requested}
+ }
+ // A failed capability probe MUST NOT leave a second GPU capture stream alive.
+ for(const track of candidate?.getTracks?.()||[]){
+  try{if(track?.readyState!=='ended')track.stop()}catch(error){/* cleanup best effort */}
+ }
+ const stream=canvas.captureStream(fps);
+ if(!stream||typeof stream.getTracks!=='function')throw Error('Video capture stream unavailable');
+ return {stream,mode:'timed-canvas-fallback',requestFrame:()=>false,requestedFrames:()=>0}
+}
 function vaFrameHoldMs(fps){
   if(!Number.isFinite(fps)||fps<1||fps>60)throw Error('Invalid requested video FPS.');
   return Math.ceil(1000/fps)+1
@@ -538,13 +567,13 @@ async function vaExport(options={}){
   const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null;vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.lastExportProvenance=null;if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
     if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaRequireAnnotations(annotations);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');await vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);
-    const stream=composite.captureStream(fps),chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
+    const capture=vaCreateFrameCapture(composite,fps),stream=capture.stream,chunks=[];recording={stream,recorder:null};const recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))}:{videoBitsPerSecond:Math.max(4000000,Math.round(width*height*fps*.08))});recording.recorder=recorder;
     recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'))});stopped.catch(()=>{});recorder.start(500);vaState.phase='recording';await vaDelay(100);
-    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes})),paintedAtElapsedMs:paintedAt-captureStarted});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
+    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);const sourceFrameRequested=capture.requestFrame();vaCheckSession(plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes})),paintedAtElapsedMs:paintedAt-captureStarted,sourceFrameRequested});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=performance.now()-paintedAt;vaCheckSession(plan)}
     await vaDelay(Math.max(80,1000/fps));vaRequireAnnotations(annotations);vaCheckSession(plan);vaState.phase='finalizing';await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
     vaRequireAnnotations(annotations);const {type,ext}=vaRecordingResult(recorder,chunks,format),blob=new Blob(chunks,{type}),media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';const decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);const encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan);
     const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
-    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:'real-time-canvas',requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:capture.mode,requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:capture.requestedFrames(),sourceSampleMappingVerified:false,minimumRequestedDwellMs:holdMs,...encoded},frames:physicalFrames};
     vaRequireAnnotations(annotations);vaCheckSession(plan);if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}

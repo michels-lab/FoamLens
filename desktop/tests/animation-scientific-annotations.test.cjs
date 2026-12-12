@@ -166,3 +166,59 @@ test('source options and native PNG/image checks remain separate',()=>{
  assert(video.includes('requestedFps:fps,annotations,sourceFrameCount'));
  assert(video.includes("if(options?.download!==false)"));
 });
+
+
+// RED against prior production: no source-gated frame request existed; the
+// MediaRecorder auto-sampled a stale composite during slow OpenFOAM loads.
+const frameCaptureStart=video.indexOf('function vaCreateFrameCapture(');
+const frameCaptureEnd=video.indexOf('function vaFrameHoldMs(',frameCaptureStart);
+assert(frameCaptureStart>0&&frameCaptureEnd>frameCaptureStart,'Original video frame-capture owner missing');
+const createFrameCapture=new Function(video.slice(frameCaptureStart,frameCaptureEnd)+';return vaCreateFrameCapture')();
+
+test('native manual capture requests exactly the painted source frames, not timer duplicates',()=>{
+ const rates=[],requests=[],stops=[],track={kind:'video',readyState:'live',
+   requestFrame(){requests.push('painted')},stop(){stops.push('manual')}};
+ const canvas={captureStream(rate){
+  rates.push(rate);return{getVideoTracks:()=>[track],getTracks:()=>[track]}
+ }};
+ const capture=createFrameCapture(canvas,30);
+ assert.equal(capture.mode,'source-frame-request');
+ assert.deepEqual(rates,[0],'Zero-rate stream must prevent timer captures during slow CFD loads');
+ assert.equal(capture.requestedFrames(),0);
+ assert.equal(capture.requestFrame(),true);assert.equal(capture.requestFrame(),true);
+ assert.equal(capture.requestedFrames(),2);assert.equal(requests.length,2);
+ assert.deepEqual(stops,[]);
+ track.readyState='ended';
+ assert.throws(()=>capture.requestFrame(),/track ended/);
+ assert.equal(capture.requestedFrames(),2,'Failed request must never be counted');
+});
+test('unsupported source-frame request fails over once and closes its probe track',()=>{
+ const rates=[],stopped=[],stale={kind:'video',readyState:'live',stop(){stopped.push('zero-rate')}};
+ const running={kind:'video',readyState:'live',stop(){stopped.push('timed')}};
+ const canvas={captureStream(rate){
+  rates.push(rate);const track=rate===0?stale:running;
+  return{getVideoTracks:()=>[track],getTracks:()=>[track]}
+ }};
+ const capture=createFrameCapture(canvas,24);
+ assert.equal(capture.mode,'timed-canvas-fallback');
+ assert.deepEqual(rates,[0,24]);assert.deepEqual(stopped,['zero-rate']);
+ assert.equal(capture.requestFrame(),false);
+ assert.equal(capture.requestedFrames(),0);
+});
+test('zero-rate unsupported exception falls back to timed capture without fake manual receipts',()=>{
+ const rates=[],track={kind:'video',readyState:'live',stop(){}};
+ const capture=createFrameCapture({captureStream(rate){
+  rates.push(rate);if(rate===0)throw Error('not supported');
+  return{getTracks:()=>[track],getVideoTracks:()=>[track]}
+ }},60);
+ assert.deepEqual(rates,[0,60]);
+ assert.equal(capture.mode,'timed-canvas-fallback');
+ assert.equal(capture.requestedFrames(),0);
+});
+test('invalid video stream fails closed without starting a recorder',()=>{
+ assert.throws(()=>createFrameCapture({},30),/canvas capture unavailable/);
+ assert.throws(()=>createFrameCapture({captureStream(){return null}},30),/Video capture stream unavailable/);
+ assert.match(video,/const sourceFrameRequested=capture\.requestFrame\(\);vaCheckSession\(plan\);const paintedAt/);
+ assert.match(video,/sourceFrameRequested\}\);frame\+\+/);
+ assert.match(video,/sourceSampleMappingVerified:false/);
+});
