@@ -20,12 +20,35 @@
       Object.keys(r).every(axis=>f2Axes.has(axis)&&finite(r[axis]))&&
       [...f2Axes].every(axis=>finite(r[axis])));
   };
+  // Match native WorkspaceShape and the real workspaceRestorePlan. A backup
+  // with repeated or dangling identities cannot be restored deterministically.
+  const workspaceReferences=v=>{
+    const identities=new Set(),seriesKeys=new Set(),nameCounts=new Map(),nameFallbacks=new Set();
+    for(const c of v.cases){
+      const root=typeof c.rootPath==='string'?c.rootPath:'',name=c.name;
+      if(!root.trim()&&!name.trim())return false;
+      const identity=root.trim()?'root:'+root:'name:'+name;
+      if(identities.has(identity))return false;
+      identities.add(identity);
+      if(name.trim())nameCounts.set(name,(nameCounts.get(name)||0)+1);
+      if(!root.trim())nameFallbacks.add(name);
+    }
+    if([...nameFallbacks].some(name=>nameCounts.get(name)!==1))return false;
+    for(const entry of v.seriesState){
+      if(!entry.key.trim()||seriesKeys.has(entry.key))return false;
+      seriesKeys.add(entry.key);
+    }
+    // Empty source lists are valid for a settings-only workspace.
+    const active=v.ui.activeContextCaseRoot;
+    return active===undefined||active===null||
+      typeof active==='string'&&(!active.trim()||identities.has('root:'+active));
+  };
   const workspaceShape=v=>object(v.ui)&&object(v.findings)&&object(v.phaseMomentum)&&
     Array.isArray(v.cases)&&v.cases.every(x=>object(x)&&typeof x.name==='string'&&(x.rootPath==null||typeof x.rootPath==='string'))&&
     Array.isArray(v.seriesState)&&v.seriesState.every(x=>object(x)&&typeof x.key==='string')&&
     textItems(v.findings.pinned)&&textItems(v.findings.dismissed)&&
     (!Object.hasOwn(v.phaseMomentum,'mappings')||Array.isArray(v.phaseMomentum.mappings)&&v.phaseMomentum.mappings.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='string'&&object(x[1])))&&
-    (!Object.hasOwn(v.phaseMomentum,'userObservations')||Array.isArray(v.phaseMomentum.userObservations)&&v.phaseMomentum.userObservations.every(object));
+    (!Object.hasOwn(v.phaseMomentum,'userObservations')||Array.isArray(v.phaseMomentum.userObservations)&&v.phaseMomentum.userObservations.every(object))&&workspaceReferences(v);
   const valid=(key,value)=>{
     if(value===null)return true;if(typeof value!=='string'||value.length>4*1024*1024)return false;
     if(['foamlens.granada.g23.analysis-focus.v1','foamlens.analysis.category.v1'].includes(key))return value.length>0&&value.length<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(value);
@@ -107,6 +130,7 @@
     }
   };
   win.FoamLensDurableMetadata={
+    validValue:(key,value)=>states.has(key)&&valid(key,value),
     status:()=>({failed:failed||rollbackFailed,rollbackFailed,waiting:importing||requests.size>0||[...states.values()].some(s=>s.next!==undefined&&!s.blocked),recovered:keys.filter(k=>seed[k].status==='recovered').length,blocked:keys.filter(k=>states.get(k).blocked).length,conflicts:keys.filter(k=>states.get(k).browserConflict!==undefined).length}),
     flush:async()=>{for(let i=0;i<100;i++){if(!requests.size)return !failed;await new Promise(r=>win.setTimeout(r,25))}return false},
     // Each backup generation is independently selectable. Never infer a

@@ -39,6 +39,80 @@ assert(session.includes('if(flSessionPending)return false'));
 new Function(session);
 console.log('Workspace metadata recovery PASS: seed, migration, clear isolation, tombstones, CAS queue, corrupt recovery, blocked writes.');
 
+// The native owner and document-created bootstrap must reject logically
+// unrecoverable snapshots BEFORE writing them over previously verified data.
+const recoveryIdentityKey='foamlens.workspace.recovery.v1';
+const recoveryIdentityFixture={
+ format:'FoamLens Workspace',schemaVersion:2,
+ ui:{activeContextCaseRoot:'case/A'},
+ cases:[{name:'same',rootPath:'case/A'},{name:'same',rootPath:'case/B'}],
+ seriesState:[{key:'T|A'},{key:'T|B'}],
+ findings:{pinned:[],dismissed:[]},phaseMomentum:{}
+};
+const recoveryIdentityJson=v=>JSON.stringify(v);
+const recoveryIdentityOriginal=setup({[recoveryIdentityKey]:{status:'current',token:'w1',value:recoveryIdentityJson(recoveryIdentityFixture)}});
+assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,recoveryIdentityJson(recoveryIdentityFixture)),
+  'Distinct original roots with equal display names must remain recoverable');
+const recoveryInvalidWorkspaces=[
+ {...recoveryIdentityFixture,cases:[recoveryIdentityFixture.cases[0],recoveryIdentityFixture.cases[0]]},
+ {...recoveryIdentityFixture,seriesState:[recoveryIdentityFixture.seriesState[0],recoveryIdentityFixture.seriesState[0]]},
+ {...recoveryIdentityFixture,cases:[recoveryIdentityFixture.cases[0],{name:'same',rootPath:''}]},
+ {...recoveryIdentityFixture,ui:{activeContextCaseRoot:'case/missing'}},
+ {...recoveryIdentityFixture,cases:[{name:' ',rootPath:''}]},
+ {...recoveryIdentityFixture,seriesState:[{key:'  '}]}
+];
+for(const bad of recoveryInvalidWorkspaces){
+ const serialized=recoveryIdentityJson(bad);
+ assert.equal(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,serialized),false,
+   'Accepted an ambiguous/blank/orphan workspace reference');
+ assert.throws(()=>recoveryIdentityOriginal.win.localStorage.setItem(recoveryIdentityKey,serialized),/Invalid FoamLens durable metadata/);
+ assert.equal(recoveryIdentityOriginal.win.localStorage.getItem(recoveryIdentityKey),recoveryIdentityJson(recoveryIdentityFixture),
+   'Invalid workspace replaced a verified original copy');
+ const legacy=setup({[recoveryIdentityKey]:{status:'missing',token:null,value:null}},{[recoveryIdentityKey]:serialized});
+ assert.equal(legacy.outgoing.length,0,'Invalid legacy workspace was migrated into native storage');
+ assert(legacy.win.FoamLensDurableMetadata.status().failed);
+}
+const recoverySettingsOnly={...recoveryIdentityFixture,ui:{},cases:[],seriesState:[]};
+assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,recoveryIdentityJson(recoverySettingsOnly)),
+  'Legitimate settings-only workspaces must remain importable');
+const recoverySeriesOnly={...recoveryIdentityFixture,ui:{},cases:[]};
+assert(recoveryIdentityOriginal.win.FoamLensDurableMetadata.validValue(recoveryIdentityKey,recoveryIdentityJson(recoverySeriesOnly)),
+  'A real source-series-only workspace must remain recoverable');
+const recoveryCorruptSeed=setup({[recoveryIdentityKey]:{status:'current',token:'w2',value:recoveryIdentityJson(recoveryInvalidWorkspaces[0])}});
+assert(recoveryCorruptSeed.win.FoamLensDurableMetadata.status().failed,
+  'Unexpected corrupt native workspace seed passed client validation');
+const recoveryIdentitySource=fs.readFileSync(path.join(base,'frontend/v34-workspace-recovery.js'),'utf8');
+// Explicit .foamlens.json import must use the native contract BEFORE
+// overwriting theme/findings/case state or the previous saved generation.
+const wrapperStart=recoveryIdentitySource.indexOf('  const priorApply=applyWorkspacePayload;');
+const wrapperEnd=recoveryIdentitySource.indexOf('  const priorReview=refreshWorkspaceReview;',wrapperStart);
+assert(wrapperStart>=0&&wrapperEnd>wrapperStart);
+const recoveryRunExplicitImport=new Function('durable','key','payload',
+  "let applying=false,saved={original:true},lastContent='prior',calls=0,clears=0,schedules=0;\n"+
+  "const diagEs=()=>false,window={FoamLensSessionState:{clear(){clears++}}};\n"+
+  "const schedule=()=>schedules++;\n"+
+  "let applyWorkspacePayload=function(){calls++;return 'applied'};\n"+
+  recoveryIdentitySource.slice(wrapperStart,wrapperEnd)+
+  "\nlet threw=false;try{applyWorkspacePayload(payload)}catch{threw=true}\n"+
+  "return {threw,calls,clears,schedules,saved,lastContent};");
+for(const bad of recoveryInvalidWorkspaces){
+ const state=recoveryRunExplicitImport(recoveryIdentityOriginal.win.FoamLensDurableMetadata,recoveryIdentityKey,bad);
+ assert.equal(state.threw,true,'Invalid manual workspace was accepted');
+ assert.equal(state.calls,0,'Invalid import mutated the active scientific workspace');
+ assert.equal(state.clears,0,'Invalid import discarded existing session');
+ assert.deepEqual(state.saved,{original:true},'Invalid import discarded protected backup');
+}
+const recoveryGoodManual=recoveryRunExplicitImport(recoveryIdentityOriginal.win.FoamLensDurableMetadata,recoveryIdentityKey,recoveryIdentityFixture);
+assert.deepEqual([recoveryGoodManual.threw,recoveryGoodManual.calls,recoveryGoodManual.clears,recoveryGoodManual.schedules],[false,1,1,1],
+ 'Valid manual workspace should retain its original import flow');
+assert(recoveryIdentitySource.includes('durable.validValue(key,raw)'),
+  'Recovery UI bypassed the authoritative durable workspace contract');
+const recoveryNativeShape=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+assert(recoveryNativeShape.includes('UniqueWorkspaceReferences(root)'),
+  'Native persistence must reject unresolvable identities independently');
+console.log('Workspace identity contract PASS: unique source roots, unique series, active source, empty/blank rejection, original generation preservation.');
+
+
 // Source-native Field F2 recovery. These are real values saved by the
 // independent A-D viewport/deck/floating layout module, not test-only keys.
 const fieldLayouts=[
