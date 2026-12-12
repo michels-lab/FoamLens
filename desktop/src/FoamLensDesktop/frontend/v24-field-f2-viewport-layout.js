@@ -194,6 +194,30 @@ function pvFloatApply(grid,views){
     const mini=v.querySelector('.pvFloatMin'),label=pvFloatMinimized.has(v.id)?pvFocusLabel('Restore','Restaurar'):pvFocusLabel('Minimize','Minimizar');if(mini&&mini.textContent!==label)mini.textContent=label;
   })
 }
+// Explicit recovery for a monitor/DPI transition: arrange only the original
+// A–D viewport rectangles into a readable grid. The saved wide geometry is
+// deliberately changed ONLY when the user activates this command.
+function pvFloatTile(){
+  const grid=pvEl('fcViewGrid');
+  if(!pvFloatActive(grid))return false;
+  const views=Array.from(grid.children).filter(v=>pvViews[v.id]&&
+    !v.classList.contains('hidden'));
+  if(!views.length)return false;
+  const width=pvFloatWidth(grid),columns=pvDeckColumns('auto',views.length,width),
+    gap=12,margin=8,rows=Math.ceil(views.length/columns),
+    safeWidth=Math.max(1,Math.floor((width-2*margin-gap*(columns-1))/columns)),
+    cellWidth=Math.min(width,Math.max(Math.min(320,width),safeWidth)),
+    cellHeight=Math.max(340,Math.min(780,
+      Math.floor((Math.max(480,window.innerHeight)-220-gap*(rows+1))/rows)));
+  views.forEach((view,i)=>{
+    const col=i%columns,row=Math.floor(i/columns),x=margin+col*(cellWidth+gap);
+    pvFloatSet(view,{x:Math.min(x,Math.max(0,width-cellWidth)),
+      y:margin+row*(cellHeight+gap),w:cellWidth,h:cellHeight,
+      z:pvFloating[view.id]?.z||i+1},true);
+  });
+  pvFloatSave();
+  return true
+}
 function pvFloatBind(handle,view,resize=false){
   if(!handle)return;let gesture=null;
   handle.addEventListener('pointerdown',e=>{
@@ -547,6 +571,7 @@ function pvApplyDeck(){
     if(count.textContent!==msg)count.textContent=msg;
   }
   const mode=pvEl('pvDeckMode'),heightSelect=pvEl('pvDeckHeight');
+  const tile=pvEl('pvFloatTile');if(tile)tile.hidden=!pvFloatActive(grid);
   if(mode&&mode.value!==pvDeckMode)mode.value=pvDeckMode;
   if(heightSelect&&heightSelect.value!==pvDeckHeight)heightSelect.value=pvDeckHeight;
   pvFloatApply(grid,views);
@@ -566,7 +591,7 @@ function pvAlignToolbars(grid,views,cols){
 }
 function pvDeckLabels(){
   const bar=pvEl('pvDeckBar');if(!bar)return;
-  const pairs={pvDeckLabel:['Comparison layout','Disposición de comparación'],pvDeckModeLabel:['Arrangement','Distribución'],pvDeckHeightLabel:['Scene height','Altura de escena'],pvDeckReset:['Reset layout','Restablecer disposición'],pvDeckOrderReset:['Reset view order','Restablecer orden'],pvDeckDragHint:pvDeckMode==='floating'?['Drag view headers freely; resize from any edge or corner','Arrastra libremente las cabeceras; redimensiona desde cualquier borde o esquina']:['Drag view headers to reorder','Arrastra las cabeceras para reordenar']};
+  const pairs={pvDeckLabel:['Comparison layout','Disposición de comparación'],pvDeckModeLabel:['Arrangement','Distribución'],pvDeckHeightLabel:['Scene height','Altura de escena'],pvDeckReset:['Reset layout','Restablecer disposición'],pvDeckOrderReset:['Reset view order','Restablecer orden'],pvFloatTile:['Fit floating views','Acomodar ventanas flotantes'],pvDeckDragHint:pvDeckMode==='floating'?['Drag view headers freely; resize from any edge or corner','Arrastra libremente las cabeceras; redimensiona desde cualquier borde o esquina']:['Drag view headers to reorder','Arrastra las cabeceras para reordenar']};
   for(const [id,[en,es]] of Object.entries(pairs)){const e=pvEl(id);if(e&&e.textContent!==pvFocusLabel(en,es))e.textContent=pvFocusLabel(en,es)}
   const modes=pvEl('pvDeckMode'),heights=pvEl('pvDeckHeight');
   const modeLabels=[['auto','Automatic','Automática'],['two','Two columns','Dos columnas'],['row','Widest safe row','Fila más amplia posible'],['floating','Floating windows','Ventanas flotantes']];
@@ -581,7 +606,7 @@ function pvMountDeck(grid){
   const bar=document.createElement('section');bar.id='pvDeckBar';bar.className='pvDeckBar';
   bar.innerHTML='<strong id="pvDeckLabel"></strong><label class="pvDeckChoice"><span id="pvDeckModeLabel"></span><select id="pvDeckMode"><option value="auto"></option><option value="two"></option><option value="row"></option><option value="floating"></option></select></label>'+
     '<label class="pvDeckChoice"><span id="pvDeckHeightLabel"></span><select id="pvDeckHeight"><option value="individual"></option><option value="compact"></option><option value="balanced"></option><option value="large"></option></select></label>'+
-    '<button id="pvDeckReset" class="btn soft" type="button"></button><button id="pvDeckOrderReset" class="btn soft" type="button"></button><span id="pvDeckDragHint" class="smallnote"></span><span id="pvDeckStatus" class="smallnote" aria-live="polite"></span>';
+    '<button id="pvDeckReset" class="btn soft" type="button"></button><button id="pvDeckOrderReset" class="btn soft" type="button"></button><button id="pvFloatTile" class="btn soft" type="button" hidden></button><span id="pvDeckDragHint" class="smallnote"></span><span id="pvDeckStatus" class="smallnote" aria-live="polite"></span>';
   grid.parentElement.insertBefore(bar,grid);
   pvEl('pvDeckMode').onchange=e=>{pvDeckMode=pvDeckModes.includes(e.target.value)?e.target.value:'auto';pvSaveDeck();pvDeckLabels();pvApplyDeck()};
   pvEl('pvDeckHeight').onchange=e=>{pvDeckHeight=e.target.value;pvSaveDeck();pvApplyDeck()};
@@ -591,6 +616,7 @@ function pvMountDeck(grid){
     pvApplyDeck()
   };
   pvEl('pvDeckOrderReset').onclick=()=>{if(typeof fcRestoreViewportOrder==='function')fcRestoreViewportOrder(grid,true)};
+  pvEl('pvFloatTile').onclick=pvFloatTile;
   pvDeckLabels();pvApplyDeck()
 }
 
@@ -608,6 +634,7 @@ function pvStyles(){
     '#fcViewGrid.pvFloating>.pvViewport .fcViewportScene{flex:1 1 auto!important;height:auto!important;min-height:100px!important}',
     '#fcViewGrid.pvFloating>.pvViewport .fcViewportCaption{flex:0 1 auto;max-height:26%;overflow:auto}',
     '#fcViewGrid .pvFloatResize,#fcViewGrid .pvFloatMin,#fcViewGrid .pvFloatRestore,.pvFullExit{display:none}',
+    '.pvDeckBar #pvFloatTile[hidden]{display:none!important}',
     '#fcViewGrid.pvFloating .pvFloatMin{display:inline-flex}',
     '#fcViewGrid.pvFloating .pvFloatResize{display:block;position:absolute;z-index:15;touch-action:none;padding:0;border:0;background:transparent;border-radius:0}',
     '#fcViewGrid.pvFloating .pvFloatResize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--panel2)}',
