@@ -644,6 +644,22 @@ test('actual canvas renderer preserves missing source gaps and clips segment cro
   assert(calls.filled>0,'Measured singleton at the start stays visible');
   assert(Number.isNaN(samples[0].y[1]),'Original source values must not be rewritten');
   assert.strictEqual(st.xmax,3);
+  // Custom numeric settings are not allowed to silently replace an empty
+  // physical minimum by zero or fall back to a different automatic plot.
+  const custom={...context,$:id=>({
+    xmin:{value:''},xmax:{value:''},legend:{checked:false},
+    leftYMode:{value:'custom'},leftYMin:{value:''},leftYMax:{value:'4'},
+    rightYMode:{value:'auto'}
+  }[id]||{value:'',checked:false})};
+  vm.runInNewContext(renderer,custom);
+  assert.strictEqual(custom.buildState(1600,1000),null,'Missing custom Y min must block the scientific image');
+  const validCustom={...context,$:id=>({
+    xmin:{value:''},xmax:{value:''},legend:{checked:false},
+    leftYMode:{value:'custom'},leftYMin:{value:'0'},leftYMax:{value:'4'},
+    rightYMode:{value:'auto'}
+  }[id]||{value:'',checked:false})};
+  vm.runInNewContext(renderer,validCustom);
+  assert.strictEqual(validCustom.buildState(1600,1000).yl0,0,'Genuine specified zero remains valid');
 });
 test('actual PNG/reference annotations reject blank liquidus/solidus/custom values without losing measured zero',()=>{
   const pa=source.indexOf('function drawPhaseLines(ctx,st){');
