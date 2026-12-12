@@ -81,7 +81,7 @@ function makeApi(overrides={}){
 async function specimen(){
  const api=makeApi();
  const times=[0,20],pngs=times.map(()=>png()),selected={start:0,end:1,step:1,total:2,requestedStart:0,requestedEnd:20};
- const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'K',
+ const views=[{key:'primary',caseName:'B13',fieldName:'T',component:'value',dimensions:'[0 0 0 1 0 0 0]',
   identity:{caseId:1,region:'metal',association:'volume'}}];
  const manifest=api.sqArchiveManifest(selected,2,2,{scale:true,time:true,axes:false},views),entries=[];
  for(let i=0;i<times.length;i++){
@@ -759,11 +759,17 @@ test('scientific legend receipts must match real units, range, source time and p
  const velocity=structuredClone(manifest);
  velocity.frames[0].views[0].paintedLegends[0].unit='m/s';
  velocity.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]';
+ velocity.frames[0].views[0].dimensions='[0 1 -1 0 0 0 0]';
+ velocity.views[0].dimensions='[0 1 -1 0 0 0 0]';
  assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate scientific velocity units contain a slash');
  velocity.frames[0].views[0].paintedLegends[0].unit='W/(m·K)';
  velocity.frames[0].source.regions[0].dimensions='[1 1 -3 -1 0 0 0]';
+ velocity.frames[0].views[0].dimensions='[1 1 -3 -1 0 0 0]';
+ velocity.views[0].dimensions='[1 1 -3 -1 0 0 0]';
  assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Legitimate heat-flux units must remain literal');
  velocity.frames[0].source.regions[0].dimensions=null;
+ velocity.frames[0].views[0].dimensions='';
+ velocity.views[0].dimensions='';
  velocity.frames[0].views[0].paintedLegends[0].unit=null;
  assert.doesNotThrow(()=>api.sqValidateManifest(velocity),'Unknown source dimensions may preserve an explicitly unknown unit');
  const mismatched=structuredClone(manifest);
@@ -775,11 +781,15 @@ test('scientific legend receipts must match real units, range, source time and p
  assert.throws(()=>api.sqValidateManifest(falselyDimensionless),/original frame|source order|PNG evidence/i);
  const qualified=structuredClone(manifest);
  qualified.views[0].fieldName='phaseChangeSource:alpha1';
+ qualified.views[0].dimensions='[0 0 0 0 0 0 0]';
  for(const frame of qualified.frames){
   frame.views[0].fieldName='phaseChangeSource:alpha1';
   frame.source.regions[0].field='phaseChangeSource:alpha1';
+  frame.source.regions[0].dimensions='[0 0 0 0 0 0 0]';
+  frame.views[0].dimensions='[0 0 0 0 0 0 0]';
  }
  qualified.frames[0].views[0].paintedLegends[0].field='phaseChangeSource:alpha1';
+ qualified.frames[0].views[0].paintedLegends[0].unit='dimensionless';
  assert.doesNotThrow(()=>api.sqValidateManifest(qualified),'Exact qualified OpenFOAM field name must survive all archive provenance levels');
  for(const change of [
   m=>{m.frames[0].views[0].paintedLegends[0].field='U'},
@@ -828,6 +838,7 @@ test('original OpenFOAM region metadata preserves measured vs hidden vs geometry
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
  for(const mutate of [
   m=>{m.frames[0].source.regions[0].sourceTime=20},
+  m=>{m.frames[0].source.regions[0].dimensions='[0 1 -1 0 0 0 0]'},
   m=>{m.frames[0].source.regions[0].state='geometry-only'},
   m=>{m.frames[0].source.regions[0].field='/private/case/metal/T'},
   m=>{m.frames[0].source.regions[0].dimensions='K\\home'},
@@ -895,6 +906,8 @@ test('the ORIGINAL FoamLens physical dimension map owns export unit labels witho
  }
  const unknown=structuredClone(manifest);
  unknown.frames[0].source.regions[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.views[0].dimensions='[0 9 8 7 6 5 4]';
+ unknown.frames[0].views[0].dimensions='[0 9 8 7 6 5 4]';
  unknown.frames[0].views[0].paintedLegends[0].unit='';
  assert.doesNotThrow(()=>api.sqValidateManifest(unknown),
   'Unmapped physical dimensions must remain unknown rather than guessed');
