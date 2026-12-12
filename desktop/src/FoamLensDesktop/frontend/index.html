@@ -9012,7 +9012,7 @@ function flSvgFraction(value,min,max){
 }
 function flSvgGeometry(source,mapX,mapY,transform){
   const xs=source?.t,ys=source?.y,length=Math.min(xs?.length||0,ys?.length||0);
-  let path='',current=0,valid=0,missing=0;const singles=[];
+  let path='',current=0,valid=0,missing=0,lastPoint=null;const singles=[];
   for(let i=0;i<length;i++){
     const x=flSvgNumber(xs[i]),raw=flSvgNumber(ys[i]);
     let px=NaN,py=NaN;
@@ -9021,19 +9021,13 @@ function flSvgGeometry(source,mapX,mapY,transform){
       if(Number.isFinite(y)){px=mapX(x);py=mapY(y)}
     }
     if(!Number.isFinite(px)||!Number.isFinite(py)){
-      if(current===1){
-        const last=path.match(/M([-0-9.]+) ([-0-9.]+)\s*$/);
-        if(last)singles.push([Number(last[1]),Number(last[2])])
-      }
+      if(current===1&&lastPoint)singles.push(lastPoint);
       current=0;missing++;continue
     }
     const p=px.toFixed(3)+' '+py.toFixed(3);
-    path+=(current?'L':'M')+p+' ';current++;valid++
+    path+=(current?'L':'M')+p+' ';lastPoint=[Number(px.toFixed(3)),Number(py.toFixed(3))];current++;valid++
   }
-  if(current===1){
-    const last=path.match(/M([-0-9.]+) ([-0-9.]+)\s*$/);
-    if(last)singles.push([Number(last[1]),Number(last[2])])
-  }
+  if(current===1&&lastPoint)singles.push(lastPoint);
   return{path:path.trim(),singles,valid,missing,unpaired:Math.max(xs?.length||0,ys?.length||0)-length}
 }
 function flSvgStyle(source){
