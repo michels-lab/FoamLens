@@ -782,10 +782,20 @@ test('Video keeps the dragged viewport order and excludes hidden or absent canva
   assert.strictEqual(list[2],primary,'Reordering must not rewrite source identity');
   assert.equal(list[2].time,0,'Real zero remains valid');
   nodes.A.rank=-1;assert.deepStrictEqual(descriptorList().map(d=>d.key),['primary','view4','view2']);
-  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
-  const selection=new Function(animationSource.slice(a,b)+';return vaFrameSelection')();
+  // Evaluate the real source validation dependency, not a hand-written
+  // replacement; Field View's source-alone test must follow the export API.
+  const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog('),
+   catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart),
+   a=animationSource.indexOf('function vaFrameSelection('),
+   b=animationSource.indexOf('async function vaExport(',a);
+  assert(catalogStart>=0&&catalogEnd>catalogStart&&a>=0&&b>a);
+  const selection=new Function('vaUi',
+   animationSource.slice(catalogStart,catalogEnd)+animationSource.slice(a,b)+
+   ';return vaFrameSelection')((en)=>en);
   assert.equal(selection([0,1,2],'0','0','1').end,0,'Explicit first-frame end must not expand to entire timeline');
   assert.throws(()=>selection([0,1,2],'0','bad','1'));assert.throws(()=>selection([0,1,2],'0','-1','1'));
+  assert.throws(()=>selection([0,1,1,2],'0','3','1'),/catalog|catálogo/,'Duplicate times must fail instead of producing a misleading video');
+  assert.throws(()=>selection([0,NaN,2],'0','2','1'),/catalog|catálogo/,'Missing physical timestamps must not be silently dropped');
   assert(animationSource.includes("descriptors.find(d=>d.key==='primary')?.time"),'Reordered first pane must not become the video primary clock');
   assert(animationSource.includes('sourceTime:supports[k].sourceTime'),'Unknown or derived view time cannot be serialized as a measured timestamp');
 });
@@ -927,10 +937,23 @@ test('video export locks original case, region, association, field, component an
 });
 test('cancelled video sessions never deliver partial files or restore a different source selection',()=>{
  const a=animationSource.indexOf('function vaCheckSession('),b=animationSource.indexOf('function vaAccumulateRanges(',a);
- const state={exporting:true,cancelRequested:false},cancel={disabled:false};
- const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document',animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
- state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel});
+ const state={exporting:true,cancelRequested:false,timeCatalog:null},cancel={disabled:false};
+ let originalTimes=[0,20];
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const catalog=new Function('vaUi','vaTimes',animationSource.slice(catalogStart,catalogEnd)+
+  ';return {vaFreezeTimeCatalog,vaRequireTimeCatalog}')(en=>en,()=>originalTimes);
+ const api=new Function('vaState','vaDescriptorList','vaCurrentSourcePlan','vaSameSourcePlan','vaUi','vaSetStatus','document','vaRequireTimeCatalog',
+  animationSource.slice(a,b)+';return {vaCheckSession,vaRequestCancel}')(
+ state,()=>['original'],d=>d,(a,b)=>JSON.stringify(a)===JSON.stringify(b),en=>en,()=>{},{getElementById:()=>cancel},catalog.vaRequireTimeCatalog);
  assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ state.timeCatalog=catalog.vaFreezeTimeCatalog(originalTimes);
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ originalTimes=[0,10,20];
+ assert.throws(()=>api.vaCheckSession(['original']),/catalog changed/,'An unchanged case with a changed full time index must be rejected');
+ originalTimes=[0,20];
+ assert.doesNotThrow(()=>api.vaCheckSession(['original']));
+ state.timeCatalog=null;
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
@@ -992,11 +1015,20 @@ test('Field and video reject false zero timestamps from empty OpenFOAM metadata'
   const a=animationSource.indexOf('function vaTimes()'),b=animationSource.indexOf('function vaRefreshTimeSelectors()',a);
   assert(a>=0&&b>a);
   const snippet=animationSource.slice(a,b);
-  const mk=(times,window)=>new Function('vaPrimaryGroup','window',snippet+';return vaTimes()')(
-    ()=>({times}),window);
+  const mk=(times,window)=>new Function('vaPrimaryGroup','window','vaUi',
+    snippet+';return {timeline:vaTimes(),freeze:vaFreezeTimeCatalog}')(
+    ()=>({times}),window,en=>en);
   const valid=t=>(typeof t==='number'||typeof t==='string')&&String(t).trim()!==''&&Number.isFinite(Number(t))?Number(t):NaN;
-  assert.deepStrictEqual(mk([null,'',false,undefined,NaN,'invalid','0',9.8],{FoamLensRegionScene:{physicalTime:valid}}),[0,9.8]);
-  assert.deepStrictEqual(mk([null,false,'',3],{}),[3]);
+  const invalidWithResolver=mk([null,'',false,undefined,NaN,'invalid','0',9.8],{FoamLensRegionScene:{physicalTime:valid}});
+  assert.equal(invalidWithResolver.timeline.length,8,'No raw physical index may be silently dropped');
+  assert.deepStrictEqual(invalidWithResolver.timeline.filter(Number.isFinite),[0,9.8]);
+  assert.throws(()=>invalidWithResolver.freeze(invalidWithResolver.timeline),/catalog/);
+  const invalidNative=mk([null,false,'',3],{});
+  assert.equal(invalidNative.timeline.length,4);
+  assert.throws(()=>invalidNative.freeze(invalidNative.timeline),/catalog/);
+  const actual=mk(['0',9.8],{});
+  assert.deepStrictEqual(actual.timeline,[0,9.8]);
+  assert.doesNotThrow(()=>actual.freeze(actual.timeline));
   assert(source.includes("(g.times||[]).map(fvRegionPhysicalTime).filter(Number.isFinite)"));
   assert(source.includes("if(!times.length)throw new Error('Selected OpenFOAM field has no valid physical timestamps."));
   assert(source.includes("(typeof t==='number'||typeof t==='string')&&String(t).trim()!==''&&Number.isFinite(Number(t))&&!!fvMeshSnapshotForTime(mesh,t)"));
@@ -2988,7 +3020,10 @@ test('native video test checks actual media and recording cancellation',()=>{
 
 test('Scientific video selection rejects stale indices and reports the actual sampled end',()=>{
  const a=animationSource.indexOf('function vaFrameSelection('),b=animationSource.indexOf('async function vaExport(',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')();
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const api=new Function('vaUi',animationSource.slice(catalogStart,catalogEnd)+
+  animationSource.slice(a,b)+';return {vaFrameSelection,vaRestoreTimeIndex}')(en=>en);
  const times=[0,1e-11,1,2,3,4,5];
  assert.deepStrictEqual(api.vaFrameSelection(times,'0','5','2'),{start:0,end:5,step:2,total:3,last:4,requestedStart:0,requestedEnd:4,lastTime:3});
  assert.equal(api.vaFrameSelection(times,'1','1','99').lastTime,1e-11);
@@ -3040,7 +3075,10 @@ test('Video time provenance distinguishes original, nearest, interpolated, indep
 
 test('Video selectors bind exact source and physical times, not mutable catalog indices',()=>{
  const a=animationSource.indexOf('function vaOptionTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')();
+ const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
+ const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
+ const api=new Function('vaUi',animationSource.slice(catalogStart,catalogEnd)+
+  animationSource.slice(a,b)+';return {vaOptionTime,vaRebindTimeIndex,vaValidateTimeSelectors}')(en=>en);
  const key='case A|metal|T',other='case B|metal|T',times=[0,1e-11,1,2],option=(value,time,k=key)=>({value:String(value),dataset:{videoSourceKey:k},selectedOptions:[{dataset:{physicalTime:String(time)}}]});
  assert.equal(api.vaRebindTimeIndex(times,key,key,1,0),2);
  assert.equal(api.vaRebindTimeIndex(times,key,key,1e-11,0),1);

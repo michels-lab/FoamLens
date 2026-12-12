@@ -5,6 +5,7 @@ const {webcrypto}=require('node:crypto');
 const directory=path.join(__dirname,'../src/FoamLensDesktop/frontend');
 const source=fs.readFileSync(path.join(directory,'v35-scientific-frame-sequence.js'),'utf8');
 const photo=fs.readFileSync(path.join(directory,'v16-multipanel-export.js'),'utf8');
+const video=fs.readFileSync(path.join(directory,'v14-animation-export.js'),'utf8');
 assert.doesNotThrow(()=>new Function(source));
 const slice=(s,a,b)=>{const from=s.indexOf(a);assert(from>=0,a);const end=s.indexOf(b,from);assert(end>from,b);return s.slice(from,end)};
 const pngFns=new Function(slice(photo,'const mePngCrcTable=','async function meScientificArchiveEntries')+
@@ -53,6 +54,7 @@ function zipStored(entries){
  u32(eocd,12,directoryBytes.length);u32(eocd,16,offset);
  return new Uint8Array(Buffer.concat([...parts,directoryBytes,eocd]))
 }
+const freezeTimeCatalog=new Function('vaUi',slice(video,'function vaFreezeTimeCatalog(','function vaTimeSourceKey(')+';return vaFreezeTimeCatalog')(en=>en);
 const core=source.slice(0,source.indexOf('sqInstall();'));
 assert(core.length>10000,'Test exact original module, not a reproduced implementation');
 function makeApi(overrides={}){
@@ -64,7 +66,8 @@ function makeApi(overrides={}){
   meVerifyPrintDensity:densityApi.meVerifyPrintDensity,
   mePrintDensityLabel:densityApi.mePrintDensityLabel,
   vaPublicIdentity:x=>x,
-  vaPublicCaseId:x=>x,vaUi:en=>en,...overrides};
+  vaPublicCaseId:x=>x,vaUi:en=>en,
+  vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
  return new Function(...Object.keys(deps),core+
   ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
   ...Object.values(deps))
@@ -407,9 +410,9 @@ test('changing original time selection or DPI during frame encoding invalidates 
   fvVideoStep:{value:'1'},fvVideoResolution:{value:'1920x1080'},
   fvSequenceDpi:{value:'300'},fvSequenceMode:{value:'single'}
  };
- let sourceKey='B13-metal-T';
+ let sourceKey='B13-metal-T',timeline=[0,20];
  const api=makeApi({document:{getElementById:id=>opts[id]||null},
-  vaTimeSourceKey:()=>sourceKey,vaOptionTime:el=>Number(el?.value)});
+  vaTimeSourceKey:()=>sourceKey,vaOptionTime:el=>Number(el?.value),vaTimes:()=>timeline});
  const snapshot=api.sqSnapshotControls();api.sqCheckControls(snapshot);
  opts.fvSequenceDpi.value='600';
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
@@ -419,12 +422,14 @@ test('changing original time selection or DPI during frame encoding invalidates 
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
  opts.fvSequenceMode.value='single';sourceKey='other-physical-case';
  assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/);
+ sourceKey='B13-metal-T';timeline=[0,10,20];
+ assert.throws(()=>api.sqCheckControls(snapshot),/Frame range/,'Entire physical-time source must be frozen, not only start and end');
 });
 
 async function sequenceFailureTrial(mode){
  const vaState={exporting:false,cancelRequested:false,phase:'idle'},downloads=[],ranges=[],statuses=[];
  let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
- const batched=mode==='batches'||mode==='batch-cancel',
+ const batched=mode==='batches'||mode==='batch-cancel'||mode==='batch-timeline-drift',
   times=batched?Array.from({length:12},(_,i)=>i*20):[0,20];
  const elements={
   fvVideoStart:{value:'0'},fvVideoEnd:{value:String(times.length-1)},
@@ -467,6 +472,8 @@ async function sequenceFailureTrial(mode){
   meEncodeFigurePng:async()=>{
    encoded++;
    if(mode==='drift')sourceName='Different-case-after-PNG';
+   if(mode==='timeline-drift'&&encoded===1)times.splice(1,0,10);
+   if(mode==='batch-timeline-drift'&&encoded===10)times.splice(1,0,10);
    return new Blob([png()],{type:'image/png'})
   },
   vaSameSourcePlan:()=>true,vaRestoreTimeIndex:()=>0,
@@ -476,6 +483,23 @@ async function sequenceFailureTrial(mode){
  const result=await api.sqExportFrames({download:true});
  return{result,vaState,downloads,ranges,statuses,encoded,restores,elements}
 }
+test('original single PNG export rejects a changed complete physical catalog with same case and endpoints',async()=>{
+ const r=await sequenceFailureTrial('timeline-drift');
+ assert.equal(r.result,null,'No scientific image ZIP may be published with stale original indices');
+ assert.equal(r.downloads.length,0,'Single ZIP remains atomic');
+ assert.equal(r.vaState.timeCatalog,null,'Failed export must clear frozen session state');
+ assert.equal(r.vaState.exporting,false);
+ assert(r.statuses.some(s=>s.err&&/Frame range|physical-time catalog/i.test(s.x)),
+  'User must see reason for rejected source timeline');
+});
+test('long PNG export never labels delivered ZIP parts as a complete changing source catalog',async()=>{
+ const r=await sequenceFailureTrial('batch-timeline-drift');
+ assert.equal(r.result,null,'Changed timeline must not report complete sequence');
+ assert(r.encoded<=10,'No later selected frames encoded after source drift');
+ assert(r.statuses.some(s=>s.err&&/INCOMPLETE|incompleta|Frame range/i.test(s.x)));
+ assert.equal(r.vaState.timeCatalog,null);
+ assert.equal(r.vaState.exporting,false);
+});
 test('completed real PNG/ZIP export retains qualified field names in both receipt levels and the download filename',async()=>{
  const r=await sequenceFailureTrial('qualified');
  assert(r.result,'Valid original 2x2 scientific frames must finish the actual encoder and verifier');

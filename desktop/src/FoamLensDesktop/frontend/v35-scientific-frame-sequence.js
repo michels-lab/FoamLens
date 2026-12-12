@@ -33,7 +33,7 @@ async function sqHash(data,digest=bytes=>globalThis.crypto.subtle.digest('SHA-25
 }
 function sqSnapshotControls(){
  const ids=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoResolution','fvSequenceDpi','fvSequenceMode'];
- return JSON.stringify([vaTimeSourceKey(),...ids.map(id=>{
+ return JSON.stringify([vaTimeSourceKey(),vaTimes(),...ids.map(id=>{
   const el=document.getElementById(id);return [id,el?.value??null,
     id==='fvVideoStart'||id==='fvVideoEnd'?vaOptionTime(el):null]
  })])
@@ -306,8 +306,9 @@ async function sqExportFrames(options={}){
  if(vaState.exporting||sqAuditInProgress)return null;
  const times=vaTimes(),startControl=document.getElementById('fvVideoStart'),
   endControl=document.getElementById('fvVideoEnd');
- let selection;
+ let selection,frozenTimeline;
  try{
+  frozenTimeline=vaFreezeTimeCatalog(times);
   vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);
   selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)
  }catch(e){vaSetStatus(String(e?.message||e),true);return null}
@@ -322,7 +323,7 @@ async function sqExportFrames(options={}){
   printDpi=document.getElementById('fvSequenceDpi')?.value||'default',
   sequenceMode=document.getElementById('fvSequenceMode')?.value||'single';
  let plan=null,canvas=null,result=null,deliveredParts=0;
- vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';
+ vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';vaState.timeCatalog=frozenTimeline;
  if(button)button.disabled=true;if(videoButton)videoButton.disabled=true;
  if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;
  if(verifyButton)verifyButton.disabled=true;
@@ -459,7 +460,7 @@ async function sqExportFrames(options={}){
    const i=vaRestoreTimeIndex(vaTimes(),originalTime);
    if(i>=0)await fvLoadFrame(i)
   }}catch{}
-  vaState.exporting=false;vaState.cancelRequested=false;vaState.phase='idle';
+  vaState.exporting=false;vaState.cancelRequested=false;vaState.phase='idle';vaState.timeCatalog=null;
   if(button)button.disabled=false;if(videoButton)videoButton.disabled=false;
   if(cancelButton)cancelButton.disabled=true;
   if(verifyButton)verifyButton.disabled=false

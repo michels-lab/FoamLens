@@ -10,7 +10,7 @@ const own=video.slice(0,video.indexOf('function vaInstallUi()'));
 assert(own.length>40000,'Must exercise the actual shipped video source, not a hand copied implementation');
 
 function harness({time=20}={}){
- const nodes={},texts=[],queue=[],copies=[];
+ const nodes={},texts=[],queue=[],copies=[],group={times:[0,20]};
  const state={published:0,legendCalls:0,verified:0,stale:false,axisRenders:0};
  const context={fillRect(){},drawImage(){},fillText(s){texts.push(String(s))},
    createLinearGradient(){return{addColorStop(){}}}};
@@ -23,7 +23,7 @@ function harness({time=20}={}){
   document:{getElementById:id=>nodes[id]||null,createElement(tag){
    assert.equal(tag,'canvas');const c=canvas('staging-'+(copies.length+1));copies.push(c);return c
   }},
-  window:{},flUi:s=>s,
+  window:{},flUi:s=>s,fvCurrentFieldGroup:()=>group,
   mePhotoSource:view=>sources[view==='A'?'primary':'view2'],
   meSameDescriptor:(expected,original)=>expected.key===original.key,
   meSources:()=>Object.values(sources),
@@ -44,16 +44,38 @@ function harness({time=20}={}){
   }]}
  };
  const api=new Function(...Object.keys(deps),
-  own+';return {vaDrawComposite,vaSelectedAnnotations,vaRequireAnnotations,vaFrameSelection}')(
+  own+';return {vaDrawComposite,vaSelectedAnnotations,vaRequireAnnotations,vaFrameSelection,vaFreezeTimeCatalog,vaRequireTimeCatalog,vaTimes}')(
   ...Object.values(deps));
  const output=canvas('recording',0,0);
  output.getContext=()=>({...context,drawImage(c){if(c.key.startsWith('staging'))state.published++}});
  const views=[{key:'primary',canvasId:'fvCanvas',caseName:'A',fieldName:'T',time},
    {key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',time}];
- return{nodes,texts,queue,copies,state,api,output,views,sources}
+ return{nodes,texts,queue,copies,group,state,api,output,views,sources}
 }
 async function flush(){for(let i=0;i<6;i++)await Promise.resolve()}
 
+test('original video timeline requires finite unique increasing physical timestamps',()=>{
+ const h=harness();
+ const frozen=h.api.vaFreezeTimeCatalog([0,20]);
+ assert.equal(frozen,'[0,20]');
+ assert.equal(h.api.vaFreezeTimeCatalog(h.api.vaTimes()),frozen);
+ assert.doesNotThrow(()=>h.api.vaRequireTimeCatalog(frozen));
+ for(const corrupted of [[0,0],[0,NaN],[0,Infinity],[0,-Infinity],[0,'20'],[20,0],[],[0,null]]){
+  assert.throws(()=>h.api.vaFreezeTimeCatalog(corrupted),/catalog|catálogo/i);
+ }
+});
+test('video aborts a changed full physical-time catalog even if endpoints and field remain unchanged',()=>{
+ const h=harness(),frozen=h.api.vaFreezeTimeCatalog(h.api.vaTimes());
+ // A new source time in between unchanged selected endpoints used to pass
+ // because only Case/Field/storage/Start/End dropdowns were observed.
+ h.group.times.splice(1,0,10);
+ assert.deepEqual(h.api.vaTimes(),[0,10,20]);
+ assert.throws(()=>h.api.vaRequireTimeCatalog(frozen),/catalog changed|catálogo de tiempos físicos.*cambió/i);
+ h.group.times.splice(1,1);
+ assert.doesNotThrow(()=>h.api.vaRequireTimeCatalog(frozen));
+ h.group.times.push(20);
+ assert.throws(()=>h.api.vaRequireTimeCatalog(frozen),/catalog|catálogo/i);
+});
 test('source-owned controls include measured scales, physical time and XYZ independently',()=>{
  const h=harness(),opts=h.api.vaSelectedAnnotations();
  assert.deepEqual(opts,{scale:true,time:true,axes:false});
