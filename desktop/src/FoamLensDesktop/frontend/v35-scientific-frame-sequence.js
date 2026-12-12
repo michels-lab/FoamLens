@@ -177,6 +177,42 @@ function sqVerifyPaintedLegend(v,s){
    v.renderedTime===undefined;
  return false
 }
+// The primary video's source region table is an original OpenFOAM evidence
+// receipt. Geometry-only and hidden regions MUST NOT gain fabricated measured
+// fields or times after archiving. Rehashed JSON/ZIP integrity alone cannot
+// catch inconsistent physics.
+function sqVerifyOpenFoamRegions(source,primary,physicalTime){
+ if(!source||source.physicalTime!==physicalTime||
+    !Array.isArray(source.regions)||!source.regions.length||
+    source.regions.length>256)return false;
+ if(source.caseId!==null&&typeof source.caseId!=='number'&&
+    sqPublicLabel(source.caseId)===null)return false;
+ if(typeof source.caseId==='number'&&!Number.isFinite(source.caseId))return false;
+ const names=new Set();
+ for(const r of source.regions){
+  if(!r||typeof r.region!=='string'||r.region.length>512||
+     (r.region!==''&&sqPublicLabel(r.region)===null)||
+     names.has(r.region)||typeof r.visible!=='boolean'||
+     !['field','hidden','geometry-only'].includes(r.state)||
+     (r.opacity!==null&&r.opacity!==undefined&&
+       (!Number.isFinite(r.opacity)||r.opacity<0||r.opacity>1))||
+     (r.dimensions!==null&&r.dimensions!==undefined&&
+       (typeof r.dimensions!=='string'||r.dimensions.length>128||
+        /[\\/\x00-\x1f\x7f]/.test(r.dimensions)))||
+     (r.storage!==undefined&&r.storage!==null&&
+       (typeof r.storage!=='string'||r.storage.length>128||
+        /[\\/\x00-\x1f\x7f]/.test(r.storage))))return false;
+  names.add(r.region);
+  if(r.state==='field'){
+   if(!r.visible||sqPublicFieldLabel(r.field)===null||
+      r.sourceTime!==physicalTime)return false
+  }else if(r.field!==null||r.sourceTime!==null||
+    (r.state==='hidden'&&r.visible)||
+    (r.state==='geometry-only'&&!r.visible))return false
+ }
+ const primaryRegion=primary?.identity?.region;
+ return typeof primaryRegion!=='string'||!primaryRegion||names.has(primaryRegion)
+}
 function sqValidateManifest(manifest){
  if(manifest?.schema!==sqSchema||!Number.isSafeInteger(manifest.resolution?.width)||
     !Number.isSafeInteger(manifest.resolution?.height)||
@@ -233,7 +269,7 @@ function sqValidateManifest(manifest){
     frame.physicalTime!==manifest.timeSelection.requestedStart)||
    typeof frame.physicalTime!=='number'||
    !Number.isFinite(frame.physicalTime)||frame.physicalTime<=lastTime||
-   frame.source?.physicalTime!==frame.physicalTime||
+   !sqVerifyOpenFoamRegions(frame.source,manifest.views.find(v=>v.key==='primary'),frame.physicalTime)||
    frame.views?.find(v=>v.key==='primary')?.renderedTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.sourceTime!==frame.physicalTime||
    frame.views?.find(v=>v.key==='primary')?.timeSupport?.basis!=='native'||
