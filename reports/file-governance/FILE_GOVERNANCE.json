@@ -24,12 +24,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "e93343103935c49da65998f767bb50a234df109db2ab69a58eeef1b6378d3378",
-  "evidence_fingerprint": "c10b0ea153c34b6b8131fa1373944c259485272432445c5edc4a475404db255b",
+  "finding_total": 2,
+  "inventory_fingerprint": "745ccf7e33e7a8d48890bf34f31eec480f76aa1f37f735346ace26f20a8350cc",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -2430,7 +2429,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b38e6fcad225d53ca071cdf672234cb1eadec323"
+      "blob": "61e850344f0650679c604bc370e70d09e1d9dd2d"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -4345,15 +4344,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "1bc43824cf990a64",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/tests/animation-scientific-annotations.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
