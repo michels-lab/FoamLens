@@ -122,6 +122,7 @@ test('invalid physical time is never converted to 0; index/time and original vie
 });
 test('original PNG receipts bind every frame to frozen case, field, component, dimensions and region',async()=>{
  const {api,manifest}=await specimen();
+ let mutationIndex=0;
  for(const change of [
   m=>{m.frames[1].views[0].caseName='Different simulation'},
   m=>{m.frames[1].views[0].fieldName='Ux'},
@@ -136,7 +137,7 @@ test('original PNG receipts bind every frame to frozen case, field, component, d
  ]){
   const changed=structuredClone(manifest);change(changed);
   assert.throws(()=>api.sqValidateManifest(changed),
-   /original frame time|source order|PNG evidence/i);
+   /original frame time|source order|PNG evidence/i,'frozen-view mutation '+mutationIndex++);
  }
  // The verifier should not force the requested end time to be a sampled
  // time: a valid positive stride can end at t=20 inside [0,21] seconds.
@@ -156,6 +157,7 @@ test('multi-view A/B physical-time support remains independent and verified per 
    paintedLegends:[],physicalAxes:false});
  }
  assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ let panelMutationIndex=0;
  for(const mutate of [
   v=>{v.sourceTime=20},
   v=>{v.renderedTime=20},
@@ -166,7 +168,7 @@ test('multi-view A/B physical-time support remains independent and verified per 
  ]){
   const copy=structuredClone(manifest);mutate(copy.frames[1].views[1]);
   assert.throws(()=>api.sqValidateManifest(copy),
-   /original frame time|source order|PNG evidence/i);
+   /original frame time|source order|PNG evidence/i,'A/B physical-source mutation '+panelMutationIndex++);
  }
 });
 test('scientific frame range and independent XYZ/scale overlays cannot contradict their receipt',async()=>{
