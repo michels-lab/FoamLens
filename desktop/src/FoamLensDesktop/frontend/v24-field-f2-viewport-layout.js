@@ -205,12 +205,17 @@ function pvFloatTile(){
   if(!views.length)return false;
   const width=pvFloatWidth(grid),columns=pvDeckColumns('auto',views.length,width),
     gap=12,margin=8,rows=Math.ceil(views.length/columns),
-    safeWidth=Math.max(1,Math.floor((width-2*margin-gap*(columns-1))/columns)),
-    cellWidth=Math.min(width,Math.max(Math.min(320,width),safeWidth)),
     cellHeight=Math.max(340,Math.min(780,
       Math.floor((Math.max(480,window.innerHeight)-220-gap*(rows+1))/rows)));
   views.forEach((view,i)=>{
-    const col=i%columns,row=Math.floor(i/columns),x=margin+col*(cellWidth+gap);
+    const col=i%columns,row=Math.floor(i/columns),
+      // Last row is allowed to use its REAL available width. With A–D/Δ,
+      // do not squeeze the fifth difference viewport into a quarter-width
+      // tile while three quarters of the row go unused.
+      rowCount=Math.min(columns,views.length-row*columns),
+      safeWidth=Math.max(1,Math.floor((width-2*margin-gap*(rowCount-1))/rowCount)),
+      cellWidth=Math.min(width,Math.max(Math.min(320,width),safeWidth)),
+      x=margin+col*(cellWidth+gap);
     pvFloatSet(view,{x:Math.min(x,Math.max(0,width-cellWidth)),
       y:margin+row*(cellHeight+gap),w:cellWidth,h:cellHeight,
       z:pvFloating[view.id]?.z||i+1},true);
