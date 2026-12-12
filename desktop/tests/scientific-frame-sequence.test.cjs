@@ -732,9 +732,9 @@ test('reconstructed ZIP cannot hide wrong physical-time basis, target, delta or 
    timeSupport:structuredClone(support),paintedLegends:[],physicalAxes:false}))
  };
  for(const support of [
-  {basis:'nearest',sourceTime:19,renderedTime:19,sourceTimes:[19],targetTime:20,delta:-1,independent:false},
-  {basis:'tolerance-match',sourceTime:20.000000001,renderedTime:20.000000001,sourceTimes:[20.000000001],targetTime:20,delta:20.000000001-20,independent:false},
-  {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:false}
+  {basis:'nearest',sourceTime:19,renderedTime:19,sourceTimes:[19],targetTime:20,delta:-1,independent:true},
+  {basis:'tolerance-match',sourceTime:20.000000001,renderedTime:20.000000001,sourceTimes:[20.000000001],targetTime:20,delta:20.000000001-20,independent:true},
+  {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:true}
  ]){
   const m=structuredClone(manifest);add(m,support);
   assert.doesNotThrow(()=>api.sqValidateManifest(m),'Supported native comparison basis must remain valid');
