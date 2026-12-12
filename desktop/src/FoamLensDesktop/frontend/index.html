@@ -8791,37 +8791,41 @@ function drawFoamLensExportMark(ctx,W,H){
 }
 function renderExportComposition(ctx,W,H,interactive=false){
   const vis=visibleCurrentSeries();
-  if(!vis.length)return;
-
-  exporting=true;
-  interactiveRender=interactive;
+  if(!vis.length)return false;
+  // The compositor has one owner for a complete figure. No partial panel
+  // or branded empty scientific image may count as a successful export.
+  const priorExporting=exporting,priorInteractive=interactiveRender;
+  exporting=true;interactiveRender=interactive;
   if(interactive)figureHitRegions=[];
-  exportBackgroundFill(ctx,W,H);
-
-  const white=$('exportBg').value==='white';
-
-  if($('layout').value==='panels'&&
-     vis.some(s=>s.field.quantity==='temperature')&&
-     vis.some(s=>s.field.quantity==='liquid_fraction')){
-    const gap=34,h=(H-gap)/2;
-
-    ctx.save();
-    ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
-    renderSingle(ctx,W,h,'temperature',true,white);
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(0,h+gap);
-    ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
-    renderSingle(ctx,W,h,'liquid_fraction',true,white);
-    ctx.restore();
-  }else{
-    renderSingle(ctx,W,H,null,true,white);
+  try{
+    exportBackgroundFill(ctx,W,H);
+    const white=$('exportBg').value==='white';
+    let complete=true;
+    if($('layout').value==='panels'&&
+       vis.some(s=>s.field.quantity==='temperature')&&
+       vis.some(s=>s.field.quantity==='liquid_fraction')){
+      const gap=34,h=(H-gap)/2;
+      ctx.save();
+      try{
+        ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
+        complete=!!renderSingle(ctx,W,h,'temperature',true,white);
+      }finally{ctx.restore()}
+      ctx.save();
+      try{
+        ctx.translate(0,h+gap);
+        ctx.beginPath();ctx.rect(0,0,W,h);ctx.clip();
+        complete=!!renderSingle(ctx,W,h,'liquid_fraction',true,white)&&complete;
+      }finally{ctx.restore()}
+    }else{
+      complete=!!renderSingle(ctx,W,H,null,true,white)
+    }
+    if(!complete)return false;
+    drawFoamLensExportMark(ctx,W,H);
+    return true
+  }finally{
+    exporting=priorExporting;
+    interactiveRender=priorInteractive
   }
-  drawFoamLensExportMark(ctx,W,H);
-
-  exporting=false;
-  interactiveRender=false;
 }
 
 function updatePreviewBadge(){
@@ -8985,8 +8989,11 @@ function exportPNG(){
   c.width=W;c.height=H;
 
   const ctx=c.getContext('2d');
-  renderExportComposition(ctx,W,H);
-
+  if(!ctx||!renderExportComposition(ctx,W,H)){
+    flSetIssue('status','export-source-missing',{view:'Scientific PNG',
+      expected:'Original source was not renderable as a complete thesis figure.'});
+    return
+  }
   const a=document.createElement('a');
   a.download=currentDataView==='profile'?'FoamLens_spatial_profile_by_Michel_Duarte.png':currentDataView==='log'?'FoamLens_solver_log_by_Michel_Duarte.png':'FoamLens_plot_by_Michel_Duarte.png';
   a.href=c.toDataURL('image/png');
