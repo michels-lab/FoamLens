@@ -10,10 +10,12 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
       - 'desktop/tests/cad-native-surfacecheck.test.cjs'
+      - 'desktop/tests/cad-staging-verifier.test.py'
       - 'desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js'
       - 'desktop/tests/cad-surface-inspector.test.cjs'
       - 'desktop/tests/cad-assembly-visibility.test.cjs'
@@ -32,10 +34,12 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
       - 'desktop/tests/cad-native-surfacecheck.test.cjs'
+      - 'desktop/tests/cad-staging-verifier.test.py'
       - 'desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js'
       - 'desktop/tests/cad-surface-inspector.test.cjs'
       - 'desktop/tests/cad-assembly-visibility.test.cjs'
@@ -83,6 +87,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Execute actual Bash staged-input verifier regression (no WSL or meshing)
+        run: python3 desktop/tests/cad-staging-verifier.test.py
       - name: Compile native Cartesian host and execute its input/topology self-test (no WSL)
         shell: bash
         run: |
@@ -127,6 +133,9 @@ jobs:
           cp desktop/src/FoamLensDesktop/NativeCartesianMesh.cs desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs "$work/"
           cp tools/cad_native_openfoam_smoke.cs "$work/Program.cs"
           dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE"
+      - name: Verify actual Foundation split meshes with production frontend topology parser
+        if: matrix.suite == 'core'
+        run: node tools/cad_native_topology_receipt.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
