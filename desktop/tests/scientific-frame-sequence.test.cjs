@@ -69,7 +69,7 @@ function makeApi(overrides={}){
   vaPublicCaseId:x=>x,vaUi:en=>en,
   vaTimes:()=>[0,20],vaFreezeTimeCatalog:freezeTimeCatalog,...overrides};
  return new Function(...Object.keys(deps),core+
-  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls}')(
+  ';return {sqSchema,sqHash,sqFile,sqPublicLabel,sqPublicFieldLabel,sqArchiveManifest,sqValidateManifest,sqAssembleArchive,sqAuditArchive,sqAuditSequenceParts,sqVerifySelectedParts,sqBatchLimit,sqBatchFrameCost,sqBatchBaseCost,sqBuildPartManifest,sqExportFrames,sqSnapshotControls,sqCheckControls,sqCountTimeBases,sqCombineTimeBases,sqTimeBasisNote}')(
   ...Object.values(deps))
 }
 async function specimen(){
@@ -818,4 +818,38 @@ test('original OpenFOAM region metadata preserves measured vs hidden vs geometry
   const altered=structuredClone(manifest);mutate(altered);
   assert.throws(()=>api.sqValidateManifest(altered),/source|region|provenance|PNG evidence/i)
  }
+});
+
+test('verified source-time counts distinguish native OpenFOAM samples from interpolated and independent comparison views',async()=>{
+ const {api,manifest}=await specimen();
+ const second={key:'view2',caseName:'C14',fieldName:'T',component:'value',dimensions:'K',
+  identity:{caseId:'C14',region:'mold',association:'volume'}};
+ manifest.views.push(second);
+ for(const frame of manifest.frames){
+  const t=frame.physicalTime;
+  const support=t===0?
+   {basis:'nearest',sourceTime:10,renderedTime:10,sourceTimes:[10],targetTime:0,delta:10,independent:false}:
+   {basis:'interpolated',sourceTime:null,renderedTime:20,sourceTimes:[10,30],targetTime:20,delta:0,weight:.5,independent:false};
+  frame.views.push({...structuredClone(second),sourceTime:support.sourceTime,
+   renderedTime:support.renderedTime,timeSupport:support,paintedLegends:[],physicalAxes:false})
+ }
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ const counts=api.sqCountTimeBases(manifest);
+ assert.equal(counts[0].native,2);
+ assert.equal(counts[1].nearest,1);
+ assert.equal(counts[1].interpolated,1);
+ assert.equal(counts[1].native,0,'An interpolated source cannot be called a native CFD sample');
+ assert.equal(counts[1].independentFrames,0);
+ assert.match(api.sqTimeBasisNote(counts),/view2: 0 native, 1 nearest, 0 tolerance, 1 interpolated/);
+ const accumulated=api.sqCombineTimeBases([counts,counts]);
+ assert.equal(accumulated[1].interpolated,2);
+ assert.equal(accumulated[1].nearest,2);
+ assert.equal(accumulated[0].native,4);
+ assert.throws(()=>api.sqCombineTimeBases([counts,counts.slice().reverse()]),/view order/i);
+ const packed=await api.sqAssembleArchive(await Promise.all(manifest.frames.map(async(frame,i)=>({
+  name:api.sqFile(i),data:png()
+ }))),manifest,digest);
+ assert.equal(packed.audit.timeBasis[1].interpolated,1);
+ assert.equal(packed.audit.timeBasis[1].nearest,1);
+ assert.equal(packed.audit.simulationValidated,false);
 });
