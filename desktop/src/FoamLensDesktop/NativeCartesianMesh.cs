@@ -13,6 +13,21 @@ internal static class NativeCartesianMesh
     private const long MaxOutput = 24 * 1024 * 1024;
     private static readonly string[] MeshNames = { "points", "faces", "owner", "neighbour", "boundary", "cellZones", "faceZones", "pointZones" };
     private static string Num(double x) => x.ToString("G17", CultureInfo.InvariantCulture);
+
+    // G17 round-trip serialization preserves numeric doubles even when the
+    // visible decimal is longer (e.g. 0.41 -> 0.40999999999999998).
+    internal static bool SnappyInsidePointEquals(string dictionary, IReadOnlyList<double> expected)
+    {
+        if(expected.Count!=3||expected.Any(x=>!double.IsFinite(x)))return false;
+        const string scalar=@"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?";
+        var pattern=@"(?m)^[ \t]*insidePoint[ \t]*\([ \t]*("+scalar+@")[ \t]+("+scalar+@")[ \t]+("+scalar+@")[ \t]*\)[ \t]*;[ \t]*$";
+        var matches=System.Text.RegularExpressions.Regex.Matches(dictionary,pattern);
+        if(matches.Count!=1)return false;
+        for(int i=0;i<3;i++)
+            if(!double.TryParse(matches[0].Groups[i+1].Value,NumberStyles.Float,CultureInfo.InvariantCulture,out var actual)||
+               !double.IsFinite(actual)||actual!=expected[i])return false;
+        return true;
+    }
     private static string FoamList<T>(IEnumerable<T> v) => "(" + string.Join(" ", v) + ")";
     private static string Name(JsonElement e)
     {
