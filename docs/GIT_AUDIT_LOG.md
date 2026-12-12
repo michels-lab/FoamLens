@@ -1,3 +1,11 @@
+## 2026-12-12 — Granada: exact-source code and scientific HD integration checkpoint
+
+- **Merged #466** (main `aaafc77d31096a46984b26ffca76d789c11c8956`): SVG/Canvas original physical domains, sample gaps, measured legends, PNG safety, scientific receipt and finite references. Exact head Ubuntu/Windows/real QuickCup/WebView2 CI successful; official latest stable still v1.8.27.
+- **#467** (`47531abeb4994e218d3bc90f69ec5e5a7450e69c`): malformed earlier identity compared dimension strings and warned on physically equal numeric powers; axis and provenance now use validated seven OpenFOAM exponents without changing the original string. Original negative regression reproduced before fix. `timeseries-provenance.test.cjs`: 17 groups PASS Ubuntu+Windows, native Windows build still running at entry.
+- **#468** (`89c858998c8443c99cd5a081887d3e1441bf9c88`): exact P0 production photo + negative test blobs from #449 onto later source main, no CAD or native host behavior changes. Source/QuickCup/Windows WebView2 CI PASS, Windows Setup/Portable pending at entry; #449's unique C# QA retained for handoff, not falsely closed.
+- **Release preparation #469**: Windows assembly/package `1.8.28` and notes created; draft only. Real Foundation 14 snappy scenario FAIL due strict concave cells; no quality-threshold change, bypass, or release. B14/C14 owner validation and physical DPI review are **post-release only** under Main Repo owner mandate 2026-12-12; automation and scientific QA gates stay mandatory.
+- **Progress**: 8/15 = 53% unchanged; no fake additional milestone. Child pending branch sync and Master Repo central verification are distinct tasks, not presumed completed.
+
 ## 2026-12-12 — Granada #466: segunda capa funcional de protección original PNG/SVG
 
 **Causa adicional verificada:** la vista previa conservaba imagen vacía cuando había fuentes seleccionadas pero no era posible generar ejes físicos; el compositor dibujaba y marcaba la exportación incluso si fallaba una subvista y dejaba flags mutables tras excepción. En SVG se podían ignorar escalas bloqueadas de perfil para animación, reubicar leyendas interiores distintas a la selección del usuario y estimar ancho de letras por caracteres en lugar de medir el texto; el recibo no llevaba tiempo físico de perfil ni la asociación de muestras.
