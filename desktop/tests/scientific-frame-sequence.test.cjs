@@ -105,6 +105,8 @@ test('invalid physical time is never converted to 0; index/time and original vie
  for(const edit of [
   m=>{m.frames[1].physicalTime=0},
   m=>{m.frames[1].catalogIndex=0},
+  m=>{m.frames[1].catalogIndex=3},
+  m=>{m.timeSelection.requestedStart=999},
   m=>{m.frames[1].frameIndex=0},
   m=>{m.frames[0].views[0].key='view2'},
   m=>{m.frames[0].views[0].sourceTime=2},
@@ -217,9 +219,11 @@ test('multi-ZIP scientific part receipts reject missing, reordered and forged co
  const api=makeApi(),session='a'.repeat(64),first='b'.repeat(64),last='c'.repeat(64);
  const parts=[
   {part:1,firstFrameIndex:0,frameCount:2,totalFrames:5,sequenceSha256:session,
-   previousPartSha256:null,sha256:first,hasMore:true},
+   firstCatalogIndex:10,lastCatalogIndex:11,firstPhysicalTime:0,lastPhysicalTime:20,
+   selectionStep:1,previousPartSha256:null,sha256:first,hasMore:true},
   {part:2,firstFrameIndex:2,frameCount:3,totalFrames:5,sequenceSha256:session,
-   previousPartSha256:first,sha256:last,hasMore:false}
+   firstCatalogIndex:12,lastCatalogIndex:14,firstPhysicalTime:40,lastPhysicalTime:80,
+   selectionStep:1,previousPartSha256:first,sha256:last,hasMore:false}
  ];
  assert.deepEqual(api.sqAuditSequenceParts(parts),{
   mode:'batches',complete:true,verifiedFrames:5,expectedFrames:5,
@@ -231,7 +235,10 @@ test('multi-ZIP scientific part receipts reject missing, reordered and forged co
   [parts[0],{...parts[1],sequenceSha256:'e'.repeat(64)}],
   [parts[0],{...parts[1],hasMore:true}],
   [parts[0],{...parts[1],frameCount:2}],
-  [parts[0],{...parts[1],sha256:'not-a-hash'}]
+  [parts[0],{...parts[1],sha256:'not-a-hash'}],
+  [parts[0],{...parts[1],firstCatalogIndex:13,lastCatalogIndex:15}],
+  [parts[0],{...parts[1],firstPhysicalTime:20}],
+  [parts[0],{...parts[1],selectionStep:2}]
  ])assert.throws(()=>api.sqAuditSequenceParts(altered),/incomplete|missing|changed|reordered/i);
 });
 test('original batch manifests bind absolute sample indices, session and final-part status',async()=>{
@@ -480,6 +487,24 @@ test('user can re-open all downloaded original ZIP parts and prove physical-time
   {size:20001,async arrayBuffer(){accessed=true;throw Error('must not read');}}
  ],()=>{},digest),/input budget/);
  assert.equal(accessed,false,'Oversized local ZIP must be rejected before file I/O');
+});
+test('individually valid ZIP parts with a missing original catalog index cannot form a complete sequence',async()=>{
+ const r=await sequenceFailureTrial('batches'),api=makeApi({meBundleBudgetBytes:20000});
+ assert(r.downloads.length>=2);
+ const files=r.downloads.map(x=>new Blob([x.data],{type:'application/zip'}));
+ const changed=[...readZip(r.downloads[1].data)].map(([name,data])=>({name,data:new Uint8Array(data)}));
+ const manifestFile=changed.find(x=>x.name==='manifest.json');
+ const manifest=JSON.parse(new TextDecoder().decode(manifestFile.data));
+ manifest.frames.forEach(frame=>{frame.catalogIndex+=1});
+ const json=new TextEncoder().encode(JSON.stringify(manifest)+'\n');
+ manifestFile.data=json;
+ changed.find(x=>x.name==='manifest.json.sha256').data=new TextEncoder().encode(
+  (await api.sqHash(json,digest))+'  manifest.json\n');
+ files[1]=new Blob([zipStored(changed)],{type:'application/zip'});
+ // The second part's internal PNG/checksums/stride are still valid, but
+ // the combined sequence has skipped one ORIGINAL OpenFOAM catalog index.
+ await assert.rejects(()=>api.sqVerifySelectedParts(files,()=>{},digest),
+  /missing|changed|reordered|stride|catalog/i)
 });
 test('cancel after first verified ZIP produces incomplete scientific coverage, never false completion',async()=>{
  const r=await sequenceFailureTrial('batch-cancel');
