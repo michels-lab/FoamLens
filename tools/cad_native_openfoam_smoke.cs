@@ -275,6 +275,42 @@ using var stream=new MemoryStream();using(var bw=new BinaryWriter(stream,Encodin
         foreach(var i in t)foreach(var x in v[i])bw.Write(x);bw.Write((ushort)0);
     }
 }
+// Native retained-point STL containment regression. Before this repair an
+// insidePoint physically inside the same closed 12-triangle solid was accepted,
+// potentially retaining the wrong region and making any solver-ready claim unsafe.
+// Run this before ALL native Foundation 13/14 meshing (and in the core suite).
+{
+    byte[] solid=stream.ToArray();
+    var exact=NativeCartesianMesh.TryExactStlCuboid(solid);
+    if(exact is null||exact.Min.Any(x=>Math.Abs(x-.25)>1e-7)||exact.Max.Any(x=>Math.Abs(x-.75)>1e-7))
+        throw new InvalidOperationException("Outward-wound native cuboid containment was not recognized.");
+    var encoded=Convert.ToBase64String(solid);
+    JsonElement Request(double[] point)=>JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=point,minLevel=1,maxLevel=1,maxCells=20000,stlBase64=encoded}});
+    foreach(var insideSolid in new[]{new[]{.5,.5,.5},new[]{.25,.5,.5},new[]{.75,.75,.75}})
+    {
+        bool blocked=false;
+        try{NativeCartesianMesh.BuildSnappy(Request(insideSolid),512);}
+        catch(ArgumentException e) when(e.Message.Contains("inside or on closed CAD cuboid",StringComparison.Ordinal)){blocked=true;}
+        if(!blocked)throw new InvalidOperationException("Native accepted physical retained point inside/on staged closed STL.");
+    }
+    var good=NativeCartesianMesh.BuildSnappy(Request(new[]{.11,.11,.11}),512);
+    if(good.Surfaces.Count!=1||!good.Dictionary.Contains("insidePoint (0.11 0.11 0.11);"))
+        throw new InvalidOperationException("Native rejected valid exterior retained fluid point.");
+    var nonCuboid=solid.ToArray();
+    System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(nonCuboid.AsSpan(96,4),.47f);
+    if(NativeCartesianMesh.TryExactStlCuboid(nonCuboid) is not null)
+        throw new InvalidOperationException("Native interpreted altered/noncuboid STL as a proven closed solid.");
+    var reverse=solid.ToArray();
+    for(int d=0;d<3;d++)
+    {
+        byte[] a=reverse.AsSpan(96+4*d,4).ToArray();
+        reverse.AsSpan(96+12+4*d,4).CopyTo(reverse.AsSpan(96+4*d,4));
+        a.CopyTo(reverse.AsSpan(96+12+4*d,4));
+    }
+    if(NativeCartesianMesh.TryExactStlCuboid(reverse) is not null)
+        throw new InvalidOperationException("Native accepted inward-facing STL as a proven outward closed cuboid.");
+    Console.WriteLine("PASS native closed STL retained-point exclusion, boundary cases, exterior and noncuboid fail-open-proof controls");
+}
 // A separate aligned, level-zero castellated control isolates cell
 // selection from refinement transitions and surface snapping. The three
 // existing strict snapped mesh scenarios below remain unchanged.
