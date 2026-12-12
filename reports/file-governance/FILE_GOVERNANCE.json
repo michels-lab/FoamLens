@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "5f95a7a986412d2478d9864e6a7e4c808fc4f39468eea55db249826a187f6e34",
+  "inventory_fingerprint": "84ca2d697ed76b88c49f7cdb15fa5236693fb317a714faeb47b2ed793fd2c74a",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -623,7 +623,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "66e1f56aad2dd4b179ea7ceaa47ac65b88b61446"
+      "blob": "8efe9d970422f2f9c03c415c63aa6236835c18d4"
     },
     {
       "path": ".michelslab/project.yml",
@@ -980,7 +980,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "13d5389c325e77c4fe1021927b613cc38ac106f4"
+      "blob": "ea411cfaa7759eba75861068b8c33b96f7095511"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-energy-audit.js",
@@ -1078,7 +1078,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d8bbd2ea850320761be74712b4a5667b1205665b"
+      "blob": "dd3f540ec92d3bb6f02c4d7131a4107b108d84b3"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1883,7 +1883,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f511efdb5593e07cdf1023862f18dd0efd438e7a"
+      "blob": "d41a85d0e4804d9a342418570af8fcfbf405deb5"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2254,7 +2254,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a1a4b55dfe6ca8cbd198d6004eb85e165bf875b0"
+      "blob": "42fa226ff9d7b098135ee870e258b51c3af3dab8"
     },
     {
       "path": "desktop/tests/timeseries-source-catalog.test.cjs",
@@ -2429,7 +2429,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "3338f66fe201e136ec50019c927c4e208ae5fbe1"
+      "blob": "a1e2300250c856a7e09e7a23e265fa39acdb2cf9"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3269,7 +3269,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "ad7e15927b05cb77102cf980b755126be1220599"
+      "blob": "6d48bde1a43c1c1de0424d85a774ccf88922419b"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",

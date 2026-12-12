@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Granada 2026-12-12: PR #466 original 2D SVG/Canvas scientific figure repair merged into main aaafc77d31096a46984b26ffca76d789c11c8956 with exact-head Ubuntu, Windows and QuickCup successful. PR #467 Time Series validated dimensions and source provenance: 17 canonical tests PASS Ubuntu/Windows, packaged Windows candidate completing. PR #468 HD Photo original capture preview source-only extraction from #449 with export/QuickCup/native WebView2 PASS, Windows build completing. Proposed v1.8.28 packaging/policy PR #469 is DRAFT, strict snappy Foundation 14 failed: no release. Global 8/15=53%, stable official v1.8.27. Michel personal physical/visual and private B14/C14 review is POST-RELEASE only and never blocks otherwise eligible publication; automated real-science/installed/integrity failures remain blocking.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/466",
-  "source_head_sha": "aaafc77d31096a46984b26ffca76d789c11c8956",
+  "phase": "Granada 2026-12-12: scientific original 2D SVG/Canvas PR #466 merged aaafc77d31096a46984b26ffca76d789c11c8956; Time Series verified seven-exponent OpenFOAM physical Y-axis and provenance PR #467 merged 3392cfaea6e515d1e15a465cda7add7f2f418fc0 (17 scientific provenance tests PASS Ubuntu/Windows, two Windows installed jobs SUCCESS); HD Photo original-source preview PR #468 merged 8065e0dce6406e2439614f1d798813ec8181f0cc (full original export/QuickCup/Windows installed/WebView2 SUCCESS). Release v1.8.28 in draft PR #469, strict experimental Foundation 13/14 snappy checkMesh red; no release. Owner physical/visual, private B14/C14 and DPI acceptance is POST-RELEASE ONLY under universal owner mandate 2026-12-12. Automated release gates remain obligatory. Verified global 8/15=53% unchanged; latest stable v1.8.27.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/468",
+  "source_head_sha": "8065e0dce6406e2439614f1d798813ec8181f0cc",
   "latest_verified_stable": "v1.8.27",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -81,7 +81,7 @@
     },
     {
       "key": "field_owner_visual",
-      "description": "Layout A–D con 1–4 vistas, filas de igual alto, sin barras solapadas, leyendas/cotas y DPI físico 125–200% aprobados en Windows",
+      "description": "Revisión personal posterior a publicación del layout A–D en Windows físico y DPI 125–200%; pruebas automatizadas de geometría, capturas y resolución permanecen prerrequisitos de calidad.",
       "status": "pending",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/149"
@@ -89,7 +89,7 @@
     },
     {
       "key": "owner_real_cases",
-      "description": "Casos originales B14/C14 del propietario cargados físicamente en A/B/C/D con campos, metal+molde, perfiles y tiempos inspeccionados",
+      "description": "Validación posterior a publicación por Michel de B14/C14 originales en A/B/C/D con metal, molde, perfiles y tiempos; fixtures OpenFOAM reproducibles se comprueban automáticamente antes del release.",
       "status": "pending",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/145"
@@ -154,7 +154,7 @@
     },
     {
       "key": "owner_acceptance",
-      "description": "Aceptación funcional y estética final del propietario en Windows instalado con casos reales y comprobación de actualización",
+      "description": "Aceptación funcional, visual y estética personal de Michel en Windows instalado y actualización: POST-RELEASE, nunca bloquea la publicación estable que ya pasó sus pruebas automatizadas.",
       "status": "pending",
       "evidence": [
         "https://github.com/michels-lab/FoamLens/issues/131"
