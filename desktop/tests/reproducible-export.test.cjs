@@ -10,7 +10,7 @@ const begin='/* FOAMLENS_REPRODUCIBLE_EXPORT_CORE_START */',end='/* FOAMLENS_REP
 const a=js.indexOf(begin),b=js.indexOf(end,a);
 assert(a>=0&&b>a,'Reproducible export core markers missing.');
 const core=js.slice(a,b+end.length);
-const api=new Function(core+'\nreturn {rxFinitePoints,rxStats,rxSafeObject,rxProvenance};')();
+const api=new Function(core+'\nreturn {rxFinitePoints,rxCoverage,rxOmittedSourceRanges,rxStats,rxSafeObject,rxProvenance};')();
 
 const passed=[];function test(name,fn){fn();passed.push(name)}
 
@@ -290,6 +290,40 @@ test('rendered list updates export selection without an unrelated metadata click
   let refreshed=0,rendered=0;
   assert.strictEqual(exercise(()=>{},()=>refreshed++,()=>{rendered++;return 7},{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{}),7);
   assert.strictEqual(rendered,1);assert.strictEqual(refreshed,1);
+});
+
+test('single-pass original export matches the independent reference for all scientific axis families',()=>{
+  const sources=[
+    {datasetType:'timeseries',t:[0,null,1,2,3],y:[0,1,2,NaN]},
+    {datasetType:'profile',profileTime:0,profileCoordUnit:'m',t:[0,1,2],y:[-2,0,5,9]},
+    {datasetType:'log',logSubIter:1,t:[0,1,2],y:[0,NaN,2]},
+    {datasetType:'log',derivedKind:'log_evolution',logPhysicalTime:30,
+      t:[0,1,2.5,-1,4],y:[0,1,99,11,4]},
+    {datasetType:'timeseries',t:new Float64Array([0,1,2]),y:new Float64Array([1e308,-1e308,0])}
+  ];
+  for(const s of sources){
+    const p=payloadApi.rxPayload(s),ref=api.rxFinitePoints(s);
+    assert.deepStrictEqual(p.coverage,api.rxCoverage(s),s.datasetType);
+    assert.deepStrictEqual(p.omittedSourceRanges,api.rxOmittedSourceRanges(s),s.datasetType);
+    assert.deepStrictEqual(p.statistics,api.rxStats(ref),s.datasetType);
+    assert.deepStrictEqual(p.points.map(x=>x.sampleIndex),ref.map(x=>x.index));
+  }
+});
+test('long compact physical source never truncates 120001 original rows or remaps isolated missing indices',()=>{
+  const t=Float64Array.from({length:120001},(_,i)=>i*0.125);
+  const y=new Float32Array(t.length);y.fill(2);y[0]=0;y[60000]=NaN;y[120000]=5;
+  const p=payloadApi.rxPayload({datasetType:'timeseries',t,y,association:'cell'});
+  assert.strictEqual(p.coverage.sourceXCount,120001);
+  assert.strictEqual(p.coverage.exportedCount,120000);
+  assert.deepStrictEqual(p.omittedSourceRanges,[{start:60000,end:60000,reason:'invalid-pair'}]);
+  assert.strictEqual(p.points[0].sampleIndex,0);
+  assert.strictEqual(p.points.at(-1).sampleIndex,120000);
+  assert.strictEqual(p.points.at(-1).physicalTime,15000);
+  assert.strictEqual(p.statistics.min,0);
+  assert.strictEqual(p.statistics.max,5);
+  assert.strictEqual(p.statistics.count,120000);
+  assert(Number.isFinite(p.statistics.mean)&&Number.isFinite(p.statistics.rms));
+  assert(Number.isNaN(y[60000]),'Never modify original CFD source buffers');
 });
 
 test('visible source bundle retains each original case, region, variable and independent coordinate clock',()=>{
