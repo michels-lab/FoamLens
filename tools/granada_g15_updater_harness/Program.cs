@@ -80,9 +80,9 @@ RejectReleaseTag("v01.8.28", "leading zero with a noncanonical release tag");
 RejectReleaseTag("V1.8.28", "capitalized noncanonical release tag");
 RejectReleaseTag("v1.8", "incomplete release tag");
 RejectReleaseTag(new string('1', 60), "unbounded malicious release identity");
-const stableNext="v2.10.0";
-const stableInstaller="FoamLens-Setup-" + stableNext + ".exe";
-const stableUrl="https://github.com/michels-lab/FoamLens/releases/download/" +
+const string stableNext="v2.10.0";
+const string stableInstaller="FoamLens-Setup-" + stableNext + ".exe";
+const string stableUrl="https://github.com/michels-lab/FoamLens/releases/download/" +
     stableNext + "/" + stableInstaller;
 Accept("new canonical stable multi-digit version still accepted",
     () => UpdateAssetIntegrity.RequireOfficialReleaseAsset(
