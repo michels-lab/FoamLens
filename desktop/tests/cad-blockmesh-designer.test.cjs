@@ -359,7 +359,7 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
 }
 
 {
- const api=new Function(src.slice(a,b)+';return {cuboid:cmbClosedCuboid,regions:cmbCuboidRegions,native:cmbNativePayload}')();
+ const api=new Function(src.slice(a,b)+';return {cuboid:cmbClosedCuboid,regions:cmbCuboidRegions,native:cmbNativePayload,point:cmbRetainedPointSolidEvidence}')();
  function cube(lo,hi){
   const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]],f=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],bytes=new Uint8Array(684),d=new DataView(bytes.buffer);d.setUint32(80,12,true);let k=0;
   for(const q of f)for(const tri of [[q[0],q[1],q[2]],[q[0],q[2],q[3]]]){tri.forEach((id,j)=>v[id].forEach((x,a)=>d.setFloat32(96+k*50+12*j+4*a,x,true)));k++}return bytes
@@ -367,6 +367,21 @@ console.log('Experiment archive: single and atomic pair import/export, uniform b
  const input={axes:['0\n0.5 4 1\n1 4 1','0\n1 8 1','0\n1 8 1'],patches:['xMin','xMax','yMin','yMax','zMin','zMax'],zones:''};
  const one=cube(.25,.75),solid={name:'insert',bytes:one},shape=api.cuboid(one);
  assert.deepEqual(shape.min,[.25,.25,.25]);assert.deepEqual(shape.max,[.75,.75,.75]);assert.equal(shape.volume_m3,.125);
+ // This was allowed before repair: a retained point inside a closed solid
+ // produces a physically different snappy selection than the claimed fluid.
+ const safe=api.point([.11,.11,.11],[one]);
+ assert.deepEqual(safe,[{surface:1,status:'outside-exact-closed-cuboid',pointOutsideVerified:true}]);
+ for(const xyz of [[.5,.5,.5],[.25,.5,.5],[.75,.75,.75]])
+  assert.throws(()=>api.point(xyz,[one]),/inside or on closed CAD cuboid/);
+ assert.deepEqual(api.point([.11,.11,.11],[one,cube(.625,.875)]).map(x=>x.pointOutsideVerified),[true,true]);
+ const nonCuboid=one.slice();new DataView(nonCuboid.buffer).setFloat32(96,.47,true);
+ assert.deepEqual(api.point([.11,.11,.11],[nonCuboid]),[{surface:1,status:'geometry-not-proven',pointOutsideVerified:false}],
+  'Bounding boxes for non-cuboids are NOT proof of physical containment');
+ for(const bad of [[NaN,.1,.1],[.1,Infinity,.1],[.1,.1],['.1',.1,.1]])
+  assert.throws(()=>api.point(bad,[one]));
+ assert(src.includes('cmbRetainedPointSolidEvidence(cfg.inside,selected.map(v=>v.bytes))'));
+ assert(src.includes('retainedPointEvidence:q.retainedPointEvidence'));
+
  const v=api.regions(input,[solid],'background',.125);
  assert.deepEqual(v.plan.zoneCells,{background:448,insert:64});assert.deepEqual(v.volumes,{background:.875,insert:.125});
  assert.equal(v.plan.unassignedCells,0);assert.equal(v.interfaces[0].plannedFaces,96);assert.equal(v.interfaces[0].area_m2,1.5);
