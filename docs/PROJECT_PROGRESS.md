@@ -1,3 +1,10 @@
+## 2026-12-12 — Granada: correccion de origen del instalador y seguridad del actualizador
+
+- [PR #469](https://github.com/michels-lab/FoamLens/pull/469) (DRAFT, SHA 1b96026d): la version Windows 1.8.28 queda vinculada al ensamblado, frontend, Inno Setup y documentos; Inno rechaza una version predeterminada antigua y el HTML sin host muestra version no disponible. Se preservan los tests de iconos, EULA y accesos directos. CI del SHA: **25 SUCCESS**, incluyendo Windows instalado; **2 FAIL** en mallado nativo Foundation 13/14 snappy. No se rebajaron criterios ni se publico una release.
+- [PR #470](https://github.com/michels-lab/FoamLens/pull/470) (SHA a5ebcbe4): corregido el limite de integridad de actualizaciones oficiales para rechazar tags RC, beta, 4 componentes y no canonicos antes de descargar binarios. Regresiones originales .NET C# en Ubuntu y Windows y diez checks adicionales PASS; build integral Windows instalado pendiente de resultado en este punto. Sin merge declarado hasta cumplir QA.
+- La calidad de CAD sigue bajo #386/#405: los defectos aparecen incluso en refinamiento de nivel uno con snap deshabilitado. Se notifico al propietario de ese codigo sin modificar sus archivos.
+- La inspeccion fisica/visual de Michel, DPI y casos privados B14/C14 ocurre DESPUES del release, nunca antes. Los gates automatizados siguen exigibles. Progreso general verificado 8/15 = 53% (sin cambio); ultima release oficial v1.8.27.
+
 ## 12-dic-2026 — Granada de implementación e integración científica en main
 
 - **Figura original 2D:** [#466](https://github.com/michels-lab/FoamLens/pull/466) integrado [`aaafc77d`](https://github.com/michels-lab/FoamLens/commit/aaafc77d31096a46984b26ffca76d789c11c8956). SVG/Canvas conserva escala física de todos los puntos, discontinuidades de fuente, referencias numéricas finitas, leyendas completas, anotaciones y recibo científico de procedencia. QA exact-head de Windows, OpenFOAM QuickCup y WebView2 aprobada.
