@@ -969,7 +969,9 @@ test('Web v50: scientific workspace restores only after every original source is
     {...payload,seriesState:[payload.seriesState[0],payload.seriesState[0]]},
     {...payload,ui:{activeContextCaseRoot:'case/MISSING'}},
     {...payload,cases:[{name:' ',rootPath:''}]},
-    {...payload,seriesState:[{key:'  '}]}
+    {...payload,seriesState:[{key:'  '}]},
+    {...payload,findings:{pinned:12,dismissed:[]}},
+    {...payload,phaseMomentum:{mappings:[['source',null]]}}
   ];
   for(const bad of invalid)assert.equal(x.valid(bad),false,'Invalid source identity was accepted');
   assert(x.valid({...payload,ui:{},cases:[],seriesState:[]}),

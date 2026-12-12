@@ -5828,6 +5828,21 @@ function webWorkspaceReferences(p){
   if(!p||p.format!=='FoamLens Workspace'||p.schemaVersion!==2||
      !p.ui||typeof p.ui!=='object'||Array.isArray(p.ui)||
      !Array.isArray(p.cases)||!Array.isArray(p.seriesState))return false;
+  // Reject malformed optional UI-science metadata before mutating even
+  // the pending pointer; older exports may legitimately omit these sections.
+  const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const textArray=x=>Array.isArray(x)&&x.every(v=>typeof v==='string');
+  if(p.findings!=null&&(!object(p.findings)||!textArray(p.findings.pinned)||!textArray(p.findings.dismissed)))return false;
+  if(p.phaseMomentum!=null){
+    if(!object(p.phaseMomentum))return false;
+    if(p.phaseMomentum.mappings!=null&&
+       (!Array.isArray(p.phaseMomentum.mappings)||
+        p.phaseMomentum.mappings.some(row=>!Array.isArray(row)||row.length!==2||
+          typeof row[0]!=='string'||!object(row[1]))))return false;
+    if(p.phaseMomentum.userObservations!=null&&
+       (!Array.isArray(p.phaseMomentum.userObservations)||
+        p.phaseMomentum.userObservations.some(x=>!object(x))))return false;
+  }
   const ids=new Set(),names=new Map(),fallbacks=new Set(),keys=new Set();
   for(const item of p.cases){
     if(!item||typeof item!=='object'||typeof item.name!=='string'||
