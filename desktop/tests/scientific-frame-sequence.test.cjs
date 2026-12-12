@@ -83,7 +83,7 @@ async function specimen(){
   entries.push({name:file,data});
   manifest.frames.push({frameIndex:i,catalogIndex:i,physicalTime:times[i],
    image:{file,bytes:data.byteLength,sha256:await api.sqHash(data,digest)},
-   source:{physicalTime:times[i],caseId:'B13',regions:[]},
+   source:{physicalTime:times[i],caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:'T',sourceTime:times[i],dimensions:'K',opacity:1}]},
    views:[{...structuredClone(manifest.views[0]),renderedTime:times[i],sourceTime:times[i],
      timeSupport:{basis:'native',sourceTime:times[i],renderedTime:times[i],sourceTimes:[times[i]],targetTime:times[i],delta:0,independent:false},
      paintedLegends:[],physicalAxes:false}]})
@@ -466,7 +466,7 @@ async function sequenceFailureTrial(mode){
    return descriptors()
   },
   meSources:()=>actualSources,meFreezeFigureSources:()=>()=>{},
-  vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[]}),
+  vaFrameEvidence:time=>({physicalTime:time,caseId:'B13',regions:[{region:'metal',visible:true,state:'field',field:mode==='qualified'?'phaseChangeSource:alpha1':'T',sourceTime:time,dimensions:null,opacity:1}]}),
   vaTimeSupports:(ds,t)=>[{basis:'native',sourceTime:t,renderedTime:t,sourceTimes:[t],targetTime:t,delta:0,independent:false}],
   vaDrawComposite:async(out,w,h)=>{out.width=w;out.height=h;return[{key:'primary',legends:[],physicalAxes:false}]},
   meEncodeFigurePng:async()=>{
@@ -772,5 +772,32 @@ test('CRC, manifest and PNG SHA-256 rehash cannot launder wrong time support or 
   files.find(x=>x.name==='manifest.json.sha256').data=
    new TextEncoder().encode((await api.sqHash(declaration.data,digest))+'  manifest.json\n');
   await assert.rejects(()=>api.sqAuditArchive(zipStored(files),digest),/support|legend|scale|PNG evidence|source order/i)
+ }
+});
+
+test('original OpenFOAM region metadata preserves measured vs hidden vs geometry-only with no invented field',async()=>{
+ const {api,manifest}=await specimen();
+ const source=manifest.frames[0].source;
+ source.regions.push({region:'mold',visible:true,state:'geometry-only',field:null,
+  sourceTime:null,dimensions:null,opacity:.35});
+ source.regions.push({region:'air',visible:false,state:'hidden',field:null,
+  sourceTime:null,dimensions:null,opacity:null});
+ assert.doesNotThrow(()=>api.sqValidateManifest(manifest));
+ for(const mutate of [
+  m=>{m.frames[0].source.regions[0].sourceTime=20},
+  m=>{m.frames[0].source.regions[0].state='geometry-only'},
+  m=>{m.frames[0].source.regions[0].field='/private/case/metal/T'},
+  m=>{m.frames[0].source.regions[0].dimensions='K\\home'},
+  m=>{m.frames[0].source.regions[1].field='T'},
+  m=>{m.frames[0].source.regions[2].sourceTime=0},
+  m=>{m.frames[0].source.regions[2].visible=true},
+  m=>{m.frames[0].source.regions[0].opacity=2},
+  m=>{m.frames[0].source.regions.push({...m.frames[0].source.regions[0]})},
+  m=>{m.frames[0].source.regions=[]},
+  m=>{m.frames[0].source.regions[0].region='another'},
+  m=>{m.frames[0].source.caseId='/private/owner'}
+ ]){
+  const altered=structuredClone(manifest);mutate(altered);
+  assert.throws(()=>api.sqValidateManifest(altered),/source|region|provenance|PNG evidence/i)
  }
 });
