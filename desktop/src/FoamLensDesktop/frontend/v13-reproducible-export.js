@@ -201,6 +201,82 @@ function rxCsv(payload){
   if(d.datasetType==='log'&&d.log?.timestepIndexSemantic)meta.push('# timestepIndexSemantic='+d.log.timestepIndexSemantic);
   return meta.map(safeMetadataLine).join('\n')+'\n'+rows.map((r,i)=>r.map((v,k)=>i===0?escCsv(v):numericCell(v,(d.datasetType==='profile'&&k===3)||(d.log?.axis==='sub-iteration'&&k===2))).join(',')).join('\n')
 }
+// A visible-series bundle is a collection of independent ORIGINAL observations,
+// not an implicitly synchronized time series. The source ordinal is its identity.
+function rxVisibleSources(){
+  try{
+    const list=typeof visibleCurrentSeries==='function'?visibleCurrentSeries():[];
+    return Array.isArray(list)?list:[]
+  }catch{return[]}
+}
+function rxVisiblePayload(sourceSeries){
+  if(!Array.isArray(sourceSeries)||!sourceSeries.length)return null;
+  const datasets=sourceSeries.map(rxPayload);
+  if(!datasets.some(p=>p&&p.points.length))return null;
+  // Keep zero-coverage visible sources in the manifest, not silently omitted.
+  return{
+    format:'FoamLens Visible Series Export',
+    schemaVersion:1,
+    generatedBy:flBuildIdentity(),
+    alignment:{mode:'none',method:'original-source-samples',ordering:'visible-series-then-original-sample-index',interpolated:false},
+    datasets
+  }
+}
+function rxVisibleCsv(payload){
+  if(!payload||payload.format!=='FoamLens Visible Series Export'||!Array.isArray(payload.datasets))
+    throw new TypeError('FoamLens visible CSV requires a valid source manifest');
+  const quote=value=>'"'+String(value).replaceAll('"','""')+'"';
+  const safeLine=value=>String(value).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,ch=>{
+    if(ch==='\n')return '\\n';if(ch==='\r')return '\\r';if(ch==='\t')return '\\t';
+    return '\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0')
+  });
+  const numeric=(value,nullable=false)=>{
+    if(value==null&&nullable)return quote('');
+    if(typeof value!=='number'||!Number.isFinite(value))throw new TypeError('FoamLens visible CSV requires finite scientific numeric values');
+    return quote(value)
+  };
+  if(payload.alignment?.mode!=='none'||payload.alignment?.interpolated!==false)
+    throw new TypeError('FoamLens visible CSV does not fabricate aligned values');
+  const meta=['# FoamLens visible series export',
+    '# alignment=none; original independent source samples; no interpolation',
+    '# sourceCount='+payload.datasets.length];
+  const rows=[['source_index','sample_index','x','physical_time_s','value'].map(quote).join(',')];
+  payload.datasets.forEach((p,i)=>{
+    if(!p||!p.dataset||!Array.isArray(p.points))throw new TypeError('FoamLens visible CSV requires every original source');
+    const d=p.dataset,logEvolution=d.datasetType==='log'&&d.log?.axis==='sub-iteration';
+    const manifest={sourceIndex:i,dataset:d,coverage:p.coverage,omittedSourceRanges:p.omittedSourceRanges,statistics:p.statistics};
+    meta.push('# source['+i+']='+JSON.stringify(manifest));
+    let previous=-1;
+    for(const sample of p.points){
+      if(!Number.isSafeInteger(sample?.sampleIndex)||sample.sampleIndex<0||sample.sampleIndex<=previous)
+        throw new TypeError('FoamLens visible CSV requires distinct ascending original sample indices');
+      previous=sample.sampleIndex;
+      const x=d.datasetType==='profile'?sample.coordinate:logEvolution?sample.subIteration:sample.physicalTime;
+      const allowMissingTime=d.datasetType==='profile'||logEvolution;
+      rows.push([numeric(i),numeric(sample.sampleIndex),numeric(x),
+        numeric(sample.physicalTime,allowMissingTime),numeric(sample.value)].join(','))
+    }
+  });
+  return meta.map(safeLine).join('\n')+'\n'+rows.join('\n')
+}
+function rxDownloadVisible(format){
+  const p=rxVisiblePayload(rxVisibleSources());
+  if(!p){
+    flSetIssue('rxExportNote','export-source-missing',{view:'Visible Series Export',expected:'Visible real series with finite source samples'});
+    return
+  }
+  try{
+    const stamp='FoamLens_visible_original_series';
+    const content=format==='csv'?rxVisibleCsv(p):JSON.stringify(p,null,2);
+    // Reuse the source-native download contract, never a fake screenshot.
+    downloadText(stamp+(format==='csv'?'.csv':'.json'),content,format==='csv'?'text/csv':'application/json');
+    flClearIssue('rxExportNote')
+  }catch(error){
+    flSetIssue('rxExportNote','export-source-missing',{view:'Visible Series Export',expected:'A valid complete non-aligned scientific source export'});
+    throw error
+  }
+}
+
 function rxFileStem(s){
   const raw=[s?.caseName||rxCase(s)?.name||'case',rxField(s),s?.derivedKind||rxDatasetType(s)].filter(Boolean).join('_');
   return raw.replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,120)||'FoamLens_series'
@@ -219,15 +295,26 @@ function rxRefresh(){
   else{flClearIssue(note);if(note){const es=typeof diagEs==='function'&&diagEs(),sourceX=coverage.sourceXCount,sourceY=coverage.sourceYCount,omitted=Math.max(sourceX,sourceY)-coverage.exportedCount;note.textContent=(es?'Incluye datos, unidades, estadísticas, caso/región y procedencia de la transformación.':'Includes data, units, statistics, case/region, and transformation provenance.')+' '+(es?'Muestras válidas: ':'Valid samples: ')+coverage.exportedCount+'/'+Math.max(sourceX,sourceY)+(omitted?' · '+(es?'Omitidas (inválidas o sin pareja): ':'Omitted (invalid or unpaired): ')+omitted:'')}}
   if(j)j.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (JSON)':'Export series + metadata (JSON)';
   if(c)c.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar serie + metadatos (CSV)':'Export series + metadata (CSV)'
+  const visible=rxVisibleSources(),vj=document.getElementById('rxExportVisibleJson'),vc=document.getElementById('rxExportVisibleCsv');
+  // A source without valid samples still appears in the manifest with coverage.
+  if(vj)vj.disabled=!visible.length;if(vc)vc.disabled=!visible.length;
+  if(vj)vj.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar curvas visibles (JSON)':'Export visible curves (JSON)';
+  if(vc)vc.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar curvas visibles (CSV)':'Export visible curves (CSV)';
+  const summary=document.getElementById('rxVisibleExportInfo');
+  if(summary)summary.textContent=(typeof diagEs==='function'&&diagEs())
+    ?'Curvas visibles: '+visible.length+' · muestras originales independientes; sin interpolación ni sincronización.'
+    :'Visible curves: '+visible.length+' · independent original samples; no interpolation or time alignment.'
 }
 function rxBuildUi(){
   if(document.getElementById('rxExportWrap'))return;
   const anchor=document.getElementById('applyStyle');if(!anchor)return;
   const wrap=document.createElement('div');wrap.id='rxExportWrap';wrap.style.cssText='margin-top:8px';
-  wrap.innerHTML='<div class="row2"><button class="btn" id="rxExportJson" type="button">Export series + metadata (JSON)</button><button class="btn" id="rxExportCsv" type="button">Export series + metadata (CSV)</button></div><div class="smallnote" id="rxExportNote" style="margin-top:5px"></div>';
+  wrap.innerHTML='<div class="row2"><button class="btn" id="rxExportJson" type="button">Export series + metadata (JSON)</button><button class="btn" id="rxExportCsv" type="button">Export series + metadata (CSV)</button></div><div class="row2" style="margin-top:6px"><button class="btn" id="rxExportVisibleJson" type="button">Export visible curves (JSON)</button><button class="btn" id="rxExportVisibleCsv" type="button">Export visible curves (CSV)</button></div><div class="smallnote" id="rxVisibleExportInfo" style="margin-top:5px"></div><div class="smallnote" id="rxExportNote" style="margin-top:5px"></div>';
   anchor.insertAdjacentElement('afterend',wrap);
   document.getElementById('rxExportJson').onclick=()=>rxDownload('json');
   document.getElementById('rxExportCsv').onclick=()=>rxDownload('csv');
+  document.getElementById('rxExportVisibleJson').onclick=()=>rxDownloadVisible('json');
+  document.getElementById('rxExportVisibleCsv').onclick=()=>rxDownloadVisible('csv');
   rxRefresh()
 }
 function rxInit(){
@@ -235,6 +322,6 @@ function rxInit(){
   try{const previous=updateMeta;updateMeta=function(...args){const x=previous.apply(this,args);setTimeout(rxRefresh,0);return x}}catch{}
   try{const previousList=renderList;renderList=function(...args){const x=previousList.apply(this,args);rxRefresh();return x}}catch{}
   try{const previousLanguage=applyLanguage;applyLanguage=function(...args){const x=previousLanguage.apply(this,args);setTimeout(rxRefresh,0);return x}}catch{}
-  window.FoamLensReproducibleExport={rxFinitePoints,rxStats,rxProvenance,rxPayload,rxCsv}
+  window.FoamLensReproducibleExport={rxFinitePoints,rxStats,rxProvenance,rxPayload,rxCsv,rxVisiblePayload,rxVisibleCsv,rxVisibleSources}
 }
 rxInit();
