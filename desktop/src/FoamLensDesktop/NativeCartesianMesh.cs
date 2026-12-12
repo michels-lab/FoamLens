@@ -338,7 +338,14 @@ internal static class NativeCartesianMesh
         using(var sn=JsonDocument.Parse(snappyJson))
         {
             var (sd,surface)=BuildSnappy(sn.RootElement,cells);
-            if(!sd.Contains("insidePoint (0.41 0.43 0.37);")||!sd.Contains("level (1 2)")||!sd.Contains("addLayers false;")||surface.Count!=1||surface.Values.Single().Length!=134)throw new InvalidOperationException("Snappy dictionary self-test failed.");
+            if(!SnappyInsidePointEquals(sd,new[]{0.41,0.43,0.37})||!sd.Contains("level (1 2)")||!sd.Contains("addLayers false;")||surface.Count!=1||surface.Values.Single().Length!=134)throw new InvalidOperationException("Snappy dictionary self-test failed.");
+            foreach(var corrupt in new[]{
+                sd.Replace("insidePoint ","locationInMesh ",StringComparison.Ordinal),
+                sd.Replace(Num(0.41),Num(0.42),StringComparison.Ordinal),
+                sd+"\ninsidePoint (0.41 0.43 0.37);\n"
+            })
+                if(SnappyInsidePointEquals(corrupt,new[]{0.41,0.43,0.37}))
+                    throw new InvalidOperationException("Modified or duplicated native physical retained-point accepted.");
         }
         // Prefix dictionaries must differ only in their two top-level switches.
         // Explicit feature refinement remains present in the castellated prefix.
