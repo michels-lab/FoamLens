@@ -3,8 +3,8 @@
   "audit_kind": "deterministic_full_tracked_tree",
   "tracked_files_total": 619,
   "classified_files_total": 615,
-  "docs_content_inspected": 173,
-  "large_docs_skipped": 1,
+  "docs_content_inspected": 172,
+  "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
     "agent": 9,
@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "2d0ef4ac9216c1e2a53ce0342d16080b05c9c21f14db266f51bf15585247b027",
-  "evidence_fingerprint": "bcd66a01d2194036ff2fb7b97acd5aad8241e2072e43fb1641d36c26b2a9db61",
+  "inventory_fingerprint": "12cae9a61943143f0b69916d3ee5a79993cff4dab56c147123cd47468f3a8935",
+  "evidence_fingerprint": "a1b7c57c1a06290a46404d8c2bda1a0273f4452de1caf0588b78283b71ea7ba8",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "3abb9c7cd45177433c64549467ca6e8c53e0fb2e"
+      "blob": "a24e887c54bc74ff18e62636e0e8af58fc4d4ea2"
     },
     {
       "path": ".michelslab/project.yml",
@@ -2311,7 +2311,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "89c7977cb19693bf5c5f68dded26d3d7c8b0f89f"
+      "blob": "4f4a9481e7a974b0a69a69997ef3cf50ae24c80a"
     },
     {
       "path": "docs/CAD_MESH_PRIORITY_2026-11-24.md",
@@ -2423,7 +2423,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "cba34e4a6208d2299dd3935cfebb57780741e956"
+      "blob": "9bcafd6b96da8c94ec29957ea0ac6acbb51049a9"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3263,7 +3263,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "aa3d9e27d6eb56598623335442c3ecc3b4bcdeaa"
+      "blob": "933506587ac527c53fc32d3a79d4a766e9c3f8b9"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3494,7 +3494,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "986a4e77649df13276c1db623c5a335ae442aff0"
+      "blob": "0fe4277aed2a845e31a2076ecfe8d740d8596c80"
     },
     {
       "path": "store/AppxManifest.template.xml",
@@ -4339,11 +4339,11 @@
   ],
   "findings": [
     {
-      "id": "b2259c2b25424b62",
+      "id": "737a7feb937ee726",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/NativeWorkspaceMetadata.cs, desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js, desktop/src/FoamLensDesktop/frontend/v34-workspace-recovery.js, desktop/tests/workspace-recovery.test.cjs",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/tests/workspace-ux.test.cjs, index.html",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
