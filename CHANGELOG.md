@@ -1,3 +1,11 @@
+## Desktop v1.8.29 — Native CAD Foundation WSL provenance and topology (2026-12-12)
+
+- Selected WSL distribution (#474): enumerate installed WSL Linux distributions in the actual CAD UI, bind the same selected distribution through Foundation OpenFOAM 13/14 preflight, original STL `surfaceCheck`, native meshing and region conversion. Explicitly fail rather than silently use an unrelated default environment.
+- Isolated scientific input integrity (#474): SHA-256 + unique invocation challenge across all staged input files; verify exact bytes before running OpenFOAM and again afterward, reject traversal, symlinks, linked ancestors, unexpected files, wrong version, stale reply and cancellation. Preserve original cases and units.
+- Native multi-region topology (#474): parse actual Foundation `polyMesh` points/faces/owner/neighbour/boundary per region; verify counts, physical interface matched faces/opposite orientation and integrated area/volume where measured. Never infer solver convergence or simulation physics from an interface preview.
+- Original scientific regression: both Foundation 13 and 14 native core mesh/splitting/topology suites PASS, native CAD surface and host PASS, QuickCup B13 and Windows Setup/Portable native suite at source candidate PASS. Final versioned release requires its own exact-head native build, G5, asset SHA-256 and public post-release audit.
+- Known experimental limit: refined `snappyHexMesh` 13/14 strict native scenarios still FAIL in #386 (144 / 132 / 585 concave cells, 24 low-weight faces). Experimental CAD remains excluded from solver-ready certification; no mesh quality limit relaxed or numerical data altered. Owner private B14/C14 visual/physics review after publication only.
+
 ## Desktop v1.8.28 — Original scientific figures and thesis-ready HD workflow (2026-12-12)
 
 - Scientific 2D figures (#466): correct physical X/Y domains across original source samples, preserve NaN/missing gaps and isolated measurements, render true clipped Canvas/SVG paths, validate finite reference settings, include every visible source in actual inside/outside legends, and embed source units, case/region and provenance without exposing private paths.

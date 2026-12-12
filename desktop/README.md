@@ -1,4 +1,6 @@
-# FoamLens Desktop v1.8.28
+# FoamLens Desktop v1.8.29
+
+**FoamLens Desktop v1.8.29** is an integrated Windows source candidate, not a published release. [PR #474](https://github.com/michels-lab/FoamLens/pull/474) adds selected Foundation WSL distribution, exact OpenFOAM 13/14 preflight, original source SHA-256/nonce-verified isolated staging and actual native polyMesh multi-region topology with interface area and normals. Applicable Windows native install/Portable and QuickCup QA required at exact candidate SHA before official stable publication. The experimental refined `snappyHexMesh` quality failures remain open in #386, and owner physical B14/C14 review follows release.
 
 ## Latest published stable: v1.8.28
 
