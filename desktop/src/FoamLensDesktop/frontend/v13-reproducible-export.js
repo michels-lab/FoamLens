@@ -95,19 +95,55 @@ function rxDatasetType(s){try{return datasetTypeOf(s)}catch{return s?.profileTim
 function rxUnit(s){return String(s?.field?.unit||s?.unit||'')}
 function rxDimensions(s){return String(s?.field?.dimensions||s?.dimensions||'')}
 function rxField(s){return String(s?.field?.canonical||s?.field?.raw||s?.field?.name||s?.name||'')}
+// Build the exported rows, coverage, exact omitted source-index intervals and
+// finite statistics in ONE traversal. An N-sample source previously created
+// separate N-sized point and row arrays plus multiple rescans.
+function rxSourceRows(s,dtype,profileTime,logPhysicalTime){
+  const t=rxNumericSequence(s?.t),y=rxNumericSequence(s?.y);
+  const sourceXCount=t.length,sourceYCount=y.length,pairedCount=Math.min(sourceXCount,sourceYCount);
+  const rows=[],omittedSourceRanges=[],logEvolution=dtype==='log'&&rxLogEvolution(s);
+  let min=NaN,max=NaN,minX=NaN,maxX=NaN,mean=0,scale=0,scaledSquares=0;
+  for(let i=0;i<Math.max(sourceXCount,sourceYCount);i++){
+    let reason=i>=sourceXCount?'unpaired-y':i>=sourceYCount?'unpaired-x':null;
+    const point=reason?null:rxFinitePoint(s,t,y,i);
+    if(!reason&&!point)reason='invalid-pair';
+    if(reason){
+      const prior=omittedSourceRanges[omittedSourceRanges.length-1];
+      if(prior&&prior.reason===reason&&prior.end===i-1)prior.end=i;
+      else omittedSourceRanges.push({start:i,end:i,reason});
+      continue
+    }
+    const n=rows.length+1,v=point.value,abs=Math.abs(v);
+    if(n===1||v<min){min=v;minX=point.x}
+    if(n===1||v>max){max=v;maxX=point.x}
+    mean+=v/n-mean/n;
+    if(abs>scale){const ratio=scale/abs;scaledSquares=1+scaledSquares*ratio*ratio;scale=abs}
+    else if(abs>0){const ratio=abs/scale;scaledSquares+=ratio*ratio}
+    if(dtype==='profile')rows.push({sampleIndex:i,coordinate:point.x,value:v,physicalTime:profileTime});
+    else if(logEvolution)rows.push({sampleIndex:i,subIteration:point.x,physicalTime:logPhysicalTime,value:v});
+    else if(dtype==='log')rows.push({sampleIndex:i,timestepIndex:i,physicalTime:point.x,value:v});
+    else rows.push({sampleIndex:i,physicalTime:point.x,value:v})
+  }
+  const exportedCount=rows.length;
+  return{
+    rows,
+    coverage:{sourceXCount,sourceYCount,pairedCount,exportedCount,
+      invalidPairedCount:pairedCount-exportedCount,
+      unpairedXCount:sourceXCount-pairedCount,unpairedYCount:sourceYCount-pairedCount,
+      complete:sourceXCount===sourceYCount&&exportedCount===pairedCount},
+    omittedSourceRanges,
+    statistics:exportedCount?{count:exportedCount,min,max,mean,
+      rms:scale*Math.sqrt(scaledSquares/exportedCount),minX,maxX}
+      :{count:0,min:NaN,max:NaN,mean:NaN,rms:NaN,minX:NaN,maxX:NaN}
+  }
+}
 function rxPayload(s){
   if(!s)return null;
-  const points=rxFinitePoints(s),dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),profileTime=rxScientificNumber(s?.profileTime),logSubIteration=rxScientificNumber(s?.logSubIter);
-  const coverage=rxCoverage(s,points.length),
-    omittedSourceRanges=coverage.complete?[]:rxOmittedSourceRanges(s),
+  const dtype=rxDatasetType(s),c=rxCase(s),unit=rxUnit(s),dimensions=rxDimensions(s),
+    profileTime=rxScientificNumber(s?.profileTime),logSubIteration=rxScientificNumber(s?.logSubIter),
     logEvolution=dtype==='log'&&rxLogEvolution(s),logPhysicalTime=rxScientificNumber(s.logPhysicalTime);
+  const {rows,coverage,omittedSourceRanges,statistics}=rxSourceRows(s,dtype,profileTime,logPhysicalTime);
   const axis=dtype==='profile'?'spatial-coordinate':logEvolution?'solver-sub-iteration':dtype==='log'?'physical-time / timestep-index':'physical-time';
-  const rows=points.map((p,i)=>{
-    if(dtype==='profile')return{sampleIndex:p.index,coordinate:p.x,value:p.value,physicalTime:Number.isFinite(profileTime)?profileTime:null};
-    if(logEvolution)return{sampleIndex:p.index,subIteration:p.x,physicalTime:logPhysicalTime,value:p.value};
-    if(dtype==='log')return{sampleIndex:p.index,timestepIndex:p.index,physicalTime:p.x,value:p.value};
-    return{sampleIndex:p.index,physicalTime:p.x,value:p.value}
-  });
   return{
     format:'FoamLens Series Export',
     schemaVersion:logEvolution?2:1,
@@ -130,13 +166,13 @@ function rxPayload(s){
       dimensions,
       unit,
       xSemantic:axis,
-      profile:{time:Number.isFinite(profileTime)?profileTime:null,line:s?.profileLine||'',lineKey:s?.profileLineKey||'',axis:s?.profileAxis||'',coordinateUnit:s?.profileCoordUnit||''},
+      profile:{time:profileTime,line:s?.profileLine||'',lineKey:s?.profileLineKey||'',axis:s?.profileAxis||'',coordinateUnit:s?.profileCoordUnit||''},
       log:{family:s?.logFamily||'',root:s?.logRoot||'',metric:s?.logMetric||'',subIteration:logEvolution?null:logSubIteration,...(logEvolution?{physicalTime:logPhysicalTime,axis:'sub-iteration'}:dtype==='log'?{timestepIndexSemantic:'source-series-ordinal-not-global-solver-step'}:{})},
       provenance:rxProvenance(s)
     },
     coverage,
     omittedSourceRanges,
-    statistics:rxStats(points),
+    statistics,
     points:rows
   }
 }
