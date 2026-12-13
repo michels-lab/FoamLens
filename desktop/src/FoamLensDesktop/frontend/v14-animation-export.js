@@ -10,8 +10,19 @@ function vaSetStatus(text,error=false){
 function vaPrimaryGroup(){
   try{return typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null}catch{return null}
 }
+// OpenFOAM case folder names may be decimal or scientific notation, but are
+// never JavaScript hexadecimal/binary numbers, booleans or null-to-zero.
+function vaScientificTime(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:NaN;
+  if(typeof value!=='string'||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return NaN;
+  const time=Number(value);return Number.isFinite(time)?time:NaN
+}
 function vaTimes(){
-  const g=vaPrimaryGroup();return (g?.times||[]).map(raw=>{const resolve=window.FoamLensRegionScene?.physicalTime;if(typeof resolve==='function')return resolve(raw);return (typeof raw==='number'||typeof raw==='string')&&String(raw).trim()!==''?Number(raw):NaN}).sort((a,b)=>a-b)
+  const g=vaPrimaryGroup();return (g?.times||[]).map(raw=>{
+    if(!Number.isFinite(vaScientificTime(raw)))return NaN;
+    const resolve=window.FoamLensRegionScene?.physicalTime;
+    return vaScientificTime(typeof resolve==='function'?resolve(raw):raw)
+  }).sort((a,b)=>a-b)
 }
 // The entire original physical-time index is part of the scientific source,
 // not just the two selected dropdown endpoints. A missing, repeated or
@@ -35,7 +46,7 @@ function vaTimeSourceKey(){
 }
 function vaOptionTime(selector){
   const raw=selector?.selectedOptions?.[0]?.dataset?.physicalTime;
-  return typeof raw==='string'&&raw.trim()!==''&&Number.isFinite(Number(raw))?Number(raw):NaN
+  return vaScientificTime(raw)
 }
 function vaRebindTimeIndex(times,previousKey,key,previousTime,fallback){
   if(!times.length)return -1;
@@ -46,7 +57,9 @@ function vaValidateTimeSelectors(times,key,start,end){
   if(!key)throw Error('Scientific video source unavailable.');
   for(const selector of [start,end]){
     if(!selector||selector.dataset?.videoSourceKey!==key||selector.value===''||selector.value==null)throw Error('Video timeline changed; refresh and select the physical time range.');
-    const i=Number(selector.value),time=vaOptionTime(selector);
+    const rawIndex=selector.value;
+    if(typeof rawIndex!=='string'||!/^(?:0|[1-9]\d*)$/.test(rawIndex))throw Error('Video timeline changed; refresh and select the physical time range.');
+    const i=Number(rawIndex),time=vaOptionTime(selector);
     if(!Number.isSafeInteger(i)||i<0||i>=times.length||!Number.isFinite(time)||times[i]!==time)throw Error('Video timeline changed; refresh and select the physical time range.')
   }
 }
@@ -546,8 +559,17 @@ function vaReleaseRecordingSession(session){
 function vaFrameSelection(times,rawStart,rawEnd,rawStep){
   vaFreezeTimeCatalog(times);
   if(!Array.isArray(times)||!times.length)throw Error('No valid scientific video timeline.');
-  const index=(raw,fallback)=>{if(raw==null||String(raw).trim()==='')return fallback;const n=Number(raw);if(!Number.isSafeInteger(n)||n<0||n>=times.length)throw Error('Video time selection is no longer available; refresh the time range.');return n};
-  const start=index(rawStart,0),end=index(rawEnd,times.length-1),step=rawStep==null||String(rawStep).trim()===''?1:Number(rawStep);
+  const index=(raw,fallback)=>{if(raw==null||raw==='')return fallback;
+    if(typeof raw!=='string'&&typeof raw!=='number')throw Error('Video time selection is no longer available; refresh the time range.');
+    const value=String(raw);
+    if(!/^(?:0|[1-9]\d*)$/.test(value))throw Error('Video time selection is no longer available; refresh the time range.');
+    const n=Number(value);
+    if(!Number.isSafeInteger(n)||n>=times.length)throw Error('Video time selection is no longer available; refresh the time range.');
+    return n
+  };
+  const start=index(rawStart,0),end=index(rawEnd,times.length-1),
+    step=rawStep==null||rawStep===''?1:Number(rawStep);
+  if(rawStep!=null&&rawStep!==''&&!/^[1-9]\d*$/.test(String(rawStep)))throw Error('Invalid video time interval or frame step.');
   if(end<start||!Number.isSafeInteger(step)||step<1)throw Error('Invalid video time interval or frame step.');
   const total=Math.floor((end-start)/step)+1,last=start+(total-1)*step;
   if(!Number.isFinite(times[start])||!Number.isFinite(times[end])||!Number.isFinite(times[last]))throw Error('Invalid physical video time.');
