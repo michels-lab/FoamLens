@@ -841,8 +841,8 @@ function sqInstall(){
  button.parentElement?.insertAdjacentElement('afterend',hint);
  try{flApplyBilingualText(button);flApplyBilingualText(print);
   flApplyBilingualText(modeLabel);flApplyBilingualText(verify);flApplyBilingualText(hint)}catch{}
- // The native buttons may arrive after Ribbon initialization on WebView2.
- window.FoamLensGranadaExport?.refresh?.();
+ // Export may also run headlessly in original-source validation without a DOM window.
+ if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.();
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
