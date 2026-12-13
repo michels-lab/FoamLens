@@ -288,6 +288,38 @@ test('Ribbon opens source-owned PNG and verifier controls without implicit downl
  assert(!ribbon.includes("flRibbonClick('fvVideoFrames')"));
  assert(!ribbon.includes("flRibbonClick('fvSequenceVerify')"));
 });
+test('actual native Ribbon helper opens each original tool, focuses it and never starts a download',()=>{
+ const begin=ribbon.indexOf('function flRibbonOpenScientificFrames(');
+ const end=ribbon.indexOf('function flRibbonToggleCheck(',begin);
+ assert(begin>=0&&end>begin,'Missing original live Ribbon navigation owner');
+ const calls=[],panel={open:false,scrollIntoView(){calls.push('panel')}},
+  frame={scrollIntoView(){calls.push('frame-scroll')},focus(){calls.push('frame-focus')},
+   click(){throw Error('Ribbon must NEVER start PNG encode automatically')}},
+  verify={scrollIntoView(){calls.push('verify-scroll')},focus(){calls.push('verify-focus')},
+   click(){throw Error('Ribbon must NEVER open a file picker automatically')}};
+ const document={getElementById:id=>({
+  fvAnimationPanel:panel,fvVideoFrames:frame,fvSequenceVerify:verify
+ })[id]||null};
+ const navigate=new Function('flRibbonField','document',
+  ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
+  (callback,tab)=>{calls.push('tab:'+tab);return callback()},document);
+ navigate('fvVideoFrames');
+ assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','panel','frame-scroll','frame-focus']);
+ panel.open=false;calls.length=0;navigate('fvSequenceVerify');
+ assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','panel','verify-scroll','verify-focus']);
+ calls.length=0;navigate('nonexistent-action');
+ assert.deepEqual(calls,['tab:export'],'Unavailable native tool must not initiate a download');
+});
+test('scientific ZIP audit owns its icon rather than inheriting the generic information fallback',()=>{
+ const begin=ribbon.indexOf('function flRibbonIcon(name){'),
+  end=ribbon.indexOf('function flRibbonCameraDirection(',begin);
+ const icon=new Function(ribbon.slice(begin,end)+';return flRibbonIcon;')();
+ assert.notEqual(icon('verify'),icon('info'));
+ assert.match(icon('verify'),/m9 15 2 2 4-4/);
+ assert(ribbon.includes("flRibbonActionHtml('flRaVerifyFrames','verify'"));
+});
 test('original scientific exporters and CSS visibility contract remain untouched',()=>{
  for(const id of ids)assert(ribbon.includes("flRibbonBind('"+id+"'"));
  assert(multi.includes('getSources:meSources'));
