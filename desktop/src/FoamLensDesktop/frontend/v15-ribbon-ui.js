@@ -39,6 +39,7 @@ function flRibbonIcon(name){
     export:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 13v7h14v-7"/>',
     image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m5 18 5-5 3 3 2-2 4 4"/>',
     video:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
+    verify:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/><path d="m9 15 2 2 4-4"/>',
     sidebar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     theme:'<path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/>',
     language:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
@@ -175,7 +176,7 @@ function flRibbonBuild(){
     ]),
     flRibbonGroup('Animation','Animación',[
       flRibbonActionHtml('flRaExportFrames','image','PNG sequence','Secuencia PNG'),
-      flRibbonActionHtml('flRaVerifyFrames','check','Verify PNG ZIP','Verificar ZIP PNG'),
+      flRibbonActionHtml('flRaVerifyFrames','verify','Verify PNG ZIP','Verificar ZIP PNG'),
       flRibbonActionHtml('flRaExportVideo','video','Video','Video')
     ])
   ];
