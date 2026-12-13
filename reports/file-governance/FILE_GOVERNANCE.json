@@ -24,12 +24,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "dcfe2a24c2cdbe98bfe9b801b80da1032c3b624428773af4b417755a177fc107",
-  "evidence_fingerprint": "66be148f4a1634fc4e58a699610283f370d063a59a8dc9e453511703b91e7d3a",
+  "finding_total": 2,
+  "inventory_fingerprint": "33772378a27c9c02beb263408b0839dff7c02e09118e2a2cb87c6d3eee179dce",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -624,7 +623,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "e035860403288f160603ca69d5a53d1ed4024ef2"
+      "blob": "5d0b4235d1d26ca50e0a4cbcc35059dbab4e9dc9"
     },
     {
       "path": ".michelslab/project.yml",
@@ -645,7 +644,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "48bd6bb301bb5bcde005db3441790e2c010eb1ab"
+      "blob": "1818403c7432ec3c805b9f2af066fb90aa33eec2"
     },
     {
       "path": "LICENSE",
@@ -666,7 +665,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3875543b1cffe7ca4022edf2ba207a0844d92c42"
+      "blob": "574e413a6eb8cb419d56e8982ce1b01d62eb14e7"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +679,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "29cdb9b33a013934ec1ef2e8fb50e703f86300b1"
+      "blob": "6a1b25848723530d3bf6629d2ba74143db4874d6"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -2437,7 +2436,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "2cac9f0ca681a220c2482791e1c0052c9e64b208"
+      "blob": "024f37b4275cf20db85767f9ac66c7895fe80aab"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3284,7 +3283,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "e861a69ef7d49906a389c985429af58295afbe84"
+      "blob": "4fe3a88f656be53b150708cf7674003411f47304"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4366,15 +4365,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "7dce4a7b35a6eac7",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "12 implementation/config paths changed since this log's last commit; examples: .github/workflows/cad-surface-fast.yml, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v24-cad-surface-inspector.js",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
