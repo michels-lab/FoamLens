@@ -174,6 +174,8 @@ function flRibbonBuild(){
       flRibbonActionHtml('flRaExportMulti','grid','Multi-panel','Multipanel')
     ]),
     flRibbonGroup('Animation','Animación',[
+      flRibbonActionHtml('flRaExportFrames','image','PNG sequence','Secuencia PNG'),
+      flRibbonActionHtml('flRaVerifyFrames','check','Verify PNG ZIP','Verificar ZIP PNG'),
       flRibbonActionHtml('flRaExportVideo','video','Video','Video')
     ])
   ];
@@ -415,6 +417,20 @@ function flRibbonOpenData2DCompare(){
 }
 function flRibbonField(fn,tabKey){
   flRibbonSelectTab(tabKey||'field');try{setAppMode('field')}catch(e){console.error(e);return}requestAnimationFrame(()=>{try{fn&&fn()}catch(e){console.error(e)}})
+}
+// Open the source-owned scientific exporter; Ribbon access never downloads
+// automatically or changes original CFD values, clocks, cameras or overlays.
+function flRibbonOpenScientificFrames(targetId){
+  flRibbonField(()=>{
+    const panel=document.getElementById('fvAnimationPanel'),
+      control=document.getElementById(targetId);
+    if(!panel||!control)return false;
+    panel.open=true;
+    panel.scrollIntoView?.({block:'nearest'});
+    control.scrollIntoView?.({block:'nearest'});
+    control.focus?.();
+    return true
+  },'export')
 }
 function flRibbonToggleCheck(id){
   const el=document.getElementById(id);if(!el)return false;el.checked=!el.checked;el.dispatchEvent(new Event('change',{bubbles:true}));return true
@@ -725,6 +741,8 @@ function flRibbonInstall(){
   flRibbonBind('flRaExportCsv',()=>flRibbonClick('exportCsv'));
   flRibbonBind('flRaExportThesis',()=>flRibbonClick('thesisFigureBtn'));
   flRibbonBind('flRaExportMulti',()=>window.FoamLensMultiPanelExport?.open?.());
+  flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'));
+  flRibbonBind('flRaVerifyFrames',()=>flRibbonOpenScientificFrames('fvSequenceVerify'));
   flRibbonBind('flRaExportVideo',()=>flRibbonField(()=>{const panel=document.getElementById('fvAnimationPanel');if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}else flRibbonClick('fvVideoExport')},'export'));
 
   flRibbonBind('flRaSidebar',()=>flRibbonClick('sidebarToggle'));
