@@ -845,4 +845,6 @@ function sqInstall(){
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
  validateManifest:sqValidateManifest,auditParts:sqAuditSequenceParts,
- verifySelectedParts:sqVerifySelectedParts,hash:sqHash};
+ verifySelectedParts:sqVerifySelectedParts,hash:sqHash,
+ isBusy:()=>!!(sqAuditInProgress||vaState.exporting)};
+window.FoamLensGranadaExport?.refresh?.();
