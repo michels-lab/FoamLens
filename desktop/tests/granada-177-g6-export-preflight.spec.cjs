@@ -7,7 +7,7 @@ const ribbon=fs.readFileSync(path.join(root,'v15-ribbon-ui.js'),'utf8');
 const multi=fs.readFileSync(path.join(root,'v16-multipanel-export.js'),'utf8');
 const video=fs.readFileSync(path.join(root,'v14-animation-export.js'),'utf8');
 new vm.Script(source,{filename:'v24-granada-g6-export-preflight.js'});
-const ids=['flRaExportPng','flRaExportSvg','flRaExportCsv','flRaExportThesis','flRaExportMulti','flRaExportVideo'];
+const ids=['flRaExportPng','flRaExportSvg','flRaExportCsv','flRaExportThesis','flRaExportMulti','flRaExportFrames','flRaVerifyFrames','flRaExportVideo'];
 const results=[];
 function test(name,fn){fn();results.push(name)}
 function make(){
@@ -35,6 +35,8 @@ function make(){
  const native={};
  for(const id of ids){const b=element(id,'button','flRibbonAction');panel.appendChild(b);native[id]=b}
  const format=element('fvVideoFormat','select');format.value='auto';body.appendChild(format);
+ body.appendChild(element('fvVideoFrames','button'));
+ body.appendChild(element('fvSequenceVerify','button'));
  const seriesList=element('seriesList');body.appendChild(seriesList);
  const language=element('language');language.value='en';body.appendChild(language);
  const fv=element('fvCanvas','canvas');fv.width=100;fv.height=90;body.appendChild(fv);
@@ -48,9 +50,10 @@ function make(){
  const window={
   FoamLensMultiPanelExport:{getSources:()=>state.fieldSources},
   FoamLensAnimationExport:{isExporting:()=>state.busy},
-  FoamLensRegionScene:{physicalTime:x=>Number(x)}
+  FoamLensRegionScene:{physicalTime:x=>Number(x)},
+  FoamLensScientificFrames:{exportFrames:()=>{},verifySelectedParts:()=>{},isBusy:()=>state.framesBusy}
  };
- const state={series:[],fieldSources:[],times:[],busy:false};
+ const state={series:[],fieldSources:[],times:[],busy:false,framesBusy:false};
  class HTMLCanvasElement{}
  HTMLCanvasElement.prototype.captureStream=function(){};
  const sandbox={window,document,MutationObserver,HTMLCanvasElement,MediaRecorder:class{static isTypeSupported(){return true}},
@@ -77,7 +80,8 @@ test('six original Ribbon action objects keep native handlers/identities and rem
  assert.equal(m.api.inspect().plotSeries,0);
  for(const id of ids){
   assert.equal(m.document.getElementById(id),m.native[id]);
-  assert.equal(m.native[id].disabled,true);
+  assert.equal(m.native[id].disabled,id!=='flRaVerifyFrames',
+   'Original downloaded ZIP audit must remain available without loaded CFD data');
  }
  assert.equal(m.panel.children.filter(n=>n.id==='flG6Dock').length,1);
  assert.equal(m.api.audit().downloadConfirmed,false);
@@ -235,6 +239,86 @@ test('bilingual source status and request audit never claim download success',()
  assert.equal(m.api.audit().lastRequested,'flRaExportCsv');
  assert.equal(m.api.audit().downloadConfirmed,false);
  assert.match(m.document.getElementById('flG6Last').textContent,/no verificada/);
+});
+test('scientific PNG sequence is ready without MediaRecorder, but not with corrupt OpenFOAM clocks',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ assert.equal(m.native.flRaExportFrames.disabled,false);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ m.sandbox.MediaRecorder=undefined;m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,true);
+ assert.equal(m.native.flRaExportFrames.disabled,false,
+  'PNG/ZIP source path must not inherit video codec requirements');
+ m.state.times=[0,1,1,2];m.api.refresh();
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ assert.equal(m.api.inspect().readiness.frames.reason,'invalid-physical-timeline');
+ assert.equal(m.native.flRaVerifyFrames.disabled,false,
+  'A previously downloaded ZIP may be audited regardless of current sample timestamps');
+});
+test('read-only downloaded scientific ZIP verification needs no current CFD case',()=>{
+ const m=make();
+ assert.equal(m.api.inspect().readiness.verify.ready,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ changeMode(m,'field');setField(m,{caseName:''});
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ m.state.framesBusy=true;m.api.refresh();
+ assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.api.inspect().readiness.verify.reason,'export-or-audit-in-progress');
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ m.state.framesBusy=false;m.api.refresh();
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+});
+test('missing native PNG engine or busy guard fails closed but does not disable independent video',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ delete m.window.FoamLensScientificFrames.isBusy;m.api.refresh();
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.native.flRaExportVideo.disabled,false);
+ delete m.window.FoamLensScientificFrames;m.api.refresh();
+ assert.equal(m.native.flRaExportFrames.disabled,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.native.flRaExportVideo.disabled,false);
+});
+test('Ribbon opens source-owned PNG and verifier controls without implicit download',()=>{
+ assert(ribbon.includes("flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'))"));
+ assert(ribbon.includes("flRibbonBind('flRaVerifyFrames',()=>flRibbonOpenScientificFrames('fvSequenceVerify'))"));
+ assert(ribbon.includes('panel.open=true;'));
+ assert(ribbon.includes('control.focus?.();'));
+ assert(!ribbon.includes("flRibbonClick('fvVideoFrames')"));
+ assert(!ribbon.includes("flRibbonClick('fvSequenceVerify')"));
+});
+test('actual native Ribbon helper opens each original tool, focuses it and never starts a download',()=>{
+ const begin=ribbon.indexOf('function flRibbonOpenScientificFrames(');
+ const end=ribbon.indexOf('function flRibbonToggleCheck(',begin);
+ assert(begin>=0&&end>begin,'Missing original live Ribbon navigation owner');
+ const calls=[],panel={open:false,scrollIntoView(){calls.push('panel')}},
+  frame={scrollIntoView(){calls.push('frame-scroll')},focus(){calls.push('frame-focus')},
+   click(){throw Error('Ribbon must NEVER start PNG encode automatically')}},
+  verify={scrollIntoView(){calls.push('verify-scroll')},focus(){calls.push('verify-focus')},
+   click(){throw Error('Ribbon must NEVER open a file picker automatically')}};
+ const document={getElementById:id=>({
+  fvAnimationPanel:panel,fvVideoFrames:frame,fvSequenceVerify:verify
+ })[id]||null};
+ const navigate=new Function('flRibbonField','document',
+  ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
+  (callback,tab)=>{calls.push('tab:'+tab);return callback()},document);
+ navigate('fvVideoFrames');
+ assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','panel','frame-scroll','frame-focus']);
+ panel.open=false;calls.length=0;navigate('fvSequenceVerify');
+ assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','panel','verify-scroll','verify-focus']);
+ calls.length=0;navigate('nonexistent-action');
+ assert.deepEqual(calls,['tab:export'],'Unavailable native tool must not initiate a download');
+});
+test('scientific ZIP audit owns its icon rather than inheriting the generic information fallback',()=>{
+ const begin=ribbon.indexOf('function flRibbonIcon(name){'),
+  end=ribbon.indexOf('function flRibbonCameraDirection(',begin);
+ const icon=new Function(ribbon.slice(begin,end)+';return flRibbonIcon;')();
+ assert.notEqual(icon('verify'),icon('info'));
+ assert.match(icon('verify'),/m9 15 2 2 4-4/);
+ assert(ribbon.includes("flRibbonActionHtml('flRaVerifyFrames','verify'"));
 });
 test('original scientific exporters and CSS visibility contract remain untouched',()=>{
  for(const id of ids)assert(ribbon.includes("flRibbonBind('"+id+"'"));
