@@ -1,4 +1,6 @@
-# FoamLens Desktop v1.8.29
+# FoamLens Desktop v1.8.30
+
+**v1.8.30 es código bajo validación, no una versión pública todavía.** Integra acceso al PNG científico y auditoría ZIP en Exportar (#477), más corrección de la fuente temporal original (#478). Antes de publicar requiere gates exactos de Windows Setup/Portable instalados, QuickCup, G5 y SHA-256. **La última estable verificada sigue siendo v1.8.29.** Sin RC, beta ni Developer Edition pública.
 
 ## Latest published stable: v1.8.29
 
