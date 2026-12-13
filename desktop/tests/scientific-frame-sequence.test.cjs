@@ -433,7 +433,7 @@ test('changing original time selection or DPI during frame encoding invalidates 
 });
 
 async function sequenceFailureTrial(mode){
- const vaState={exporting:false,cancelRequested:false,phase:'idle'},downloads=[],ranges=[],statuses=[];
+ const vaState={exporting:false,cancelRequested:false,phase:'idle'},downloads=[],ranges=[],statuses=[],readiness=[];
  let currentTime=0,encoded=0,restores=0,sourceName='B13-primary';
  const batched=mode==='batches'||mode==='batch-cancel'||mode==='batch-timeline-drift',
   times=batched?Array.from({length:12},(_,i)=>i*20):[0,20];
@@ -452,7 +452,7 @@ async function sequenceFailureTrial(mode){
  const actualSources=[{key:'primary',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',identity:{caseId:'B13',region:'metal'}}];
  const descriptors=()=>[{key:'primary',canvasId:'fvCanvas',caseName:'B13',fieldName:mode==='qualified'?'phaseChangeSource:alpha1':'T',time:currentTime}];
  const api=makeApi({
-  document,window:{FoamLensRegionScene:{state:()=>({})}},vaState,
+  document,window:{FoamLensRegionScene:{state:()=>({})},FoamLensGranadaExport:{refresh:()=>readiness.push(vaState.exporting)}},vaState,
   vaUi:x=>x,vaTimes:()=>times,meBundleBudgetBytes:batched?20000:128*1024*1024,
   vaTimeSourceKey:()=>sourceName,
   vaOptionTime:el=>Number(el.value),vaValidateTimeSelectors:()=>{},
@@ -487,8 +487,61 @@ async function sequenceFailureTrial(mode){
   cgDownloadZip:(name,data)=>downloads.push({name,data})
  });
  const result=await api.sqExportFrames({download:true});
- return{result,vaState,downloads,ranges,statuses,encoded,restores,elements}
+ return{result,vaState,downloads,ranges,statuses,encoded,restores,elements,readiness}
 }
+test('original PNG sequence Ribbon readiness follows real encoder start and completion/failure, not stale preflight',async()=>{
+ for(const mode of ['qualified','cancel','timeline-drift']){
+  const run=await sequenceFailureTrial(mode);
+  assert.deepEqual(run.readiness,[true,false],
+   'Actual original PNG source must lock the Ribbon during encode and restore it in finally even on failure: '+mode);
+  assert.equal(run.vaState.exporting,false);
+ }
+});
+test('original offline ZIP verification updates Ribbon busy state, rejects repeated input and always restores',async()=>{
+ class Node{
+  constructor(tag){this.tag=tag;this.children=[];this.events={};this.attributes={};this.parentElement=null;this.id=''}
+  setAttribute(k,v){this.attributes[k]=String(v)}
+  set textContent(s){this.text=String(s);this.children=[]}
+  get textContent(){return this.text||''}
+  appendChild(x){x.parentElement=this;this.children.push(x);return x}
+  insertAdjacentElement(position,x){const p=this.parentElement;assert(p);const i=p.children.indexOf(this);p.children.splice(position==='afterend'?i+1:i,0,x);x.parentElement=p}
+  addEventListener(type,fn){this.events[type]=fn}
+ }
+ const root=new Node('div'),bar=new Node('div'),video=new Node('button');video.id='fvVideoExport';root.appendChild(bar);bar.appendChild(video);
+ const walk=(x,id)=>x.id===id?x:x.children.map(n=>walk(n,id)).find(Boolean)||null;
+ const document={createElement:t=>new Node(t),getElementById:id=>walk(root,id)};
+ const callbacks=[],updates=[],deferred=[];
+ const window={FoamLensGranadaExport:{refresh:()=>updates.push(moduleApi?.isBusy())}};
+ const vaState={exporting:false},vaUi=en=>en;
+ let moduleApi;
+ const beg=source.indexOf('function sqRefreshOriginalExportReadiness(){'),mid=source.indexOf('async function sqExportFrames(',beg);
+ const install=source.indexOf('function sqInstall(){'),end=source.indexOf('\nsqInstall();',install);
+ assert(beg>0&&mid>beg&&install>mid&&end>install);
+ moduleApi=new Function('document','window','vaUi','vaState','flApplyBilingualText','requestAnimationFrame','sqExportFrames','sqVerifySelectedParts','vaSetStatus','sqTimeBasisNote','console',
+  'let sqAuditInProgress=false;\n'+source.slice(beg,mid)+source.slice(install,end)+';return {sqInstall,isBusy:()=>sqAuditInProgress}')(
+  document,window,vaUi,vaState,()=>{},()=>{throw Error('Original video button exists')},()=>{},
+  ()=>{callbacks.push('verification');return new Promise((resolve,reject)=>deferred.push({resolve,reject}))},
+  ()=>{},()=>'',{error:()=>{}});
+ moduleApi.sqInstall();
+ const picker=walk(root,'fvSequenceVerifyInput'),verify=walk(root,'fvSequenceVerify'),frames=walk(root,'fvVideoFrames');
+ assert(picker&&verify&&frames);
+ for(const failure of [false,true]){
+  picker.files=[{name:'synthetic_original_archive.zip'}];
+  const done=picker.events.change();
+  assert.equal(moduleApi.isBusy(),true);
+  assert.equal(updates.at(-1),true,'Source event must disable Ribbon immediately');
+  assert.equal(verify.disabled,true);assert.equal(frames.disabled,true);
+  picker.files=[{name:'repeated.zip'}];await picker.events.change();
+  assert.equal(callbacks.length,failure?2:1,'No concurrent verification may be started');
+  if(failure)deferred.at(-1).reject(Error('Synthetic bad ZIP CRC'));
+  else deferred.at(-1).resolve({verifiedFrames:1,mode:'single',timeBasis:[]});
+  await done;
+  assert.equal(moduleApi.isBusy(),false);assert.equal(updates.at(-1),false,
+   'Original audit must restore Ribbon readiness for success and corruption');
+  assert.equal(verify.disabled,false);assert.equal(frames.disabled,false);
+ }
+ assert.deepEqual(updates,[false,true,false,true,false]);
+});
 test('original single PNG export rejects a changed complete physical catalog with same case and endpoints',async()=>{
  const r=await sequenceFailureTrial('timeline-drift');
  assert.equal(r.result,null,'No scientific image ZIP may be published with stale original indices');

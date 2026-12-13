@@ -590,6 +590,11 @@ async function sqAssembleArchive(entries,manifest,digest){
  return {zip,manifest,audit}
 }
 let sqAuditInProgress=false;
+// Original source exporter owns busy state. Keep Ribbon and source-panel UI
+// coherent for asynchronous encoding, verification, cancellation and failure.
+function sqRefreshOriginalExportReadiness(){
+ if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.()
+}
 async function sqExportFrames(options={}){
  if(vaState.exporting||sqAuditInProgress)return null;
  const times=vaTimes(),startControl=document.getElementById('fvVideoStart'),
@@ -612,6 +617,7 @@ async function sqExportFrames(options={}){
   sequenceMode=document.getElementById('fvSequenceMode')?.value||'single';
  let plan=null,canvas=null,result=null,deliveredParts=0;
  vaState.exporting=true;vaState.cancelRequested=false;vaState.phase='preparing-frames';vaState.timeCatalog=frozenTimeline;
+ sqRefreshOriginalExportReadiness();
  if(button)button.disabled=true;if(videoButton)videoButton.disabled=true;
  if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;
  if(verifyButton)verifyButton.disabled=true;
@@ -756,7 +762,8 @@ async function sqExportFrames(options={}){
   vaState.exporting=false;vaState.cancelRequested=false;vaState.phase='idle';vaState.timeCatalog=null;
   if(button)button.disabled=false;if(videoButton)videoButton.disabled=false;
   if(cancelButton)cancelButton.disabled=true;
-  if(verifyButton)verifyButton.disabled=false
+  if(verifyButton)verifyButton.disabled=false;
+  sqRefreshOriginalExportReadiness()
  }
  return result
 }
@@ -819,6 +826,7 @@ function sqInstall(){
   const selected=Array.from(picker.files||[]);picker.value='';
   if(!selected.length||vaState.exporting||sqAuditInProgress)return;
   sqAuditInProgress=true;verify.disabled=true;button.disabled=true;
+  sqRefreshOriginalExportReadiness();
   try{
    const report=await sqVerifySelectedParts(selected,(current,total)=>
     vaSetStatus(vaUi('Checking original PNG ZIP','Verificando ZIP PNG original')+
@@ -831,7 +839,8 @@ function sqInstall(){
     ' · SHA-256 / CRC / PNG'+
     (sqTimeBasisNote(report.timeBasis)?' · '+sqTimeBasisNote(report.timeBasis):''))
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}
-  finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false}
+  finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false;
+   sqRefreshOriginalExportReadiness()}
  });
  const hint=document.createElement('div');hint.className='smallnote';
  const hintEn='One real PNG per selected physical time. Downloaded single ZIPs can be re-verified individually; long sequences require selecting ALL matching SHA-256-linked ZIP parts. A cancelled run may leave complete individual parts but an INCOMPLETE overall sequence.';
