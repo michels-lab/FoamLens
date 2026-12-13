@@ -4,12 +4,18 @@ on:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
       - 'desktop/tests/scientific-frame-sequence.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
+      - 'desktop/tests/granada-177-g6-export-preflight.spec.cjs'
       - '.github/workflows/scientific-time-png-sequence.yml'
   push:
     branches: [main]
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
       - 'desktop/tests/scientific-frame-sequence.test.cjs'
+      - 'desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
+      - 'desktop/tests/granada-177-g6-export-preflight.spec.cjs'
       - '.github/workflows/scientific-time-png-sequence.yml'
 permissions:
   contents: read
@@ -28,3 +34,8 @@ jobs:
           node-version: '24'
       - name: Direct original module PNG CRC SHA and negative provenance regressions
         run: node --test desktop/tests/scientific-frame-sequence.test.cjs
+      - name: Original native Export Ribbon, scientific PNG preflight and no-implicit-download regression
+        run: |
+          node desktop/tests/granada-177-g6-export-preflight.spec.cjs
+          node desktop/tests/ribbon-ui.test.cjs
+          node desktop/tests/hd-panel-bundle.test.cjs

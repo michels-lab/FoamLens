@@ -7,6 +7,8 @@ const ACTIONS=[
  ['flRaExportCsv','plot','CSV'],
  ['flRaExportThesis','plot','Thesis'],
  ['flRaExportMulti','multi','Multi-panel'],
+ ['flRaExportFrames','frames','Original PNG sequence'],
+ ['flRaVerifyFrames','verify','Verify PNG ZIP'],
  ['flRaExportVideo','video','3D video']
 ];
 const s={installed:false,scheduled:false,owned:new Set(),lastRequested:null};
@@ -93,7 +95,19 @@ function encoder(){
 function inspect(){
  const sourcePlots=plots(),sourceFields=fields(),catalog=timeCatalog(),physicalTimes=catalog.values;
  const p=sourcePlots.length>0,f=sourceFields.length>0,m=p||f;
- let busy=false;try{busy=!!window.FoamLensAnimationExport?.isExporting?.()}catch{}
+ let movieBusy=false;try{movieBusy=!!window.FoamLensAnimationExport?.isExporting?.()}catch{movieBusy=true}
+ const nativeFrames=window.FoamLensScientificFrames;
+ const hasFrames=typeof nativeFrames?.exportFrames==='function'&&!!$('fvVideoFrames');
+ const hasVerifier=typeof nativeFrames?.verifySelectedParts==='function'&&!!$('fvSequenceVerify');
+ let frameBusy=false,busyKnown=false;
+ try{if(typeof nativeFrames?.isBusy==='function'){
+  frameBusy=!!nativeFrames.isBusy();busyKnown=true
+ }}catch{frameBusy=true}
+ const busy=movieBusy||frameBusy;
+ // Original PNG frames use exact physical times, never MediaRecorder codecs.
+ // Downloaded ZIP verification is valid without any currently loaded case.
+ const frames=f&&catalog.valid&&hasFrames&&busyKnown&&!busy;
+ const verify=hasVerifier&&busyKnown&&!busy;
  const video=f&&catalog.valid&&encoder()&&!busy;
  return{
   schema:'foamlens-granada-native-export-preflight-v1',
@@ -105,6 +119,10 @@ function inspect(){
   hasEncoder:encoder(),busy,readiness:{
    plot:{ready:p,reason:p?'real-visible-series':'no-finite-visible-series'},
    multi:{ready:m,reason:m?'real-source':'no-visible-series-or-3d-source'},
+   frames:{ready:frames,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:
+     !hasFrames||!busyKnown?'scientific-png-exporter-unavailable':busy?'export-or-audit-in-progress':'original-png-physical-times'},
+   verify:{ready:verify,reason:!hasVerifier||!busyKnown?'scientific-zip-auditor-unavailable':
+     busy?'export-or-audit-in-progress':'local-original-zip-verification'},
    video:{ready:video,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:!encoder()?'no-video-encoder':busy?'encoding-in-progress':'real-3d-timeline'}
   },generatedData:false
  }

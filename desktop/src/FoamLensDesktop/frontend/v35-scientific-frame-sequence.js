@@ -841,8 +841,12 @@ function sqInstall(){
  button.parentElement?.insertAdjacentElement('afterend',hint);
  try{flApplyBilingualText(button);flApplyBilingualText(print);
   flApplyBilingualText(modeLabel);flApplyBilingualText(verify);flApplyBilingualText(hint)}catch{}
+ // Export may also run headlessly in original-source validation without a DOM window.
+ if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.();
 }
 sqInstall();
 window.FoamLensScientificFrames={exportFrames:sqExportFrames,audit:sqAuditArchive,
  validateManifest:sqValidateManifest,auditParts:sqAuditSequenceParts,
- verifySelectedParts:sqVerifySelectedParts,hash:sqHash};
+ verifySelectedParts:sqVerifySelectedParts,hash:sqHash,
+ isBusy:()=>!!(sqAuditInProgress||vaState.exporting)};
+window.FoamLensGranadaExport?.refresh?.();
