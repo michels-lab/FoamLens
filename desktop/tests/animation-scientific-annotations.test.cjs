@@ -54,6 +54,22 @@ function harness({time=20}={}){
 }
 async function flush(){for(let i=0;i<6;i++)await Promise.resolve()}
 
+test('original video source updates Export Ribbon at start and in finally, including headless fallback',()=>{
+ const b=video.indexOf('function vaRefreshExportRibbon(){'),e=video.indexOf('function vaPrimaryGroup(',b);
+ assert(b>=0&&e>b);
+ const snippet=video.slice(b,e);
+ let n=0;const real=new Function('window',snippet+';return vaRefreshExportRibbon')({FoamLensGranadaExport:{refresh:()=>n++}});
+ real();assert.equal(n,1,'Original native Ribbon must be notified of real source session state');
+ const headless=new Function(snippet+';return vaRefreshExportRibbon')();
+ assert.doesNotThrow(()=>headless(),'Scientific tests without DOM must not fail because Ribbon is absent');
+ const begin=video.indexOf('async function vaExport('),end=video.indexOf('function vaInstallUi()',begin);
+ assert(begin>=0&&end>begin);
+ const original=video.slice(begin,end);
+ assert(original.includes('vaState.lastExportProvenance=null;vaRefreshExportRibbon();if(button)button.disabled=true;'),
+  'A native source video must disable competing Ribbon commands before asynchronous frame loads');
+ assert(original.includes('if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}'),
+  'A failed, cancelled or successful native video must restore Ribbon readiness from finally');
+});
 test('original video timeline requires finite unique increasing physical timestamps',()=>{
  const h=harness();
  const frozen=h.api.vaFreezeTimeCatalog([0,20]);
