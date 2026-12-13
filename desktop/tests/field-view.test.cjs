@@ -1012,7 +1012,7 @@ test('video recorder releases all WebView2 media tracks on success and scientifi
 });
 
 test('Field and video reject false zero timestamps from empty OpenFOAM metadata',()=>{
-  const a=animationSource.indexOf('function vaTimes()'),b=animationSource.indexOf('function vaRefreshTimeSelectors()',a);
+  const a=animationSource.indexOf('function vaScientificTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors()',a);
   assert(a>=0&&b>a);
   const snippet=animationSource.slice(a,b);
   const mk=(times,window)=>new Function('vaPrimaryGroup','window','vaUi',
@@ -1026,6 +1026,14 @@ test('Field and video reject false zero timestamps from empty OpenFOAM metadata'
   const invalidNative=mk([null,false,'',3],{});
   assert.equal(invalidNative.timeline.length,4);
   assert.throws(()=>invalidNative.freeze(invalidNative.timeline),/catalog/);
+  // Real host physicalTime can coerce null/booleans/hex through Number.
+  // The original video source must validate raw OpenFOAM folder metadata FIRST.
+  for(const input of [null,false,true,'0x10','0b11','0o10']){
+    const unsafe=mk([input,20],{FoamLensRegionScene:{physicalTime:t=>Number(t)}});
+    assert.equal(unsafe.timeline.length,2,'Original clock inventory is never silently shortened');
+    assert(unsafe.timeline.some(Number.isNaN),'Invalid raw case folder became a fabricated physical time: '+String(input));
+    assert.throws(()=>unsafe.freeze(unsafe.timeline),/catalog/);
+  }
   const actual=mk(['0',9.8],{});
   assert.deepStrictEqual(actual.timeline,[0,9.8]);
   assert.doesNotThrow(()=>actual.freeze(actual.timeline));
@@ -3074,7 +3082,7 @@ test('Video time provenance distinguishes original, nearest, interpolated, indep
 });
 
 test('Video selectors bind exact source and physical times, not mutable catalog indices',()=>{
- const a=animationSource.indexOf('function vaOptionTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
+ const a=animationSource.indexOf('function vaScientificTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors(',a);
  const catalogStart=animationSource.indexOf('function vaFreezeTimeCatalog(');
  const catalogEnd=animationSource.indexOf('function vaTimeSourceKey(',catalogStart);
  const api=new Function('vaUi',animationSource.slice(catalogStart,catalogEnd)+

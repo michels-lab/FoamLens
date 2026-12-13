@@ -44,13 +44,13 @@ function harness({time=20}={}){
   }]}
  };
  const api=new Function(...Object.keys(deps),
-  own+';return {vaDrawComposite,vaSelectedAnnotations,vaRequireAnnotations,vaFrameSelection,vaFreezeTimeCatalog,vaRequireTimeCatalog,vaTimes}')(
+  own+';return {vaDrawComposite,vaSelectedAnnotations,vaRequireAnnotations,vaFrameSelection,vaFreezeTimeCatalog,vaRequireTimeCatalog,vaTimes,vaOptionTime,vaValidateTimeSelectors}')(
   ...Object.values(deps));
  const output=canvas('recording',0,0);
  output.getContext=()=>({...context,drawImage(c){if(c.key.startsWith('staging'))state.published++}});
  const views=[{key:'primary',canvasId:'fvCanvas',caseName:'A',fieldName:'T',time},
    {key:'view2',canvasId:'fcCanvas',caseName:'B',fieldName:'T',time}];
- return{nodes,texts,queue,copies,group,state,api,output,views,sources}
+ return{nodes,texts,queue,copies,group,state,api,output,views,sources,sourceWindow:deps.window}
 }
 async function flush(){for(let i=0;i<6;i++)await Promise.resolve()}
 
@@ -75,6 +75,39 @@ test('video aborts a changed full physical-time catalog even if endpoints and fi
  assert.doesNotThrow(()=>h.api.vaRequireTimeCatalog(frozen));
  h.group.times.push(20);
  assert.throws(()=>h.api.vaRequireTimeCatalog(frozen),/catalog|catálogo/i);
+});
+test('source-owned video and PNG clocks reject coerced zero and false numeric folder names',()=>{
+ const h=harness();
+ h.sourceWindow.FoamLensRegionScene={physicalTime:raw=>Number(raw)};
+ for(const invalid of [null,false,true,'','  ','0x10','0b11','0o12','Infinity','1e999',undefined]){
+  h.group.times=[invalid,20];
+  const times=h.api.vaTimes();
+  assert(times.some(x=>Number.isNaN(x)), 'Invalid OpenFOAM sample normalized into physical seconds: '+String(invalid));
+  assert.throws(()=>h.api.vaFreezeTimeCatalog(times),/catalog|catálogo/i);
+ }
+ for(const valid of ['0','0.25','-1.2','1e-3','+2E2']){
+  h.group.times=[valid,20];
+  if(valid==='+2E2')h.group.times=[20,valid];
+  assert.doesNotThrow(()=>h.api.vaFreezeTimeCatalog(h.api.vaTimes()),
+   'Valid original decimal/exponent physical times must survive');
+ }
+});
+test('original video selectors require exact catalog ordinals and finite decimal physical labels',()=>{
+ const h=harness(),times=[0,1,20],key='original-field-identity';
+ const entry=(value,physicalTime)=>({value,dataset:{videoSourceKey:key},selectedOptions:[{dataset:{physicalTime}}]});
+ for(const bad of ['0x1','0b1','01','+1','1.0','1e0']){
+  assert.throws(()=>h.api.vaValidateTimeSelectors(times,key,entry(bad,'1'),entry('2','20')),
+   /timeline changed|time range/i,'Reinterpreting a source ordinal is not a validated original selection');
+  assert.throws(()=>h.api.vaFrameSelection(times,bad,'2','1'),
+   /time selection|interval/i);
+ }
+ for(const label of ['0x1','0b1','',null,false,undefined,'Infinity','1e999']){
+  assert(Number.isNaN(h.api.vaOptionTime({selectedOptions:[{dataset:{physicalTime:label}}]})),
+   'A non-decimal field time cannot become a physical sample');
+ }
+ assert.equal(h.api.vaOptionTime(entry('1','1e-3')),0.001);
+ assert.equal(h.api.vaFrameSelection(times,'0','2','1').total,3);
+ assert.throws(()=>h.api.vaFrameSelection(times,'0','2','0x2'),/interval/i);
 });
 test('source-owned controls include measured scales, physical time and XYZ independently',()=>{
  const h=harness(),opts=h.api.vaSelectedAnnotations();
