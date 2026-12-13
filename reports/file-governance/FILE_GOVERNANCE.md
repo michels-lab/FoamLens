@@ -29,7 +29,7 @@ Tracked: 623; classified: 619; readable documents: 173; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 079c4b846c61209f)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 8 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/animation-scientific-annotations.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID aa6772ee0d31dbfc)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

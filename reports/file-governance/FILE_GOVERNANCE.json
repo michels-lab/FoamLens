@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "7019a925e72bc7506f8718cc5797c8e10592d9817b5ea16f3604e38e2274567d",
-  "evidence_fingerprint": "c15a338b40c6443d8e4616ebbcd207b24bdfa09009111fb86a2b25e40b860878",
+  "inventory_fingerprint": "1de3afb7693b91dd0ba97444c7ed6ece2c7ca0fdff9ce89475d7ca6297c65625",
+  "evidence_fingerprint": "60b1f9009c694946717a3725d50dd00fea68ec77ef4331bb9d6bfcd5f995336d",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -967,7 +967,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cbe3a8320a42af2d4853d2ad9bc38f205235b363"
+      "blob": "0f1e8a927174d67ee3161414cca636fb63bc6108"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1366,7 +1366,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7be72ee1269020eb773eeca4b741395d01f3727e"
+      "blob": "b495fdf20b85bc6a01992c7953bc19c7ed9fe985"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -1730,7 +1730,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a50a386b9f52a57d4209c1bb7755f870b5d6fe92"
+      "blob": "9d410d4a387e8b60456b58dc650b0dec5945b836"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -4367,11 +4367,11 @@
   ],
   "findings": [
     {
-      "id": "079c4b846c61209f",
+      "id": "aa6772ee0d31dbfc",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/granada-177-g6-export-preflight.spec.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js, desktop/tests/animation-scientific-annotations.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
