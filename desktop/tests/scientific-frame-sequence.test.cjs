@@ -704,6 +704,10 @@ test('user can re-open all downloaded original ZIP parts and prove physical-time
  assert.equal(report.complete,true);
  assert.equal(report.verifiedFrames,12);
  assert.equal(report.verifiedParts,r.downloads.length);
+ assert.equal(report.originalStart,0,
+  'Completed original multi-ZIP time coverage must use the first measured OpenFOAM frame');
+ assert.equal(report.originalEnd,220,
+  'Completed original multi-ZIP time coverage must use the last measured OpenFOAM frame');
  assert.equal(progress.length,r.downloads.length);
  await assert.rejects(()=>api.sqVerifySelectedParts(blobs.slice(0,-1),()=>{},digest),
   /incomplete|missing/i);
