@@ -674,7 +674,10 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
  assert(begin>=0&&end>begin);
  const controls=new Map();
  const control=(id,value,checkbox=false)=>{
-  const entry={id,type:checkbox?'checkbox':'select-one',value,checked:!!value,options:checkbox?[]:[{value}],listeners:[]};
+  const choices={fvVideoFps:['24','30','60'],fvVideoResolution:['1280x720','1920x1080','2560x1440','3840x2160'],
+   fvVideoFormat:['auto','mp4','webm'],fvSequenceDpi:['default','300','600'],fvSequenceMode:['single','batches']};
+  const entry={id,type:checkbox?'checkbox':'select-one',value,checked:!!value,
+   options:checkbox?[]:(choices[id]||[value]).map(value=>({value})),listeners:[]};
   entry.addEventListener=(type,fn)=>entry.listeners.push({type,fn});
   controls.set(id,entry);return entry
  };
