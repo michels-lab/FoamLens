@@ -302,7 +302,8 @@ test('missing native PNG engine or busy guard fails closed but does not disable 
  assert.equal(m.native.flRaExportVideo.disabled,false);
  delete m.window.FoamLensScientificFrames;m.api.refresh();
  assert.equal(m.native.flRaExportFrames.disabled,true);
- assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false,
+  'Offline photo and panel archives remain verifiable with optional animation module absent');
  assert.equal(m.native.flRaExportVideo.disabled,false);
 });
 test('unified ZIP verification works with no loaded case, but fails closed without original figure or frame engines',()=>{
