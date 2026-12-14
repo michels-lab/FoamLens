@@ -632,6 +632,30 @@ async function singleFigureRegressions(){
   'Original photo writer cannot claim two independently rendered panels');
  assert.doesNotThrow(()=>writer('multipanel',4,4,[frame,{...frame,key:'view2'}]));
  console.log('✓ same-failure native writer rejects mismatched captured clocks and impossible one-photo layouts');
+ // Exercise the ACTUAL Field source snapshot. An interpolation-policy
+ // change at unchanged displayed time and mesh must invalidate an in-flight
+ // PNG transaction, even if the WebGL arrays have not yet been replaced.
+ const fieldStart=source.indexOf('function meFieldIdentity(state){');
+ const fieldEnd=source.indexOf('function meFieldIdentityForKey(',fieldStart);
+ const freezeStart=source.indexOf('function meFigureSnapshot(');
+ const freezeEnd=source.indexOf('function mePlotValueFingerprint(',freezeStart);
+ assert(fieldStart>=0&&fieldEnd>fieldStart&&freezeStart>=0&&freezeEnd>freezeStart);
+ const nativeIdentity=new Function(source.slice(fieldStart,fieldEnd)+';return meFieldIdentity')();
+ const {meFigureSnapshot,meSameFigureSnapshot}=new Function('meFieldIdentity',
+  source.slice(freezeStart,freezeEnd)+';return {meFigureSnapshot,meSameFigureSnapshot}')(nativeIdentity);
+ const field={caseId:'C13',region:'metal',fieldStorage:'volume',time:20,
+  sync:{time:20,interpolated:true,exact:false,lowerTime:10,upperTime:30,weight:.5},
+  renderer:{vectorCount:0,lineCount:0},mesh:{original:true},fieldValues:new Float64Array([310,315])};
+ assert.deepEqual(nativeIdentity(field).timeSupport,
+  {effectiveTime:20,interpolated:true,exact:false,lowerTime:10,upperTime:30,weight:.5});
+ const before=meFigureSnapshot(null,1,{},null,field,[]);
+ field.sync.weight=.8;
+ const after=meFigureSnapshot(null,1,{},null,field,[]);
+ assert.equal(meSameFigureSnapshot(before,after),false,
+  'Changing only interpolation support must invalidate an in-flight original PNG source');
+ field.sync.weight=.5;
+ assert.equal(meSameFigureSnapshot(before,meFigureSnapshot(null,1,{},null,field,[])),true);
+ console.log('✓ frozen original screenshot rejects interpolation-policy drift at unchanged effective physical time');
  console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
 }
 
