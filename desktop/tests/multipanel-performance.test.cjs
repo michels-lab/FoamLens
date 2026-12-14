@@ -830,3 +830,105 @@ async function testScientificPreviewOriginal(){
 }
 testScientificPreviewOriginal().then(()=>console.log('Original HD PNG preview + stale source/annotations + object URL cleanup PASS'))
  .catch(e=>{console.error(e);process.exitCode=1});
+
+
+// Run the original HD PHOTO save owner, not a mock reimplementation: a
+// user toggling physical annotations/print density or changing A/B/C/D while
+// toBlob/ZIP verification is awaiting must NEVER receive a misleading PNG.
+async function testAtomicOriginalHDPhotoControls(){
+ const start=multipanel.indexOf('function mePhotoPreviewInputs(){'),
+  stop=multipanel.indexOf('function mePhotoInvalidatePreview(',start),
+  save=multipanel.indexOf('function meRequirePhotoRequest('),
+  end=multipanel.indexOf('function meInstallPhoto(',save);
+ assert(start>=0&&stop>start&&save>stop&&end>save,'Actual original photo source/selector owner missing');
+ const source=multipanel.slice(start,stop)+multipanel.slice(save,end);
+ function prepare({archive=false,external=false}={}){
+  const events=[],nodes={};
+  for(const id of ['mePhotoDialog','mePhotoSave','mePhotoEdge','mePhotoBackground',
+   'mePhotoPrintDpi','mePhotoScale','mePhotoTime','mePhotoAxes','mePhotoArchive']){
+   nodes[id]={value:'',checked:false,disabled:false,open:true}
+  }
+  nodes.mePhotoEdge.value='3840';nodes.mePhotoBackground.value='white';
+  nodes.mePhotoPrintDpi.value='300';nodes.mePhotoScale.checked=true;
+  nodes.mePhotoTime.checked=true;nodes.mePhotoArchive.checked=archive;
+  const d={nodes,events,external,view:'A',capture:null,archive:null};
+  const fn=new Function('d',
+   "const document={getElementById:id=>d.nodes[id]||null};\n"+
+   "let mePhotoView=d.view,mePhotoBusy=false;\n"+
+   "const meScientificTransactionBusy=()=>mePhotoBusy;\n"+
+   "const meOtherScientificBusy=()=>d.external;\n"+
+   "const meUi=en=>en;\n"+
+   "const mePhotoStatus=(message,error=false)=>d.events.push(['status',message,error]);\n"+
+   "const mePhotoRefresh=()=>{d.events.push('preflight');d.nodes.mePhotoSave.disabled=false};\n"+
+   "const meRefreshScientificRibbon=()=>d.events.push('ribbon');\n"+
+   "const meArchiveEnabled=id=>!!d.nodes[id]?.checked;\n"+
+   "const meCapturePhoto=(...args)=>d.capture(...args);\n"+
+   "const meFigureReceipt=()=>({schema:'test'});\n"+
+   "const meBuildIdentity=()=> 'synthetic scientific source, never real CFD';\n"+
+   "const meDownloadPngBlob=()=>d.events.push('downloadPNG');\n"+
+   "const meDownloadScientificArchive=(...args)=>d.archive(...args);\n"+
+   source+";return {save:meSavePhoto,state:()=>mePhotoBusy,request:mePhotoPreviewInputs};");
+  return{...fn(d),d,events,nodes}
+ }
+ const specimen=()=>({descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},
+  size:{width:3840,height:2160},blob:{type:'image/png'},
+  receipt:{identity:{caseId:'B13'}},verify(){}});
+ {
+  const t=prepare();let finish;
+  t.d.capture=()=>new Promise(r=>{finish=r});
+  t.d.archive=()=>{throw Error('ZIP not selected')};
+  const run=t.save();
+  assert.equal(t.state(),true,'HD source must own transaction before awaited WebGL encoder');
+  t.nodes.mePhotoScale.checked=false;finish(specimen());await run;
+  assert.equal(t.events.filter(x=>x==='downloadPNG').length,0,
+   'Changed scale toggle must not produce an unlabeled original frame');
+  assert(t.events.some(x=>Array.isArray(x)&&x[2]===true&&/options or view changed/.test(x[1])));
+  assert.equal(t.state(),false);
+  assert.equal(t.events.filter(x=>x==='ribbon').length,2);
+ }
+ {
+  const t=prepare();t.d.capture=async()=>specimen();t.d.archive=async()=>{};
+  await t.save();
+  assert.equal(t.events.filter(x=>x==='downloadPNG').length,1);
+  assert(t.events.some(x=>Array.isArray(x)&&x[2]===false&&/PNG prepared/.test(x[1])));
+  assert.equal(t.nodes.mePhotoSave.disabled,false);
+ }
+ {
+  const t=prepare({archive:true});let finish,archiveStarted;
+  const started=new Promise(r=>{archiveStarted=r});
+  t.d.capture=async()=>specimen();
+  t.d.archive=async (blob,name,receipt,verify)=>{
+   archiveStarted();await new Promise(r=>{finish=r});
+   verify();t.events.push('downloadZIP')
+  };
+  const run=t.save();await started;
+  t.nodes.mePhotoPrintDpi.value='600';
+  finish();await run;
+  assert(!t.events.includes('downloadZIP'),
+   'Changed print density during async ZIP hash/audit must reject scientific archive');
+  assert(t.events.some(x=>Array.isArray(x)&&x[2]===true));
+ }
+ {
+  const t=prepare({external:true});let captures=0;
+  t.d.capture=async()=>{captures++;return specimen()};
+  t.d.archive=async()=>{};
+  await t.save();
+  assert.equal(captures,0,'Competing video/PNG frames must block GPU photo at source');
+  assert(!t.events.includes('downloadPNG'));
+  assert.equal(t.state(),false);
+ }
+ {
+  const t=prepare({archive:true});let finish,started;
+  const archiveStart=new Promise(r=>started=r);
+  t.d.capture=async()=>specimen();
+  t.d.archive=async(_,name,receipt,check)=>{
+   started();await new Promise(r=>finish=r);check();t.events.push('downloadZIP')
+  };
+  const run=t.save();await archiveStart;t.nodes.mePhotoDialog.open=false;
+  finish();await run;
+  assert(!t.events.includes('downloadZIP'),'Closing the original dialog invalidates pending archive delivery');
+ }
+}
+testAtomicOriginalHDPhotoControls().then(()=>
+ console.log('HD original scale/time/axes/DPI/view ZIP atomicity + direct source locking PASS'))
+ .catch(e=>{console.error(e);process.exitCode=1});
