@@ -335,6 +335,34 @@ async function panelArchiveClockCoherenceRegressions(){
  const ok=await meAuditPanelZip(secondary,cryptDigest);
  assert.equal(ok.panels[0].recordedColorScales[1].time,18,
   'Independent secondary-region clock must not be silently conformed to primary');
+ // The bundled-panel ZIP auditor must enforce the SAME source rules as
+ // photo/composition ZIPs, not merely check the manifest SHA-256.
+ await assert.rejects(meAuditPanelZip(sealed(m=>{
+  m.panels[0].annotations.time=false;delete m.panels[0].identity.time
+ }),cryptDigest),/Original field identity physical time/,
+ 'A disabled time caption cannot hide missing physical time in a panel bundle');
+ await assert.rejects(meAuditPanelZip(sealed(m=>{
+  m.panels[0].identity.vector={source:'U',time:21,glyphVertices:60,
+   lineVertices:30,loaded:true,pending:false}
+ }),cryptDigest),/vector or streamline/,
+ 'A SHA-consistent panel bundle cannot carry a stale streamlines source');
+ const realVectors=await meAuditPanelZip(sealed(m=>{
+  m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:60,
+   lineVertices:30,loaded:true,pending:false}
+ }),cryptDigest);
+ assert.equal(realVectors.panels[0].vectorEvidence,'source-recorded');
+ // Difference panel manifest keys are sourced from the actual view, not a
+ // user-editable title. Preserve both clocks and the derived scalar palette.
+ const diff=sealed(m=>{
+  m.panels[0].key='difference';m.panels[0].type='difference';
+  m.panels[0].identity={primary:{caseId:'B13',region:'metal',time:20},
+   comparison:{caseId:'C13',region:'metal',time:20},mode:'signed'};
+  m.panels[0].annotations.scales[0].region='';
+  m.panels[0].annotations.scales[0].palette='coolwarm';
+ });
+ // A genuine bundle writer would also update its manifest key, so a
+ // hand-modified receipt alone must fail even with its SHA recalculated.
+ await assert.rejects(meAuditPanelZip(diff,cryptDigest),/receipt\/manifest mismatch/);
  console.log('✓ original SHA-bound panel bundle rejects fake original source times and accepts independent regions');
 }
 async function singleFigureRegressions(){
@@ -443,6 +471,116 @@ async function singleFigureRegressions(){
  ]){
   await assert.rejects(meAuditFigureZip(scientificFixture('photo',mutate),cryptDigest),pattern,name);
  }
+ // Re-hash all metadata and ZIP CRCs: this is a scientific semantic audit,
+ // not a checksum-mismatch test. The legacy verifier accepted these lies.
+ const physicallyMissing=scientificFixture('photo',m=>{
+  m.panels[0].annotations.time=false;
+  delete m.panels[0].identity.time
+ });
+ await assert.rejects(meAuditFigureZip(physicallyMissing,cryptDigest),
+  /Original field identity physical time/,
+  'A hidden time overlay does not excuse a missing actual 3D source clock');
+ await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+  m.panels[0].identity.caseId=null;
+ }),cryptDigest),/Original field identity physical time or source/,
+ 'Even self-rehashed modern receipts must identify the loaded 3D case');
+ await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+  m.panels[0].annotations.scales[0].palette='fabricated-palette';
+ }),cryptDigest),/Invalid recorded scientific color scale/,
+ 'Self-rehashed 3D colorbar cannot claim a palette absent from the renderer');
+ const withVectors=scientificFixture('photo',m=>{
+  m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:12,lineVertices:30,
+   loaded:true,pending:false}
+ });
+ const vectorReport=await meAuditFigureZip(withVectors,cryptDigest);
+ assert.equal(vectorReport.panels[0].vectorEvidence,'source-recorded');
+ for(const [label,change] of [
+  ['missing vector clock',v=>{v.time=null}],
+  ['stale streamline clock',v=>{v.time=21}],
+  ['unloaded vectors',v=>{v.loaded=false}],
+  ['ghost source',v=>{v.source=''}],
+  ['invalid glyph count',v=>{v.glyphVertices=-1}],
+  ['concurrent unfinished vector',v=>{v.pending=true}]
+ ]){
+  await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+   m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:12,
+    lineVertices:30,loaded:true,pending:false};
+   change(m.panels[0].identity.vector)
+  }),cryptDigest),/vector|streamline/i,label)
+ }
+ console.log('✓ self-rehashed modern 3D source clocks, palette and vector/streamline time must be physically coherent');
+ const differenceFixture=mutate=>scientificFixture('photo',m=>{
+  const p=m.panels[0];
+  p.key='difference';p.type='difference';
+  p.identity={primary:{caseId:'B13',region:'metal',association:'volume',time:20},
+   comparison:{caseId:'C13',region:'metal',association:'volume',time:20},mode:'signed'};
+  p.annotations.scales[0].region='';
+  p.annotations.scales[0].palette='coolwarm';
+  mutate(p)
+ });
+ const differential=await meAuditFigureZip(differenceFixture(()=>{}),cryptDigest);
+ assert.deepEqual(differential.panels[0].differenceSources,
+  {primaryTime:20,comparisonTime:20,primaryTimeSupport:null,
+   comparisonTimeSupport:null,mode:'signed'});
+ for(const [label,change,pattern] of [
+  ['A/B near but different source times',p=>{p.identity.comparison.time=21},/A-B difference source clocks/],
+  ['missing original A source',p=>{p.identity.primary=null},/A-B difference source clocks/],
+  ['unknown original difference operator',p=>{p.identity.mode='synthetic'},/A-B difference source clocks/],
+  ['wrong difference palette',p=>{p.annotations.scales[0].palette='turbo'},/A-B difference color scale/],
+  ['mismatched difference field',p=>{p.annotations.scales[0].field='Ux'},/A-B difference color scale/],
+  ['fake independent-region difference colorbar',p=>{p.annotations.scales[0].region='mold'},/A-B difference color scale/],
+  ['different colorbar clock',p=>{p.annotations.scales[0].time=22},/A-B difference color scale/]
+ ]){
+  await assert.rejects(meAuditFigureZip(differenceFixture(change),cryptDigest),pattern,label)
+ }
+ const absolute=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.mode='absolute';p.annotations.scales[0].palette='turbo'
+ }),cryptDigest);
+ assert.equal(absolute.panels[0].differenceSources.mode,'absolute');
+ const percent=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.mode='percent';p.annotations.scales[0].unit='%'
+ }),cryptDigest);
+ assert.equal(percent.panels[0].differenceSources.mode,'percent');
+ const originalBracket={effectiveTime:20,interpolated:true,exact:false,
+  lowerTime:10,upperTime:30,weight:.5};
+ const interpolated=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={...originalBracket}
+ }),cryptDigest);
+ assert.deepEqual(interpolated.panels[0].differenceSources.comparisonTimeSupport,originalBracket,
+  'A-B image must expose exactly which native OpenFOAM frames supported interpolated B');
+ for(const [name,change] of [
+  ['stale interpolation weight',s=>{s.weight=.8}],
+  ['missing lower native source',s=>{s.lowerTime=null}],
+  ['reversed source brackets',s=>{s.lowerTime=30;s.upperTime=10}],
+  ['wrong displayed effective time',s=>{s.effectiveTime=22}],
+  ['extrapolated lower/upper range',s=>{s.lowerTime=21;s.upperTime=25}],
+  ['outside fractional support',s=>{s.weight=1.3}],
+  ['claims exact interpolation simultaneously',s=>{s.exact=true}],
+  ['pretends bracketed interpolation is native',s=>{
+   s.interpolated=false;s.exact=true;s.lowerTime=10;s.upperTime=30
+  }]
+ ]){
+  await assert.rejects(meAuditFigureZip(differenceFixture(p=>{
+   p.identity.comparison.timeSupport={...originalBracket};
+   change(p.identity.comparison.timeSupport)
+  }),cryptDigest),/interpolated time support|bracket|weight/i,name)
+ }
+ const exact=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={effectiveTime:20,interpolated:false,
+   exact:true,lowerTime:20,upperTime:20,weight:0}
+ }),cryptDigest);
+ assert.equal(exact.panels[0].differenceSources.comparisonTimeSupport.interpolated,false);
+ await assert.rejects(meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={effectiveTime:20,interpolated:false,
+   exact:true,lowerTime:10,upperTime:30,weight:.5}
+ }),cryptDigest),/interpolated time support|bracket|weight/i,
+ 'A rehashed receipt cannot label a synthetic 10/30 bracket as one measured native 20 s sample');
+ const interpolatedB=await meAuditFigureZip(scientificFixture('photo',p=>{
+  p.panels[0].identity.timeSupport={...originalBracket}
+ }),cryptDigest);
+ assert.equal(interpolatedB.panels[0].timeSupport.weight,.5);
+ console.log('✓ original A-B and independent Field B PNG receipts record non-extrapolated source brackets and reject rehashed fake interpolation');
+ console.log('✓ self-rehashed A-B figure uses two valid clocks, original difference operation and consistent computed colorbar');
  const stripped=scientificFixture('photo',m=>{
   delete m.panels[0].annotations;
   m.panels[0].identity.time=99;
@@ -473,10 +611,65 @@ async function singleFigureRegressions(){
   'Original native writer must refuse source frame drift before producing a receipt');
  frame.identity.time=20;
  assert.doesNotThrow(()=>writer('photo',2,2,[frame]));
+ frame.identity.vector={source:'U:vector',time:20,glyphVertices:12,lineVertices:30,
+  loaded:true,pending:false};
+ const vectorReceipt=writer('photo',2,2,[frame]);
+ assert.equal(vectorReceipt.panels[0].identity.vector.source,'U:vector');
+ assert.equal(vectorReceipt.panels[0].identity.vector.lineVertices,30);
+ frame.identity.vector.time=21;
+ assert.throws(()=>writer('photo',2,2,[frame]),/vector\/streamline source/,
+  'Native writer must refuse visually present streamlines from another physical frame');
+ frame.identity.vector.time=20;
+ frame.identity.timeSupport={effectiveTime:20,interpolated:true,exact:false,
+  lowerTime:10,upperTime:30,weight:.5};
+ assert.equal(writer('photo',2,2,[frame]).panels[0].identity.timeSupport.weight,.5);
+ frame.identity.timeSupport.weight=.8;
+ assert.throws(()=>writer('photo',2,2,[frame]),/interpolated source/,
+  'Original writer cannot seal a false interpolation receipt even with valid image pixels');
+ frame.identity.timeSupport.weight=.5;
+ const diffFrame={...frame,key:'difference',identity:{
+  primary:{caseId:'B13',region:'metal',association:'volume',time:20},
+  comparison:{caseId:'C13',region:'metal',association:'volume',time:20},mode:'signed'}};
+ assert.doesNotThrow(()=>writer('photo',2,2,[diffFrame]));
+ diffFrame.identity.comparison.timeSupport={effectiveTime:20,interpolated:true,
+  exact:false,lowerTime:10,upperTime:30,weight:.5};
+ assert.doesNotThrow(()=>writer('photo',2,2,[diffFrame]));
+ diffFrame.identity.comparison.timeSupport.weight=.2;
+ assert.throws(()=>writer('photo',2,2,[diffFrame]),/interpolated source/,
+  'Original A-B writer requires B original time interpolation to reproduce its effective frame');
+ diffFrame.identity.comparison.timeSupport.weight=.5;
+ diffFrame.identity.comparison.time=21;
+ assert.throws(()=>writer('photo',2,2,[diffFrame]),/Captured A-B difference/,
+  'Original writer must never seal invalid A-B frames before ZIP generation');
+ diffFrame.identity.comparison.time=20;
  assert.throws(()=>writer('photo',4,4,[frame,{...frame,key:'view2'}]),/Invalid figure receipt/,
   'Original photo writer cannot claim two independently rendered panels');
  assert.doesNotThrow(()=>writer('multipanel',4,4,[frame,{...frame,key:'view2'}]));
  console.log('✓ same-failure native writer rejects mismatched captured clocks and impossible one-photo layouts');
+ // Exercise the ACTUAL Field source snapshot. An interpolation-policy
+ // change at unchanged displayed time and mesh must invalidate an in-flight
+ // PNG transaction, even if the WebGL arrays have not yet been replaced.
+ const fieldStart=source.indexOf('function meFieldIdentity(state){');
+ const fieldEnd=source.indexOf('function meFieldIdentityForKey(',fieldStart);
+ const freezeStart=source.indexOf('function meFigureSnapshot(');
+ const freezeEnd=source.indexOf('function mePlotValueFingerprint(',freezeStart);
+ assert(fieldStart>=0&&fieldEnd>fieldStart&&freezeStart>=0&&freezeEnd>freezeStart);
+ const nativeIdentity=new Function(source.slice(fieldStart,fieldEnd)+';return meFieldIdentity')();
+ const {meFigureSnapshot,meSameFigureSnapshot}=new Function('meFieldIdentity',
+  source.slice(freezeStart,freezeEnd)+';return {meFigureSnapshot,meSameFigureSnapshot}')(nativeIdentity);
+ const field={caseId:'C13',region:'metal',fieldStorage:'volume',time:20,
+  sync:{time:20,interpolated:true,exact:false,lowerTime:10,upperTime:30,weight:.5},
+  renderer:{vectorCount:0,lineCount:0},mesh:{original:true},fieldValues:new Float64Array([310,315])};
+ assert.deepEqual(nativeIdentity(field).timeSupport,
+  {effectiveTime:20,interpolated:true,exact:false,lowerTime:10,upperTime:30,weight:.5});
+ const before=meFigureSnapshot(null,1,{},null,field,[]);
+ field.sync.weight=.8;
+ const after=meFigureSnapshot(null,1,{},null,field,[]);
+ assert.equal(meSameFigureSnapshot(before,after),false,
+  'Changing only interpolation support must invalidate an in-flight original PNG source');
+ field.sync.weight=.5;
+ assert.equal(meSameFigureSnapshot(before,meFigureSnapshot(null,1,{},null,field,[])),true);
+ console.log('✓ frozen original screenshot rejects interpolation-policy drift at unchanged effective physical time');
  console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
 }
 

@@ -399,7 +399,28 @@ function meReceiptId(value){
 function meArchiveFieldIdentity(value){
  if(!value||typeof value!=='object')return null;
  if('primary' in value||'comparison' in value)return{primary:meArchiveFieldIdentity(value.primary),comparison:meArchiveFieldIdentity(value.comparison),mode:meReceiptId(value.mode)};
- return{caseId:meReceiptId(value.caseId),region:String(value.region??''),association:String(value.association??''),time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq)}
+ // Keep the actual visible vector/streamline provenance in scientific PNG
+ // receipts. It was captured by meFieldIdentity but silently dropped here.
+ const support=value.timeSupport,measuredSupport=support&&typeof support==='object'?{
+  effectiveTime:Number.isFinite(support.effectiveTime)?support.effectiveTime:null,
+  interpolated:support.interpolated===true,exact:support.exact===true,
+  lowerTime:Number.isFinite(support.lowerTime)?support.lowerTime:null,
+  upperTime:Number.isFinite(support.upperTime)?support.upperTime:null,
+  weight:Number.isFinite(support.weight)?support.weight:null
+ }:null;
+ const v=value.vector,vector=v&&typeof v==='object'?{
+  // Colon is valid in qualified OpenFOAM field names (e.g. U:phase).
+  // Reject local paths and control bytes, not field-name punctuation.
+  source:typeof v.source==='string'&&v.source.length>0&&v.source.length<=512&&
+   !/[\\/\x00-\x1f\x7f]/.test(v.source)?v.source:null,
+  time:Number.isFinite(v.time)?v.time:null,
+  glyphVertices:Number.isSafeInteger(v.glyphVertices)&&v.glyphVertices>=0?v.glyphVertices:null,
+  lineVertices:Number.isSafeInteger(v.lineVertices)&&v.lineVertices>=0?v.lineVertices:null,
+  loaded:v.loaded===true,pending:v.pending===true
+ }:null;
+ return{caseId:meReceiptId(value.caseId),region:String(value.region??''),association:String(value.association??''),
+  time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq),
+  ...(measuredSupport?{timeSupport:measuredSupport}:{}),...(vector?{vector}:{})}
 }
 function meArchivePanel(panel){
  if(!panel||typeof panel.key!=='string'||!panel.key||!Number.isSafeInteger(panel.width)||panel.width<2||!Number.isSafeInteger(panel.height)||panel.height<2||typeof panel.capturedAt!=='string'||!Number.isFinite(Date.parse(panel.capturedAt)))throw Error('Incomplete captured panel receipt');
@@ -411,9 +432,45 @@ function meArchivePanel(panel){
  if(!Number.isFinite(panel.time)||!panel.identity||!panel.annotations)throw Error('Missing captured physical frame receipt');
  // The source renderer already freezes both clocks. Do not persist a self-
  // inconsistent screenshot if a case/frame changes between capture and save.
- const original=meArchiveFieldIdentity(panel.identity);
- if(panel.key!=='difference'&&original?.time!==null&&original?.time!==panel.time)
+ const original=meArchiveFieldIdentity(panel.identity),difference=panel.key==='difference';
+ // A new verified receipt must never omit its ORIGINAL clock. A-B has two
+ // independent measured source identities; it is a difference only when both
+ // clocks match within the original Field difference tolerance (no nearest).
+ const sameTime=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&
+  Math.abs(a-b)<=Math.max(1e-15,1e-10*Math.max(Math.abs(a),Math.abs(b)));
+ if(difference){
+  if(!original?.primary||!original?.comparison||
+     !['signed','absolute','percent'].includes(original.mode)||
+     !sameTime(original.primary.time,original.comparison.time)||
+     !sameTime(original.primary.time,panel.time))
+   throw Error('Captured A-B difference has missing or mismatched original physical times');
+ }else if(!Number.isFinite(original?.time)||original.time!==panel.time)
   throw Error('Captured physical time differs from original field identity');
+ const realSources=difference?[original.primary,original.comparison]:[original];
+ if(realSources.some(v=>v.caseId==null||typeof v.region!=='string'||typeof v.association!=='string'))
+  throw Error('Captured scientific source identity is missing');
+ for(const identity of realSources){
+  const support=identity.timeSupport;
+  if(support){
+   if(!sameTime(support.effectiveTime,identity.time)||
+      (support.interpolated&&(support.exact||
+       !Number.isFinite(support.lowerTime)||!Number.isFinite(support.upperTime)||
+       support.upperTime<=support.lowerTime||
+       !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,identity.time)))||
+      (!support.interpolated&&(
+       support.lowerTime!==null&&!sameTime(support.lowerTime,identity.time)||
+       support.upperTime!==null&&!sameTime(support.upperTime,identity.time)||
+       support.weight!==null&&support.weight!==0)))
+    throw Error('Captured original interpolated source has missing or inconsistent physical-time support')
+  }
+  const v=identity.vector;
+  if(!v)continue;
+  if(v.glyphVertices===null||v.lineVertices===null||
+     v.pending||(v.glyphVertices>0||v.lineVertices>0)&&
+       (!v.loaded||!v.source||!sameTime(v.time,identity.time)))
+   throw Error('Captured visible vector/streamline source lacks matching physical provenance')
+ }
  const flags={scale:panel.annotations.scale===true,time:panel.annotations.time===true,axes:panel.annotations.axes===true};
  const scales=panel.annotations.scales;
  if(flags.scale&&(!Array.isArray(scales)||!scales.length))throw Error('Missing captured scale receipt');
@@ -657,9 +714,19 @@ function meSameDescriptor(expected,actual){
 function meFieldIdentity(state){
  if(!state)return null;
  const vectorTime=state.vectorSync?.time??state.vectorTime,
-  render=state.renderer;
+  render=state.renderer,sync=state.sync;
  return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',
    time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null,
+   // B/C/D may render a real interpolated effective time with two distinct
+   // original OpenFOAM source folders. Persist that distinction in the PNG
+   // receipt, not just the clock badge or screen pixels.
+   timeSupport:sync&&typeof sync==='object'?{
+    effectiveTime:Number.isFinite(sync.time)?sync.time:null,
+    interpolated:sync.interpolated===true,exact:sync.exact===true,
+    lowerTime:Number.isFinite(sync.lowerTime)?sync.lowerTime:null,
+    upperTime:Number.isFinite(sync.upperTime)?sync.upperTime:null,
+    weight:Number.isFinite(sync.weight)?sync.weight:null
+   }:null,
    vector:{source:state.vectorSource||state.vectorName||'',time:Number.isFinite(vectorTime)?vectorTime:null,
      request:state.vectorLoadSeq??null,pending:state.vectorPending===true,issue:state.vectorIssue||'',
      glyphVertices:Number(render?.vectorCount)||0,lineVertices:Number(render?.lineCount)||0,
@@ -759,7 +826,8 @@ function meFigureSnapshot(camera,aspect,visual,scene,state,controls){
  return {signature:JSON.stringify({camera:camera?{...scalar(camera,['yaw','pitch','distance','projection']),target:Array.from(camera.target||[])}:null,aspect,visual:scalar(visual,['palette','opacity','surface','edges','slice','iso','vectors','streamlines']),controls,
   choices:choices.map(([k,v])=>[k,scalar(v,['visible','field','storage','component','opacity','palette'])]),layers:layers.map(([k,v])=>[k,scalar(v,['region','field','storage','time','sourceTime','geometryOnly','palette','colored','surfaceCount','edgeCount','faceFieldCount']),range(v.paintRange)]),
   paint:range(state?.renderer?.photoPaint?.range),palette:state?.renderer?.photoPaint?.palette,
-  vector:meFieldIdentity(state)?.vector,difference:range(state?.differenceRange)}),
+  vector:meFieldIdentity(state)?.vector,
+  timeSupport:meFieldIdentity(state)?.timeSupport,difference:range(state?.differenceRange)}),
   refs:[state?.mesh,state?.fieldValues,state?.differenceValues,state?.vectorValues,state?.streamlines,
     state?.renderer?.vectorPos,state?.renderer?.linePos,...layers.flatMap(([,v])=>[v.mesh,v.values,v.fieldValues])]}
 }
@@ -1033,9 +1101,60 @@ function meAuditPanelClaims(panel){
  // physical-time caption or quietly decouple the field state from its receipt.
  if(notes.time&&!Number.isFinite(panel?.time))
   throw Error('Original time annotation has no finite physical source');
- if(panel?.type==='3d'&&panel.identity?.time!==null&&panel.identity?.time!==undefined&&
-   (!Number.isFinite(panel.identity.time)||panel.identity.time!==panel.time))
-  throw Error('Original field identity physical time does not match figure');
+ const sameTime=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&
+  Math.abs(a-b)<=Math.max(1e-15,1e-10*Math.max(Math.abs(a),Math.abs(b)));
+ const field=panel?.type==='3d',difference=panel?.type==='difference';
+ if((field||difference)&&(!Number.isFinite(panel.time)||
+   (panel.key==='difference')!==difference))
+  throw Error('Scientific 3D/difference frame has invalid original physical time or view identity');
+ if(field&&(!panel.identity||!Number.isFinite(panel.identity.time)||
+   panel.identity.time!==panel.time||panel.identity.caseId==null||
+   typeof panel.identity.region!=='string'||typeof panel.identity.association!=='string'))
+  throw Error('Original field identity physical time or source is missing or differs from figure');
+ if(difference){
+  const pair=panel.identity,primary=pair?.primary,comparison=pair?.comparison;
+  if(!primary||!comparison||!['signed','absolute','percent'].includes(pair.mode)||
+    primary.caseId==null||comparison.caseId==null||
+    typeof primary.region!=='string'||typeof comparison.region!=='string'||
+    !sameTime(primary.time,comparison.time)||!sameTime(primary.time,panel.time))
+   throw Error('Original A-B difference source clocks or mode do not match the captured figure');
+ }
+ // A visible vector or streamline drawn over this original frame must retain
+ // its field, time and source completeness. Older archives without the vector
+ // receipt remain read-only but may never claim vector evidence was checked.
+ const identities=difference?[panel.identity.primary,panel.identity.comparison]:field?[panel.identity]:[];
+ let vectorEvidence='not-recorded';
+ for(const original of identities){
+  // An effective (interpolated) B/C/D frame is NOT an original measurement
+  // at that time. Reject self-rehashed source brackets/weights that cannot
+  // produce the claimed effective physical time.
+  const support=original.timeSupport;
+  if(support){
+   if(typeof support!=='object'||typeof support.interpolated!=='boolean'||
+     typeof support.exact!=='boolean'||!sameTime(support.effectiveTime,original.time)||
+     (support.interpolated&&(support.exact||
+       !Number.isFinite(support.lowerTime)||!Number.isFinite(support.upperTime)||
+       support.upperTime<=support.lowerTime||
+       !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,original.time)))||
+     (!support.interpolated&&(
+       support.lowerTime!=null&&!sameTime(support.lowerTime,original.time)||
+       support.upperTime!=null&&!sameTime(support.upperTime,original.time)||
+       support.weight!=null&&support.weight!==0)))
+    throw Error('Invalid original interpolated time support, bracket or weight');
+  }
+  if(!original.vector)continue;
+  const v=original.vector;
+  if(!v||typeof v!=='object'||!Number.isSafeInteger(v.glyphVertices)||
+     !Number.isSafeInteger(v.lineVertices)||v.glyphVertices<0||v.lineVertices<0||
+     typeof v.loaded!=='boolean'||typeof v.pending!=='boolean')
+   throw Error('Invalid original vector/streamline provenance metadata');
+  if((v.glyphVertices||v.lineVertices)&&
+    (!v.loaded||v.pending||typeof v.source!=='string'||!v.source||
+     !sameTime(v.time,original.time)))
+   throw Error('Visible vector or streamline uses an unverified original source clock');
+  vectorEvidence=(v.glyphVertices||v.lineVertices)?'source-recorded':'no-visible-vectors'
+ }
  const scales=notes.scales??[];
  if(!Array.isArray(scales)||scales.length>64||
     (notes.scale&&scales.length===0)||(!notes.scale&&scales.length))
@@ -1044,7 +1163,8 @@ function meAuditPanelClaims(panel){
  const recordedColorScales=scales.map(v=>{
   if(!v||typeof v.region!=='string'||typeof v.field!=='string'||
     typeof v.component!=='string'||typeof v.unit!=='string'||typeof v.palette!=='string'||
-    !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min)
+    !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min||
+    !['viridis','turbo','coolwarm'].includes(v.palette))
    throw Error('Invalid recorded scientific color scale or physical time');
   const key=JSON.stringify([v.region,v.field,v.component,v.time]);
   if(measured.has(key))throw Error('Duplicate original scientific color-scale claim');
@@ -1053,18 +1173,33 @@ function meAuditPanelClaims(panel){
   // original renderer actually captured. A rehashed ZIP may not relabel T
   // as Ux (or a vector component) and still claim faithful source evidence.
   // Other visible regions retain independent field and clock selection.
-  if(panel?.type==='3d'&&v.region===panel.identity?.region){
+  if(field&&v.region===panel.identity?.region){
    if(v.field!==panel.fieldName||v.component!==(panel.component??''))
     throw Error('Original primary color-scale field/component differs from captured source');
    if(v.time!==panel.time)
     throw Error('Original primary color-scale time differs from captured field');
+  }
+  if(difference){
+   // An A-B colorbar is itself a computed scalar and has no independent
+   // region label. It is not a secondary measured OpenFOAM region.
+   if(v.region!==''||v.field!==panel.fieldName||
+      v.component!==(panel.component??'')||!sameTime(v.time,panel.time)||
+      v.palette!==(panel.identity.mode==='absolute'?'turbo':'coolwarm')||
+      (panel.identity.mode==='percent'&&v.unit!=='%'))
+    throw Error('Original A-B difference color scale or physical time does not match source');
   }
   return{region:v.region,field:v.field,component:v.component,unit:v.unit,
    time:v.time,min:v.min,max:v.max,palette:v.palette}
  });
  return{sourceClaims:'self-consistent-only',sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
   component:typeof panel?.component==='string'?panel.component:null,
-  dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales}
+  dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales,
+  vectorEvidence,timeSupport:field?(panel.identity.timeSupport??null):null,
+  differenceSources:difference?{
+   primaryTime:panel.identity.primary.time,comparisonTime:panel.identity.comparison.time,
+   primaryTimeSupport:panel.identity.primary.timeSupport??null,
+   comparisonTimeSupport:panel.identity.comparison.timeSupport??null,
+   mode:panel.identity.mode}:null}
 }
 async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
  if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)throw Error('Local SHA-256 or PNG decode audit unavailable');
@@ -1311,7 +1446,26 @@ async function meVerifySelectedScientificZips(files){
    status.textContent=meUi('Integrity verified for ','Integridad verificada para ')+
     audit.panelCount+meUi(' panels',' paneles')+' · '+audit.kind+'\n'+
     audit.panels.map(p=>p.key+' · '+p.caseName+' · '+p.fieldName+
-     (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px'+
+     (p.time==null?'':' · t='+p.time+' s'+(p.sourceClaims==='legacy-unverifiable'?
+      meUi(' (clock not verified)',' (tiempo no verificado)'):''))+
+     ' · '+p.width+'×'+p.height+' px'+
+     (p.differenceSources?'\n  '+meUi('A-B original clocks: ','Tiempos originales A-B: ')+
+      'A='+p.differenceSources.primaryTime+' s, B='+p.differenceSources.comparisonTime+
+      ' s · '+p.differenceSources.mode+
+      (p.differenceSources.comparisonTimeSupport?.interpolated?
+       '\n  '+meUi('B interpolated from native times: ',
+         'B interpolado desde tiempos originales: ')+
+        p.differenceSources.comparisonTimeSupport.lowerTime+'…'+
+        p.differenceSources.comparisonTimeSupport.upperTime+' s · w='+
+        p.differenceSources.comparisonTimeSupport.weight:''):'')+
+     (p.timeSupport?.interpolated?'\n  '+
+      meUi('Interpolated from original physical times: ',
+        'Interpolado desde tiempos físicos originales: ')+
+      p.timeSupport.lowerTime+'…'+p.timeSupport.upperTime+' s · w='+
+      p.timeSupport.weight:'')+
+     (p.vectorEvidence==='source-recorded'?'\n  '+
+      meUi('Vector/streamline source clock recorded (self-consistent only)',
+        'Tiempo de vector/línea de corriente registrado (solo coherencia interna)'):'')+
      (p.recordedColorScales?.length?'\n  '+meUi('Recorded scale claims: ','Escalas declaradas: ')+
       p.recordedColorScales.map(v=>v.region+' · '+v.field+' ['+v.unit+'] '+
        v.min+'…'+v.max+' · t='+v.time+' s').join('; '):'')).join('\n')+'\n'+
