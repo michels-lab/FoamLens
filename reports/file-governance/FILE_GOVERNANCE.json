@@ -24,11 +24,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "998e9319a1756a312449c59135c10df703dd6bb64b03e43f3a99587b272cf235",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "510c20a78be13647a8eb8ae93ca257da8d6be346d71f01c1d5364629bd1d1d9b",
+  "evidence_fingerprint": "6901c78b12bb94efd76598ec4f03ce59305938a9086a1332679162eb5545424d",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1078,7 +1079,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "afa5b1695aaa658a2528d5a92571e5b1102944c7"
+      "blob": "2a743cd1171e2a0cb1120b0c2314880dbf93b4f3"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1820,7 +1821,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9a513b8f98ca4bb5d94d8966d55fba93d318469e"
+      "blob": "ac456639f0555ff3a25c1c278e0510b82894fc7f"
     },
     {
       "path": "desktop/tests/incremental-field-parser.test.cjs",
@@ -4365,6 +4366,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "6c69637fa1cf3e2c",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/hd-panel-bundle.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
