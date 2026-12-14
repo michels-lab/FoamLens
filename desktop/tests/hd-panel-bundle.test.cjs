@@ -439,11 +439,19 @@ async function singleFigureRegressions(){
  ]){
   await assert.rejects(meAuditFigureZip(scientificFixture('photo',mutate),cryptDigest),pattern,name);
  }
+ const stripped=scientificFixture('photo',m=>{
+  delete m.panels[0].annotations;
+  m.panels[0].identity.time=99;
+ });
+ const qualified=await meAuditFigureZip(stripped,cryptDigest);
+ assert.equal(qualified.panels[0].sourceClaims,'legacy-unverifiable',
+  'A valid rehashed archive without original annotations cannot report checked physical source claims');
  const multiRegion=scientificFixture('photo',m=>{
   m.panels[0].annotations.scales.push({region:'mold',field:'T',component:'value',unit:'K',time:18,
    min:290,max:750,palette:'turbo'})
  });
  const verifiedMultiRegion=await meAuditFigureZip(multiRegion,cryptDigest);
+ assert.equal(verifiedMultiRegion.panels[0].sourceClaims,'self-consistent-only');
  assert.equal(verifiedMultiRegion.panels[0].recordedColorScales.length,2);
  assert.equal(verifiedMultiRegion.panels[0].recordedColorScales[1].time,18,
   'A secondary OpenFOAM region with its own real source time remains valid');
@@ -591,6 +599,13 @@ async function originalScientificZipDialogRegressions(){
  assert.match(status.textContent,/t=0…220 s/,
   'Multipart ZIP audit must display verified original physical bounds instead of undefined');
  assert(!status.textContent.includes('undefined'),'No fabricated or missing time label is allowed');
+ const legacyAudit=app.run(files);
+ pending.resolve({kind:'figure',panelCount:1,panels:[{key:'primary',caseName:'Legacy A',
+  fieldName:'T',time:null,width:2,height:2,sourceClaims:'legacy-unverifiable',
+  provenanceIntegrity:'sha256-verified',recordedColorScales:[]}]});
+ await legacyAudit;
+ assert.match(status.textContent,/lacks original source annotations/,
+  'The original UI must warn that even a self-hashed ZIP without annotations has unverifiable physics claims');
  assert(events.length>=6,'Ribbon readiness must update at start and end of each audit');
  console.log('✓ original ZIP UI locks concurrent audit, recovers and never offers failed integrity report');
  const close=source.match(/function meClose\(\)\{[^\n]+/);
