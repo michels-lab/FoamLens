@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "567b8211383fb224cf9772210e7d5751be732bae60b63070a4adefaae93f4b20",
-  "evidence_fingerprint": "8d9d7d6063c8eb7fb817db46b6c4153f12aa66af036aa6d67813d211ac8fd8d0",
+  "inventory_fingerprint": "ae366d2119bc0ceef549955266d2bf6d9fc5d6daec91e39753808ac4a1ae0466",
+  "evidence_fingerprint": "b35aec4631ad4d519689f8df09d34f4d62307d370c61c083abe12514a0bf1a40",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -645,7 +645,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "8c0c5a24eec311ac19073021e7902abdf7f0d13d"
+      "blob": "d3ab6d896dff3abf6fd720629a2f4fd5ce2d5236"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "036d73c6e28732af52075a9673407cd79f9196e6"
+      "blob": "94c08ae5c8cc012a2a908ff854f96bfd306892fd"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "87b83fc312203b34534e97f7d767d2aa31a046b1"
+      "blob": "69520625f8764df4eaf3caa02fd9cf8e9bd4a7c9"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -736,7 +736,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "438a623a8fdcae8183c78bfefb94533168e11f57"
+      "blob": "a0c80ab3652f0637b1bc32683595df3921ded214"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -4367,11 +4367,11 @@
   ],
   "findings": [
     {
-      "id": "de0eb05f87063084",
+      "id": "8ee09785bb209250",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, .michelslab/project-progress.json, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js, desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js",
+      "observation": "10 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, .michelslab/project-progress.json, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
