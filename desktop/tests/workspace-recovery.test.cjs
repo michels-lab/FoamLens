@@ -658,11 +658,12 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
   assert.equal(restored.win.localStorage.getItem(prefsKey),encoded,
    'Failed preset overwrote the previous verified scientific settings');
  }
- const updated={...preset,frames:{...preset.frames,dpi:'300'}};
+ const updated={...preset,video:{...preset.video,format:'mp4'}};
  restored.win.localStorage.setItem(prefsKey,JSON.stringify(updated));
  assert.equal(restored.outgoing.length,1);
  assert.equal(restored.outgoing[0].expected,'original-pref');
  assert.equal(restored.outgoing[0].key,prefsKey);
+ assert.equal(JSON.parse(restored.outgoing[0].value).video.format,'mp4','Actual native CAS fixture must change one independent video choice');
  restored.ack(restored.outgoing[0]);
  assert.equal(restored.win.FoamLensDurableMetadata.status().failed,false);
  const legacy=setup({[prefsKey]:{status:'missing',token:null,value:null}},{[prefsKey]:encoded});
