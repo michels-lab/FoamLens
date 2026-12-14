@@ -308,6 +308,33 @@ function verifiedSingleFigure(kind='photo'){
  entries.push({name:'provenance.json.sha256',data:provenanceHash+'  provenance.json\n'});
  return {entries,receipt,sha:f.sha,zip:()=>cgStoreZip(entries)}
 }
+async function panelArchiveClockCoherenceRegressions(){
+ // Actual source panel-bundle writer, rebuilt ZIP CRC and independently
+ // rehashed provenance manifest; these are not tests of trivial file damage.
+ const sealed=mutate=>{
+  const f=verifiedFixture(),m=JSON.parse(f.entries[1].data);
+  m.panels[0].type='3d';m.panels[0].component='value';
+  m.panels[0].annotations={scale:true,time:true,axes:true,scales:[
+   {region:'metal',field:'T',component:'value',unit:'K',time:20,min:280,max:900,palette:'viridis'}]};
+  mutate(m);
+  f.entries[1].data=JSON.stringify(m,null,2)+'\n';
+  f.manifest.panels[0].provenanceSha256=crypto.createHash('sha256').update(f.entries[1].data).digest('hex');
+  return f.zip()
+ };
+ const verified=await meAuditPanelZip(sealed(()=>{}),cryptDigest);
+ assert.equal(verified.panels[0].recordedColorScales[0].time,20);
+ for(const [label,mutate,expected] of [
+  ['relabelled original frame',m=>{m.panels[0].identity.time=21},/identity physical time/],
+  ['false primary scale frame',m=>{m.panels[0].annotations.scales[0].time=21},/primary color-scale time/],
+  ['duplicate source scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/]
+ ])await assert.rejects(meAuditPanelZip(sealed(mutate),cryptDigest),expected,label);
+ const secondary=sealed(m=>m.panels[0].annotations.scales.push({
+  region:'mold',field:'T',component:'value',unit:'K',time:18,min:320,max:700,palette:'turbo'}));
+ const ok=await meAuditPanelZip(secondary,cryptDigest);
+ assert.equal(ok.panels[0].recordedColorScales[1].time,18,
+  'Independent secondary-region clock must not be silently conformed to primary');
+ console.log('✓ original SHA-bound panel bundle rejects fake original source times and accepts independent regions');
+}
 async function singleFigureRegressions(){
  // A SHA sidecar is NOT a physical-value validator. Rehashing a malformed
  // internally consistent claim must still fail its original scientific contract.
@@ -634,4 +661,4 @@ async function unifiedScientificZipRegressions(){
  console.log('✓ original case-free ZIP dialog focuses shared multi-file picker without triggering a download');
 }
 
-auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});
+auditRegressions().then(exportTransactionRegressions).then(panelArchiveClockCoherenceRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});
