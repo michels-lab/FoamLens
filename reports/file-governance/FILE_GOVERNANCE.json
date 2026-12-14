@@ -24,12 +24,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "5cf2888bf2b064c50e75fe1f575733818431f6ac4e85d13aee62e3e77168e2f5",
-  "evidence_fingerprint": "b35aec4631ad4d519689f8df09d34f4d62307d370c61c083abe12514a0bf1a40",
+  "finding_total": 2,
+  "inventory_fingerprint": "998e9319a1756a312449c59135c10df703dd6bb64b03e43f3a99587b272cf235",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -2437,7 +2436,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "994c0a8ec9fb581ecd86cd24a1b51657bded8d4a"
+      "blob": "67d0f137557ea8a10ab82a5389125b60c25bdbf0"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3284,7 +3283,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "354701979707f365773afa240ff2fb19a62e711a"
+      "blob": "1867bfab1dc57d31d7888ea6874718e535dce7f5"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4366,15 +4365,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "8ee09785bb209250",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "10 implementation/config paths changed since this log's last commit; examples: .github/workflows/scientific-time-png-sequence.yml, .michelslab/project-progress.json, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
