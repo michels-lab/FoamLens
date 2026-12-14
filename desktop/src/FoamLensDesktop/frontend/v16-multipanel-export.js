@@ -402,7 +402,10 @@ function meArchiveFieldIdentity(value){
  // Keep the actual visible vector/streamline provenance in scientific PNG
  // receipts. It was captured by meFieldIdentity but silently dropped here.
  const v=value.vector,vector=v&&typeof v==='object'?{
-  source:meReceiptId(v.source),
+  // Colon is valid in qualified OpenFOAM field names (e.g. U:phase).
+  // Reject local paths and control bytes, not field-name punctuation.
+  source:typeof v.source==='string'&&v.source.length>0&&v.source.length<=512&&
+   !/[\\/\x00-\x1f\x7f]/.test(v.source)?v.source:null,
   time:Number.isFinite(v.time)?v.time:null,
   glyphVertices:Number.isSafeInteger(v.glyphVertices)&&v.glyphVertices>=0?v.glyphVertices:null,
   lineVertices:Number.isSafeInteger(v.lineVertices)&&v.lineVertices>=0?v.lineVertices:null,
