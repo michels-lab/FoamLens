@@ -202,7 +202,7 @@ console.log('HD photo exact-size rendering, GPU bounds, restoration and per-view
 {
 const native=fs.readFileSync(path.join(root,'..','Program.cs'),'utf8');
 for(const token of ['cameraInitiallyVisible:permanentCamera()','cameraPersistsAfterToggle=permanentCamera()','cameraWithInspect=permanentCamera()','cameraWithCompare=permanentCamera()','photoDialogOpens','photoPngHeader','photoContentValid','photoRestored'])assert(native.includes(token),'Missing native photo contract '+token);
-assert(multipanel.includes('await meCapturePhoto(mePhotoView'));assert(multipanel.includes('capturePhoto:meCapturePhoto'));assert(!native.includes('checks.cameraCloses='));
+assert(multipanel.includes('await meCapturePhoto(view'));assert(multipanel.includes('capturePhoto:meCapturePhoto'));assert(!native.includes('checks.cameraCloses='));
 }
 
 assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
@@ -576,12 +576,12 @@ async function testHDOriginalVectorFidelity(){
  let drift=false,checks=0,released=0,unblock,encoding=0;
  const native={key:'primary',state:A,descriptor:{caseName:'A3',fieldName:'T',time:20},
    aspect:1.5,limits:{width:8192,height:8192}};
- const capture=new Function('mePhotoSource','mePhotoDimensions','mePhotoOptions',
+ const capture=new Function('meOtherScientificBusy','mePhotoSource','mePhotoDimensions','mePhotoOptions',
    'mePhotoLegends','mePhotoLayout','mePhotoAxesMarkup','meFieldIdentityForKey',
    'meSources','meFreezeFigureSources','mePhotoRaster','mePhotoDrawAxes',
    'mePhotoDrawLabels','meEncodeFigurePng','meReleaseRaster','meUi',
    multipanel.slice(ca,cb)+';return meCapturePhoto')(
-    ()=>native,()=>({width:1200,height:800}),o=>o,()=>[],()=>({}),()=>null,
+    ()=>false,()=>native,()=>({width:1200,height:800}),o=>o,()=>[],()=>({}),()=>null,
     ()=>({vectorSource:'U'}),()=>[{key:'primary',type:'3d'}],
     ()=>()=>{checks++;if(drift)throw Error('Original vector changed during photo')},
     ()=>({width:1200,height:800}),async()=>{},()=>{},
@@ -679,7 +679,7 @@ async function testOriginalAtomicHdPanelBatch(){
   const sourceList=[{key:'primary'},{key:'view2'}];
   const deps={
    meScientificTransactionBusy:()=>false,
-   meSetExportBusy:v=>busy.push(v),vaState:undefined,
+   meSetExportBusy:v=>busy.push(v),meOtherScientificBusy:()=>false,vaState:undefined,
    meSelectedSources:()=>sourceList,meRequirePanelTimeMatch:()=>{},
    meTimePolicy:()=>false,meFreezeFigureSources:()=>()=>{if(sourceChanged)throw Error('original source changed during export')},
    meArchiveEnabled:()=>archive,
@@ -772,7 +772,7 @@ async function testScientificPreviewOriginal(){
    meScientificTransactionBusy:()=>false,
    mePhotoSource:()=>({aspect:1.5,limits:{width:8192,height:8192}}),
    mePhotoDimensions:(v,aspect)=>({width:v,height:Math.round(v/aspect)}),
-   mePhotoRefresh:()=>{events.push('refreshed');nodes.mePhotoSave.disabled=false},
+   mePhotoRefresh:()=>{events.push('refreshed');nodes.mePhotoSave.disabled=false},meOtherScientificBusy:()=>false,meRefreshScientificRibbon:()=>{},
    meCapturePhoto:async(view,edge,bg,flags)=>{
     events.push('capture:'+view+':'+edge+':'+bg);
     assert.equal(edge,960);
