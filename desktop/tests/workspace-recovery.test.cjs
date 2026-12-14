@@ -606,3 +606,105 @@ async function verifiedBackupRoundtrip(){
   console.log('Exact WebCrypto backup round-trip, tamper, duplicate, cross-product and legacy checks PASS');
 }
 verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
+
+
+// P0 scientific-export settings must survive WebView2/cache cleanup through
+// original native metadata, without persisting any CFD source identity.
+(function scientificExportPreferencePersistence(){
+ const prefsKey='foamlens.scientific.export.preferences.v1';
+ const preset={schema:1,video:{fps:'60',resolution:'3840x2160',format:'webm',scale:false,time:true,axes:true},
+  frames:{dpi:'600',mode:'batches'}};
+ const encoded=JSON.stringify(preset);
+ const nativeSource=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+ assert(nativeSource.includes('["'+prefsKey+'"] = "export-preferences"'),
+  'Real original C# persistence did not register the scientific export key');
+ assert(nativeSource.includes('ExportPreferencesShape(root)'),
+  'Native backend must enforce the same exact closed preferences schema');
+ assert(nativeSource.includes('Cache removal destroyed scientific export settings'),
+  'Native storage self-test must actually delete synthetic profile and verify recovery');
+ const restored=setup({[prefsKey]:{status:'current',token:'original-pref',value:encoded}});
+ assert.equal(restored.win.localStorage.getItem(prefsKey),encoded);
+ restored.win.localStorage.setItem('cache-only-PNG','scratch');
+ restored.win.localStorage.clear();
+ assert.equal(restored.win.localStorage.getItem('cache-only-PNG'),null);
+ assert.equal(restored.win.localStorage.getItem(prefsKey),encoded,
+  'Cache cleanup destroyed the actual original scientific export user choices');
+ assert.equal(restored.outgoing.length,0,'Cache clear must not write native deletion for export preferences');
+ assert.equal(restored.win.FoamLensDurableMetadata.backup().verifiedNativeValues[prefsKey],encoded);
+ const invalid=[
+  {...preset,video:{...preset.video,fps:'0'}},
+  {...preset,video:{...preset.video,resolution:'9999x9999'}},
+  {...preset,video:{...preset.video,axes:'true'}},
+  {...preset,frames:{...preset.frames,dpi:'1200'}},
+  {...preset,frames:{...preset.frames,mode:'unknown'}},
+  {...preset,schema:2},
+  {...preset,frames:{...preset.frames,caseRoot:'private-scientific-case'}},
+  {...preset,video:{...preset.video,physicalTime:20}},
+  {...preset,frames:null}
+ ];
+ for(const bad of invalid){
+  const serialized=JSON.stringify(bad);
+  assert.equal(restored.win.FoamLensDurableMetadata.validValue(prefsKey,serialized),false,
+   'Unsafe/mislabelled export metadata passed document-created native schema');
+  assert.throws(()=>restored.win.localStorage.setItem(prefsKey,serialized),
+   /Invalid FoamLens durable metadata/);
+  assert.equal(restored.win.localStorage.getItem(prefsKey),encoded,
+   'Failed preset overwrote the previous verified scientific settings');
+ }
+ const updated={...preset,frames:{...preset.frames,dpi:'300'}};
+ restored.win.localStorage.setItem(prefsKey,JSON.stringify(updated));
+ assert.equal(restored.outgoing.length,1);
+ assert.equal(restored.outgoing[0].expected,'original-pref');
+ assert.equal(restored.outgoing[0].key,prefsKey);
+ restored.ack(restored.outgoing[0]);
+ assert.equal(restored.win.FoamLensDurableMetadata.status().failed,false);
+ const legacy=setup({[prefsKey]:{status:'missing',token:null,value:null}},{[prefsKey]:encoded});
+ assert.equal(legacy.outgoing.length,1,'Legacy browser scientific export settings not migrated');
+ assert.equal(legacy.outgoing[0].value,encoded);
+ const corrupt=setup({[prefsKey]:{status:'corrupt',token:null,value:null}},{[prefsKey]:encoded});
+ assert.equal(corrupt.outgoing.length,0,'Corrupt native settings must never be silently overwritten');
+ assert.equal(corrupt.win.FoamLensDurableMetadata.status().failed,true);
+ assert.equal(corrupt.win.FoamLensDurableMetadata.backup().values[prefsKey],encoded);
+ const old=setup({[prefsKey]:{status:'current',token:'deleted',value:null}},{[prefsKey]:encoded});
+ assert.equal(old.win.localStorage.getItem(prefsKey),null,'Explicitly deleted scientific settings resurrected');
+ // Test the real video source handler, not another detached preferences module.
+ const video=fs.readFileSync(path.join(base,'frontend/v14-animation-export.js'),'utf8');
+ const frames=fs.readFileSync(path.join(base,'frontend/v35-scientific-frame-sequence.js'),'utf8');
+ const begin=video.indexOf("const vaExportPreferencesKey='"),end=video.indexOf('function vaInstallUi(){',begin);
+ assert(begin>=0&&end>begin);
+ const controls=new Map();
+ const control=(id,value,checkbox=false)=>{
+  const entry={id,type:checkbox?'checkbox':'select-one',value,checked:!!value,options:checkbox?[]:[{value}],listeners:[]};
+  entry.addEventListener=(type,fn)=>entry.listeners.push({type,fn});
+  controls.set(id,entry);return entry
+ };
+ control('fvVideoFps','30');control('fvVideoResolution','1920x1080');
+ control('fvVideoFormat','auto');control('fvVideoScale',true,true);
+ control('fvVideoTime',true,true);control('fvVideoAxes',false,true);
+ const ui={getElementById:id=>controls.get(id)||null};
+ const source=new Function('document','localStorage',video.slice(begin,end)+
+  ';return {valid:vaExportPreferencesValid,restore:vaExportPreferencesRestore,save:vaExportPreferencesSave,bind:vaExportPreferencesBind,read:vaExportPreferencesRead}');
+ const api=source(ui,restored.win.localStorage);
+ assert(api.restore(),'Saved native video settings should apply to original Field controls');
+ assert.equal(controls.get('fvVideoResolution').value,'3840x2160');
+ assert.equal(controls.get('fvVideoFps').value,'60');
+ assert.equal(controls.get('fvVideoScale').checked,false);
+ assert.equal(controls.get('fvVideoAxes').checked,true);
+ api.bind();api.bind();
+ assert.equal(controls.get('fvVideoFps').listeners.length,1,'Reinstalls must not duplicate native CAS writes');
+ control('fvSequenceDpi','default');control('fvSequenceMode','single');
+ assert(api.restore(),'PNG controls should be restored when original sqInstall mounts');
+ assert.equal(controls.get('fvSequenceDpi').value,'600');
+ assert.equal(controls.get('fvSequenceMode').value,'batches');
+ api.bind();
+ controls.get('fvSequenceDpi').value='300';
+ controls.get('fvSequenceDpi').listeners[0].fn();
+ assert.equal(api.read().frames.dpi,'300');
+ assert.equal(api.read().video.resolution,'3840x2160','Changing PNG density must preserve independent video settings');
+ assert.equal(Object.hasOwn(api.read().video,'sourceTime'),false,'No original OpenFOAM clock stored in preferences');
+ assert.equal(Object.hasOwn(api.read().frames,'caseRoot'),false,'Scientific case paths must not leak to preferences');
+ assert(frames.includes('window.FoamLensAnimationExport?.restorePreferences?.()'));
+ assert(frames.includes('window.FoamLensAnimationExport?.bindPreferences?.()'));
+ assert(video.includes('vaExportPreferencesRestore();vaExportPreferencesBind();vaRefreshTimeSelectors();return true'));
+ console.log('P0 scientific export persistence PASS: original video/PNG, cache removal, migration, corruption, tombstones, CAS, strict source-free schema');
+})();
