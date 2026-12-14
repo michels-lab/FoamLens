@@ -137,8 +137,13 @@ function sqAuditSequenceParts(parts){
  }
  if(covered!==total||parts[parts.length-1].hasMore)
   throw Error('Scientific ZIP batch sequence incomplete; the final part is missing');
+ // These physical bounds are verified from the original first/last PNG part,
+ // after the full source-index, SHA-256 and chronological chain has passed.
+ // UI reports must never fabricate t=0 or display undefined for a complete batch.
  return {mode:'batches',complete:true,verifiedFrames:covered,
   expectedFrames:total,verifiedParts:parts.length,sequenceSha256:session,
+  originalStart:parts[0].firstPhysicalTime,
+  originalEnd:parts[parts.length-1].lastPhysicalTime,
   simulationValidated:false}
 }
 function sqArchiveManifest(selection,width,height,annotations,plan,printDpi='default'){
