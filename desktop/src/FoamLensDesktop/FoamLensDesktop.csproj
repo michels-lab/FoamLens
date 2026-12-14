@@ -10,9 +10,9 @@
     <RootNamespace>FoamLensDesktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\FoamLens.ico</ApplicationIcon>
-    <Version>1.8.31</Version>
-    <AssemblyVersion>1.8.31.0</AssemblyVersion>
-    <FileVersion>1.8.31.0</FileVersion>
+    <Version>1.8.32</Version>
+    <AssemblyVersion>1.8.32.0</AssemblyVersion>
+    <FileVersion>1.8.32.0</FileVersion>
     <Product Condition="'$(FoamLensDeveloper)' != 'true'">FoamLens Desktop</Product>
     <Product Condition="'$(FoamLensDeveloper)' == 'true'">FoamLens Developer</Product>
     <Company>Michel's Lab</Company>
