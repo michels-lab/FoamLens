@@ -1035,12 +1035,16 @@ function meAuditPanelClaims(panel){
   const key=JSON.stringify([v.region,v.field,v.component,v.time]);
   if(measured.has(key))throw Error('Duplicate original scientific color-scale claim');
   measured.add(key);
-  // Secondary regions can carry independent source times. Only the matching
-  // selected primary region/field/component is bound to the panel frame clock.
-  if(panel?.type==='3d'&&v.region===panel.identity?.region&&
-     v.field===panel.fieldName&&v.component===(panel.component??'')&&
-     v.time!==panel.time)
-   throw Error('Original primary color-scale time differs from captured field');
+  // Primary-region color scales must describe the field/component that the
+  // original renderer actually captured. A rehashed ZIP may not relabel T
+  // as Ux (or a vector component) and still claim faithful source evidence.
+  // Other visible regions retain independent field and clock selection.
+  if(panel?.type==='3d'&&v.region===panel.identity?.region){
+   if(v.field!==panel.fieldName||v.component!==(panel.component??''))
+    throw Error('Original primary color-scale field/component differs from captured source');
+   if(v.time!==panel.time)
+    throw Error('Original primary color-scale time differs from captured field');
+  }
   return{region:v.region,field:v.field,component:v.component,unit:v.unit,
    time:v.time,min:v.min,max:v.max,palette:v.palette}
  });
