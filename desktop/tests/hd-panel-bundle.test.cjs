@@ -554,13 +554,27 @@ async function singleFigureRegressions(){
   ['reversed source brackets',s=>{s.lowerTime=30;s.upperTime=10}],
   ['wrong displayed effective time',s=>{s.effectiveTime=22}],
   ['extrapolated lower/upper range',s=>{s.lowerTime=21;s.upperTime=25}],
-  ['outside fractional support',s=>{s.weight=1.3}]
+  ['outside fractional support',s=>{s.weight=1.3}],
+  ['claims exact interpolation simultaneously',s=>{s.exact=true}],
+  ['pretends bracketed interpolation is native',s=>{
+   s.interpolated=false;s.exact=true;s.lowerTime=10;s.upperTime=30
+  }]
  ]){
   await assert.rejects(meAuditFigureZip(differenceFixture(p=>{
    p.identity.comparison.timeSupport={...originalBracket};
    change(p.identity.comparison.timeSupport)
   }),cryptDigest),/interpolated time support|bracket|weight/i,name)
  }
+ const exact=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={effectiveTime:20,interpolated:false,
+   exact:true,lowerTime:20,upperTime:20,weight:0}
+ }),cryptDigest);
+ assert.equal(exact.panels[0].differenceSources.comparisonTimeSupport.interpolated,false);
+ await assert.rejects(meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={effectiveTime:20,interpolated:false,
+   exact:true,lowerTime:10,upperTime:30,weight:.5}
+ }),cryptDigest),/interpolated time support|bracket|weight/i,
+ 'A rehashed receipt cannot label a synthetic 10/30 bracket as one measured native 20 s sample');
  const interpolatedB=await meAuditFigureZip(scientificFixture('photo',p=>{
   p.panels[0].identity.timeSupport={...originalBracket}
  }),cryptDigest);
