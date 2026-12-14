@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "510c20a78be13647a8eb8ae93ca257da8d6be346d71f01c1d5364629bd1d1d9b",
-  "evidence_fingerprint": "6901c78b12bb94efd76598ec4f03ce59305938a9086a1332679162eb5545424d",
+  "inventory_fingerprint": "68c9b262159cd1f75c197e0543a6c4cd3c0ecd10207638e1bb9608c8d471218a",
+  "evidence_fingerprint": "cc2ee17fbfd9f51c4d43b022c35096283ff70b57814b5f144bf5b1e580581ddb",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -645,7 +645,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "fa565ad40c9c95314b4cd8c7bebdfb1f98037d1a"
+      "blob": "d16fb1413b68bf0edfe040744b612fbd42a88a95"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "8fe87594bab68dd7337c4d7c85e26aea7508cc06"
+      "blob": "250d85a4c3d93cd6c70d710cd5e470e14a78ae9d"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "4a7dc33469e65d6cdab19de496d580ca384abdcc"
+      "blob": "2436c2aca5dd29e2dbc767fc5162f72712de9965"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -736,7 +736,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "a0c80ab3652f0637b1bc32683595df3921ded214"
+      "blob": "95ded8563860f5ee6cd724222d499233d40c071f"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -4367,11 +4367,11 @@
   ],
   "findings": [
     {
-      "id": "6c69637fa1cf3e2c",
+      "id": "e9b4798444bae177",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/hd-panel-bundle.test.cjs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/hd-panel-bundle.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
