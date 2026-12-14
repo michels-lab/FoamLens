@@ -309,6 +309,37 @@ function verifiedSingleFigure(kind='photo'){
  return {entries,receipt,sha:f.sha,zip:()=>cgStoreZip(entries)}
 }
 async function singleFigureRegressions(){
+ // A SHA sidecar is NOT a physical-value validator. Rehashing a malformed
+ // internally consistent claim must still fail its original scientific contract.
+ const receiptFixture=verifiedSingleFigure('photo');
+ const scientific=JSON.parse(receiptFixture.entries[1].data);
+ scientific.panels[0].component='value';
+ scientific.panels[0].dimensions='[0 0 0 1 0 0 0]';
+ scientific.panels[0].annotations={scale:true,time:true,axes:true,
+  scales:[{region:'metal',field:'T',component:'value',unit:'K',
+   time:20,min:280,max:900,palette:'viridis'}]};
+ const rehash=payload=>{
+  const content=JSON.stringify(payload,null,2)+'\n';
+  receiptFixture.entries[1].data=content;
+  receiptFixture.entries[3].data=crypto.createHash('sha256').update(content).digest('hex')+'  provenance.json\n'
+ };
+ rehash(scientific);
+ const correct=await meAuditScientificZip(receiptFixture.zip(),cryptDigest);
+ assert.equal(correct.panels[0].sourceRegion,'metal');
+ assert.equal(correct.panels[0].component,'value');
+ assert.equal(correct.panels[0].recordedColorScales[0].unit,'K');
+ assert.equal(correct.panels[0].recordedColorScales[0].min,280);
+ assert.equal(correct.panels[0].recordedColorScales[0].max,900);
+ scientific.panels[0].annotations.scales[0].min=901;
+ rehash(scientific);
+ await assert.rejects(meAuditScientificZip(receiptFixture.zip(),cryptDigest),
+  /Invalid recorded scientific color scale/);
+ scientific.panels[0].annotations.scales[0].min=280;
+ scientific.panels[0].annotations.scale=false;
+ rehash(scientific);
+ await assert.rejects(meAuditScientificZip(receiptFixture.zip(),cryptDigest),
+  /color-scale evidence does not match annotation flags/);
+ console.log('✓ archived scale units/ranges/region are preserved, impossible self-hashed claims rejected');
  for(const kind of ['photo','multipanel','individual-panel']){
   const fixture=verifiedSingleFigure(kind),report=await meAuditScientificZip(fixture.zip(),cryptDigest);
   assert.equal(report.figureKind,kind);
@@ -426,4 +457,130 @@ async function singleFigureDownloadRegressions(){
  console.log('✓ original single-figure export refuses download when image decoding/integrity fails');
 }
 
-auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).catch(error=>{console.error(error);process.exitCode=1});
+// Production content router: the same original ZIP reader and figure/panel
+// validators, and the separate original scientific-time frame verifier.
+async function originalScientificZipDialogRegressions(){
+ const start=source.indexOf('async function meVerifySelectedScientificZips(files){');
+ const end=source.indexOf('// A Ribbon route should open',start);
+ assert(start>=0&&end>start,'Production unified offline audit dialog must exist');
+ const events=[],status={textContent:''},save={hidden:true,disabled:true},
+  input={disabled:false},nodes={meZipAuditStatus:status,meZipAuditSave:save,meZipAuditInput:input};
+ let pending=null,audits=0;
+ const args={
+  document:{getElementById:id=>nodes[id]||null},
+  audit:()=>{audits++;return new Promise((resolve,reject)=>{pending={resolve,reject}})},
+  redraw:()=>events.push('readiness'),
+  idle:()=>false
+ };
+ const make=new Function('deps',[
+  'let mePhotoBusy=false,meExportBusy=false,meZipAuditBusy=false,meLastZipAudit=null;',
+  'const meScientificTransactionBusy=()=>mePhotoBusy||meExportBusy||meZipAuditBusy;',
+  'const meOtherScientificBusy=deps.idle,meRefreshScientificRibbon=deps.redraw;',
+  'const meUi=en=>en,document=deps.document;',
+  'const meDecodePngPixels=async()=>{};',
+  'const meAuditSelectedScientificArchives=deps.audit;',
+  source.slice(start,end),
+  'return {run:meVerifySelectedScientificZips,state:()=>({busy:meZipAuditBusy,receipt:meLastZipAudit})};'
+ ].join('\n'));
+ const app=make(args),files=[new Blob(['original fixture'],{type:'application/zip'})];
+ const task=app.run(files);
+ assert.equal(app.state().busy,true);assert.equal(input.disabled,true);
+ assert.equal(save.disabled,true);assert.equal(audits,1);
+ await app.run(files);
+ assert.equal(audits,1,'Concurrent user re-entry must not audit a second archive');
+ pending.resolve({kind:'figure',panelCount:1,panels:[{key:'primary',
+  caseName:'Synthetic A',fieldName:'T',time:20,width:2,height:2,provenanceIntegrity:'sha256-verified',
+  recordedColorScales:[{region:'metal',field:'T',unit:'K',time:20,min:280,max:900}]}]});
+ await task;
+ assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
+ assert.equal(save.disabled,false);assert.equal(save.hidden,false);
+ assert.match(status.textContent,/Synthetic A/);
+ assert.match(status.textContent,/280…900/);
+ assert.match(status.textContent,/\[K\]/,
+  'Audit must display source-recorded physical units, not only a generic PNG success message');
+ const task2=app.run(files);
+ assert.equal(save.disabled,true);assert.equal(app.state().receipt,null);
+ pending.reject(Error('Original ZIP SHA mismatch'));
+ await task2;
+ assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
+ assert.equal(save.disabled,true);assert.equal(save.hidden,true);
+ assert.match(status.textContent,/verification failed.*SHA mismatch/i);
+ const finishedSequence=app.run(files);
+ pending.resolve({kind:'time-sequence',complete:true,verifiedFrames:12,expectedFrames:12,
+  verifiedParts:3,originalStart:0,originalEnd:220});
+ await finishedSequence;
+ assert.equal(save.disabled,false);assert.equal(save.hidden,false);
+ assert.match(status.textContent,/t=0…220 s/,
+  'Multipart ZIP audit must display verified original physical bounds instead of undefined');
+ assert(!status.textContent.includes('undefined'),'No fabricated or missing time label is allowed');
+ assert(events.length>=6,'Ribbon readiness must update at start and end of each audit');
+ console.log('✓ original ZIP UI locks concurrent audit, recovers and never offers failed integrity report');
+ const close=source.match(/function meClose\(\)\{[^\n]+/);
+ assert(close&&close[0].includes('if(meScientificTransactionBusy())return'),
+  'Closing original dialog must not conceal active PNG/ZIP SHA and decoded-pixel verification');
+ console.log('✓ scientific audit cannot silently disappear behind a closed dialog');
+}
+
+async function unifiedScientificZipRegressions(){
+ const start=source.indexOf('function meScientificZipKind('),end=source.indexOf('let meZipAuditBusy=false',start);
+ assert(start>=0&&end>start,'Original content-based scientific ZIP router unavailable');
+ const dispatch=new Function('meZipStoredEntries','meBundleBudgetBytes','meAuditPanelZip',
+  'meAuditFigureZip','meDecodePngPixels',source.slice(start,end)+
+  ';return meAuditSelectedScientificArchives')(
+  meZipStoredEntries,meBundleBudgetBytes,meAuditPanelZip,meAuditFigureZip,decodeRealPngPixels);
+ for(const kind of ['photo','multipanel','individual-panel']){
+  const zip=verifiedSingleFigure(kind).zip();
+  const audit=await dispatch([new Blob([zip],{type:'application/zip'})],cryptDigest);
+  assert.equal(audit.kind,'figure');assert.equal(audit.figureKind,kind);
+  assert.equal(audit.panelCount,1);assert.equal(audit.provenanceIntegrity,'sha256-verified');
+  assert.equal(audit.simulationValidated,false);
+ }
+ console.log('✓ universal original scientific reader dispatches all three photo/composite/individual formats');
+ const fixture=verifiedFixture();
+ const panelAudit=await dispatch([new Blob([fixture.zip()],{type:'application/zip'})],cryptDigest);
+ assert.equal(panelAudit.kind,'panels');assert.equal(panelAudit.panelCount,1);
+ console.log('✓ multi-case scientific panel ZIP retains original source-owned per-panel auditor');
+ const frameManifest=JSON.stringify({schema:'foamlens/scientific-time-frame-sequence/1',frames:[]});
+ const frameZip=cgStoreZip([{name:'manifest.json',data:frameManifest},
+  {name:'manifest.json.sha256',data:'intentional dispatcher-only fixture'}]);
+ const frame=new Blob([frameZip],{type:'application/zip'});
+ let calls=0;const originalSequence=async(files,progress,digest)=>{
+  calls++;assert.equal(typeof digest,'function');assert.equal(typeof progress,'function');
+  return {complete:true,mode:files.length===1?'single':'batches',
+   verifiedFrames:files.length,expectedFrames:files.length,verifiedParts:files.length,
+   originalStart:0,originalEnd:20}
+ };
+ const one=await dispatch([frame],cryptDigest,()=>{},decodeRealPngPixels,originalSequence);
+ assert.equal(one.kind,'time-sequence');assert.equal(one.verifiedParts,1);
+ const two=await dispatch([frame,frame],cryptDigest,()=>{},decodeRealPngPixels,originalSequence);
+ assert.equal(two.kind,'time-sequence');assert.equal(two.verifiedParts,2);
+ assert.equal(calls,2,'A photo ZIP must not go through the physical-time frame path');
+ console.log('✓ original time-sequence auditor owns single ZIP and chained multi-ZIP dispatch');
+ await assert.rejects(dispatch([frame],cryptDigest),/sequence verifier unavailable/);
+ await assert.rejects(dispatch([frame,frame],cryptDigest),/sequence verifier unavailable/);
+ const incomplete=async()=>({complete:false,verifiedParts:0});
+ await assert.rejects(dispatch([frame,frame],cryptDigest,()=>{},decodeRealPngPixels,incomplete),/Incomplete/);
+ const unknown=cgStoreZip([{name:'manifest.json',data:JSON.stringify({schema:'unknown/scientific/0'})},
+  {name:'manifest.json.sha256',data:'not scientific'}]);
+ await assert.rejects(dispatch([new Blob([unknown])],cryptDigest),/Unsupported.*manifest schema/);
+ let read=false;
+ await assert.rejects(dispatch([{size:meBundleBudgetBytes+1,arrayBuffer:async()=>{read=true;throw Error('must not read')}}],
+  cryptDigest),/budget/);
+ assert.equal(read,false,'Oversize ZIP must be refused before reading any user file bytes');
+ const bad=verifiedSingleFigure();bad.entries.push({name:'additional.txt',data:'unexpected'});
+ await assert.rejects(dispatch([new Blob([bad.zip()])],cryptDigest),/Invalid original scientific figure ZIP/);
+ console.log('✓ missing engine, incomplete chain, unknown schema, extra files and overbudget input fail closed');
+ const uiStart=source.indexOf('function meOpenScientificVerifier(){');
+ const uiEnd=source.indexOf('function meDownloadZipAudit(){',uiStart);
+ assert(uiStart>=0&&uiEnd>uiStart);
+ let opened=0,focused=0,scrolled=0,picked=0;
+ const open=new Function('meOpen','document',source.slice(uiStart,uiEnd)+
+  ';return meOpenScientificVerifier')(
+  ()=>{opened++},{getElementById:()=>({scrollIntoView(){scrolled++},
+   focus(){focused++},click(){picked++}})});
+ assert.equal(open(),true);assert.deepEqual([opened,focused,scrolled,picked],[1,1,1,0]);
+ assert(source.includes('id="meZipAuditInput" multiple'));
+ console.log('✓ original case-free ZIP dialog focuses shared multi-file picker without triggering a download');
+}
+
+auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});

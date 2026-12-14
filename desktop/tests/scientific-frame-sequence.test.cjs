@@ -320,7 +320,9 @@ test('multi-ZIP scientific part receipts reject missing, reordered and forged co
  ];
  assert.deepEqual(api.sqAuditSequenceParts(parts),{
   mode:'batches',complete:true,verifiedFrames:5,expectedFrames:5,
-  verifiedParts:2,sequenceSha256:session,simulationValidated:false});
+  verifiedParts:2,sequenceSha256:session,
+  originalStart:0,originalEnd:80,
+  simulationValidated:false});
  for(const altered of [
   parts.slice(0,1),parts.slice().reverse(),
   [parts[0],{...parts[1],firstFrameIndex:3}],
@@ -704,6 +706,10 @@ test('user can re-open all downloaded original ZIP parts and prove physical-time
  assert.equal(report.complete,true);
  assert.equal(report.verifiedFrames,12);
  assert.equal(report.verifiedParts,r.downloads.length);
+ assert.equal(report.originalStart,0,
+  'Completed original multi-ZIP time coverage must use the first measured OpenFOAM frame');
+ assert.equal(report.originalEnd,220,
+  'Completed original multi-ZIP time coverage must use the last measured OpenFOAM frame');
  assert.equal(progress.length,r.downloads.length);
  await assert.rejects(()=>api.sqVerifySelectedParts(blobs.slice(0,-1),()=>{},digest),
   /incomplete|missing/i);

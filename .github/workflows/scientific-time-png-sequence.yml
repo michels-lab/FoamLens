@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js'
+      - 'desktop/tests/hd-panel-bundle.test.cjs'
       - 'desktop/tests/scientific-frame-sequence.test.cjs'
       - 'desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js'
       - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
@@ -12,6 +14,8 @@ on:
     branches: [main]
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v35-scientific-frame-sequence.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js'
+      - 'desktop/tests/hd-panel-bundle.test.cjs'
       - 'desktop/tests/scientific-frame-sequence.test.cjs'
       - 'desktop/src/FoamLensDesktop/frontend/v15-ribbon-ui.js'
       - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'

@@ -37,6 +37,7 @@ function make(){
  const format=element('fvVideoFormat','select');format.value='auto';body.appendChild(format);
  body.appendChild(element('fvVideoFrames','button'));
  body.appendChild(element('fvSequenceVerify','button'));
+ body.appendChild(element('meZipAuditInput','input'));
  const seriesList=element('seriesList');body.appendChild(seriesList);
  const language=element('language');language.value='en';body.appendChild(language);
  const fv=element('fvCanvas','canvas');fv.width=100;fv.height=90;body.appendChild(fv);
@@ -48,7 +49,8 @@ function make(){
  };
  class MutationObserver{constructor(fn){this.callback=fn;observers.push(this)}observe(el,opts){this.el=el;this.opts=opts}disconnect(){}}
  const window={
-  FoamLensMultiPanelExport:{getSources:()=>state.fieldSources,isBusy:()=>state.multiBusy},
+  FoamLensMultiPanelExport:{getSources:()=>state.fieldSources,isBusy:()=>state.multiBusy,
+   openScientificVerifier:()=>true,verifyScientificZips:()=>{}},
   FoamLensAnimationExport:{isExporting:()=>state.busy},
   FoamLensRegionScene:{physicalTime:x=>Number(x)},
   FoamLensScientificFrames:{exportFrames:()=>{},verifySelectedParts:()=>{},isBusy:()=>state.framesBusy}
@@ -300,16 +302,40 @@ test('missing native PNG engine or busy guard fails closed but does not disable 
  assert.equal(m.native.flRaExportVideo.disabled,false);
  delete m.window.FoamLensScientificFrames;m.api.refresh();
  assert.equal(m.native.flRaExportFrames.disabled,true);
- assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false,
+  'Offline photo and panel archives remain verifiable with optional animation module absent');
  assert.equal(m.native.flRaExportVideo.disabled,false);
 });
-test('Ribbon opens source-owned PNG and verifier controls without implicit download',()=>{
+test('unified ZIP verification works with no loaded case, but fails closed without original figure or frame engines',()=>{
+ const m=make();
+ assert.equal(m.api.inspect().readiness.verify.ready,true);
+ delete m.window.FoamLensMultiPanelExport.openScientificVerifier;m.api.refresh();
+ assert.equal(m.native.flRaVerifyFrames.disabled,true);
+ assert.equal(m.api.inspect().readiness.verify.reason,'scientific-zip-auditor-unavailable');
+ m.window.FoamLensMultiPanelExport.openScientificVerifier=()=>true;m.api.refresh();
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ delete m.window.FoamLensScientificFrames.verifySelectedParts;m.api.refresh();
+ assert.equal(m.native.flRaVerifyFrames.disabled,false,
+   'Original HD photo and panel audit remains usable when time-sequence engine is unavailable');
+});
+test('the original Ribbon click invokes a dialog, never directly starts ZIP selection or download',()=>{
+ const bindLine=ribbon.split(/\r?\n/).find(x=>x.includes("flRibbonBind('flRaVerifyFrames',"));
+ assert(bindLine);
+ const calls=[];
+ const window={FoamLensMultiPanelExport:{openScientificVerifier:()=>calls.push('open-original-figure-auditor')}};
+ const flRibbonBind=(id,fn)=>{assert.equal(id,'flRaVerifyFrames');fn()};
+ new Function('flRibbonBind','window',bindLine)(flRibbonBind,window);
+ assert.deepEqual(calls,['open-original-figure-auditor']);
+});
+test('Ribbon opens original PNG and universal ZIP verifier without implicit download',()=>{
  assert(ribbon.includes("flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'))"));
- assert(ribbon.includes("flRibbonBind('flRaVerifyFrames',()=>flRibbonOpenScientificFrames('fvSequenceVerify'))"));
+ assert(ribbon.includes("flRibbonBind('flRaVerifyFrames',()=>window.FoamLensMultiPanelExport?.openScientificVerifier?.())"));
+ assert(ribbon.includes("flRibbonActionHtml('flRaVerifyFrames','verify','Verify scientific ZIP','Verificar ZIP científico')"));
  assert(ribbon.includes('panel.open=true;'));
  assert(ribbon.includes('control.focus?.();'));
  assert(!ribbon.includes("flRibbonClick('fvVideoFrames')"));
  assert(!ribbon.includes("flRibbonClick('fvSequenceVerify')"));
+ assert(!ribbon.includes("flRibbonOpenScientificFrames('fvSequenceVerify')"));
 });
 test('actual native Ribbon helper opens each original tool, focuses it and never starts a download',()=>{
  const begin=ribbon.indexOf('function flRibbonOpenScientificFrames(');
