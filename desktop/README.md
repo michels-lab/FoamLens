@@ -1,4 +1,6 @@
-# FoamLens Desktop v1.8.30
+# FoamLens Desktop v1.8.31
+
+**FoamLens Desktop v1.8.31 with frontend v51** is versioned scientific source under exact Windows native validation; it is NOT a published stable release. HD photo A/B/C/D captures frozen source/view/scale/time/axes/background/print DPI across asynchronous PNG/ZIP, rejects changed-then-reverted controls and excludes concurrent video/PNG frame/multipanel/audit operations. QuickCup, Windows installed Setup/Portable, G5, hashes and independent downloaded public artifact checks are mandatory before official publication. The last verified stable remains v1.8.30; experimental strict CAD #386 still fails.
 
 **FoamLens Desktop v1.8.30 with frontend v51** is the [official latest stable Windows Setup and Portable release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.30), published 2026-12-13 from immutable commit `8bb41cbccece9e3567d63919f4911c992ea6383c`. [Real QuickCup, native Windows Setup/Portable installed, G5 and public SHA-256 validation](https://github.com/michels-lab/FoamLens/actions/runs/49131870268) **SUCCESS** and [independent downloaded PE and checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/49132995643) **SUCCESS**. Incluye PNG/ZIP científico desde Exportar (#477), tiempo físico original riguroso (#478) y bloqueo/reactivación coherente de exportación PNG/ZIP/video (#479). Sin RC ni Developer Edition pública. CAD experimental `snappyHexMesh` #386 sigue fallando; revisión B14/C14/WSL del propietario después de publicación.
 
