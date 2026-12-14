@@ -428,6 +428,56 @@ async function singleFigureDownloadRegressions(){
 
 // Production content router: the same original ZIP reader and figure/panel
 // validators, and the separate original scientific-time frame verifier.
+async function originalScientificZipDialogRegressions(){
+ const start=source.indexOf('async function meVerifySelectedScientificZips(files){');
+ const end=source.indexOf('// A Ribbon route should open',start);
+ assert(start>=0&&end>start,'Production unified offline audit dialog must exist');
+ const events=[],status={textContent:''},save={hidden:true,disabled:true},
+  input={disabled:false},nodes={meZipAuditStatus:status,meZipAuditSave:save,meZipAuditInput:input};
+ let pending=null,audits=0;
+ const args={
+  document:{getElementById:id=>nodes[id]||null},
+  audit:()=>{audits++;return new Promise((resolve,reject)=>{pending={resolve,reject}})},
+  redraw:()=>events.push('readiness'),
+  idle:()=>false
+ };
+ const make=new Function('deps',[
+  'let mePhotoBusy=false,meExportBusy=false,meZipAuditBusy=false,meLastZipAudit=null;',
+  'const meScientificTransactionBusy=()=>mePhotoBusy||meExportBusy||meZipAuditBusy;',
+  'const meOtherScientificBusy=deps.idle,meRefreshScientificRibbon=deps.redraw;',
+  'const meUi=en=>en,document=deps.document;',
+  'const meDecodePngPixels=async()=>{};',
+  'const meAuditSelectedScientificArchives=deps.audit;',
+  source.slice(start,end),
+  'return {run:meVerifySelectedScientificZips,state:()=>({busy:meZipAuditBusy,receipt:meLastZipAudit})};'
+ ].join('\n'));
+ const app=make(args),files=[new Blob(['original fixture'],{type:'application/zip'})];
+ const task=app.run(files);
+ assert.equal(app.state().busy,true);assert.equal(input.disabled,true);
+ assert.equal(save.disabled,true);assert.equal(audits,1);
+ await app.run(files);
+ assert.equal(audits,1,'Concurrent user re-entry must not audit a second archive');
+ pending.resolve({kind:'figure',panelCount:1,panels:[{key:'primary',
+  caseName:'Synthetic A',fieldName:'T',time:20,width:2,height:2,provenanceIntegrity:'sha256-verified'}]});
+ await task;
+ assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
+ assert.equal(save.disabled,false);assert.equal(save.hidden,false);
+ assert.match(status.textContent,/Synthetic A/);
+ const task2=app.run(files);
+ assert.equal(save.disabled,true);assert.equal(app.state().receipt,null);
+ pending.reject(Error('Original ZIP SHA mismatch'));
+ await task2;
+ assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
+ assert.equal(save.disabled,true);assert.equal(save.hidden,true);
+ assert.match(status.textContent,/verification failed.*SHA mismatch/i);
+ assert(events.length>=4,'Ribbon readiness must update at start and end of either audit');
+ console.log('✓ original ZIP UI locks concurrent audit, recovers and never offers failed integrity report');
+ const close=source.match(/function meClose\(\)\{[^\n]+/);
+ assert(close&&close[0].includes('if(meScientificTransactionBusy())return'),
+  'Closing original dialog must not conceal active PNG/ZIP SHA and decoded-pixel verification');
+ console.log('✓ scientific audit cannot silently disappear behind a closed dialog');
+}
+
 async function unifiedScientificZipRegressions(){
  const start=source.indexOf('function meScientificZipKind('),end=source.indexOf('let meZipAuditBusy=false',start);
  assert(start>=0&&end>start,'Original content-based scientific ZIP router unavailable');
@@ -490,4 +540,4 @@ async function unifiedScientificZipRegressions(){
  console.log('✓ original case-free ZIP dialog focuses shared multi-file picker without triggering a download');
 }
 
-auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).catch(error=>{console.error(error);process.exitCode=1});
+auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});
