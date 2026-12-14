@@ -309,6 +309,37 @@ function verifiedSingleFigure(kind='photo'){
  return {entries,receipt,sha:f.sha,zip:()=>cgStoreZip(entries)}
 }
 async function singleFigureRegressions(){
+ // A SHA sidecar is NOT a physical-value validator. Rehashing a malformed
+ // internally consistent claim must still fail its original scientific contract.
+ const receiptFixture=verifiedSingleFigure('photo');
+ const scientific=JSON.parse(receiptFixture.entries[1].data);
+ scientific.panels[0].component='value';
+ scientific.panels[0].dimensions='[0 0 0 1 0 0 0]';
+ scientific.panels[0].annotations={scale:true,time:true,axes:true,
+  scales:[{region:'metal',field:'T',component:'value',unit:'K',
+   time:20,min:280,max:900,palette:'viridis'}]};
+ const rehash=payload=>{
+  const content=JSON.stringify(payload,null,2)+'\n';
+  receiptFixture.entries[1].data=content;
+  receiptFixture.entries[3].data=crypto.createHash('sha256').update(content).digest('hex')+'  provenance.json\n'
+ };
+ rehash(scientific);
+ const correct=await meAuditScientificZip(receiptFixture.zip(),cryptDigest);
+ assert.equal(correct.panels[0].sourceRegion,'metal');
+ assert.equal(correct.panels[0].component,'value');
+ assert.equal(correct.panels[0].recordedColorScales[0].unit,'K');
+ assert.equal(correct.panels[0].recordedColorScales[0].min,280);
+ assert.equal(correct.panels[0].recordedColorScales[0].max,900);
+ scientific.panels[0].annotations.scales[0].min=901;
+ rehash(scientific);
+ await assert.rejects(meAuditScientificZip(receiptFixture.zip(),cryptDigest),
+  /Invalid recorded scientific color scale/);
+ scientific.panels[0].annotations.scales[0].min=280;
+ scientific.panels[0].annotations.scale=false;
+ rehash(scientific);
+ await assert.rejects(meAuditScientificZip(receiptFixture.zip(),cryptDigest),
+  /color-scale evidence does not match annotation flags/);
+ console.log('✓ archived scale units/ranges/region are preserved, impossible self-hashed claims rejected');
  for(const kind of ['photo','multipanel','individual-panel']){
   const fixture=verifiedSingleFigure(kind),report=await meAuditScientificZip(fixture.zip(),cryptDigest);
   assert.equal(report.figureKind,kind);
