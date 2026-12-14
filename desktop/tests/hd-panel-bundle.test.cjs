@@ -308,6 +308,35 @@ function verifiedSingleFigure(kind='photo'){
  entries.push({name:'provenance.json.sha256',data:provenanceHash+'  provenance.json\n'});
  return {entries,receipt,sha:f.sha,zip:()=>cgStoreZip(entries)}
 }
+async function panelArchiveClockCoherenceRegressions(){
+ // Actual source panel-bundle writer, rebuilt ZIP CRC and independently
+ // rehashed provenance manifest; these are not tests of trivial file damage.
+ const sealed=mutate=>{
+  const f=verifiedFixture(),m=JSON.parse(f.entries[1].data);
+  m.panels[0].type='3d';m.panels[0].component='value';
+  m.panels[0].annotations={scale:true,time:true,axes:true,scales:[
+   {region:'metal',field:'T',component:'value',unit:'K',time:20,min:280,max:900,palette:'viridis'}]};
+  mutate(m);
+  f.entries[1].data=JSON.stringify(m,null,2)+'\n';
+  f.manifest.panels[0].provenanceSha256=crypto.createHash('sha256').update(f.entries[1].data).digest('hex');
+  return f.zip()
+ };
+ const verified=await meAuditPanelZip(sealed(()=>{}),cryptDigest);
+ assert.equal(verified.panels[0].recordedColorScales[0].time,20);
+ for(const [label,mutate,expected] of [
+  ['relabelled original frame',m=>{m.panels[0].identity.time=21},/identity physical time/],
+  ['false primary scale frame',m=>{m.panels[0].annotations.scales[0].time=21},/primary color-scale time/],
+  ['field relabelled independently of scale',m=>{m.panels[0].annotations.scales[0].field='Ux'},/primary color-scale field\/component/],
+  ['vector component relabelled',m=>{m.panels[0].annotations.scales[0].component='z'},/primary color-scale field\/component/],
+  ['duplicate source scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/]
+ ])await assert.rejects(meAuditPanelZip(sealed(mutate),cryptDigest),expected,label);
+ const secondary=sealed(m=>m.panels[0].annotations.scales.push({
+  region:'mold',field:'T',component:'value',unit:'K',time:18,min:320,max:700,palette:'turbo'}));
+ const ok=await meAuditPanelZip(secondary,cryptDigest);
+ assert.equal(ok.panels[0].recordedColorScales[1].time,18,
+  'Independent secondary-region clock must not be silently conformed to primary');
+ console.log('✓ original SHA-bound panel bundle rejects fake original source times and accepts independent regions');
+}
 async function singleFigureRegressions(){
  // A SHA sidecar is NOT a physical-value validator. Rehashing a malformed
  // internally consistent claim must still fail its original scientific contract.
@@ -387,6 +416,67 @@ async function singleFigureRegressions(){
  conflicting.entries.push({name:'unexpected.txt',data:'hidden'});
  await assert.rejects(meAuditFigureZip(conflicting.zip(),cryptDigest),/Invalid original scientific figure ZIP/);
  console.log('✓ undeclared extra entry rejects figure package rather than silently including it');
+
+ // Recomputed SHA-256 proves only receipt integrity. Actual source time, scale
+ // and panel layout must also be internally possible, or the verified ZIP
+ // could falsely label a tesis figure from a different OpenFOAM frame.
+ const scientificFixture=(kind,mutate)=>{
+  const f=verifiedSingleFigure(kind),m=JSON.parse(f.entries[1].data);
+  const p=m.panels[0];p.type='3d';p.component='value';
+  p.annotations={scale:true,time:true,axes:true,scales:[
+   {region:'metal',field:'T',component:'value',unit:'K',
+    time:20,min:280,max:900,palette:'viridis'}]};
+  mutate(m);
+  f.entries[1].data=JSON.stringify(m,null,2)+'\n';
+  f.entries[3].data=crypto.createHash('sha256').update(f.entries[1].data).digest('hex')+'  provenance.json\n';
+  return f.zip()
+ };
+ for(const [name,mutate,pattern] of [
+  ['field-clock drift',m=>{m.panels[0].identity.time=22},/identity physical time/],
+  ['source time missing',m=>{m.panels[0].time=null},/time annotation.*finite physical source/],
+  ['primary measured scale from wrong time',m=>{m.panels[0].annotations.scales[0].time=22},/primary color-scale time/],
+  ['primary scale changes field',m=>{m.panels[0].annotations.scales[0].field='Ux'},/primary color-scale field\/component/],
+  ['primary scale changes vector component',m=>{m.panels[0].annotations.scales[0].component='z'},/primary color-scale field\/component/],
+  ['duplicated measured color scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/],
+  ['photo claims extra independent case',m=>{m.panels.push({...m.panels[0],key:'view2'})},/Invalid original scientific figure ZIP/],
+  ['captured viewport larger than PNG',m=>{m.panels[0].width=8},/Invalid original scientific figure ZIP/]
+ ]){
+  await assert.rejects(meAuditFigureZip(scientificFixture('photo',mutate),cryptDigest),pattern,name);
+ }
+ const stripped=scientificFixture('photo',m=>{
+  delete m.panels[0].annotations;
+  m.panels[0].identity.time=99;
+ });
+ const qualified=await meAuditFigureZip(stripped,cryptDigest);
+ assert.equal(qualified.panels[0].sourceClaims,'legacy-unverifiable',
+  'A valid rehashed archive without original annotations cannot report checked physical source claims');
+ const multiRegion=scientificFixture('photo',m=>{
+  m.panels[0].annotations.scales.push({region:'mold',field:'T',component:'value',unit:'K',time:18,
+   min:290,max:750,palette:'turbo'})
+ });
+ const verifiedMultiRegion=await meAuditFigureZip(multiRegion,cryptDigest);
+ assert.equal(verifiedMultiRegion.panels[0].sourceClaims,'self-consistent-only');
+ assert.equal(verifiedMultiRegion.panels[0].recordedColorScales.length,2);
+ assert.equal(verifiedMultiRegion.panels[0].recordedColorScales[1].time,18,
+  'A secondary OpenFOAM region with its own real source time remains valid');
+ console.log('✓ origin and independently timed regions survive source-coherent PNG receipts; forged self-hashed claims fail');
+
+ const writeStart=source.indexOf('function meReceiptRelativePath('),
+  writeEnd=source.indexOf('// Verify chunk structure',writeStart);
+ assert(writeStart>=0&&writeEnd>writeStart,'Production native figure receipt writer unavailable');
+ const writer=new Function('mePrintDensity',source.slice(writeStart,writeEnd)+';return meFigureReceipt')(()=>null);
+ const frame={key:'primary',capturedAt:'2026-12-14T00:00:00.000Z',width:2,height:2,
+  caseName:'Synthetic B13',fieldName:'T',component:'value',time:20,
+  identity:{caseId:'B13',region:'metal',association:'volume',time:22},
+  annotations:{scale:false,time:true,axes:false,scales:[]}};
+ assert.throws(()=>writer('photo',2,2,[frame]),/Captured physical time differs/,
+  'Original native writer must refuse source frame drift before producing a receipt');
+ frame.identity.time=20;
+ assert.doesNotThrow(()=>writer('photo',2,2,[frame]));
+ assert.throws(()=>writer('photo',4,4,[frame,{...frame,key:'view2'}]),/Invalid figure receipt/,
+  'Original photo writer cannot claim two independently rendered panels');
+ assert.doesNotThrow(()=>writer('multipanel',4,4,[frame,{...frame,key:'view2'}]));
+ console.log('✓ same-failure native writer rejects mismatched captured clocks and impossible one-photo layouts');
  console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
 }
 
@@ -513,6 +603,13 @@ async function originalScientificZipDialogRegressions(){
  assert.match(status.textContent,/t=0…220 s/,
   'Multipart ZIP audit must display verified original physical bounds instead of undefined');
  assert(!status.textContent.includes('undefined'),'No fabricated or missing time label is allowed');
+ const legacyAudit=app.run(files);
+ pending.resolve({kind:'figure',panelCount:1,panels:[{key:'primary',caseName:'Legacy A',
+  fieldName:'T',time:null,width:2,height:2,sourceClaims:'legacy-unverifiable',
+  provenanceIntegrity:'sha256-verified',recordedColorScales:[]}]});
+ await legacyAudit;
+ assert.match(status.textContent,/lacks original source annotations/,
+  'The original UI must warn that even a self-hashed ZIP without annotations has unverifiable physics claims');
  assert(events.length>=6,'Ribbon readiness must update at start and end of each audit');
  console.log('✓ original ZIP UI locks concurrent audit, recovers and never offers failed integrity report');
  const close=source.match(/function meClose\(\)\{[^\n]+/);
@@ -583,4 +680,4 @@ async function unifiedScientificZipRegressions(){
  console.log('✓ original case-free ZIP dialog focuses shared multi-file picker without triggering a download');
 }
 
-auditRegressions().then(exportTransactionRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});
+auditRegressions().then(exportTransactionRegressions).then(panelArchiveClockCoherenceRegressions).then(singleFigureRegressions).then(singleFigureDownloadRegressions).then(finalPngEncodingRegressions).then(unifiedScientificZipRegressions).then(originalScientificZipDialogRegressions).catch(error=>{console.error(error);process.exitCode=1});
