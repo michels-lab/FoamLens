@@ -387,6 +387,57 @@ async function singleFigureRegressions(){
  conflicting.entries.push({name:'unexpected.txt',data:'hidden'});
  await assert.rejects(meAuditFigureZip(conflicting.zip(),cryptDigest),/Invalid original scientific figure ZIP/);
  console.log('✓ undeclared extra entry rejects figure package rather than silently including it');
+
+ // Recomputed SHA-256 proves only receipt integrity. Actual source time, scale
+ // and panel layout must also be internally possible, or the verified ZIP
+ // could falsely label a tesis figure from a different OpenFOAM frame.
+ const scientificFixture=(kind,mutate)=>{
+  const f=verifiedSingleFigure(kind),m=JSON.parse(f.entries[1].data);
+  const p=m.panels[0];p.type='3d';p.component='value';
+  p.annotations={scale:true,time:true,axes:true,scales:[
+   {region:'metal',field:'T',component:'value',unit:'K',
+    time:20,min:280,max:900,palette:'viridis'}]};
+  mutate(m);
+  f.entries[1].data=JSON.stringify(m,null,2)+'\\n';
+  f.entries[3].data=crypto.createHash('sha256').update(f.entries[1].data).digest('hex')+'  provenance.json\\n';
+  return f.zip()
+ };
+ for(const [name,mutate,pattern] of [
+  ['field-clock drift',m=>{m.panels[0].identity.time=22},/identity physical time/],
+  ['source time missing',m=>{m.panels[0].time=null},/time annotation.*finite physical source/],
+  ['primary measured scale from wrong time',m=>{m.panels[0].annotations.scales[0].time=22},/primary color-scale time/],
+  ['duplicated measured color scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/],
+  ['photo claims extra independent case',m=>{m.panels.push({...m.panels[0],key:'view2'})},/Invalid original scientific figure ZIP/],
+  ['captured viewport larger than PNG',m=>{m.panels[0].width=8},/Invalid original scientific figure ZIP/]
+ ]){
+  await assert.rejects(meAuditFigureZip(scientificFixture('photo',mutate),cryptDigest),pattern,name);
+ }
+ const multiRegion=scientificFixture('photo',m=>{
+  m.panels[0].annotations.scales.push({region:'mold',field:'T',component:'value',unit:'K',time:18,
+   min:290,max:750,palette:'turbo'})
+ });
+ const verifiedMultiRegion=await meAuditFigureZip(multiRegion,cryptDigest);
+ assert.equal(verifiedMultiRegion.panels[0].recordedColorScales.length,2);
+ assert.equal(verifiedMultiRegion.panels[0].recordedColorScales[1].time,18,
+  'A secondary OpenFOAM region with its own real source time remains valid');
+ console.log('✓ origin and independently timed regions survive source-coherent PNG receipts; forged self-hashed claims fail');
+
+ const writeStart=source.indexOf('function meReceiptRelativePath('),
+  writeEnd=source.indexOf('// Verify chunk structure',writeStart);
+ assert(writeStart>=0&&writeEnd>writeStart,'Production native figure receipt writer unavailable');
+ const writer=new Function('mePrintDensity',source.slice(writeStart,writeEnd)+';return meFigureReceipt')(()=>null);
+ const frame={key:'primary',capturedAt:'2026-12-14T00:00:00.000Z',width:2,height:2,
+  caseName:'Synthetic B13',fieldName:'T',component:'value',time:20,
+  identity:{caseId:'B13',region:'metal',association:'volume',time:22},
+  annotations:{scale:false,time:true,axes:false,scales:[]}};
+ assert.throws(()=>writer('photo',2,2,[frame]),/Captured physical time differs/,
+  'Original native writer must refuse source frame drift before producing a receipt');
+ frame.identity.time=20;
+ assert.doesNotThrow(()=>writer('photo',2,2,[frame]));
+ assert.throws(()=>writer('photo',4,4,[frame,{...frame,key:'view2'}]),/Invalid figure receipt/,
+  'Original photo writer cannot claim two independently rendered panels');
+ assert.doesNotThrow(()=>writer('multipanel',4,4,[frame,{...frame,key:'view2'}]));
+ console.log('✓ same-failure native writer rejects mismatched captured clocks and impossible one-photo layouts');
  console.log('FoamLens scientific figure ZIP audit PASS: 6 behavior groups');
 }
 
