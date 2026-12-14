@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),{test}=require('node:test');
 const {checkChain,verify,STEWARD_SUBJECT}=require('./granada_native_qa_lineage.cjs');
 const sha=n=>String(n).padStart(40,'0'),blob=n=>'100644 blob '+sha(n);
 const a=sha(1),b=sha(2),c=sha(3);
-const base=new Map([['README.md',blob(1)],['docs/GIT_AUDIT_LOG.md',blob(1)],['reports/file-governance/SUMMARY.json',blob(1)],['desktop/src/FoamLensDesktop/Program.cs',blob(1)],['tools/native-quality/foamlensMeshQuality.C',blob(1)]]);
+const base=new Map([['README.md',blob(1)],['CHANGELOG.md',blob(1)],['desktop/README.md',blob(1)],['docs/GIT_AUDIT_LOG.md',blob(1)],['reports/file-governance/SUMMARY.json',blob(1)],['desktop/src/FoamLensDesktop/Program.cs',blob(1)],['tools/native-quality/foamlensMeshQuality.C',blob(1)]]);
 const mutate=(t,p,v)=>{const next=new Map(t);if(v==null)next.delete(p);else next.set(p,v);return next};
 const rec=(s,p,subject,tree)=>({sha:s,parents:[p],subject,tree});
 const progress=mutate(base,'docs/GIT_AUDIT_LOG.md',blob(2)),steward=mutate(progress,'reports/file-governance/SUMMARY.json',blob(2));
@@ -25,6 +25,30 @@ test('reject product, hidden revert, unrelated parent, forged stewardship and un
  assert.throws(()=>checkChain(a,b,base,progress,[{...rec(b,a,'docs(granada): merge',progress),parents:[a,c]}]));
  assert.throws(()=>checkChain('HEAD',b,base,progress,rows));
 });
+test('original v1.8.30 release notes change while six real native starts run: docs-only lineage remains checked, not a release PASS',()=>{
+ const a1=mutate(base,'CHANGELOG.md',blob(9));
+ const a2=mutate(a1,'desktop/README.md',blob(10));
+ const a3=mutate(a2,'reports/file-governance/SUMMARY.json',blob(11));
+ const rows=[rec(sha(11),a,'docs(release): publish actual final Windows SHA',a1),
+  rec(sha(12),sha(11),'docs(release): correct Desktop latest stable',a2),
+  rec(sha(13),sha(12),STEWARD_SUBJECT,a3)];
+ const actual=checkChain(a,sha(13),base,a3,rows);
+ assert.deepEqual(actual.changedPaths,
+  ['CHANGELOG.md','desktop/README.md','reports/file-governance/SUMMARY.json']);
+ assert.equal(actual.exactSha,false);assert.equal(actual.releaseReady,false);
+ assert.deepEqual(actual.commits.map(x=>x.paths),
+  [['CHANGELOG.md'],['desktop/README.md'],['reports/file-governance/SUMMARY.json']]);
+ for(const doc of ['CHANGELOG.md','desktop/README.md']){
+  for(const bad of [null,'120000 blob '+sha(44),'100755 blob '+sha(44)]){
+   const tampered=mutate(base,doc,bad);
+   assert.throws(()=>checkChain(a,b,base,tampered,[rec(b,a,'docs(release): forged file mode',tampered)]));
+  }
+ }
+ const product=mutate(a1,'desktop/src/FoamLensDesktop/FoamLensDesktop.csproj',blob(2));
+ assert.throws(()=>checkChain(a,c,base,a1,[rec(b,a,'docs(release): masquerade',product),rec(c,b,'docs: revert product',a1)]));
+ const installer=mutate(base,'desktop/installer/FoamLens.iss',blob(2));
+ assert.throws(()=>checkChain(a,b,base,installer,[rec(b,a,'docs(release): fake label',installer)]));
+});
 test('fixture-only comparison permits explicit QA and managed instruction delta but no product/build changes',()=>{
  let t=mutate(base,'tools/granada_native_qa_lineage.cjs',blob(2));
  const r=[{...rec(b,a,'Merge QA',t),parents:[a,c]}];
@@ -43,7 +67,7 @@ test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()
  const commit=m=>{g('add','-A');g('commit','-qm',m);return g('rev-parse','HEAD')};
  try{
   g('init','-q');g('config','user.email','synthetic@example.invalid');g('config','user.name','Synthetic QA');g('config','core.autocrlf','false');
-  put('README.md','base');put('docs/GIT_AUDIT_LOG.md','base');put('desktop/src/FoamLensDesktop/Program.cs','original');const first=commit('fixture');
+  put('README.md','base');put('CHANGELOG.md','initial scientific notes');put('desktop/README.md','old stable');put('docs/GIT_AUDIT_LOG.md','base');put('desktop/src/FoamLensDesktop/Program.cs','original');const first=commit('fixture');
   put('docs/GIT_AUDIT_LOG.md','next');const second=commit('docs(granada): checkpoint');
   assert.equal(verify(repo,first,second,'live').commits.length,1);
   // Reproduce the live Dec 10 failure: progress and File Steward commits
@@ -53,9 +77,13 @@ test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()
    put('docs/GIT_AUDIT_LOG.md','checked administrative progress '+i);
    administrative=commit(i%2?'chore(progress): verified state':'docs(Granada): verified state')
   }
+  put('CHANGELOG.md','official new stable with SHA');const releaseNotes=commit('docs(release): verified changelog');
+  put('desktop/README.md','verified official stable');const desktopNotes=commit('docs(release): verified desktop notes');
+  assert.equal(verify(repo,first,desktopNotes,'live').releaseReady,false,
+   'Public docs cannot turn source-only native lineage into release certification');
   const actual=verify(repo,first,administrative,'live');
-  assert.equal(actual.commits.length,9,'more than four real first-parent administrative commits');
-  assert.deepEqual(actual.changedPaths,['docs/GIT_AUDIT_LOG.md']);
+  assert.equal(actual.commits.length,11,'read actual docs + eight progress commits in first-parent history');
+  assert.deepEqual(actual.changedPaths,['CHANGELOG.md','desktop/README.md','docs/GIT_AUDIT_LOG.md']);
   assert.equal(actual.releaseReady,false,'administrative QA continuity cannot grant release');
   put('desktop/src/FoamLensDesktop/Program.cs','mutated');commit('docs(granada): spoof');
   put('desktop/src/FoamLensDesktop/Program.cs','original');const last=commit('docs(granada): revert');
