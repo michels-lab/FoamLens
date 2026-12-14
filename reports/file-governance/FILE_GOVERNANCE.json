@@ -28,7 +28,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "433598afd393b6d5f2e8109a651896f521ac81d59beeb43305aa6d5859b26ad8",
+  "inventory_fingerprint": "5cf2888bf2b064c50e75fe1f575733818431f6ac4e85d13aee62e3e77168e2f5",
   "evidence_fingerprint": "b35aec4631ad4d519689f8df09d34f4d62307d370c61c083abe12514a0bf1a40",
   "files": [
     {
@@ -645,7 +645,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d3ab6d896dff3abf6fd720629a2f4fd5ce2d5236"
+      "blob": "fa565ad40c9c95314b4cd8c7bebdfb1f98037d1a"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "94c08ae5c8cc012a2a908ff854f96bfd306892fd"
+      "blob": "8fe87594bab68dd7337c4d7c85e26aea7508cc06"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "69520625f8764df4eaf3caa02fd9cf8e9bd4a7c9"
+      "blob": "4a7dc33469e65d6cdab19de496d580ca384abdcc"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
