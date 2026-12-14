@@ -527,6 +527,7 @@ async function meEncodeFigurePng(canvas,printDpi=null){
  return blob
 }
 async function meCapturePhoto(view,longEdge,background,options={}){
+ if(meOtherScientificBusy())throw Error('Finish competing video, PNG frames or ZIP audit before capturing a measured field');
  const source=mePhotoSource(view),size=mePhotoDimensions(longEdge,source.aspect,source.limits),flags=mePhotoOptions(options);
  // Capture physical annotation sources and projected geometry synchronously with the exact frame.
  const legends=flags.scale?mePhotoLegends(source.key,source.state,source.descriptor):[],layout=mePhotoLayout(size,legends.length,flags);
@@ -561,7 +562,7 @@ function meRequirePhotoRequest(view,request){
 async function meSavePhoto(){
  if(meScientificTransactionBusy())return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
- meRefreshScientificRibbon();let failure=null;
+ meRefreshScientificRibbon();let outcome=null,failure=null;
  try{
   if(meOtherScientificBusy())throw Error(meUi('Finish video, PNG sequence or archive verification first',
    'Termina primero el video, la secuencia PNG o la verificación de archivos'));
@@ -581,15 +582,16 @@ async function meSavePhoto(){
   if(archive)await meDownloadScientificArchive(blob,name,
    meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}),check);
   else{check();meDownloadPngBlob(blob,name)}
-  mePhotoStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):
-   meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px')
+  outcome=(archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):
+   meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px';
+  mePhotoStatus(outcome)
  }catch(e){failure=String(e?.message||e);mePhotoStatus(failure,true)}
  finally{
   mePhotoBusy=false;
   // Re-evaluate current renderability instead of blindly enabling an invalid
   // old frame after cancellation, failure or a user changing case/controls.
   try{mePhotoRefresh()}catch{btn.disabled=true}
-  if(failure)mePhotoStatus(failure,true);
+  if(failure||outcome)mePhotoStatus(failure||outcome,!!failure);
   meRefreshScientificRibbon()
  }
 }
