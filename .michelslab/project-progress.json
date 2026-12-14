@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Official latest verified stable FoamLens Desktop v1.8.33 published 2026-12-14 from exact tag and source 15bd9abebad553e8602e23b2543e67f49d05b062. Source-owned original figure/PNG/ZIP field/time/component/color scale/physical annotation validation from #484 distributed through official versioned #485. Protected real QuickCup B13, Windows Setup+Portable installed, G5, official SHA-256 and publication 49337671714 SUCCESS, independent public downloaded PE/size/SHA audit 49340190693 SUCCESS. New functional original-HD-photo/video/PNG preferences P0 #422 is in separate PR #486 with native two-generation recovery, WebView2 CAS and cache cleanup protections; scientific Windows/Ubuntu PNG/video and QuickCup PASS, full native Windows source test is still in progress 49340394849. No v1.8.34 published. Experimental strict snappyMesh #386 fails real Foundation13/14 checkMesh, no acceptance fabricated. Owner B14/C14 physical review postrelease pending; 8/15 (53%) unchanged.",
+  "phase": "FoamLens v1.8.33 is latest independently verified official stable: exact original source 15bd9abebad553e8602e23b2543e67f49d05b062, QuickCup Windows Setup/Portable/G5 publisher 49337671714 and public PE/SHA audit 49340190693 SUCCESS. New functional PR #486 scientific HD photo/video/PNG durable preferences merged b05b15f2c4df52350caac7635357462b95a70aeb after exact-head QuickCup, native two-generation metadata selftest, real installed Windows Setup/Portable, G5 and original Windows/Ubuntu PNG/video suites SUCCESS 49340394849. Official versioned v1.8.34 distribution candidate PR #487 under independent native Windows QuickCup/installed/Portable/G5 source QA run 49342895819 IN PROGRESS, NOT PUBLIC. No CFD input, simulation physical time, geometry or mesh data changed. Existing strict experimental Foundation13/14 snappy #386 remains FAIL; owner B14/C14/WSL physical postrelease check pending. Progress 8/15=53% unchanged.",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/485",
   "source_head_sha": "15bd9abebad553e8602e23b2543e67f49d05b062",
   "latest_verified_stable": "v1.8.33",
@@ -177,12 +177,13 @@
       "https://github.com/michels-lab/FoamLens/pull/482",
       "https://github.com/michels-lab/FoamLens/pull/483",
       "https://github.com/michels-lab/FoamLens/pull/484",
-      "https://github.com/michels-lab/FoamLens/pull/485"
+      "https://github.com/michels-lab/FoamLens/pull/485",
+      "https://github.com/michels-lab/FoamLens/pull/486"
     ],
     "integration_commit": "15bd9abebad553e8602e23b2543e67f49d05b062",
-    "changes": "Released v1.8.33 hardens source-owned original scientific PNG/ZIP against false physical clocks, primary field/vector component, measured scale and impossible panel geometry. PR #486 implements independently native CAS-protected original HD photo/video/PNG user preferences with strict C#/browser schema, cache/profile cleanup and corruption recovery, real original UI and negative tests; still independent source under Windows exact-head QA, not shipped in v1.8.33.",
-    "verification": "Official v1.8.33 original QuickCup/Windows Setup+Portable/G5 and publisher https://github.com/michels-lab/FoamLens/actions/runs/49337671714 SUCCESS, separate downloaded public PE/SHA verification https://github.com/michels-lab/FoamLens/actions/runs/49340190693 SUCCESS. PR #486 original scientific PNG 44/44 both systems, video 18/18 both systems SUCCESS, QuickCup B13 PASS and original native metadata source test PASS; full packaged Windows Setup+Portable+G5 https://github.com/michels-lab/FoamLens/actions/runs/49340394849 IN PROGRESS, no merge/release claim. CAD experimental snappy F13/14 strict fails unchanged; owner physical B14/C14 review not performed.",
-    "remaining_work": "Complete exact-head Windows installer G5 checks for #486, integrate only if PASS and no concurrent conflicts, version and publish next official stable only under full protected release and independent PE/hash audit. Maintain existing CAD strict nonconforming snappyHexMesh #386 open; owner original B14/C14/WSL review postrelease.",
+    "changes": "Public official 1.8.33 scientific photo/ZIP semantic provenance correction #484/#485, and *merged* actual P0 source-owned native HD Photo/video/lossless PNG durable preferences #486, protected two checksum-verified metadata generations, WebView2 document bootstrap CAS and cache recovery, strict source-free schema. v1.8.34 versioned official source PR #487 under exact-head native Windows QA, not public.",
+    "verification": "Official v1.8.33 release 49337671714 SUCCESS, independent public asset audit 49340190693 SUCCESS. Functional #486 exact-head native Windows QuickCup B13, C# bundled metadata self-test, installed Setup/Portable, G5 https://github.com/michels-lab/FoamLens/actions/runs/49340394849 SUCCESS, original cross-platform PNG/video, ownership PASS. Versioned 1.8.34 PR #487 exact Windows https://github.com/michels-lab/FoamLens/actions/runs/49342895819 IN PROGRESS, not claimed released; experimental strict snappy #386 FAIL and owner B14/C14 review not claimed.",
+    "remaining_work": "Complete independent v1.8.34 versioned Windows QuickCup, native Setup/Portable/G5/metadata QA; merge only after passing, execute official protected publisher on exact merged SHA then independently download public PE/checksum artifacts; keep experimental CAD strict snappy #386 and owner B14/C14 physical acceptance separate.",
     "release_published": true,
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/472",
@@ -241,7 +242,10 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/49337671714",
       "https://github.com/michels-lab/FoamLens/actions/runs/49340190693",
       "https://github.com/michels-lab/FoamLens/pull/486",
-      "https://github.com/michels-lab/FoamLens/actions/runs/49340394849"
+      "https://github.com/michels-lab/FoamLens/actions/runs/49340394849",
+      "https://github.com/michels-lab/FoamLens/commit/b05b15f2c4df52350caac7635357462b95a70aeb",
+      "https://github.com/michels-lab/FoamLens/pull/487",
+      "https://github.com/michels-lab/FoamLens/actions/runs/49342895819"
     ],
     "cad_source_pr": "https://github.com/michels-lab/FoamLens/pull/386",
     "cad_source_sha": "660905252cb7a877a09f4e35903b7d43ff97a977",
