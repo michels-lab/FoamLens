@@ -1120,6 +1120,19 @@ function meAuditPanelClaims(panel){
  const identities=difference?[panel.identity.primary,panel.identity.comparison]:field?[panel.identity]:[];
  let vectorEvidence='not-recorded';
  for(const original of identities){
+  // An effective (interpolated) B/C/D frame is NOT an original measurement
+  // at that time. Reject self-rehashed source brackets/weights that cannot
+  // produce the claimed effective physical time.
+  const support=original.timeSupport;
+  if(support){
+   if(typeof support!=='object'||typeof support.interpolated!=='boolean'||
+     !sameTime(support.effectiveTime,original.time)||
+     (support.interpolated&&(!Number.isFinite(support.lowerTime)||
+       !Number.isFinite(support.upperTime)||support.upperTime<=support.lowerTime||
+       !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,original.time))))
+    throw Error('Invalid original interpolated time support, bracket or weight');
+  }
   if(!original.vector)continue;
   const v=original.vector;
   if(!v||typeof v!=='object'||!Number.isSafeInteger(v.glyphVertices)||
@@ -1171,8 +1184,11 @@ function meAuditPanelClaims(panel){
  return{sourceClaims:'self-consistent-only',sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
   component:typeof panel?.component==='string'?panel.component:null,
   dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales,
-  vectorEvidence,differenceSources:difference?{
+  vectorEvidence,timeSupport:field?(panel.identity.timeSupport??null):null,
+  differenceSources:difference?{
    primaryTime:panel.identity.primary.time,comparisonTime:panel.identity.comparison.time,
+   primaryTimeSupport:panel.identity.primary.timeSupport??null,
+   comparisonTimeSupport:panel.identity.comparison.timeSupport??null,
    mode:panel.identity.mode}:null}
 }
 async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
@@ -1425,7 +1441,18 @@ async function meVerifySelectedScientificZips(files){
      ' · '+p.width+'×'+p.height+' px'+
      (p.differenceSources?'\n  '+meUi('A-B original clocks: ','Tiempos originales A-B: ')+
       'A='+p.differenceSources.primaryTime+' s, B='+p.differenceSources.comparisonTime+
-      ' s · '+p.differenceSources.mode:'')+
+      ' s · '+p.differenceSources.mode+
+      (p.differenceSources.comparisonTimeSupport?.interpolated?
+       '\n  '+meUi('B interpolated from native times: ',
+         'B interpolado desde tiempos originales: ')+
+        p.differenceSources.comparisonTimeSupport.lowerTime+'…'+
+        p.differenceSources.comparisonTimeSupport.upperTime+' s · w='+
+        p.differenceSources.comparisonTimeSupport.weight:''):'')+
+     (p.timeSupport?.interpolated?'\n  '+
+      meUi('Interpolated from original physical times: ',
+        'Interpolado desde tiempos físicos originales: ')+
+      p.timeSupport.lowerTime+'…'+p.timeSupport.upperTime+' s · w='+
+      p.timeSupport.weight:'')+
      (p.vectorEvidence==='source-recorded'?'\n  '+
       meUi('Vector/streamline source clock recorded (self-consistent only)',
         'Tiempo de vector/línea de corriente registrado (solo coherencia interna)'):'')+
