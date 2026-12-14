@@ -542,6 +542,25 @@ test('original offline ZIP verification updates Ribbon busy state, rejects repea
  }
  assert.deepEqual(updates,[false,true,false,true,false]);
 });
+test('original PNG frames block simultaneous HD/photo/figure operation before timestamp read',async()=>{
+ const begin=source.indexOf('async function sqExportFrames(options={}){'),
+  end=source.indexOf('const times=vaTimes()',begin);
+ assert(begin>0&&end>begin);
+ const prefix=source.slice(begin,end);
+ const prepare=new Function('vaState','window','sqAuditInProgress','vaSetStatus','vaUi',
+  prefix+"return 'ready'\n};return sqExportFrames");
+ let timestamps=0,status=[];
+ const locked=prepare({exporting:false},
+  {FoamLensMultiPanelExport:{isBusy:()=>true}},
+  false,(value,error)=>status.push([value,error]),en=>en);
+ assert.equal(await locked(),null);
+ assert.equal(timestamps,0,'Never read CFD timestamps when another exporter owns the scene');
+ assert.equal(status.length,1);assert.equal(status[0][1],true);
+ const free=prepare({exporting:false},
+  {FoamLensMultiPanelExport:{isBusy:()=>false}},false,
+  ()=>{throw Error('No export error expected')},en=>en);
+ assert.equal(await free(),'ready');
+});
 test('original single PNG export rejects a changed complete physical catalog with same case and endpoints',async()=>{
  const r=await sequenceFailureTrial('timeline-drift');
  assert.equal(r.result,null,'No scientific image ZIP may be published with stale original indices');
