@@ -176,7 +176,7 @@ function flRibbonBuild(){
     ]),
     flRibbonGroup('Animation','Animación',[
       flRibbonActionHtml('flRaExportFrames','image','PNG sequence','Secuencia PNG'),
-      flRibbonActionHtml('flRaVerifyFrames','verify','Verify PNG ZIP','Verificar ZIP PNG'),
+      flRibbonActionHtml('flRaVerifyFrames','verify','Verify scientific ZIP','Verificar ZIP científico'),
       flRibbonActionHtml('flRaExportVideo','video','Video','Video')
     ])
   ];
@@ -743,7 +743,7 @@ function flRibbonInstall(){
   flRibbonBind('flRaExportThesis',()=>flRibbonClick('thesisFigureBtn'));
   flRibbonBind('flRaExportMulti',()=>window.FoamLensMultiPanelExport?.open?.());
   flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'));
-  flRibbonBind('flRaVerifyFrames',()=>flRibbonOpenScientificFrames('fvSequenceVerify'));
+  flRibbonBind('flRaVerifyFrames',()=>window.FoamLensMultiPanelExport?.openScientificVerifier?.());
   flRibbonBind('flRaExportVideo',()=>flRibbonField(()=>{const panel=document.getElementById('fvAnimationPanel');if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}else flRibbonClick('fvVideoExport')},'export'));
 
   flRibbonBind('flRaSidebar',()=>flRibbonClick('sidebarToggle'));
