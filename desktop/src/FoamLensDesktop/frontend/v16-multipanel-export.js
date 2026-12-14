@@ -403,6 +403,11 @@ function meArchivePanel(panel){
   return {...base,type:'plot',title:String(panel.title??''),series:panel.series.map(v=>({id:meReceiptId(v.id),caseId:meReceiptId(v.caseId),sourcePath:meReceiptRelativePath(v.sourcePath),field:String(v.field??''),unit:String(v.unit??''),datasetType:String(v.datasetType??''),profileTime:Number.isFinite(v.profileTime)?v.profileTime:null,xCount:Number.isSafeInteger(v.xCount)?v.xCount:null,yCount:Number.isSafeInteger(v.yCount)?v.yCount:null}))}
  }
  if(!Number.isFinite(panel.time)||!panel.identity||!panel.annotations)throw Error('Missing captured physical frame receipt');
+ // The source renderer already freezes both clocks. Do not persist a self-
+ // inconsistent screenshot if a case/frame changes between capture and save.
+ const original=meArchiveFieldIdentity(panel.identity);
+ if(panel.key!=='difference'&&original?.time!==null&&original?.time!==panel.time)
+  throw Error('Captured physical time differs from original field identity');
  const flags={scale:panel.annotations.scale===true,time:panel.annotations.time===true,axes:panel.annotations.axes===true};
  const scales=panel.annotations.scales;
  if(flags.scale&&(!Array.isArray(scales)||!scales.length))throw Error('Missing captured scale receipt');
@@ -413,7 +418,8 @@ function meArchivePanel(panel){
  return {...base,type:panel.key==='difference'?'difference':'3d',caseName:String(panel.caseName??''),fieldName:String(panel.fieldName??''),component:String(panel.component??''),time:panel.time,dimensions:String(panel.dimensions??''),identity:meArchiveFieldIdentity(panel.identity),viewportAspect:Number.isFinite(panel.viewportAspect)&&panel.viewportAspect>0?panel.viewportAspect:null,annotations:{...flags,scales:ranges}}
 }
 function meFigureReceipt(kind,width,height,panels,details={}){
- if(!['photo','multipanel','individual-panel'].includes(kind)||!Number.isSafeInteger(width)||width<2||!Number.isSafeInteger(height)||height<2||!Array.isArray(panels)||!panels.length)throw Error('Invalid figure receipt');
+ if(!['photo','multipanel','individual-panel'].includes(kind)||!Number.isSafeInteger(width)||width<2||!Number.isSafeInteger(height)||height<2||!Array.isArray(panels)||!panels.length||
+   panels.length>333||(kind!=='multipanel'&&panels.length!==1))throw Error('Invalid figure receipt');
  const result=panels.map(meArchivePanel);
  if(new Set(result.map(v=>v.key)).size!==result.length)throw Error('Duplicate captured panel');
  return{schema:'foamlens/scientific-figure-provenance/1',kind,figure:{width,height,title:String(details.title??''),background:String(details.background??'white'),layout:details.layout?{cols:details.layout.cols,rows:details.layout.rows}:null,...(mePrintDensity(details.printDpi)?{printDensity:mePrintDensity(details.printDpi)}:{})},build:String(details.build??'unknown'),panels:result,sourceEvidence:'capture-time metadata; not hashes of numerical fields',timeSupport:'each panel captured independently; not proof of synchronization',privacy:'absolute paths and path-like IDs omitted; user-visible titles and case names retained'}
@@ -1009,15 +1015,32 @@ function meAuditPanelClaims(panel){
  if(notes==null)return{sourceRegion:null,component:null,dimensions:null,recordedColorScales:[]};
  if(typeof notes!=='object'||!['scale','time','axes'].every(k=>typeof notes[k]==='boolean'))
   throw Error('Invalid original scientific annotation flags');
+ // A self-rehashed archive cannot convert an unknown clock into a measured
+ // physical-time caption or quietly decouple the field state from its receipt.
+ if(notes.time&&!Number.isFinite(panel?.time))
+  throw Error('Original time annotation has no finite physical source');
+ if(panel?.type==='3d'&&panel.identity?.time!==null&&panel.identity?.time!==undefined&&
+   (!Number.isFinite(panel.identity.time)||panel.identity.time!==panel.time))
+  throw Error('Original field identity physical time does not match figure');
  const scales=notes.scales??[];
  if(!Array.isArray(scales)||scales.length>64||
     (notes.scale&&scales.length===0)||(!notes.scale&&scales.length))
   throw Error('Original scientific color-scale evidence does not match annotation flags');
+ const measured=new Set();
  const recordedColorScales=scales.map(v=>{
   if(!v||typeof v.region!=='string'||typeof v.field!=='string'||
     typeof v.component!=='string'||typeof v.unit!=='string'||typeof v.palette!=='string'||
     !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min)
    throw Error('Invalid recorded scientific color scale or physical time');
+  const key=JSON.stringify([v.region,v.field,v.component,v.time]);
+  if(measured.has(key))throw Error('Duplicate original scientific color-scale claim');
+  measured.add(key);
+  // Secondary regions can carry independent source times. Only the matching
+  // selected primary region/field/component is bound to the panel frame clock.
+  if(panel?.type==='3d'&&v.region===panel.identity?.region&&
+     v.field===panel.fieldName&&v.component===(panel.component??'')&&
+     v.time!==panel.time)
+   throw Error('Original primary color-scale time differs from captured field');
   return{region:v.region,field:v.field,component:v.component,unit:v.unit,
    time:v.time,min:v.min,max:v.max,palette:v.palette}
  });
@@ -1106,9 +1129,12 @@ async function meAuditFigureZip(file,digest,progress=()=>{},decodeImage=meDecode
  const png=files.get('figure.png'),image=receipt?.image;
  if(receipt?.schema!=='foamlens/scientific-figure-provenance/1'||
     !['photo','multipanel','individual-panel'].includes(receipt.kind)||
-    !Array.isArray(receipt.panels)||!receipt.panels.length||
+    !Array.isArray(receipt.panels)||!receipt.panels.length||receipt.panels.length>333||
+    (receipt.kind!=='multipanel'&&receipt.panels.length!==1)||
     new Set(receipt.panels.map(p=>p?.key)).size!==receipt.panels.length||
-    receipt.panels.some(p=>typeof p?.key!=='string'||!p.key||p.key.length>64)||
+    receipt.panels.some(p=>typeof p?.key!=='string'||!p.key||p.key.length>64||
+      (p.type!=='plot'&&Number.isSafeInteger(p.width)&&p.width>receipt.figure.width)||
+      (p.type!=='plot'&&Number.isSafeInteger(p.height)&&p.height>receipt.figure.height))||
     !Number.isSafeInteger(receipt.figure?.width)||!Number.isSafeInteger(receipt.figure?.height)||
     image?.file!=='figure.png'||image?.mime!=='image/png'||image?.bytes!==png.length||
     !/^[a-f0-9]{64}$/.test(image?.sha256||'')||
