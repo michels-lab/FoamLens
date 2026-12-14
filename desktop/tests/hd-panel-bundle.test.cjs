@@ -520,7 +520,8 @@ async function singleFigureRegressions(){
  });
  const differential=await meAuditFigureZip(differenceFixture(()=>{}),cryptDigest);
  assert.deepEqual(differential.panels[0].differenceSources,
-  {primaryTime:20,comparisonTime:20,mode:'signed'});
+  {primaryTime:20,comparisonTime:20,primaryTimeSupport:null,
+   comparisonTimeSupport:null,mode:'signed'});
  for(const [label,change,pattern] of [
   ['A/B near but different source times',p=>{p.identity.comparison.time=21},/A-B difference source clocks/],
   ['missing original A source',p=>{p.identity.primary=null},/A-B difference source clocks/],
@@ -540,6 +541,31 @@ async function singleFigureRegressions(){
   p.identity.mode='percent';p.annotations.scales[0].unit='%'
  }),cryptDigest);
  assert.equal(percent.panels[0].differenceSources.mode,'percent');
+ const originalBracket={effectiveTime:20,interpolated:true,exact:false,
+  lowerTime:10,upperTime:30,weight:.5};
+ const interpolated=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.comparison.timeSupport={...originalBracket}
+ }),cryptDigest);
+ assert.deepEqual(interpolated.panels[0].differenceSources.comparisonTimeSupport,originalBracket,
+  'A-B image must expose exactly which native OpenFOAM frames supported interpolated B');
+ for(const [name,change] of [
+  ['stale interpolation weight',s=>{s.weight=.8}],
+  ['missing lower native source',s=>{s.lowerTime=null}],
+  ['reversed source brackets',s=>{s.lowerTime=30;s.upperTime=10}],
+  ['wrong displayed effective time',s=>{s.effectiveTime=22}],
+  ['extrapolated lower/upper range',s=>{s.lowerTime=21;s.upperTime=25}],
+  ['outside fractional support',s=>{s.weight=1.3}]
+ ]){
+  await assert.rejects(meAuditFigureZip(differenceFixture(p=>{
+   p.identity.comparison.timeSupport={...originalBracket};
+   change(p.identity.comparison.timeSupport)
+  }),cryptDigest),/interpolated time support|bracket|weight/i,name)
+ }
+ const interpolatedB=await meAuditFigureZip(scientificFixture('photo',p=>{
+  p.panels[0].identity.timeSupport={...originalBracket}
+ }),cryptDigest);
+ assert.equal(interpolatedB.panels[0].timeSupport.weight,.5);
+ console.log('✓ original A-B and independent Field B PNG receipts record non-extrapolated source brackets and reject rehashed fake interpolation');
  console.log('✓ self-rehashed A-B figure uses two valid clocks, original difference operation and consistent computed colorbar');
  const stripped=scientificFixture('photo',m=>{
   delete m.panels[0].annotations;
@@ -580,10 +606,24 @@ async function singleFigureRegressions(){
  assert.throws(()=>writer('photo',2,2,[frame]),/vector\/streamline source/,
   'Native writer must refuse visually present streamlines from another physical frame');
  frame.identity.vector.time=20;
+ frame.identity.timeSupport={effectiveTime:20,interpolated:true,exact:false,
+  lowerTime:10,upperTime:30,weight:.5};
+ assert.equal(writer('photo',2,2,[frame]).panels[0].identity.timeSupport.weight,.5);
+ frame.identity.timeSupport.weight=.8;
+ assert.throws(()=>writer('photo',2,2,[frame]),/interpolated source/,
+  'Original writer cannot seal a false interpolation receipt even with valid image pixels');
+ frame.identity.timeSupport.weight=.5;
  const diffFrame={...frame,key:'difference',identity:{
   primary:{caseId:'B13',region:'metal',association:'volume',time:20},
   comparison:{caseId:'C13',region:'metal',association:'volume',time:20},mode:'signed'}};
  assert.doesNotThrow(()=>writer('photo',2,2,[diffFrame]));
+ diffFrame.identity.comparison.timeSupport={effectiveTime:20,interpolated:true,
+  exact:false,lowerTime:10,upperTime:30,weight:.5};
+ assert.doesNotThrow(()=>writer('photo',2,2,[diffFrame]));
+ diffFrame.identity.comparison.timeSupport.weight=.2;
+ assert.throws(()=>writer('photo',2,2,[diffFrame]),/interpolated source/,
+  'Original A-B writer requires B original time interpolation to reproduce its effective frame');
+ diffFrame.identity.comparison.timeSupport.weight=.5;
  diffFrame.identity.comparison.time=21;
  assert.throws(()=>writer('photo',2,2,[diffFrame]),/Captured A-B difference/,
   'Original writer must never seal invalid A-B frames before ZIP generation');
