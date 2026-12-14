@@ -443,11 +443,8 @@ async function unifiedScientificZipRegressions(){
   assert.equal(audit.simulationValidated,false);
  }
  console.log('✓ universal original scientific reader dispatches all three photo/composite/individual formats');
- const fixture=verifiedFixture(),records=fixture.entries.map(x=>({name:x.name.split('/').at(-1),data:x.data}));
- const manifest={schema:'foamlens/scientific-panel-bundle/1',panels:[]},panels=[];
- meBundleAddPanel(panels,manifest,sourcePanel,0,records);
- panels.push({name:'manifest.json',data:JSON.stringify(manifest)+'\n'});
- const panelAudit=await dispatch([new Blob([cgStoreZip(panels)],{type:'application/zip'})],cryptDigest);
+ const fixture=verifiedFixture();
+ const panelAudit=await dispatch([new Blob([fixture.zip()],{type:'application/zip'})],cryptDigest);
  assert.equal(panelAudit.kind,'panels');assert.equal(panelAudit.panelCount,1);
  console.log('✓ multi-case scientific panel ZIP retains original source-owned per-panel auditor');
  const frameManifest=JSON.stringify({schema:'foamlens/scientific-time-frame-sequence/1',frames:[]});
