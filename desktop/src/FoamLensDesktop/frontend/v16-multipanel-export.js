@@ -453,10 +453,15 @@ function meArchivePanel(panel){
   const support=identity.timeSupport;
   if(support){
    if(!sameTime(support.effectiveTime,identity.time)||
-      (support.interpolated&&(!Number.isFinite(support.lowerTime)||
-       !Number.isFinite(support.upperTime)||support.upperTime<=support.lowerTime||
+      (support.interpolated&&(support.exact||
+       !Number.isFinite(support.lowerTime)||!Number.isFinite(support.upperTime)||
+       support.upperTime<=support.lowerTime||
        !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
-       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,identity.time))))
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,identity.time)))||
+      (!support.interpolated&&(
+       support.lowerTime!==null&&!sameTime(support.lowerTime,identity.time)||
+       support.upperTime!==null&&!sameTime(support.upperTime,identity.time)||
+       support.weight!==null&&support.weight!==0)))
     throw Error('Captured original interpolated source has missing or inconsistent physical-time support')
   }
   const v=identity.vector;
@@ -1126,11 +1131,16 @@ function meAuditPanelClaims(panel){
   const support=original.timeSupport;
   if(support){
    if(typeof support!=='object'||typeof support.interpolated!=='boolean'||
-     !sameTime(support.effectiveTime,original.time)||
-     (support.interpolated&&(!Number.isFinite(support.lowerTime)||
-       !Number.isFinite(support.upperTime)||support.upperTime<=support.lowerTime||
+     typeof support.exact!=='boolean'||!sameTime(support.effectiveTime,original.time)||
+     (support.interpolated&&(support.exact||
+       !Number.isFinite(support.lowerTime)||!Number.isFinite(support.upperTime)||
+       support.upperTime<=support.lowerTime||
        !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
-       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,original.time))))
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,original.time)))||
+     (!support.interpolated&&(
+       support.lowerTime!=null&&!sameTime(support.lowerTime,original.time)||
+       support.upperTime!=null&&!sameTime(support.upperTime,original.time)||
+       support.weight!=null&&support.weight!==0)))
     throw Error('Invalid original interpolated time support, bracket or weight');
   }
   if(!original.vector)continue;
