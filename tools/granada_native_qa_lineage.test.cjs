@@ -81,7 +81,7 @@ test('actual temporary Git commits: real ancestry, no endpoint-only shortcut',()
   put('desktop/README.md','verified official stable');const desktopNotes=commit('docs(release): verified desktop notes');
   assert.equal(verify(repo,first,desktopNotes,'live').releaseReady,false,
    'Public docs cannot turn source-only native lineage into release certification');
-  const actual=verify(repo,first,administrative,'live');
+  const actual=verify(repo,first,desktopNotes,'live');
   assert.equal(actual.commits.length,11,'read actual docs + eight progress commits in first-parent history');
   assert.deepEqual(actual.changedPaths,['CHANGELOG.md','desktop/README.md','docs/GIT_AUDIT_LOG.md']);
   assert.equal(actual.releaseReady,false,'administrative QA continuity cannot grant release');
