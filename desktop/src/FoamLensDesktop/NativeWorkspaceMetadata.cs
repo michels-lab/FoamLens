@@ -74,11 +74,13 @@ internal sealed class NativeWorkspaceMetadata
     }
     private static bool ExportPreferencesShape(JsonElement root)
     {
-        if (!ExactKeys(root, "schema", "video", "frames") || !HasSchema(root, 1)) return false;
+        if (!ExactKeys(root, "schema", "video", "frames", "photo") || !HasSchema(root, 1)) return false;
         var video = root.GetProperty("video");
         var frames = root.GetProperty("frames");
+        var photo = root.GetProperty("photo");
         if (!ExactKeys(video, "fps", "resolution", "format", "scale", "time", "axes") ||
-            !ExactKeys(frames, "dpi", "mode")) return false;
+            !ExactKeys(frames, "dpi", "mode") ||
+            !ExactKeys(photo, "longEdge", "background", "dpi", "scale", "time", "axes", "archive")) return false;
         static bool Choice(JsonElement group, string key, params string[] values)
         {
             var value = group.GetProperty(key);
@@ -91,7 +93,13 @@ internal sealed class NativeWorkspaceMetadata
             new[] { "scale", "time", "axes" }.All(name =>
                 video.GetProperty(name).ValueKind is JsonValueKind.True or JsonValueKind.False) &&
             Choice(frames, "dpi", "default", "300", "600") &&
-            Choice(frames, "mode", "single", "batches");
+            Choice(frames, "mode", "single", "batches") &&
+            photo.GetProperty("longEdge").ValueKind == JsonValueKind.Number &&
+            photo.GetProperty("longEdge").TryGetInt32(out var edge) && edge >= 2 && edge <= 16384 &&
+            Choice(photo, "background", "white", "black", "transparent") &&
+            Choice(photo, "dpi", "default", "300", "600") &&
+            new[] { "scale", "time", "axes", "archive" }.All(name =>
+                photo.GetProperty(name).ValueKind is JsonValueKind.True or JsonValueKind.False);
     }
     internal sealed record Entry(string Status, string? Token, string? Value);
     private sealed record Envelope(int Schema, string Key, string Token, string? Value, string Sha256);
@@ -419,7 +427,7 @@ internal sealed class NativeWorkspaceMetadata
             // An invalid export preset must not replace a verified generation
             // or smuggle case data, arbitrary paths and synthetic time values.
             const string prefsKey = "foamlens.scientific.export.preferences.v1";
-            const string prefsGood = """{"schema":1,"video":{"fps":"30","resolution":"1920x1080","format":"auto","scale":true,"time":true,"axes":false},"frames":{"dpi":"300","mode":"batches"}}""";
+            const string prefsGood = """{"schema":1,"video":{"fps":"30","resolution":"1920x1080","format":"auto","scale":true,"time":true,"axes":false},"frames":{"dpi":"300","mode":"batches"},"photo":{"longEdge":7680,"background":"transparent","dpi":"600","scale":true,"time":true,"axes":true,"archive":true}}""";
             var prefsGeneration = store.Write(prefsKey, null, prefsGood);
             foreach (var bad in new[]
             {
@@ -428,6 +436,10 @@ internal sealed class NativeWorkspaceMetadata
                 prefsGood.Replace("\"scale\":true", "\"scale\":\"true\""),
                 prefsGood.Replace("\"schema\":1", "\"schema\":2"),
                 prefsGood.Replace("\"mode\":\"batches\"", "\"mode\":\"other\""),
+                prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":0"),
+                prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":200000"),
+                prefsGood.Replace("\"background\":\"transparent\"", "\"background\":\"invalid\""),
+                prefsGood.Replace("\"archive\":true", "\"archive\":\"yes\""),
                 prefsGood.Replace("\"mode\":\"batches\"", "\"mode\":\"batches\",\"caseRoot\":\"private/source\"")
             })
             {
