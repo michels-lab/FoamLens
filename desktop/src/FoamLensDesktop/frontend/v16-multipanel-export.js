@@ -1257,7 +1257,10 @@ async function meVerifySelectedScientificZips(files){
    status.textContent=meUi('Integrity verified for ','Integridad verificada para ')+
     audit.panelCount+meUi(' panels',' paneles')+' · '+audit.kind+'\n'+
     audit.panels.map(p=>p.key+' · '+p.caseName+' · '+p.fieldName+
-     (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px').join('\n')+'\n'+
+     (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px'+
+     (p.recordedColorScales?.length?'\n  '+meUi('Recorded scale claims: ','Escalas declaradas: ')+
+      p.recordedColorScales.map(v=>v.region+' · '+v.field+' ['+v.unit+'] '+
+       v.min+'…'+v.max+' · t='+v.time+' s').join('; '):'')).join('\n')+'\n'+
     (audit.panels.some(p=>p.provenanceIntegrity==='legacy-unhashed')?
      meUi('Legacy archive: provenance JSON has no independent SHA-256.\n',
       'Archivo antiguo: el JSON de procedencia no tiene SHA-256 independiente.\n'):'')+
