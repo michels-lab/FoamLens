@@ -28,7 +28,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "ae366d2119bc0ceef549955266d2bf6d9fc5d6daec91e39753808ac4a1ae0466",
+  "inventory_fingerprint": "433598afd393b6d5f2e8109a651896f521ac81d59beeb43305aa6d5859b26ad8",
   "evidence_fingerprint": "b35aec4631ad4d519689f8df09d34f4d62307d370c61c083abe12514a0bf1a40",
   "files": [
     {
@@ -624,7 +624,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "40db6862cdfc67318e217fcf03bf43c072b97a69"
+      "blob": "a30e0c2272dc3f6bf970fa8bd923fde69cc97498"
     },
     {
       "path": ".michelslab/project.yml",
