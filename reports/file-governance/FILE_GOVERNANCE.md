@@ -29,7 +29,7 @@ Tracked: 623; classified: 619; readable documents: 173; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 4 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/hd-panel-bundle.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 4f3e48532ea2d229)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 9 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/NativeWorkspaceMetadata.cs, desktop/src/FoamLensDesktop/WorkspaceMetadataBootstrap.js, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 187aa7815a04ba60)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
