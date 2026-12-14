@@ -25,15 +25,20 @@
   const exportPrefsShape=v=>{
     const exact=(obj,names)=>object(obj)&&Object.keys(obj).length===names.length&&
       names.every(name=>Object.hasOwn(obj,name));
-    return exact(v,['schema','video','frames'])&&v.schema===1&&
+    return exact(v,['schema','video','frames','photo'])&&v.schema===1&&
       exact(v.video,['fps','resolution','format','scale','time','axes'])&&
       exact(v.frames,['dpi','mode'])&&
+      exact(v.photo,['longEdge','background','dpi','scale','time','axes','archive'])&&
       ['24','30','60'].includes(v.video.fps)&&
       ['1280x720','1920x1080','2560x1440','3840x2160'].includes(v.video.resolution)&&
       ['auto','mp4','webm'].includes(v.video.format)&&
       ['scale','time','axes'].every(key=>typeof v.video[key]==='boolean')&&
       ['default','300','600'].includes(v.frames.dpi)&&
-      ['single','batches'].includes(v.frames.mode)
+      ['single','batches'].includes(v.frames.mode)&&
+      Number.isSafeInteger(v.photo.longEdge)&&v.photo.longEdge>=2&&v.photo.longEdge<=16384&&
+      ['white','black','transparent'].includes(v.photo.background)&&
+      ['default','300','600'].includes(v.photo.dpi)&&
+      ['scale','time','axes','archive'].every(key=>typeof v.photo[key]==='boolean')
   };
   // Match native WorkspaceShape and the real workspaceRestorePlan. A backup
   // with repeated or dangling identities cannot be restored deterministically.
