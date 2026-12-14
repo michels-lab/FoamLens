@@ -613,7 +613,8 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
 (function scientificExportPreferencePersistence(){
  const prefsKey='foamlens.scientific.export.preferences.v1';
  const preset={schema:1,video:{fps:'60',resolution:'3840x2160',format:'webm',scale:false,time:true,axes:true},
-  frames:{dpi:'600',mode:'batches'}};
+  frames:{dpi:'600',mode:'batches'},
+  photo:{longEdge:7680,background:'transparent',dpi:'600',scale:true,time:false,axes:true,archive:true}};
  const encoded=JSON.stringify(preset);
  const nativeSource=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
  assert(nativeSource.includes('["'+prefsKey+'"] = "export-preferences"'),
@@ -640,7 +641,13 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
   {...preset,schema:2},
   {...preset,frames:{...preset.frames,caseRoot:'private-scientific-case'}},
   {...preset,video:{...preset.video,physicalTime:20}},
-  {...preset,frames:null}
+  {...preset,frames:null},
+  {...preset,photo:{...preset.photo,longEdge:0}},
+  {...preset,photo:{...preset.photo,longEdge:200000}},
+  {...preset,photo:{...preset.photo,background:'garbage'}},
+  {...preset,photo:{...preset.photo,time:'false'}},
+  {...preset,photo:{...preset.photo,caseId:'private'}},
+  {...preset,photo:null}
  ];
  for(const bad of invalid){
   const serialized=JSON.stringify(bad);
@@ -675,7 +682,7 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
  const controls=new Map();
  const control=(id,value,checkbox=false)=>{
   const choices={fvVideoFps:['24','30','60'],fvVideoResolution:['1280x720','1920x1080','2560x1440','3840x2160'],
-   fvVideoFormat:['auto','mp4','webm'],fvSequenceDpi:['default','300','600'],fvSequenceMode:['single','batches']};
+   fvVideoFormat:['auto','mp4','webm'],fvSequenceDpi:['default','300','600'],fvSequenceMode:['single','batches'],mePhotoBackground:['white','black','transparent'],mePhotoPrintDpi:['default','300','600']};
   const entry={id,type:checkbox?'checkbox':'select-one',value,checked:!!value,
    options:checkbox?[]:(choices[id]||[value]).map(value=>({value})),listeners:[]};
   entry.addEventListener=(type,fn)=>entry.listeners.push({type,fn});
@@ -699,15 +706,43 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
  assert(api.restore(),'PNG controls should be restored when original sqInstall mounts');
  assert.equal(controls.get('fvSequenceDpi').value,'600');
  assert.equal(controls.get('fvSequenceMode').value,'batches');
- api.bind();
+ // The original HD photo dialog may be mounted much later; it must recover
+ // independent overlays without modifying the time/field source.
+ control('mePhotoEdge','3840');control('mePhotoBackground','white');
+ control('mePhotoPrintDpi','default');control('mePhotoScale',true,true);
+ control('mePhotoTime',true,true);control('mePhotoAxes',false,true);
+ control('mePhotoArchive',false,true);
+ assert(api.restore());
+ assert.equal(controls.get('mePhotoEdge').value,'7680');
+ assert.equal(controls.get('mePhotoBackground').value,'transparent');
+ assert.equal(controls.get('mePhotoPrintDpi').value,'600');
+ assert.equal(controls.get('mePhotoTime').checked,false);
+ assert.equal(controls.get('mePhotoAxes').checked,true);
+ assert.equal(controls.get('mePhotoArchive').checked,true);
+ api.bind();api.bind();
+ assert.equal(controls.get('mePhotoScale').listeners.length,1,'Photo UI cannot duplicate native CAS listeners');
  controls.get('fvSequenceDpi').value='300';
  controls.get('fvSequenceDpi').listeners[0].fn();
  assert.equal(api.read().frames.dpi,'300');
+ controls.get('mePhotoEdge').value='5000';
+ controls.get('mePhotoEdge').listeners[0].fn();
+ assert.equal(api.read().photo.longEdge,5000);
+ controls.get('mePhotoEdge').value='1000000';
+ controls.get('mePhotoEdge').listeners[0].fn();
+ assert.equal(api.read().photo.longEdge,5000,'Invalid HD pixels must retain previous verified choice');
+ controls.get('mePhotoAxes').checked=false;
+ controls.get('mePhotoAxes').listeners[0].fn();
+ assert.equal(api.read().photo.axes,false);
+ assert.equal(api.read().video.axes,true,'Changing photo XYZ must not alter video XYZ');
  assert.equal(api.read().video.resolution,'3840x2160','Changing PNG density must preserve independent video settings');
  assert.equal(Object.hasOwn(api.read().video,'sourceTime'),false,'No original OpenFOAM clock stored in preferences');
  assert.equal(Object.hasOwn(api.read().frames,'caseRoot'),false,'Scientific case paths must not leak to preferences');
  assert(frames.includes('window.FoamLensAnimationExport?.restorePreferences?.()'));
  assert(frames.includes('window.FoamLensAnimationExport?.bindPreferences?.()'));
+ const photo=fs.readFileSync(path.join(base,'frontend/v16-multipanel-export.js'),'utf8');
+ assert(photo.includes('window.FoamLensAnimationExport?.restorePreferences?.()'));
+ assert(photo.includes('window.FoamLensAnimationExport?.savePreferences?.()'));
+ assert(photo.includes('window.FoamLensAnimationExport?.bindPreferences?.()'));
  assert(video.includes('vaExportPreferencesRestore();vaExportPreferencesBind();vaRefreshTimeSelectors();return true'));
- console.log('P0 scientific export persistence PASS: original video/PNG, cache removal, migration, corruption, tombstones, CAS, strict source-free schema');
+ console.log('P0 scientific export persistence PASS: original HD photo/video/PNG, cache removal, migration, corruption, tombstones, CAS, strict source-free schema');
 })();
