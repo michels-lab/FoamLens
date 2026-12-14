@@ -399,7 +399,17 @@ function meReceiptId(value){
 function meArchiveFieldIdentity(value){
  if(!value||typeof value!=='object')return null;
  if('primary' in value||'comparison' in value)return{primary:meArchiveFieldIdentity(value.primary),comparison:meArchiveFieldIdentity(value.comparison),mode:meReceiptId(value.mode)};
- return{caseId:meReceiptId(value.caseId),region:String(value.region??''),association:String(value.association??''),time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq)}
+ // Keep the actual visible vector/streamline provenance in scientific PNG
+ // receipts. It was captured by meFieldIdentity but silently dropped here.
+ const v=value.vector,vector=v&&typeof v==='object'?{
+  source:meReceiptId(v.source),
+  time:Number.isFinite(v.time)?v.time:null,
+  glyphVertices:Number.isSafeInteger(v.glyphVertices)&&v.glyphVertices>=0?v.glyphVertices:null,
+  lineVertices:Number.isSafeInteger(v.lineVertices)&&v.lineVertices>=0?v.lineVertices:null,
+  loaded:v.loaded===true,pending:v.pending===true
+ }:null;
+ return{caseId:meReceiptId(value.caseId),region:String(value.region??''),association:String(value.association??''),
+  time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq),...(vector?{vector}:{})}
 }
 function meArchivePanel(panel){
  if(!panel||typeof panel.key!=='string'||!panel.key||!Number.isSafeInteger(panel.width)||panel.width<2||!Number.isSafeInteger(panel.height)||panel.height<2||typeof panel.capturedAt!=='string'||!Number.isFinite(Date.parse(panel.capturedAt)))throw Error('Incomplete captured panel receipt');
@@ -411,9 +421,31 @@ function meArchivePanel(panel){
  if(!Number.isFinite(panel.time)||!panel.identity||!panel.annotations)throw Error('Missing captured physical frame receipt');
  // The source renderer already freezes both clocks. Do not persist a self-
  // inconsistent screenshot if a case/frame changes between capture and save.
- const original=meArchiveFieldIdentity(panel.identity);
- if(panel.key!=='difference'&&original?.time!==null&&original?.time!==panel.time)
+ const original=meArchiveFieldIdentity(panel.identity),difference=panel.key==='difference';
+ // A new verified receipt must never omit its ORIGINAL clock. A-B has two
+ // independent measured source identities; it is a difference only when both
+ // clocks match within the original Field difference tolerance (no nearest).
+ const sameTime=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&
+  Math.abs(a-b)<=Math.max(1e-15,1e-10*Math.max(Math.abs(a),Math.abs(b)));
+ if(difference){
+  if(!original?.primary||!original?.comparison||
+     !['signed','absolute','percent'].includes(original.mode)||
+     !sameTime(original.primary.time,original.comparison.time)||
+     !sameTime(original.primary.time,panel.time))
+   throw Error('Captured A-B difference has missing or mismatched original physical times');
+ }else if(!Number.isFinite(original?.time)||original.time!==panel.time)
   throw Error('Captured physical time differs from original field identity');
+ const realSources=difference?[original.primary,original.comparison]:[original];
+ if(realSources.some(v=>v.caseId==null||typeof v.region!=='string'||typeof v.association!=='string'))
+  throw Error('Captured scientific source identity is missing');
+ for(const identity of realSources){
+  const v=identity.vector;
+  if(!v)continue;
+  if(v.glyphVertices===null||v.lineVertices===null||
+     v.pending||(v.glyphVertices>0||v.lineVertices>0)&&
+       (!v.loaded||!v.source||!sameTime(v.time,identity.time)))
+   throw Error('Captured visible vector/streamline source lacks matching physical provenance')
+ }
  const flags={scale:panel.annotations.scale===true,time:panel.annotations.time===true,axes:panel.annotations.axes===true};
  const scales=panel.annotations.scales;
  if(flags.scale&&(!Array.isArray(scales)||!scales.length))throw Error('Missing captured scale receipt');
