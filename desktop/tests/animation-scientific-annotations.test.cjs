@@ -9,6 +9,24 @@ assert.doesNotThrow(()=>new Function(video),'The original shipped video script m
 const own=video.slice(0,video.indexOf('function vaInstallUi()'));
 assert(own.length>40000,'Must exercise the actual shipped video source, not a hand copied implementation');
 
+test('original native video refuses simultaneous HD photo/figure or ZIP source export',async()=>{
+ const begin=video.indexOf('async function vaExport(options={}){'),
+  end=video.indexOf('const times=vaTimes();',begin);
+ assert(begin>0&&end>begin,'Actual video entrypoint source must own the busy gate');
+ const prefix=video.slice(begin,end);
+ const make=new Function('window','vaState','vaSetStatus','vaUi',
+  prefix+"return 'ready'\n};return vaExport");
+ let messages=[];
+ const busy=make({FoamLensMultiPanelExport:{isBusy:()=>true}},
+  {exporting:false},(v,error)=>messages.push([v,error]),en=>en);
+ assert.equal(await busy(),null);
+ assert.equal(messages.length,1);assert.equal(messages[0][1],true);
+ assert.match(messages[0][0],/Finish the HD photo/);
+ const idle=make({FoamLensMultiPanelExport:{isBusy:()=>false}},
+  {exporting:false},()=>{throw Error('No output on idle source')},en=>en);
+ assert.equal(await idle(),'ready');
+});
+
 function harness({time=20}={}){
  const nodes={},texts=[],queue=[],copies=[],group={times:[0,20]};
  const state={published:0,legendCalls:0,verified:0,stale:false,axisRenders:0};
