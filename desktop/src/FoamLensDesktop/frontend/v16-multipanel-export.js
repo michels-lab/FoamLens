@@ -250,7 +250,7 @@ function mePhotoInvalidatePreview(){
  if(caption)caption.textContent=''
 }
 async function mePreviewPhoto(){
- if(meScientificTransactionBusy())return;
+ if(meScientificTransactionBusy()||meOtherScientificBusy())return;
  const dialog=document.getElementById('mePhotoDialog'),button=document.getElementById('mePhotoPreviewButton');
  if(!dialog?.open||!button)return;
  mePhotoInvalidatePreview();
@@ -259,6 +259,7 @@ async function mePreviewPhoto(){
   caption=document.getElementById('mePhotoPreviewStatus');
  if(!image||!caption)return;
  mePhotoBusy=true;button.disabled=true;
+ meRefreshScientificRibbon();
  const save=document.getElementById('mePhotoSave');if(save)save.disabled=true;
  try{
   const source=mePhotoSource(view),requested=Number(document.getElementById('mePhotoEdge').value),
@@ -302,7 +303,7 @@ async function mePreviewPhoto(){
     'Decodificando PNG verificado de vista previa…');
   image.src=url;
  }catch(e){if(seq===mePhotoPreviewSeq)caption.textContent=String(e?.message||e)}
- finally{mePhotoBusy=false;button.disabled=false;mePhotoRefresh()}
+ finally{mePhotoBusy=false;button.disabled=false;mePhotoRefresh();meRefreshScientificRibbon()}
 }
 function mePhotoRefresh(){
  const out=document.getElementById('mePhotoResolution'),btn=document.getElementById('mePhotoSave');
@@ -547,20 +548,50 @@ async function meCapturePhoto(view,longEdge,background,options={}){
  const annotations={...flags,scales:legends.map(({stops,uniformRgb,...d})=>d),physicalTime:flags.time?descriptor.time:null};
  return{descriptor,size,blob,annotations,verify,receipt:{key:source.key,caseName:descriptor.caseName,fieldName:descriptor.fieldName,component:descriptor.component,time:descriptor.time,dimensions:descriptor.dimensions,width:size.width,height:size.height,viewportAspect:source.aspect,identity,capturedAt,annotations}}
 }
+// The exact options that produced physical pixels, legend, time and XYZ are
+// immutable evidence. Source identity alone cannot detect changing UI flags
+// or print density during asynchronous PNG encoding / ZIP verification.
+function meRequirePhotoRequest(view,request){
+ const dialog=document.getElementById('mePhotoDialog');
+ if(view!==mePhotoView||request!==mePhotoPreviewInputs()||!dialog?.open)
+  throw Error(meUi(
+   'HD photo options or view changed during encoding; no image was downloaded',
+   'Cambió la vista o las opciones de foto HD durante la codificación; no se descargó ninguna imagen'))
+}
 async function meSavePhoto(){
  if(meScientificTransactionBusy())return;
  const btn=document.getElementById('mePhotoSave');mePhotoBusy=true;btn.disabled=true;
+ meRefreshScientificRibbon();let failure=null;
  try{
-  if(typeof vaState!=='undefined'&&vaState.exporting)throw Error(meUi('Finish video export first','Termina primero la exportación de video'));
-  const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,printDpi=document.getElementById('mePhotoPrintDpi')?.value;
-  const {descriptor:d,size,blob,receipt,verify}=await meCapturePhoto(mePhotoView,Number(document.getElementById('mePhotoEdge').value),background,{scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,axes:document.getElementById('mePhotoAxes').checked,printDpi});
+  if(meOtherScientificBusy())throw Error(meUi('Finish video, PNG sequence or archive verification first',
+   'Termina primero el video, la secuencia PNG o la verificación de archivos'));
+  const view=mePhotoView,request=mePhotoPreviewInputs(),
+   requireRequest=()=>meRequirePhotoRequest(view,request);
+  requireRequest();
+  const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,
+   printDpi=document.getElementById('mePhotoPrintDpi')?.value;
+  const {descriptor:d,size,blob,receipt,verify}=await meCapturePhoto(view,
+   Number(document.getElementById('mePhotoEdge').value),background,
+   {scale:document.getElementById('mePhotoScale').checked,time:document.getElementById('mePhotoTime').checked,
+    axes:document.getElementById('mePhotoAxes').checked,printDpi});
+  const check=()=>{requireRequest();verify()};
+  check();
   const safe=v=>String(v??'').replace(/[^\w.-]+/g,'_').slice(0,80);
   const name='FoamLens_'+safe(d.key)+'_'+safe(d.caseName)+'_'+safe(d.fieldName)+'_t'+safe(d.time)+'_'+size.width+'x'+size.height+'.png';
-  if(archive)await meDownloadScientificArchive(blob,name,meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}),verify);
-  else{verify();meDownloadPngBlob(blob,name)}
-  mePhotoStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px')
- }catch(e){mePhotoStatus(String(e?.message||e),true)}
- finally{mePhotoBusy=false;btn.disabled=false}
+  if(archive)await meDownloadScientificArchive(blob,name,
+   meFigureReceipt('photo',size.width,size.height,[receipt],{background,build:meBuildIdentity(),printDpi}),check);
+  else{check();meDownloadPngBlob(blob,name)}
+  mePhotoStatus((archive?meUi('PNG + provenance ZIP prepared: ','ZIP de PNG y procedencia preparado: '):
+   meUi('PNG prepared for download: ','PNG preparado para descargar: '))+size.width+' × '+size.height+' px')
+ }catch(e){failure=String(e?.message||e);mePhotoStatus(failure,true)}
+ finally{
+  mePhotoBusy=false;
+  // Re-evaluate current renderability instead of blindly enabling an invalid
+  // old frame after cancellation, failure or a user changing case/controls.
+  try{mePhotoRefresh()}catch{btn.disabled=true}
+  if(failure)mePhotoStatus(failure,true);
+  meRefreshScientificRibbon()
+ }
 }
 function meInstallPhoto(){
  if(document.getElementById('mePhotoDialog'))return;
@@ -858,12 +889,12 @@ async function meDownloadCanvas(canvas,name,receipt=null,printDpi=null,verify=()
 }
 let meExportBusy=false;
 function meMultiFlags(){return{scale:document.getElementById('meMultiScale')?.checked??true,time:document.getElementById('meMultiTime')?.checked??true,axes:document.getElementById('meMultiAxes')?.checked??false}}
-function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value;const cancel=document.getElementById('meCancelPanelBundle');if(cancel){cancel.hidden=!(value&&mePanelBundleActive);cancel.disabled=!(value&&mePanelBundleActive);cancel.style.display=value&&mePanelBundleActive?'':'none'}}
+function meSetExportBusy(value){meExportBusy=value;for(const el of document.querySelectorAll('#meDialog input,#meDialog select,#meDialog button'))el.disabled=value;const cancel=document.getElementById('meCancelPanelBundle');if(cancel){cancel.hidden=!(value&&mePanelBundleActive);cancel.disabled=!(value&&mePanelBundleActive);cancel.style.display=value&&mePanelBundleActive?'':'none'}meRefreshScientificRibbon()}
 async function meExport(){
  if(meScientificTransactionBusy())return;meSetExportBusy(true);
  try{
   meStatus(meUi('Rendering selected panels…','Renderizando paneles seleccionados…'));
-  if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
+  if(meOtherScientificBusy())throw Error('Finish video, PNG sequence or archive verification first');
   const archive=meArchiveEnabled('meMultiArchive'),printDpi=document.getElementById('meMultiPrintDpi')?.value,result=await meCompose();
   try{const receipt=archive?meFigureReceipt('multipanel',result.canvas.width,result.canvas.height,result.receipts,{title:result.title,layout:result.layout,build:meBuildIdentity(),printDpi}):null;
   await meDownloadCanvas(result.canvas,'FoamLens_'+result.preset.key+'_multipanel.png',receipt,printDpi,result.verify)}finally{meReleaseRaster(result.canvas)}
@@ -1109,10 +1140,21 @@ let meZipAuditBusy=false,meLastZipAudit=null;
 // One application-level scientific image transaction: no concurrent audit,
 // photo or ZIP export may overwrite the shared receipt/status or source state.
 function meScientificTransactionBusy(){return mePhotoBusy||meExportBusy||meZipAuditBusy}
+// The three original scientific exporters use the same WebGL frames and
+// measured time/scale sources. Prevent cross-engine capture/audit collisions.
+function meOtherScientificBusy(){
+ try{return !!((typeof vaState!=='undefined'&&vaState.exporting)||
+  (typeof window!=='undefined'&&window.FoamLensScientificFrames?.isBusy?.()))}
+ catch{return true}
+}
+function meRefreshScientificRibbon(){
+ if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.()
+}
 async function meVerifySelectedPanelZip(file){
- if(meScientificTransactionBusy()||!file)return;
+ if(meScientificTransactionBusy()||meOtherScientificBusy()||!file)return;
  const status=document.getElementById('meZipAuditStatus'),save=document.getElementById('meZipAuditSave'),input=document.getElementById('meZipAuditInput');
  meZipAuditBusy=true;meLastZipAudit=null;save.hidden=true;save.disabled=true;input.disabled=true;
+ meRefreshScientificRibbon();
  try{
   if(file.size>meBundleBudgetBytes)throw Error(meUi('ZIP exceeds 128 MiB; use a smaller exported bundle','El ZIP supera 128 MiB; usa un paquete más pequeño'));
   if(!globalThis.crypto?.subtle)throw Error('Local SHA-256 unavailable');
@@ -1128,7 +1170,7 @@ async function meVerifySelectedPanelZip(file){
     meUi('This checks files and provenance, NOT the physical simulation.','Esto comprueba archivos y procedencia, NO la simulación física.');
   save.hidden=false;save.disabled=false
  }catch(e){status.textContent=meUi('ZIP verification failed: ','Verificación ZIP fallida: ')+String(e?.message||e)}
- finally{meZipAuditBusy=false;input.disabled=false}
+ finally{meZipAuditBusy=false;input.disabled=false;meRefreshScientificRibbon()}
 }
 function meDownloadZipAudit(){
  if(!meLastZipAudit)return;
@@ -1149,7 +1191,7 @@ async function meExportPanelBundle(){
  if(meScientificTransactionBusy())return;
  mePanelBundleActive=true;mePanelBundleCancelled=false;meSetExportBusy(true);
  try{
-  if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
+  if(meOtherScientificBusy())throw Error('Finish video, PNG sequence or archive verification first');
   if(typeof cgStoreZip!=='function'||typeof cgDownloadZip!=='function'||!globalThis.crypto?.subtle)
    throw Error(meUi('Local ZIP and SHA-256 are unavailable; export panels separately','ZIP y SHA-256 locales no disponibles; exporta los paneles por separado'));
   const sources=meSelectedSources();
@@ -1211,7 +1253,7 @@ async function meExportPanels(){
  if(meScientificTransactionBusy())return;
  meSetExportBusy(true);let prepared=0;
  try{
-  if(typeof vaState!=='undefined'&&vaState.exporting)throw Error('Finish video export first');
+  if(meOtherScientificBusy())throw Error('Finish video, PNG sequence or archive verification first');
   const sources=meSelectedSources();
   if(!sources.length)throw Error(meUi('No panels selected.','No hay paneles seleccionados.'));
   meRequirePanelTimeMatch(sources,meTimePolicy());
@@ -1266,6 +1308,6 @@ function meInstall(){
   const style=document.createElement('style');style.id='meStyles';style.textContent='.meOverlay{position:fixed;inset:0;z-index:11000;display:none;align-items:center;justify-content:center;background:rgba(2,8,18,.68);backdrop-filter:blur(10px);padding:20px}.meOverlay.open{display:flex}.meDialog{width:min(760px,96vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.38)}.meHead{display:flex;justify-content:space-between;gap:12px;align-items:center}.meHead h3{margin:0}.meSourceList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}.meSource{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2)}.meSource span{min-width:0}.meSource b,.meSource small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meSource small{margin-top:2px;color:var(--muted);font-size:8px}.meActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.meActions .btn{flex:1}.meGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:650px){.meSourceList,.meGrid{grid-template-columns:1fr}}';document.head.appendChild(style);
   const overlay=document.createElement('div');overlay.id='meDialog';overlay.className='meOverlay';overlay.innerHTML='<div class="meDialog"><div class="meHead"><div><h3>'+meUi('Multi-panel scientific figure','Figura científica multipanel')+'</h3><div class="smallnote">'+meUi('Compose 3D views, Difference and the current plot / Spatial Profile.','Combina vistas 3D, Difference y la gráfica / Perfil espacial actual.')+'</div></div><button class="btn tiny" id="meClose" type="button">×</button></div><div class="meGrid" style="margin-top:12px"><div class="field"><label>'+meUi('Preset','Preset')+'</label><select id="mePreset"><option value="thesis">Thesis 2400×1600</option><option value="thesis-hires">Thesis Hi-Res 3200×2000</option><option value="paper">Paper 2400×1800</option><option value="presentation">Presentation 1920×1080</option><option value="4k">4K 3840×2160</option><option value="8k">8K 7680×4320</option><option value="custom">'+meUi('Custom pixels','Píxeles personalizados')+'</option></select></div><div class="field"><label>'+meUi('Layout','Diseño')+'</label><select id="meLayout"><option value="auto">Auto</option><option value="one">1-up</option><option value="two">2-up</option><option value="grid">2×2</option><option value="3d-profile">3D + Profile</option></select></div></div><div id="meCustomSize" class="meGrid" hidden style="margin-top:8px"><div class="field"><label>'+meUi('Width (px)','Ancho (px)')+'</label><input id="meCustomWidth" type="number" min="2" step="1" value="3840"></div><div class="field"><label>'+meUi('Height (px)','Alto (px)')+'</label><input id="meCustomHeight" type="number" min="2" step="1" value="2160"></div></div>'+mePrintDensityMarkup('meMultiPrintDpi')+'<div id="meSizeNote" class="smallnote" aria-live="polite"></div><div class="field"><label>'+meUi('Figure title','Título de figura')+'</label><input id="meTitle" type="text" placeholder="'+meUi('Automatic FoamLens scientific comparison','Comparación científica FoamLens automática')+'"></div><div id="meSourceList" class="meSourceList"></div><fieldset style="margin:8px 0"><legend>'+meUi('Scientific annotations','Anotaciones científicas')+'</legend><label><input id="meMultiScale" type="checkbox" checked> '+meUi('Color scales','Escalas de color')+'</label> <label><input id="meMultiTime" type="checkbox" checked> '+meUi('Physical time','Tiempo físico')+'</label> <label><input id="meMultiAxes" type="checkbox"> '+meUi('XYZ axes','Ejes XYZ')+'</label></fieldset><label style="display:flex;align-items:center;gap:8px;margin:8px 0"><input id="meMultiRequireTime" type="checkbox"> '+meUi('Require identical physical time in all selected 3D views','Exigir el mismo tiempo físico en todas las vistas 3D seleccionadas')+'</label><div id="meMultiTimeEvidence" class="smallnote" role="status"></div><label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="meMultiArchive">'+meUi('Include provenance JSON and PNG SHA-256 in a ZIP','Incluir JSON de procedencia y SHA-256 del PNG en ZIP')+'</label><div class="meActions"><button class="btn primary" id="meExport" type="button">'+meUi('Export multi-panel PNG','Exportar PNG multipanel')+'</button><button class="btn" id="meExportPanels" type="button">'+meUi('Export panels separately','Exportar paneles separados')+'</button><button class="btn" id="meExportPanelBundle" type="button">'+meUi('One verified ZIP of all panels','Un ZIP verificado de todos los paneles')+'</button><button class="btn" id="meCancelPanelBundle" type="button" hidden style="display:none">'+meUi('Cancel ZIP batch','Cancelar paquete ZIP')+'</button><button class="btn" id="meRefresh" type="button">'+meUi('Refresh panels','Actualizar paneles')+'</button></div><div class="smallnote" id="meStatus" style="margin-top:8px"></div><section class="surfaceCard" style="margin-top:12px;padding:10px"><div class="field"><label for="meZipAuditInput">'+meUi('Verify an exported scientific ZIP (photo, composition or panels)','Verificar un ZIP científico exportado (foto, composición o paneles)')+'</label><input type="file" id="meZipAuditInput" accept=".zip,application/zip"></div><pre id="meZipAuditStatus" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;font-size:12px"></pre><button id="meZipAuditSave" class="btn" type="button" hidden disabled>'+meUi('Save integrity report JSON','Guardar informe de integridad JSON')+'</button></section></div>';document.body.appendChild(overlay);
   document.getElementById('meClose').onclick=meClose;overlay.addEventListener('click',e=>{if(e.target===overlay)meClose()});document.getElementById('meExport').onclick=meExport;document.getElementById('meExportPanels').onclick=meExportPanels;document.getElementById('meExportPanelBundle').onclick=meExportPanelBundle;document.getElementById('meCancelPanelBundle').onclick=meCancelPanelBundle;document.getElementById('meZipAuditInput').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)meVerifySelectedPanelZip(file)};document.getElementById('meZipAuditSave').onclick=meDownloadZipAudit;document.getElementById('meSourceList').addEventListener('change',meRefreshTimeEvidence);document.getElementById('meRefresh').onclick=meRefreshSources;for(const id of ['mePreset','meCustomWidth','meCustomHeight','meMultiPrintDpi'])document.getElementById(id).addEventListener('input',meRefreshSize);meRefreshSize();
-  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,encodePng:meEncodeFigurePng,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels,exportPanelBundle:meExportPanelBundle,verifyPanelZip:meAuditScientificZip}
+  window.FoamLensMultiPanelExport={openPhoto:meOpenPhoto,capturePhoto:meCapturePhoto,encodePng:meEncodeFigurePng,open:meOpen,close:meClose,getSources:meSources,compose:meCompose,renderSource:meRenderSourceCanvas,getLastHiRes:()=>meState.lastHiRes||null,exportPng:meExport,exportPanels:meExportPanels,exportPanelBundle:meExportPanelBundle,verifyPanelZip:meAuditScientificZip,isBusy:meScientificTransactionBusy}
 }
 meInstall();
