@@ -314,8 +314,8 @@ test('unified ZIP verification works with no loaded case, but fails closed witho
  m.window.FoamLensMultiPanelExport.openScientificVerifier=()=>true;m.api.refresh();
  assert.equal(m.native.flRaVerifyFrames.disabled,false);
  delete m.window.FoamLensScientificFrames.verifySelectedParts;m.api.refresh();
- assert.equal(m.native.flRaVerifyFrames.disabled,true,
-   'Figure verifier must not falsely claim full original sequence coverage with no sequence engine');
+ assert.equal(m.native.flRaVerifyFrames.disabled,false,
+   'Original HD photo and panel audit remains usable when time-sequence engine is unavailable');
 });
 test('the original Ribbon click invokes a dialog, never directly starts ZIP selection or download',()=>{
  const bindLine=ribbon.split(/\r?\n/).find(x=>x.includes("flRibbonBind('flRaVerifyFrames',"));
