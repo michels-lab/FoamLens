@@ -552,9 +552,9 @@ async function meCapturePhoto(view,longEdge,background,options={}){
 // The exact options that produced physical pixels, legend, time and XYZ are
 // immutable evidence. Source identity alone cannot detect changing UI flags
 // or print density during asynchronous PNG encoding / ZIP verification.
-function meRequirePhotoRequest(view,request){
+function meRequirePhotoRequest(view,request,epoch){
  const dialog=document.getElementById('mePhotoDialog');
- if(view!==mePhotoView||request!==mePhotoPreviewInputs()||!dialog?.open)
+ if(epoch!==mePhotoPreviewSeq||view!==mePhotoView||request!==mePhotoPreviewInputs()||!dialog?.open)
   throw Error(meUi(
    'HD photo options or view changed during encoding; no image was downloaded',
    'Cambió la vista o las opciones de foto HD durante la codificación; no se descargó ninguna imagen'))
@@ -566,8 +566,8 @@ async function meSavePhoto(){
  try{
   if(meOtherScientificBusy())throw Error(meUi('Finish video, PNG sequence or archive verification first',
    'Termina primero el video, la secuencia PNG o la verificación de archivos'));
-  const view=mePhotoView,request=mePhotoPreviewInputs(),
-   requireRequest=()=>meRequirePhotoRequest(view,request);
+  const view=mePhotoView,request=mePhotoPreviewInputs(),epoch=mePhotoPreviewSeq,
+   requireRequest=()=>meRequirePhotoRequest(view,request,epoch);
   requireRequest();
   const archive=meArchiveEnabled('mePhotoArchive'),background=document.getElementById('mePhotoBackground').value,
    printDpi=document.getElementById('mePhotoPrintDpi')?.value;
