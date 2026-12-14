@@ -597,6 +597,10 @@ function sqRefreshOriginalExportReadiness(){
 }
 async function sqExportFrames(options={}){
  if(vaState.exporting||sqAuditInProgress)return null;
+ if(typeof window!=='undefined'&&window.FoamLensMultiPanelExport?.isBusy?.()){
+  vaSetStatus(vaUi('Finish the HD photo or scientific ZIP operation before PNG sequence export.',
+   'Termina la foto HD o la operación ZIP científica antes de exportar la secuencia PNG.'),true);return null
+ }
  const times=vaTimes(),startControl=document.getElementById('fvVideoStart'),
   endControl=document.getElementById('fvVideoEnd');
  let selection,frozenTimeline;
@@ -819,12 +823,12 @@ function sqInstall(){
  modeLabel.insertAdjacentElement('afterend',verify);
  verify.insertAdjacentElement('afterend',picker);
  verify.addEventListener('click',()=>{
-  if(vaState.exporting||sqAuditInProgress)return;
+  if(vaState.exporting||sqAuditInProgress||window.FoamLensMultiPanelExport?.isBusy?.())return;
   picker.click()
  });
  picker.addEventListener('change',async()=>{
   const selected=Array.from(picker.files||[]);picker.value='';
-  if(!selected.length||vaState.exporting||sqAuditInProgress)return;
+  if(!selected.length||vaState.exporting||sqAuditInProgress||window.FoamLensMultiPanelExport?.isBusy?.())return;
   sqAuditInProgress=true;verify.disabled=true;button.disabled=true;
   sqRefreshOriginalExportReadiness();
   try{

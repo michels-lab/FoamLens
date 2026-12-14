@@ -585,7 +585,12 @@ function vaRestoreTimeIndex(times,physicalTime){
   return times.indexOf(physicalTime)
 }
 async function vaExport(options={}){
-  if(vaState.exporting)return;const times=vaTimes();if(!times.length){vaSetStatus(vaUi('No Field View timeline is available.','No hay una línea temporal disponible en Vista 3D.'),true);return}
+  if(vaState.exporting)return;
+  if(typeof window!=='undefined'&&window.FoamLensMultiPanelExport?.isBusy?.()){
+   vaSetStatus(vaUi('Finish the HD photo or scientific ZIP operation before recording video.',
+    'Termina la foto HD o la operación ZIP científica antes de grabar video.'),true);return null
+  }
+  const times=vaTimes();if(!times.length){vaSetStatus(vaUi('No Field View timeline is available.','No hay una línea temporal disponible en Vista 3D.'),true);return}
   let selection;try{const startControl=document.getElementById('fvVideoStart'),endControl=document.getElementById('fvVideoEnd');vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)}catch(e){vaSetStatus(String(e?.message||e),true);return}
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto',mime=vaMime(format);
   if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.captureStream||typeof MediaRecorder==='undefined'||mime===null){vaSetStatus(vaUi('Video encoding is unavailable in this WebView runtime.','La codificación de video no está disponible en este runtime de WebView.'),true);return}

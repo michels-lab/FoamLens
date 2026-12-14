@@ -48,12 +48,12 @@ function make(){
  };
  class MutationObserver{constructor(fn){this.callback=fn;observers.push(this)}observe(el,opts){this.el=el;this.opts=opts}disconnect(){}}
  const window={
-  FoamLensMultiPanelExport:{getSources:()=>state.fieldSources},
+  FoamLensMultiPanelExport:{getSources:()=>state.fieldSources,isBusy:()=>state.multiBusy},
   FoamLensAnimationExport:{isExporting:()=>state.busy},
   FoamLensRegionScene:{physicalTime:x=>Number(x)},
   FoamLensScientificFrames:{exportFrames:()=>{},verifySelectedParts:()=>{},isBusy:()=>state.framesBusy}
  };
- const state={series:[],fieldSources:[],times:[],busy:false,framesBusy:false};
+ const state={series:[],fieldSources:[],times:[],busy:false,framesBusy:false,multiBusy:false};
  class HTMLCanvasElement{}
  HTMLCanvasElement.prototype.captureStream=function(){};
  const sandbox={window,document,MutationObserver,HTMLCanvasElement,MediaRecorder:class{static isTypeSupported(){return true}},
@@ -163,6 +163,29 @@ test('3D Field export rejects coerced clocks/ranges, but accepts genuine finite 
  assert.equal(m.native.flRaExportVideo.disabled,true);
  m.state.times=[0,'1e-3',20];m.api.refresh();
  assert.equal(m.native.flRaExportVideo.disabled,false,'OpenFOAM physical exponents are valid times');
+});
+test('original HD photo, ZIP audit and multipanel source lock all Ribbon actions without inventing data',()=>{
+ const m=make();m.state.series=[{t:[0,20],y:[300,290],caseName:'B13'}];m.api.refresh();
+ assert.equal(m.native.flRaExportPng.disabled,false);
+ m.state.multiBusy=true;m.api.refresh();
+ assert.equal(m.api.inspect().busy,true);
+ for(const id of ['flRaExportPng','flRaExportSvg','flRaExportCsv',
+  'flRaExportThesis','flRaExportMulti','flRaVerifyFrames']){
+  assert.equal(m.native[id].disabled,true,'No simultaneous scientific export: '+id);
+ }
+ assert.equal(m.api.inspect().readiness.plot.reason,'export-or-audit-in-progress');
+ m.state.multiBusy=false;m.api.refresh();
+ assert.equal(m.native.flRaExportPng.disabled,false);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ changeMode(m,'field');setField(m);
+ m.state.multiBusy=true;m.api.refresh();
+ for(const id of ['flRaExportFrames','flRaVerifyFrames','flRaExportVideo','flRaExportMulti'])
+  assert.equal(m.native[id].disabled,true,id);
+ assert.equal(m.api.inspect().readiness.frames.reason,'export-or-audit-in-progress');
+ m.state.multiBusy=false;m.api.refresh();
+ assert.equal(m.native.flRaExportFrames.disabled,false);
+ assert.equal(m.native.flRaVerifyFrames.disabled,false);
+ assert.equal(m.native.flRaExportVideo.disabled,false);
 });
 test('video additionally requires physical timeline, runtime encoder and not already exporting',()=>{
  const m=make();changeMode(m,'field');setField(m);

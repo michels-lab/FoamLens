@@ -238,6 +238,7 @@ async function exportTransactionRegressions(){
   'let meExportBusy=false,mePhotoBusy=false,meZipAuditBusy=Boolean(deps.auditBusy);',
   'let mePanelBundleActive=false,mePanelBundleCancelled=false,meLastZipAudit=null;',
   'const meScientificTransactionBusy=()=>meExportBusy||mePhotoBusy||meZipAuditBusy;',
+  'const meOtherScientificBusy=()=>false;',
   'const meSetExportBusy=value=>{meExportBusy=value};',
   'const meUi=(en)=>en;',
   'const meSelectedSources=()=>[{key:"primary",time:20,type:"3d"}];',
