@@ -4,6 +4,11 @@
 const STEWARD_SUBJECT='chore(file-steward): refresh local audit findings [skip ci]';
 const STEWARD=['docs/audits/FILE_GOVERNANCE_LOG.md','reports/file-governance/FILE_GOVERNANCE.json','reports/file-governance/FILE_GOVERNANCE.md','reports/file-governance/SUMMARY.json'];
 const PROGRESS=['.michelslab/project-progress.json','README.md','docs/GIT_AUDIT_LOG.md','docs/PROJECT_PROGRESS.md'];
+// Public stable release notes are documentation, not native executable inputs.
+// v1.8.30 published while six original G37 native runs were active; the
+// previous whitelist rejected these two 100644 docs despite unchanged code.
+// This allowlist NEVER includes installer, frontend, csproj, workflows or DLLs.
+const RELEASE_NOTES=['CHANGELOG.md','desktop/README.md'];
 const FIXTURE_QA=[
  '.github/workflows/granada-g37-real-b13-play-stress.yml',
  'tools/granada_g37_real_b13_play_stress.ps1','tools/granada_g37_real_b13_stress_guards.test.cjs',
@@ -14,7 +19,7 @@ const FIXTURE_QA=[
  'tools/granada_native_qa_lineage.cjs','tools/granada_native_qa_lineage.test.cjs',
  'AGENTS.md','.github/copilot-instructions.md'
 ];
-const ADMIN=new Set([...STEWARD,...PROGRESS]),FIXTURE=new Set([...ADMIN,...FIXTURE_QA]);
+const ADMIN=new Set([...STEWARD,...PROGRESS,...RELEASE_NOTES]),FIXTURE=new Set([...ADMIN,...FIXTURE_QA]);
 function need(v,message){if(!v)throw Error(message)}
 function exactSha(s){need(typeof s==='string'&&/^[a-f0-9]{40}$/.test(s),'Full exact SHA required');return s}
 function pathsChanged(a,b){
@@ -125,4 +130,4 @@ if(require.main===module){
  try{const [repo,tested,observed,mode]=process.argv.slice(2);need(repo&&mode,'Usage: node granada_native_qa_lineage.cjs REPO TESTED_SHA OBSERVED_SHA live|fixture');process.stdout.write(JSON.stringify(verify(repo,tested,observed,mode))+'\n')}
  catch(e){process.stderr.write('Native QA provenance blocked: '+String(e.message).split('\n')[0]+'\n');process.exitCode=1}
 }
-module.exports={checkChain,verify,pathsChanged,STEWARD_SUBJECT,STEWARD,PROGRESS,FIXTURE_QA};
+module.exports={checkChain,verify,pathsChanged,STEWARD_SUBJECT,STEWARD,PROGRESS,RELEASE_NOTES,FIXTURE_QA};
