@@ -335,6 +335,34 @@ async function panelArchiveClockCoherenceRegressions(){
  const ok=await meAuditPanelZip(secondary,cryptDigest);
  assert.equal(ok.panels[0].recordedColorScales[1].time,18,
   'Independent secondary-region clock must not be silently conformed to primary');
+ // The bundled-panel ZIP auditor must enforce the SAME source rules as
+ // photo/composition ZIPs, not merely check the manifest SHA-256.
+ await assert.rejects(meAuditPanelZip(sealed(m=>{
+  m.panels[0].annotations.time=false;delete m.panels[0].identity.time
+ }),cryptDigest),/Original field identity physical time/,
+ 'A disabled time caption cannot hide missing physical time in a panel bundle');
+ await assert.rejects(meAuditPanelZip(sealed(m=>{
+  m.panels[0].identity.vector={source:'U',time:21,glyphVertices:60,
+   lineVertices:30,loaded:true,pending:false}
+ }),cryptDigest),/vector or streamline/,
+ 'A SHA-consistent panel bundle cannot carry a stale streamlines source');
+ const realVectors=await meAuditPanelZip(sealed(m=>{
+  m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:60,
+   lineVertices:30,loaded:true,pending:false}
+ }),cryptDigest);
+ assert.equal(realVectors.panels[0].vectorEvidence,'source-recorded');
+ // Difference panel manifest keys are sourced from the actual view, not a
+ // user-editable title. Preserve both clocks and the derived scalar palette.
+ const diff=sealed(m=>{
+  m.panels[0].key='difference';m.panels[0].type='difference';
+  m.panels[0].identity={primary:{caseId:'B13',region:'metal',time:20},
+   comparison:{caseId:'C13',region:'metal',time:20},mode:'signed'};
+  m.panels[0].annotations.scales[0].region='';
+  m.panels[0].annotations.scales[0].palette='coolwarm';
+ });
+ // A genuine bundle writer would also update its manifest key, so a
+ // hand-modified receipt alone must fail even with its SHA recalculated.
+ await assert.rejects(meAuditPanelZip(diff,cryptDigest),/receipt\/manifest mismatch/);
  console.log('✓ original SHA-bound panel bundle rejects fake original source times and accepts independent regions');
 }
 async function singleFigureRegressions(){
