@@ -100,8 +100,7 @@ function inspect(){
  const hasFrames=typeof nativeFrames?.exportFrames==='function'&&!!$('fvVideoFrames');
  const figureVerifier=window.FoamLensMultiPanelExport;
  const hasVerifier=typeof figureVerifier?.verifyScientificZips==='function'&&
-  typeof figureVerifier?.openScientificVerifier==='function'&&!!$('meZipAuditInput')&&
-  typeof nativeFrames?.verifySelectedParts==='function';
+  typeof figureVerifier?.openScientificVerifier==='function'&&!!$('meZipAuditInput');
  let frameBusy=false,busyKnown=false;
  try{if(typeof nativeFrames?.isBusy==='function'){
   frameBusy=!!nativeFrames.isBusy();busyKnown=true
