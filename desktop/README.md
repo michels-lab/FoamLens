@@ -1,10 +1,14 @@
 # FoamLens Desktop v1.8.32
 
-**FoamLens Desktop v1.8.32 with frontend v51** is under exact native Windows release QA and **is not yet published**. It integrates [scientific ZIP source #482](https://github.com/michels-lab/FoamLens/pull/482) into the source-owned Ribbon: independent actual HD photo, panel/composition, verified scientific PNG time-series ZIP and multipart archive validation with source field/region/units/scale/physical clocks, CRC/SHA and mandatory complete frame-chain integrity. Original QuickCup/installed Setup/Portable/G5 and a new independently audited public release are required for this version. No RC or separate Developer Edition, no modified OpenFOAM results or mesh quality thresholds; `snappyHexMesh` #386 still fails experimental native tests.
+**FoamLens Desktop v1.8.32 with frontend v51** is the [published official stable Windows Setup + Portable release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.32), exact tag/source SHA `8e46d1f1c0b392a80d5a98aebfaf089cb88dc38b`, protected original QuickCup/installed native/G5 [49327882160](https://github.com/michels-lab/FoamLens/actions/runs/49327882160) SUCCESS, and independent public downloaded PE/checksum [49330514745](https://github.com/michels-lab/FoamLens/actions/runs/49330514745) SUCCESS. It integrates [scientific ZIP source #482](https://github.com/michels-lab/FoamLens/pull/482) into the source-owned Ribbon: independent actual HD photo, panel/composition, verified scientific PNG time-series ZIP and multipart archive validation with source field/region/units/scale/physical clocks, CRC/SHA and mandatory complete frame-chain integrity. Original QuickCup/installed Setup/Portable/G5 and a new independently audited public release are required for this version. No RC or separate Developer Edition, no modified OpenFOAM results or mesh quality thresholds; `snappyHexMesh` #386 still fails experimental native tests.
 
-## Latest published stable: v1.8.31
+## Latest published stable: v1.8.32
 
-**v1.8.31 remains the independently audited public stable until a separate v1.8.32 publisher and downloaded-asset audit complete.** [Official Setup/Portable and checksums](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.31); [exact protected Windows/QuickCup/G5](https://github.com/michels-lab/FoamLens/actions/runs/49276952430) and [independent public PE hash audit](https://github.com/michels-lab/FoamLens/actions/runs/49278630834) PASS. Owner B14/C14/WSL physical review remains post-release.
+Original scientific ZIP photo/panel/time-series verifier is included in public v1.8.32, confirmed against the same source SHA by installed Windows and downloaded assets. Experimental snappyMesh remains nonconformal and excluded.
+
+## Previous published stable: v1.8.31
+
+**v1.8.31 was the previous independently audited public stable.** [Official Setup/Portable and checksums](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.31); [exact protected Windows/QuickCup/G5](https://github.com/michels-lab/FoamLens/actions/runs/49276952430) and [independent public PE hash audit](https://github.com/michels-lab/FoamLens/actions/runs/49278630834) PASS. Owner B14/C14/WSL physical review remains post-release.
 
 ## Previous source/release history
 
