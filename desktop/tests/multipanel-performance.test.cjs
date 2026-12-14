@@ -304,11 +304,20 @@ async function testScientificFigureArchive(){
  const api=new Function(multipanel.slice(a,b)+';return {receipt:meFigureReceipt,entries:meScientificArchiveEntries,png:mePngDimensions,path:meReceiptRelativePath}')();
  const {webcrypto,createHash}=require('node:crypto');
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64');
- const now='2026-12-08T00:00:00Z',panel={key:'primary',capturedAt:now,width:2,height:2,caseName:'Case A',fieldName:'T',time:20,component:'value',dimensions:'[0 0 0 1 0 0 0]',identity:{caseId:'C:\\private\\case',region:'metal',association:'volume',time:20,frameSeq:3},annotations:{scale:true,time:false,axes:true,scales:[{region:'metal',field:'T',component:'value',unit:'K',time:20,min:300,max:400,palette:'viridis'}]}};
+ const now='2026-12-08T00:00:00Z',panel={key:'primary',capturedAt:now,width:2,height:2,caseName:'Case A',fieldName:'T',time:20,component:'value',dimensions:'[0 0 0 1 0 0 0]',identity:{caseId:'Case-A-original-id',region:'metal',association:'volume',time:20,frameSeq:3},annotations:{scale:true,time:false,axes:true,scales:[{region:'metal',field:'T',component:'value',unit:'K',time:20,min:300,max:400,palette:'viridis'}]}};
  const plot={key:'plot',type:'plot',capturedAt:now,width:2,height:2,title:'Profiles',series:[{id:1,caseId:2,sourcePath:'C:\\private\\data',field:'T',unit:'K',datasetType:'profile',profileTime:20,xCount:2,yCount:2},{id:2,sourcePath:'postProcessing/probes/T',xCount:2,yCount:2}]};
  const receipt=api.receipt('multipanel',2,2,[panel,plot],{title:'Experiment',layout:{cols:2,rows:1},build:'FoamLens v51 / Desktop v1.8.27'});
- assert.equal(receipt.panels[0].identity.caseId,null);assert.equal(receipt.panels[0].time,20);assert.equal(receipt.panels[0].annotations.time,false);assert.equal(receipt.panels[0].annotations.scales[0].unit,'K');
+ assert.equal(receipt.panels[0].identity.caseId,'Case-A-original-id');assert.equal(receipt.panels[0].time,20);assert.equal(receipt.panels[0].annotations.time,false);assert.equal(receipt.panels[0].annotations.scales[0].unit,'K');
  assert.equal(receipt.panels[1].series[0].sourcePath,null);assert.equal(receipt.panels[1].series[1].sourcePath,'postProcessing/probes/T');
+ // A private path is deliberately invalid as a case identity. The original
+ // test formerly expected it to become null inside an otherwise accepted
+ // "verified" figure, silently leaving no auditable source. Fail closed.
+ const untrustedCase={...panel,identity:{...panel.identity,caseId:'C:\\private\\case'}};
+ assert.throws(()=>api.receipt('photo',2,2,[untrustedCase]),
+  /Captured scientific source identity is missing/,
+  'No scientific PNG may claim verified source provenance after path sanitization removes its original case ID');
+ assert(!JSON.stringify(receipt).includes('C:\\private\\case'),
+  'A valid figure receipt must never contain a private OpenFOAM case path');
  for(const path of ['/home/u/a','../secret','x/../a','https://host/a','\\\\server\\folder','a//b','a/./b'])assert.equal(api.path(path),null);
  assert.throws(()=>api.receipt('photo',2,2,[{...panel,capturedAt:null}]));
  assert.throws(()=>api.receipt('photo',2,2,[{...panel,time:null}]));
