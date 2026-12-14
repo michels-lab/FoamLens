@@ -28,7 +28,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "4d7c115abea882e11ade4e5791feaf619bc66094db9fb9db8a41f8487f3e8403",
+  "inventory_fingerprint": "50863a90c7577b405ec66525a9dcc0ca1e94502299d4d4dd05d18b5416253245",
   "evidence_fingerprint": "e27747d94657f6b994a5764b841d8402df3bcd0ecbd545c925c9aa3648f0fb97",
   "files": [
     {
@@ -645,7 +645,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "005e44b06997f6961b5c8c05051c6c2c37024366"
+      "blob": "f79ec6983cdbebd1ee6135b6637fb0cce9726486"
     },
     {
       "path": "LICENSE",
@@ -666,7 +666,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "869e30fb4e47a2f75a4bd1a1ccc8ce5c49ca5e87"
+      "blob": "40c0f68c4d5269a09e4b3b5531e107b6848e1a16"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +680,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "7736476cdae8f4248b369ec2c30fbae24435afe2"
+      "blob": "6548229a275da67f15c70c3ac7debf462d8c3c91"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -736,7 +736,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "95ded8563860f5ee6cd724222d499233d40c071f"
+      "blob": "3fd8e8fb036d2c0bfc0bea23729ec1d87987005a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
