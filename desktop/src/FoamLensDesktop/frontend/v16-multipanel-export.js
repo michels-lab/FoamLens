@@ -1392,7 +1392,15 @@ async function meVerifySelectedScientificZips(files){
    status.textContent=meUi('Integrity verified for ','Integridad verificada para ')+
     audit.panelCount+meUi(' panels',' paneles')+' · '+audit.kind+'\n'+
     audit.panels.map(p=>p.key+' · '+p.caseName+' · '+p.fieldName+
-     (p.time==null?'':' · t='+p.time+' s')+' · '+p.width+'×'+p.height+' px'+
+     (p.time==null?'':' · t='+p.time+' s'+(p.sourceClaims==='legacy-unverifiable'?
+      meUi(' (clock not verified)',' (tiempo no verificado)'):''))+
+     ' · '+p.width+'×'+p.height+' px'+
+     (p.differenceSources?'\n  '+meUi('A-B original clocks: ','Tiempos originales A-B: ')+
+      'A='+p.differenceSources.primaryTime+' s, B='+p.differenceSources.comparisonTime+
+      ' s · '+p.differenceSources.mode:'')+
+     (p.vectorEvidence==='source-recorded'?'\n  '+
+      meUi('Vector/streamline source clock recorded (self-consistent only)',
+        'Tiempo de vector/línea de corriente registrado (solo coherencia interna)'):'')+
      (p.recordedColorScales?.length?'\n  '+meUi('Recorded scale claims: ','Escalas declaradas: ')+
       p.recordedColorScales.map(v=>v.region+' · '+v.field+' ['+v.unit+'] '+
        v.min+'…'+v.max+' · t='+v.time+' s').join('; '):'')).join('\n')+'\n'+
