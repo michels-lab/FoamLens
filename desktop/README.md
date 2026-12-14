@@ -1,4 +1,13 @@
-# FoamLens Desktop v1.8.31
+# FoamLens Desktop v1.8.32
+
+**FoamLens Desktop v1.8.32 with frontend v51** is under exact native Windows release QA and **is not yet published**. It integrates [scientific ZIP source #482](https://github.com/michels-lab/FoamLens/pull/482) into the source-owned Ribbon: independent actual HD photo, panel/composition, verified scientific PNG time-series ZIP and multipart archive validation with source field/region/units/scale/physical clocks, CRC/SHA and mandatory complete frame-chain integrity. Original QuickCup/installed Setup/Portable/G5 and a new independently audited public release are required for this version. No RC or separate Developer Edition, no modified OpenFOAM results or mesh quality thresholds; `snappyHexMesh` #386 still fails experimental native tests.
+
+## Latest published stable: v1.8.31
+
+**v1.8.31 remains the independently audited public stable until a separate v1.8.32 publisher and downloaded-asset audit complete.** [Official Setup/Portable and checksums](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.31); [exact protected Windows/QuickCup/G5](https://github.com/michels-lab/FoamLens/actions/runs/49276952430) and [independent public PE hash audit](https://github.com/michels-lab/FoamLens/actions/runs/49278630834) PASS. Owner B14/C14/WSL physical review remains post-release.
+
+## Previous source/release history
+
 
 **FoamLens Desktop v1.8.31 with frontend v51** is the [official latest stable Setup and Portable Windows release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.31), published 2026-12-14 from exact `5b54a24d6080a127cc1ed33cc1d0bf33b1fde009`. [Protected real QuickCup + installed Setup/Portable + G5 Windows publication](https://github.com/michels-lab/FoamLens/actions/runs/49276952430) **SUCCESS**, [independent downloaded PE and checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/49278630834) **SUCCESS**, original six-cycle B13 3+3 verification [G37 PASS](https://github.com/michels-lab/FoamLens/actions/runs/49272942150), and actual same-commit installer/profile lifecycle [G23 PASS](https://github.com/michels-lab/FoamLens/actions/runs/49276952643). HD A/B/C/D camera/time/scale/XYZ/DPI source snapshots through async PNG and ZIP, changed-then-restored control detection, and exclusive video/PNG/ZIP export transactions (#481). No modified CFD data, RC, or separate Developer edition. Strict experimental snappy #386 still FAIL; owner's original B14/C14/WSL review remains postrelease.
 
