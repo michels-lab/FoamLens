@@ -615,6 +615,98 @@ async function vaExport(options={}){
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
   return result
 }
+
+const vaExportPreferencesKey='foamlens.scientific.export.preferences.v1';
+const vaExportPreferencesBound=new WeakSet();
+function vaExportPreferencesDefaults(){
+ return{schema:1,video:{fps:'30',resolution:'1920x1080',format:'auto',scale:true,time:true,axes:false},
+  frames:{dpi:'default',mode:'single'},
+  photo:{longEdge:3840,background:'white',dpi:'default',scale:true,time:true,axes:false,archive:false}}
+}
+// Closed, presentation-only schema mirrors the original native owner and
+// its document-created CAS bridge. Never persist source times, cases or fields.
+function vaExportPreferencesValid(value){
+ const exact=(obj,names)=>!!obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+  Object.keys(obj).length===names.length&&names.every(name=>Object.hasOwn(obj,name));
+ if(!exact(value,['schema','video','frames','photo'])||value.schema!==1||
+    !exact(value.video,['fps','resolution','format','scale','time','axes'])||
+    !exact(value.frames,['dpi','mode'])||
+    !exact(value.photo,['longEdge','background','dpi','scale','time','axes','archive']))return false;
+ return ['24','30','60'].includes(value.video.fps)&&
+  ['1280x720','1920x1080','2560x1440','3840x2160'].includes(value.video.resolution)&&
+  ['auto','mp4','webm'].includes(value.video.format)&&
+  ['scale','time','axes'].every(key=>typeof value.video[key]==='boolean')&&
+  ['default','300','600'].includes(value.frames.dpi)&&
+  ['single','batches'].includes(value.frames.mode)&&
+  Number.isSafeInteger(value.photo.longEdge)&&value.photo.longEdge>=2&&value.photo.longEdge<=16384&&
+  ['white','black','transparent'].includes(value.photo.background)&&
+  ['default','300','600'].includes(value.photo.dpi)&&
+  ['scale','time','axes','archive'].every(key=>typeof value.photo[key]==='boolean')
+}
+function vaExportPreferencesRead(){
+ try{
+  const raw=localStorage.getItem(vaExportPreferencesKey);
+  if(!raw)return null;
+  const value=JSON.parse(raw);
+  return vaExportPreferencesValid(value)?value:null
+ }catch{return null}
+}
+function vaExportPreferencesRestore(){
+ const settings=vaExportPreferencesRead();
+ if(!settings)return false;
+ for(const [id,value] of [
+  ['fvVideoFps',settings.video.fps],['fvVideoResolution',settings.video.resolution],
+  ['fvVideoFormat',settings.video.format],['fvVideoScale',settings.video.scale],
+  ['fvVideoTime',settings.video.time],['fvVideoAxes',settings.video.axes],
+  ['fvSequenceDpi',settings.frames.dpi],['fvSequenceMode',settings.frames.mode],
+  ['mePhotoEdge',settings.photo.longEdge],['mePhotoBackground',settings.photo.background],
+  ['mePhotoPrintDpi',settings.photo.dpi],['mePhotoScale',settings.photo.scale],
+  ['mePhotoTime',settings.photo.time],['mePhotoAxes',settings.photo.axes],
+  ['mePhotoArchive',settings.photo.archive]]){
+  const control=document.getElementById(id);
+  if(!control)continue;
+  if(typeof value==='boolean')control.checked=value;
+  else if(typeof value==='number')control.value=String(value);
+  else if([...control.options||[]].some(option=>option.value===value))control.value=value
+ }
+ return true
+}
+function vaExportPreferencesSave(){
+ const settings=vaExportPreferencesRead()||vaExportPreferencesDefaults();
+ for(const [id,group,key] of [
+  ['fvVideoFps','video','fps'],['fvVideoResolution','video','resolution'],
+  ['fvVideoFormat','video','format'],['fvVideoScale','video','scale'],
+  ['fvVideoTime','video','time'],['fvVideoAxes','video','axes'],
+  ['fvSequenceDpi','frames','dpi'],['fvSequenceMode','frames','mode'],
+  ['mePhotoEdge','photo','longEdge'],['mePhotoBackground','photo','background'],
+  ['mePhotoPrintDpi','photo','dpi'],['mePhotoScale','photo','scale'],
+  ['mePhotoTime','photo','time'],['mePhotoAxes','photo','axes'],
+  ['mePhotoArchive','photo','archive']]){
+  const control=document.getElementById(id);if(!control)continue;
+  if(id==='mePhotoEdge'){
+   // A partially typed field must not replace a verified native preference.
+   if(!/^(?:0|[1-9][0-9]*)$/.test(control.value)||!Number.isSafeInteger(Number(control.value))||
+      Number(control.value)<2||Number(control.value)>16384)continue;
+   settings.photo.longEdge=Number(control.value)
+  }else settings[group][key]=control.type==='checkbox'?!!control.checked:String(control.value)
+ }
+ if(!vaExportPreferencesValid(settings))return false;
+ // A return here only means queued. Native CAS confirmation is asynchronous
+ // and is reported through FoamLensDurableMetadata.status(), never faked.
+ try{localStorage.setItem(vaExportPreferencesKey,JSON.stringify(settings));return true}
+ catch{return false}
+}
+function vaExportPreferencesBind(){
+ for(const id of ['fvVideoFps','fvVideoResolution','fvVideoFormat','fvVideoScale',
+    'fvVideoTime','fvVideoAxes','fvSequenceDpi','fvSequenceMode',
+    'mePhotoEdge','mePhotoBackground','mePhotoPrintDpi','mePhotoScale',
+    'mePhotoTime','mePhotoAxes','mePhotoArchive']){
+  const control=document.getElementById(id);
+  if(!control||vaExportPreferencesBound.has(control))continue;
+  vaExportPreferencesBound.add(control);
+  control.addEventListener('change',vaExportPreferencesSave)
+ }
+}
 function vaInstallUi(){
   if(document.getElementById('fvAnimationPanel'))return true;const controls=document.getElementById('fieldViewControls'),status=document.getElementById('fvStatus');if(!controls||!status)return false;const box=document.createElement('details');box.id='fvAnimationPanel';box.className='analysisExt';box.innerHTML='<summary class="analysisExtHead"><strong data-fl-en="Animation / Video" data-fl-es="Animación / Video">Animation / Video</strong><span class="badge">3D</span></summary><div class="extSectionBody">'+
   '<div class="row2"><div class="field"><label data-fl-en="Start time" data-fl-es="Tiempo inicial">Start time</label><select id="fvVideoStart"></select></div><div class="field"><label data-fl-en="End time" data-fl-es="Tiempo final">End time</label><select id="fvVideoEnd"></select></div></div>'+
@@ -622,8 +714,8 @@ function vaInstallUi(){
   '<div class="row2"><div class="field"><label data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field"><label data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4 if supported" data-fl-es="Auto · MP4 si está disponible">Auto · MP4 if supported</option><option value="mp4">MP4</option><option value="webm">WebM</option></select></div></div>'+
   '<fieldset class="field" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend data-fl-en="Scientific video annotations" data-fl-es="Anotaciones científicas de video">Scientific video annotations</legend><label style="display:flex;gap:8px"><input id="fvVideoScale" type="checkbox" checked><span data-fl-en="Measured color scales" data-fl-es="Escalas de color medidas">Measured color scales</span></label><label style="display:flex;gap:8px"><input id="fvVideoTime" type="checkbox" checked><span data-fl-en="Original simulation time" data-fl-es="Tiempo original de simulación">Original simulation time</span></label><label style="display:flex;gap:8px"><input id="fvVideoAxes" type="checkbox"><span data-fl-en="Physical XYZ axes" data-fl-es="Ejes físicos XYZ">Physical XYZ axes</span></label></fieldset>'+
   '<div class="smallnote" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+
-  '<div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaRefreshTimeSelectors();return true
+  '<div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaExportPreferencesRestore();vaExportPreferencesBind();vaRefreshTimeSelectors();return true
 }
 function vaInstall(){if(vaInstallUi())return;const retry=()=>{if(vaInstallUi())return;requestAnimationFrame(retry)};requestAnimationFrame(retry)}
 vaInstall();
-window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase};
+window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};

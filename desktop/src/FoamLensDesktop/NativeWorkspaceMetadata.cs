@@ -15,6 +15,7 @@ internal sealed class NativeWorkspaceMetadata
     private static readonly Dictionary<string, string> Kinds = new(StringComparer.Ordinal)
     {
         ["foamlens.session.v1"] = "session",
+        ["foamlens.scientific.export.preferences.v1"] = "export-preferences",
         [WorkspaceKey] = "workspace",
         ["foamlens.fieldWorkspace.ux.v2"] = "object",
         ["foamlens.sidebar.sections.v1"] = "object",
@@ -60,6 +61,45 @@ internal sealed class NativeWorkspaceMetadata
             FieldViewportIds.Contains(view.Name) && view.Value.ValueKind == JsonValueKind.Object &&
             view.Value.EnumerateObject().All(axis => FloatAxes.Contains(axis.Name) && IsNumber(axis.Value)) &&
             FloatAxes.All(axis => view.Value.TryGetProperty(axis, out var number) && IsNumber(number)));
+    }
+    // Saved presentation preferences only: never persist paths, case/field
+    // identifiers, physical times or inferred CFD color values here.
+    private static bool ExactKeys(JsonElement element, params string[] expected)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        var keys = element.EnumerateObject().Select(entry => entry.Name).ToArray();
+        return keys.Length == expected.Length &&
+            keys.Distinct(StringComparer.Ordinal).Count() == expected.Length &&
+            expected.All(key => keys.Contains(key, StringComparer.Ordinal));
+    }
+    private static bool ExportPreferencesShape(JsonElement root)
+    {
+        if (!ExactKeys(root, "schema", "video", "frames", "photo") || !HasSchema(root, 1)) return false;
+        var video = root.GetProperty("video");
+        var frames = root.GetProperty("frames");
+        var photo = root.GetProperty("photo");
+        if (!ExactKeys(video, "fps", "resolution", "format", "scale", "time", "axes") ||
+            !ExactKeys(frames, "dpi", "mode") ||
+            !ExactKeys(photo, "longEdge", "background", "dpi", "scale", "time", "axes", "archive")) return false;
+        static bool Choice(JsonElement group, string key, params string[] values)
+        {
+            var value = group.GetProperty(key);
+            return value.ValueKind == JsonValueKind.String &&
+                values.Contains(value.GetString(), StringComparer.Ordinal);
+        }
+        return Choice(video, "fps", "24", "30", "60") &&
+            Choice(video, "resolution", "1280x720", "1920x1080", "2560x1440", "3840x2160") &&
+            Choice(video, "format", "auto", "mp4", "webm") &&
+            new[] { "scale", "time", "axes" }.All(name =>
+                video.GetProperty(name).ValueKind is JsonValueKind.True or JsonValueKind.False) &&
+            Choice(frames, "dpi", "default", "300", "600") &&
+            Choice(frames, "mode", "single", "batches") &&
+            photo.GetProperty("longEdge").ValueKind == JsonValueKind.Number &&
+            photo.GetProperty("longEdge").TryGetInt32(out var edge) && edge >= 2 && edge <= 16384 &&
+            Choice(photo, "background", "white", "black", "transparent") &&
+            Choice(photo, "dpi", "default", "300", "600") &&
+            new[] { "scale", "time", "axes", "archive" }.All(name =>
+                photo.GetProperty(name).ValueKind is JsonValueKind.True or JsonValueKind.False);
     }
     internal sealed record Entry(string Status, string? Token, string? Value);
     private sealed record Envelope(int Schema, string Key, string Token, string? Value, string Sha256);
@@ -154,6 +194,7 @@ internal sealed class NativeWorkspaceMetadata
             using var doc = JsonDocument.Parse(value);
             var root = doc.RootElement;
             if (kind == "array") return root.ValueKind == JsonValueKind.Array;
+            if (kind == "export-preferences") return ExportPreferencesShape(root);
             if (kind is "viewport-heights" or "comparison-deck" or "floating-geometry")
                 return root.ValueKind == JsonValueKind.Object && F2LayoutShape(root, kind);
             if (root.ValueKind != JsonValueKind.Object) return false;
@@ -383,6 +424,43 @@ internal sealed class NativeWorkspaceMetadata
             try { store.Write(key, repaired.Token, first, repair: true); throw new Exception("Repair replaced verified data"); } catch (InvalidOperationException) { }
             if (Valid(WorkspaceKey, "{\"format\":\"FoamLens Workspace\",\"schemaVersion\":2,\"ui\":{},\"cases\":[null],\"seriesState\":[],\"findings\":{\"pinned\":[],\"dismissed\":[]},\"phaseMomentum\":{}}"))
                 throw new Exception("Invalid nested workspace accepted");
+            // An invalid export preset must not replace a verified generation
+            // or smuggle case data, arbitrary paths and synthetic time values.
+            const string prefsKey = "foamlens.scientific.export.preferences.v1";
+            const string prefsGood = """{"schema":1,"video":{"fps":"30","resolution":"1920x1080","format":"auto","scale":true,"time":true,"axes":false},"frames":{"dpi":"300","mode":"batches"},"photo":{"longEdge":7680,"background":"transparent","dpi":"600","scale":true,"time":true,"axes":true,"archive":true}}""";
+            var prefsGeneration = store.Write(prefsKey, null, prefsGood);
+            foreach (var bad in new[]
+            {
+                prefsGood.Replace("\"fps\":\"30\"", "\"fps\":\"0\""),
+                prefsGood.Replace("\"dpi\":\"300\"", "\"dpi\":\"1200\""),
+                prefsGood.Replace("\"scale\":true", "\"scale\":\"true\""),
+                prefsGood.Replace("\"schema\":1", "\"schema\":2"),
+                prefsGood.Replace("\"mode\":\"batches\"", "\"mode\":\"other\""),
+                prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":0"),
+                prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":200000"),
+                prefsGood.Replace("\"background\":\"transparent\"", "\"background\":\"invalid\""),
+                prefsGood.Replace("\"archive\":true", "\"archive\":\"yes\""),
+                prefsGood.Replace("\"mode\":\"batches\"", "\"mode\":\"batches\",\"caseRoot\":\"private/source\"")
+            })
+            {
+                if (Valid(prefsKey, bad)) throw new Exception("Unsafe scientific export preset accepted");
+                try { store.Write(prefsKey, prefsGeneration.Token, bad); throw new Exception("Unsafe export preset replaced original"); }
+                catch (InvalidDataException) { }
+                if (store.ReadAll()[prefsKey].Value != prefsGood)
+                    throw new Exception("Rejected scientific export preset lost previous verified value");
+            }
+            Directory.CreateDirectory(Path.Combine(root, "ExportWebView2"));
+            File.WriteAllText(Path.Combine(root, "ExportWebView2", "cache-only"), "discard");
+            Directory.Delete(Path.Combine(root, "ExportWebView2"), true);
+            if (store.ReadAll()[prefsKey].Value != prefsGood)
+                throw new Exception("Cache removal destroyed scientific export settings");
+            var nativePrefsPrimary = store.FileFor(prefsKey);
+            File.WriteAllText(nativePrefsPrimary, "synthetic-corrupt");
+            if (store.ReadAll()[prefsKey] is not { Status: "recovered", Value: prefsGood })
+                throw new Exception("Scientific export preferences did not survive corrupt primary");
+            prefsGeneration = store.Write(prefsKey, store.ReadAll()[prefsKey].Token, prefsGood);
+            if (store.ReadAll()[prefsKey].Status != "current")
+                throw new Exception("Verified scientific export preferences did not repair");
             // Invalid identities must never replace the last verified
             // workspace, including same-name cases on different roots.
             const string workspaceGood = """{"format":"FoamLens Workspace","schemaVersion":2,"ui":{"activeContextCaseRoot":"case/A"},"cases":[{"name":"sample","rootPath":"case/A"},{"name":"sample","rootPath":"case/B"}],"seriesState":[{"key":"T|A"},{"key":"T|B"}],"findings":{"pinned":[],"dismissed":[]},"phaseMomentum":{}}""";

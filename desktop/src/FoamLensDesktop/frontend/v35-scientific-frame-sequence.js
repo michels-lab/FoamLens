@@ -859,6 +859,13 @@ function sqInstall(){
  button.parentElement?.insertAdjacentElement('afterend',hint);
  try{flApplyBilingualText(button);flApplyBilingualText(print);
   flApplyBilingualText(modeLabel);flApplyBilingualText(verify);flApplyBilingualText(hint)}catch{}
+ // Original video owner also persists these dynamically created PNG controls.
+ // Use the same native two-generation store; do not save a case-specific time
+ // range or silently restore it for a different OpenFOAM source.
+ if(typeof window!=='undefined'){
+  window.FoamLensAnimationExport?.restorePreferences?.();
+  window.FoamLensAnimationExport?.bindPreferences?.();
+ }
  // Export may also run headlessly in original-source validation without a DOM window.
  if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.();
 }

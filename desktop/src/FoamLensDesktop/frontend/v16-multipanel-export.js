@@ -323,6 +323,12 @@ function mePhotoRefresh(){
 }
 function meOpenPhoto(view){
  meInstallPhoto();const dialog=document.getElementById('mePhotoDialog');if(mePhotoBusy)return;
+ // Rehydrate original HD figure choices from the durable Windows metadata
+ // after dialog creation. Never restore a case-specific field/time selection.
+ if(typeof window!=='undefined'){
+  window.FoamLensAnimationExport?.restorePreferences?.();
+  window.FoamLensAnimationExport?.bindPreferences?.()
+ }
  mePhotoInvalidatePreview();mePhotoView=view;document.getElementById('mePhotoTitle').textContent=meUi('HD Photo · View ','Foto HD · Vista ')+(view==='Δ'||view==='A'||view==='B'?view:String.fromCharCode(64+Number(view)));
  if(!dialog.open)dialog.showModal();mePhotoRefresh()
 }
@@ -609,7 +615,11 @@ function meInstallPhoto(){
  document.body.appendChild(dialog);
  document.getElementById('mePhotoClose').onclick=()=>dialog.close();
  dialog.addEventListener('close',mePhotoInvalidatePreview);
- const changed=()=>{mePhotoInvalidatePreview();mePhotoRefresh()};
+ const changed=()=>{mePhotoInvalidatePreview();mePhotoRefresh();
+  // The same source-owned native CAS key protects photo/video/PNG choices.
+  // No separate cache-backed image settings or scientific source values.
+  if(typeof window!=='undefined')window.FoamLensAnimationExport?.savePreferences?.()
+ };
  document.getElementById('mePhotoEdge').oninput=changed;
  for(const id of ['mePhotoPrintDpi','mePhotoBackground','mePhotoArchive','mePhotoScale','mePhotoTime','mePhotoAxes'])
   document.getElementById(id).onchange=changed;
@@ -617,7 +627,11 @@ function meInstallPhoto(){
   document.getElementById('mePhotoEdge').value=b.dataset.meEdge;changed()
  });
  document.getElementById('mePhotoPreviewButton').onclick=()=>void mePreviewPhoto();
- document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto()
+ document.getElementById('mePhotoSave').onclick=()=>void meSavePhoto();
+ if(typeof window!=='undefined'){
+  window.FoamLensAnimationExport?.restorePreferences?.();
+  window.FoamLensAnimationExport?.bindPreferences?.()
+ }
 }
 /* FOAMLENS_MULTIPANEL_CONTRACT_START */
 function meSelection(sources,keys,initialized){
