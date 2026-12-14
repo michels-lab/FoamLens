@@ -854,7 +854,7 @@ async function testAtomicOriginalHDPhotoControls(){
   const d={nodes,events,external,view:'A',capture:null,archive:null};
   const fn=new Function('d',
    "const document={getElementById:id=>d.nodes[id]||null};\n"+
-   "let mePhotoView=d.view,mePhotoBusy=false;\n"+
+   "let mePhotoView=d.view,mePhotoBusy=false,mePhotoPreviewSeq=0;\n"+
    "const meScientificTransactionBusy=()=>mePhotoBusy;\n"+
    "const meOtherScientificBusy=()=>d.external;\n"+
    "const meUi=en=>en;\n"+
@@ -867,7 +867,7 @@ async function testAtomicOriginalHDPhotoControls(){
    "const meBuildIdentity=()=> 'synthetic scientific source, never real CFD';\n"+
    "const meDownloadPngBlob=()=>d.events.push('downloadPNG');\n"+
    "const meDownloadScientificArchive=(...args)=>d.archive(...args);\n"+
-   source+";return {save:meSavePhoto,state:()=>mePhotoBusy,request:mePhotoPreviewInputs};");
+   source+";return {save:meSavePhoto,state:()=>mePhotoBusy,request:mePhotoPreviewInputs,invalidate:()=>mePhotoPreviewSeq++};");
   return{...fn(d),d,events,nodes}
  }
  const specimen=()=>({descriptor:{key:'primary',caseName:'B13',fieldName:'T',time:20},
@@ -885,6 +885,18 @@ async function testAtomicOriginalHDPhotoControls(){
   assert(t.events.some(x=>Array.isArray(x)&&x[2]===true&&/options or view changed/.test(x[1])));
   assert.equal(t.state(),false);
   assert.equal(t.events.filter(x=>x==='ribbon').length,2);
+ }
+ {
+  const t=prepare();let finish;
+  t.d.capture=()=>new Promise(r=>finish=r);
+  t.d.archive=async()=>{};
+  const run=t.save();
+  // User changed axes then reverted during toBlob. The final UI values
+  // match, but the source-owned interaction revision must invalidate output.
+  t.nodes.mePhotoAxes.checked=true;t.invalidate();
+  t.nodes.mePhotoAxes.checked=false;t.invalidate();
+  finish(specimen());await run;
+  assert(!t.events.includes('downloadPNG'),'Changed-then-reverted controls invalidate the whole original HD transaction');
  }
  {
   const t=prepare();t.d.capture=async()=>specimen();t.d.archive=async()=>{};
