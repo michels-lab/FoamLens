@@ -8,7 +8,7 @@ const ACTIONS=[
  ['flRaExportThesis','plot','Thesis'],
  ['flRaExportMulti','multi','Multi-panel'],
  ['flRaExportFrames','frames','Original PNG sequence'],
- ['flRaVerifyFrames','verify','Verify PNG ZIP'],
+ ['flRaVerifyFrames','verify','Verify scientific ZIP'],
  ['flRaExportVideo','video','3D video']
 ];
 const s={installed:false,scheduled:false,owned:new Set(),lastRequested:null};
@@ -98,7 +98,10 @@ function inspect(){
  let movieBusy=false;try{movieBusy=!!window.FoamLensAnimationExport?.isExporting?.()}catch{movieBusy=true}
  const nativeFrames=window.FoamLensScientificFrames;
  const hasFrames=typeof nativeFrames?.exportFrames==='function'&&!!$('fvVideoFrames');
- const hasVerifier=typeof nativeFrames?.verifySelectedParts==='function'&&!!$('fvSequenceVerify');
+ const figureVerifier=window.FoamLensMultiPanelExport;
+ const hasVerifier=typeof figureVerifier?.verifyScientificZips==='function'&&
+  typeof figureVerifier?.openScientificVerifier==='function'&&!!$('meZipAuditInput')&&
+  typeof nativeFrames?.verifySelectedParts==='function';
  let frameBusy=false,busyKnown=false;
  try{if(typeof nativeFrames?.isBusy==='function'){
   frameBusy=!!nativeFrames.isBusy();busyKnown=true
