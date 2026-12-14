@@ -1012,7 +1012,7 @@ async function meDecodePngPixels(bytes,width,height){
 // A self-hashed receipt must still describe possible, finite source annotations.
 function meAuditPanelClaims(panel){
  const notes=panel?.annotations;
- if(notes==null)return{sourceRegion:null,component:null,dimensions:null,recordedColorScales:[]};
+ if(notes==null)return{sourceRegion:null,component:null,dimensions:null,recordedColorScales:[],sourceClaims:'legacy-unverifiable'};
  if(typeof notes!=='object'||!['scale','time','axes'].every(k=>typeof notes[k]==='boolean'))
   throw Error('Invalid original scientific annotation flags');
  // A self-rehashed archive cannot convert an unknown clock into a measured
@@ -1044,7 +1044,7 @@ function meAuditPanelClaims(panel){
   return{region:v.region,field:v.field,component:v.component,unit:v.unit,
    time:v.time,min:v.min,max:v.max,palette:v.palette}
  });
- return{sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
+ return{sourceClaims:'self-consistent-only',sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
   component:typeof panel?.component==='string'?panel.component:null,
   dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales}
 }
@@ -1287,6 +1287,9 @@ async function meVerifySelectedScientificZips(files){
      (p.recordedColorScales?.length?'\n  '+meUi('Recorded scale claims: ','Escalas declaradas: ')+
       p.recordedColorScales.map(v=>v.region+' · '+v.field+' ['+v.unit+'] '+
        v.min+'…'+v.max+' · t='+v.time+' s').join('; '):'')).join('\n')+'\n'+
+    (audit.panels.some(p=>p.sourceClaims==='legacy-unverifiable')?
+     meUi('Archive lacks original source annotations; image integrity does not verify physical time or scale claims.\n',
+      'El archivo no tiene anotaciones de origen; la integridad de imagen no verifica tiempos físicos ni escalas.\n'):'')+
     (audit.panels.some(p=>p.provenanceIntegrity==='legacy-unhashed')?
      meUi('Legacy archive: provenance JSON has no independent SHA-256.\n',
       'Archivo antiguo: el JSON de procedencia no tiene SHA-256 independiente.\n'):'')+
