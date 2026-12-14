@@ -620,22 +620,28 @@ const vaExportPreferencesKey='foamlens.scientific.export.preferences.v1';
 const vaExportPreferencesBound=new WeakSet();
 function vaExportPreferencesDefaults(){
  return{schema:1,video:{fps:'30',resolution:'1920x1080',format:'auto',scale:true,time:true,axes:false},
-  frames:{dpi:'default',mode:'single'}}
+  frames:{dpi:'default',mode:'single'},
+  photo:{longEdge:3840,background:'white',dpi:'default',scale:true,time:true,axes:false,archive:false}}
 }
 // Closed, presentation-only schema mirrors the original native owner and
 // its document-created CAS bridge. Never persist source times, cases or fields.
 function vaExportPreferencesValid(value){
  const exact=(obj,names)=>!!obj&&typeof obj==='object'&&!Array.isArray(obj)&&
   Object.keys(obj).length===names.length&&names.every(name=>Object.hasOwn(obj,name));
- if(!exact(value,['schema','video','frames'])||value.schema!==1||
+ if(!exact(value,['schema','video','frames','photo'])||value.schema!==1||
     !exact(value.video,['fps','resolution','format','scale','time','axes'])||
-    !exact(value.frames,['dpi','mode']))return false;
+    !exact(value.frames,['dpi','mode'])||
+    !exact(value.photo,['longEdge','background','dpi','scale','time','axes','archive']))return false;
  return ['24','30','60'].includes(value.video.fps)&&
   ['1280x720','1920x1080','2560x1440','3840x2160'].includes(value.video.resolution)&&
   ['auto','mp4','webm'].includes(value.video.format)&&
   ['scale','time','axes'].every(key=>typeof value.video[key]==='boolean')&&
   ['default','300','600'].includes(value.frames.dpi)&&
-  ['single','batches'].includes(value.frames.mode)
+  ['single','batches'].includes(value.frames.mode)&&
+  Number.isSafeInteger(value.photo.longEdge)&&value.photo.longEdge>=2&&value.photo.longEdge<=16384&&
+  ['white','black','transparent'].includes(value.photo.background)&&
+  ['default','300','600'].includes(value.photo.dpi)&&
+  ['scale','time','axes','archive'].every(key=>typeof value.photo[key]==='boolean')
 }
 function vaExportPreferencesRead(){
  try{
@@ -652,10 +658,15 @@ function vaExportPreferencesRestore(){
   ['fvVideoFps',settings.video.fps],['fvVideoResolution',settings.video.resolution],
   ['fvVideoFormat',settings.video.format],['fvVideoScale',settings.video.scale],
   ['fvVideoTime',settings.video.time],['fvVideoAxes',settings.video.axes],
-  ['fvSequenceDpi',settings.frames.dpi],['fvSequenceMode',settings.frames.mode]]){
+  ['fvSequenceDpi',settings.frames.dpi],['fvSequenceMode',settings.frames.mode],
+  ['mePhotoEdge',settings.photo.longEdge],['mePhotoBackground',settings.photo.background],
+  ['mePhotoPrintDpi',settings.photo.dpi],['mePhotoScale',settings.photo.scale],
+  ['mePhotoTime',settings.photo.time],['mePhotoAxes',settings.photo.axes],
+  ['mePhotoArchive',settings.photo.archive]]){
   const control=document.getElementById(id);
   if(!control)continue;
   if(typeof value==='boolean')control.checked=value;
+  else if(typeof value==='number')control.value=String(value);
   else if([...control.options||[]].some(option=>option.value===value))control.value=value
  }
  return true
@@ -666,9 +677,18 @@ function vaExportPreferencesSave(){
   ['fvVideoFps','video','fps'],['fvVideoResolution','video','resolution'],
   ['fvVideoFormat','video','format'],['fvVideoScale','video','scale'],
   ['fvVideoTime','video','time'],['fvVideoAxes','video','axes'],
-  ['fvSequenceDpi','frames','dpi'],['fvSequenceMode','frames','mode']]){
+  ['fvSequenceDpi','frames','dpi'],['fvSequenceMode','frames','mode'],
+  ['mePhotoEdge','photo','longEdge'],['mePhotoBackground','photo','background'],
+  ['mePhotoPrintDpi','photo','dpi'],['mePhotoScale','photo','scale'],
+  ['mePhotoTime','photo','time'],['mePhotoAxes','photo','axes'],
+  ['mePhotoArchive','photo','archive']]){
   const control=document.getElementById(id);if(!control)continue;
-  settings[group][key]=control.type==='checkbox'?!!control.checked:String(control.value)
+  if(id==='mePhotoEdge'){
+   // A partially typed field must not replace a verified native preference.
+   if(!/^(?:0|[1-9][0-9]*)$/.test(control.value)||!Number.isSafeInteger(Number(control.value))||
+      Number(control.value)<2||Number(control.value)>16384)continue;
+   settings.photo.longEdge=Number(control.value)
+  }else settings[group][key]=control.type==='checkbox'?!!control.checked:String(control.value)
  }
  if(!vaExportPreferencesValid(settings))return false;
  // A return here only means queued. Native CAS confirmation is asynchronous
@@ -678,7 +698,9 @@ function vaExportPreferencesSave(){
 }
 function vaExportPreferencesBind(){
  for(const id of ['fvVideoFps','fvVideoResolution','fvVideoFormat','fvVideoScale',
-    'fvVideoTime','fvVideoAxes','fvSequenceDpi','fvSequenceMode']){
+    'fvVideoTime','fvVideoAxes','fvSequenceDpi','fvSequenceMode',
+    'mePhotoEdge','mePhotoBackground','mePhotoPrintDpi','mePhotoScale',
+    'mePhotoTime','mePhotoAxes','mePhotoArchive']){
   const control=document.getElementById(id);
   if(!control||vaExportPreferencesBound.has(control))continue;
   vaExportPreferencesBound.add(control);
@@ -696,4 +718,4 @@ function vaInstallUi(){
 }
 function vaInstall(){if(vaInstallUi())return;const retry=()=>{if(vaInstallUi())return;requestAnimationFrame(retry)};requestAnimationFrame(retry)}
 vaInstall();
-window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind};
+window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};
