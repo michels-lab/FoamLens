@@ -401,6 +401,13 @@ function meArchiveFieldIdentity(value){
  if('primary' in value||'comparison' in value)return{primary:meArchiveFieldIdentity(value.primary),comparison:meArchiveFieldIdentity(value.comparison),mode:meReceiptId(value.mode)};
  // Keep the actual visible vector/streamline provenance in scientific PNG
  // receipts. It was captured by meFieldIdentity but silently dropped here.
+ const support=value.timeSupport,measuredSupport=support&&typeof support==='object'?{
+  effectiveTime:Number.isFinite(support.effectiveTime)?support.effectiveTime:null,
+  interpolated:support.interpolated===true,exact:support.exact===true,
+  lowerTime:Number.isFinite(support.lowerTime)?support.lowerTime:null,
+  upperTime:Number.isFinite(support.upperTime)?support.upperTime:null,
+  weight:Number.isFinite(support.weight)?support.weight:null
+ }:null;
  const v=value.vector,vector=v&&typeof v==='object'?{
   // Colon is valid in qualified OpenFOAM field names (e.g. U:phase).
   // Reject local paths and control bytes, not field-name punctuation.
@@ -412,7 +419,8 @@ function meArchiveFieldIdentity(value){
   loaded:v.loaded===true,pending:v.pending===true
  }:null;
  return{caseId:meReceiptId(value.caseId),region:String(value.region??''),association:String(value.association??''),
-  time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq),...(vector?{vector}:{})}
+  time:Number.isFinite(value.time)?value.time:null,frameSeq:meReceiptId(value.frameSeq),
+  ...(measuredSupport?{timeSupport:measuredSupport}:{}),...(vector?{vector}:{})}
 }
 function meArchivePanel(panel){
  if(!panel||typeof panel.key!=='string'||!panel.key||!Number.isSafeInteger(panel.width)||panel.width<2||!Number.isSafeInteger(panel.height)||panel.height<2||typeof panel.capturedAt!=='string'||!Number.isFinite(Date.parse(panel.capturedAt)))throw Error('Incomplete captured panel receipt');
@@ -442,6 +450,15 @@ function meArchivePanel(panel){
  if(realSources.some(v=>v.caseId==null||typeof v.region!=='string'||typeof v.association!=='string'))
   throw Error('Captured scientific source identity is missing');
  for(const identity of realSources){
+  const support=identity.timeSupport;
+  if(support){
+   if(!sameTime(support.effectiveTime,identity.time)||
+      (support.interpolated&&(!Number.isFinite(support.lowerTime)||
+       !Number.isFinite(support.upperTime)||support.upperTime<=support.lowerTime||
+       !Number.isFinite(support.weight)||support.weight<=0||support.weight>=1||
+       !sameTime(support.lowerTime+(support.upperTime-support.lowerTime)*support.weight,identity.time))))
+    throw Error('Captured original interpolated source has missing or inconsistent physical-time support')
+  }
   const v=identity.vector;
   if(!v)continue;
   if(v.glyphVertices===null||v.lineVertices===null||
@@ -692,9 +709,19 @@ function meSameDescriptor(expected,actual){
 function meFieldIdentity(state){
  if(!state)return null;
  const vectorTime=state.vectorSync?.time??state.vectorTime,
-  render=state.renderer;
+  render=state.renderer,sync=state.sync;
  return {caseId:state.caseId??null,region:state.region??'',association:state.fieldStorage??state.storage??'',
    time:Number.isFinite(state.time)?state.time:null,frameSeq:state.frameSeq??state.seq??null,
+   // B/C/D may render a real interpolated effective time with two distinct
+   // original OpenFOAM source folders. Persist that distinction in the PNG
+   // receipt, not just the clock badge or screen pixels.
+   timeSupport:sync&&typeof sync==='object'?{
+    effectiveTime:Number.isFinite(sync.time)?sync.time:null,
+    interpolated:sync.interpolated===true,exact:sync.exact===true,
+    lowerTime:Number.isFinite(sync.lowerTime)?sync.lowerTime:null,
+    upperTime:Number.isFinite(sync.upperTime)?sync.upperTime:null,
+    weight:Number.isFinite(sync.weight)?sync.weight:null
+   }:null,
    vector:{source:state.vectorSource||state.vectorName||'',time:Number.isFinite(vectorTime)?vectorTime:null,
      request:state.vectorLoadSeq??null,pending:state.vectorPending===true,issue:state.vectorIssue||'',
      glyphVertices:Number(render?.vectorCount)||0,lineVertices:Number(render?.lineCount)||0,
@@ -794,7 +821,8 @@ function meFigureSnapshot(camera,aspect,visual,scene,state,controls){
  return {signature:JSON.stringify({camera:camera?{...scalar(camera,['yaw','pitch','distance','projection']),target:Array.from(camera.target||[])}:null,aspect,visual:scalar(visual,['palette','opacity','surface','edges','slice','iso','vectors','streamlines']),controls,
   choices:choices.map(([k,v])=>[k,scalar(v,['visible','field','storage','component','opacity','palette'])]),layers:layers.map(([k,v])=>[k,scalar(v,['region','field','storage','time','sourceTime','geometryOnly','palette','colored','surfaceCount','edgeCount','faceFieldCount']),range(v.paintRange)]),
   paint:range(state?.renderer?.photoPaint?.range),palette:state?.renderer?.photoPaint?.palette,
-  vector:meFieldIdentity(state)?.vector,difference:range(state?.differenceRange)}),
+  vector:meFieldIdentity(state)?.vector,
+  timeSupport:meFieldIdentity(state)?.timeSupport,difference:range(state?.differenceRange)}),
   refs:[state?.mesh,state?.fieldValues,state?.differenceValues,state?.vectorValues,state?.streamlines,
     state?.renderer?.vectorPos,state?.renderer?.linePos,...layers.flatMap(([,v])=>[v.mesh,v.values,v.fieldValues])]}
 }
