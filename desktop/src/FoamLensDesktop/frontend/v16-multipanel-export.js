@@ -1065,9 +1065,42 @@ function meAuditPanelClaims(panel){
  // physical-time caption or quietly decouple the field state from its receipt.
  if(notes.time&&!Number.isFinite(panel?.time))
   throw Error('Original time annotation has no finite physical source');
- if(panel?.type==='3d'&&panel.identity?.time!==null&&panel.identity?.time!==undefined&&
-   (!Number.isFinite(panel.identity.time)||panel.identity.time!==panel.time))
-  throw Error('Original field identity physical time does not match figure');
+ const sameTime=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&
+  Math.abs(a-b)<=Math.max(1e-15,1e-10*Math.max(Math.abs(a),Math.abs(b)));
+ const field=panel?.type==='3d',difference=panel?.type==='difference';
+ if((field||difference)&&(!Number.isFinite(panel.time)||
+   (panel.key==='difference')!==difference))
+  throw Error('Scientific 3D/difference frame has invalid original physical time or view identity');
+ if(field&&(!panel.identity||!Number.isFinite(panel.identity.time)||
+   panel.identity.time!==panel.time||panel.identity.caseId==null||
+   typeof panel.identity.region!=='string'||typeof panel.identity.association!=='string'))
+  throw Error('Original field identity physical time or source is missing or differs from figure');
+ if(difference){
+  const pair=panel.identity,primary=pair?.primary,comparison=pair?.comparison;
+  if(!primary||!comparison||!['signed','absolute','percent'].includes(pair.mode)||
+    primary.caseId==null||comparison.caseId==null||
+    typeof primary.region!=='string'||typeof comparison.region!=='string'||
+    !sameTime(primary.time,comparison.time)||!sameTime(primary.time,panel.time))
+   throw Error('Original A-B difference source clocks or mode do not match the captured figure');
+ }
+ // A visible vector or streamline drawn over this original frame must retain
+ // its field, time and source completeness. Older archives without the vector
+ // receipt remain read-only but may never claim vector evidence was checked.
+ const identities=difference?[panel.identity.primary,panel.identity.comparison]:field?[panel.identity]:[];
+ let vectorEvidence='not-recorded';
+ for(const original of identities){
+  if(!original.vector)continue;
+  const v=original.vector;
+  if(!v||typeof v!=='object'||!Number.isSafeInteger(v.glyphVertices)||
+     !Number.isSafeInteger(v.lineVertices)||v.glyphVertices<0||v.lineVertices<0||
+     typeof v.loaded!=='boolean'||typeof v.pending!=='boolean')
+   throw Error('Invalid original vector/streamline provenance metadata');
+  if((v.glyphVertices||v.lineVertices)&&
+    (!v.loaded||v.pending||typeof v.source!=='string'||!v.source||
+     !sameTime(v.time,original.time)))
+   throw Error('Visible vector or streamline uses an unverified original source clock');
+  vectorEvidence=(v.glyphVertices||v.lineVertices)?'source-recorded':'no-visible-vectors'
+ }
  const scales=notes.scales??[];
  if(!Array.isArray(scales)||scales.length>64||
     (notes.scale&&scales.length===0)||(!notes.scale&&scales.length))
@@ -1076,7 +1109,8 @@ function meAuditPanelClaims(panel){
  const recordedColorScales=scales.map(v=>{
   if(!v||typeof v.region!=='string'||typeof v.field!=='string'||
     typeof v.component!=='string'||typeof v.unit!=='string'||typeof v.palette!=='string'||
-    !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min)
+    !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min||
+    !['viridis','turbo','coolwarm'].includes(v.palette))
    throw Error('Invalid recorded scientific color scale or physical time');
   const key=JSON.stringify([v.region,v.field,v.component,v.time]);
   if(measured.has(key))throw Error('Duplicate original scientific color-scale claim');
@@ -1085,18 +1119,30 @@ function meAuditPanelClaims(panel){
   // original renderer actually captured. A rehashed ZIP may not relabel T
   // as Ux (or a vector component) and still claim faithful source evidence.
   // Other visible regions retain independent field and clock selection.
-  if(panel?.type==='3d'&&v.region===panel.identity?.region){
+  if(field&&v.region===panel.identity?.region){
    if(v.field!==panel.fieldName||v.component!==(panel.component??''))
     throw Error('Original primary color-scale field/component differs from captured source');
    if(v.time!==panel.time)
     throw Error('Original primary color-scale time differs from captured field');
+  }
+  if(difference){
+   // An A-B colorbar is itself a computed scalar and has no independent
+   // region label. It is not a secondary measured OpenFOAM region.
+   if(v.region!==''||v.field!==panel.fieldName||
+      v.component!==(panel.component??'')||!sameTime(v.time,panel.time)||
+      v.palette!==(panel.identity.mode==='absolute'?'turbo':'coolwarm')||
+      (panel.identity.mode==='percent'&&v.unit!=='%'))
+    throw Error('Original A-B difference color scale or physical time does not match source');
   }
   return{region:v.region,field:v.field,component:v.component,unit:v.unit,
    time:v.time,min:v.min,max:v.max,palette:v.palette}
  });
  return{sourceClaims:'self-consistent-only',sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
   component:typeof panel?.component==='string'?panel.component:null,
-  dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales}
+  dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales,
+  vectorEvidence,differenceSources:difference?{
+   primaryTime:panel.identity.primary.time,comparisonTime:panel.identity.comparison.time,
+   mode:panel.identity.mode}:null}
 }
 async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
  if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)throw Error('Local SHA-256 or PNG decode audit unavailable');
