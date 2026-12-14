@@ -489,11 +489,15 @@ async function originalScientificZipDialogRegressions(){
  await app.run(files);
  assert.equal(audits,1,'Concurrent user re-entry must not audit a second archive');
  pending.resolve({kind:'figure',panelCount:1,panels:[{key:'primary',
-  caseName:'Synthetic A',fieldName:'T',time:20,width:2,height:2,provenanceIntegrity:'sha256-verified'}]});
+  caseName:'Synthetic A',fieldName:'T',time:20,width:2,height:2,provenanceIntegrity:'sha256-verified',
+  recordedColorScales:[{region:'metal',field:'T',unit:'K',time:20,min:280,max:900}]}]});
  await task;
  assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
  assert.equal(save.disabled,false);assert.equal(save.hidden,false);
  assert.match(status.textContent,/Synthetic A/);
+ assert.match(status.textContent,/280…900/);
+ assert.match(status.textContent,/\[K\]/,
+  'Audit must display source-recorded physical units, not only a generic PNG success message');
  const task2=app.run(files);
  assert.equal(save.disabled,true);assert.equal(app.state().receipt,null);
  pending.reject(Error('Original ZIP SHA mismatch'));
