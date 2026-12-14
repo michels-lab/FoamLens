@@ -103,7 +103,9 @@ function inspect(){
  try{if(typeof nativeFrames?.isBusy==='function'){
   frameBusy=!!nativeFrames.isBusy();busyKnown=true
  }}catch{frameBusy=true}
- const busy=movieBusy||frameBusy;
+ let multiBusy=false;
+ try{multiBusy=!!window.FoamLensMultiPanelExport?.isBusy?.()}catch{multiBusy=true}
+ const busy=movieBusy||frameBusy||multiBusy;
  // Original PNG frames use exact physical times, never MediaRecorder codecs.
  // Downloaded ZIP verification is valid without any currently loaded case.
  const frames=f&&catalog.valid&&hasFrames&&busyKnown&&!busy;
@@ -117,8 +119,8 @@ function inspect(){
   dimensions:[...new Set(sourcePlots.map(x=>String(x.field?.dimensions||x.dimensions||'').trim()).filter(Boolean))],
   cases:[...new Set(sourcePlots.map(x=>String(x.caseName||'').trim()).concat(sourceFields.map(x=>String(x.caseName||'').trim())).filter(Boolean))].length,
   hasEncoder:encoder(),busy,readiness:{
-   plot:{ready:p,reason:p?'real-visible-series':'no-finite-visible-series'},
-   multi:{ready:m,reason:m?'real-source':'no-visible-series-or-3d-source'},
+   plot:{ready:p&&!busy,reason:!p?'no-finite-visible-series':busy?'export-or-audit-in-progress':'real-visible-series'},
+   multi:{ready:m&&!busy,reason:!m?'no-visible-series-or-3d-source':busy?'export-or-audit-in-progress':'real-source'},
    frames:{ready:frames,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:
      !hasFrames||!busyKnown?'scientific-png-exporter-unavailable':busy?'export-or-audit-in-progress':'original-png-physical-times'},
    verify:{ready:verify,reason:!hasVerifier||!busyKnown?'scientific-zip-auditor-unavailable':
