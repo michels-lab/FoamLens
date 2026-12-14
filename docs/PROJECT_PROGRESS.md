@@ -1,3 +1,13 @@
+## FoamLens Granada — 14-dic-2026: release v1.8.32 verificable y fidelidad científica del ZIP
+
+**Avance global: 8/15 (53%) → 8/15 (53%), sin inventar hitos.**
+
+[PR #483](https://github.com/michels-lab/FoamLens/pull/483) fusionado 8e46d1f1c0b392a80d5a98aebfaf089cb88dc38b y [estable v1.8.32](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.32) publicada como Setup Windows + Portable + dos SHA-256. [Publisher protegido QuickCup/Windows instalado/G5](https://github.com/michels-lab/FoamLens/actions/runs/49327882160) SUCCESS; [auditoría independiente de binarios PE públicos descargados, tamaño y checksum](https://github.com/michels-lab/FoamLens/actions/runs/49330514745) SUCCESS; [G23 vida del perfil/instalador](https://github.com/michels-lab/FoamLens/actions/runs/49327881954) SUCCESS. Contiene el verificador ZIP foto HD, multipanel y PNG de tiempo físico desde los verificadores originales del [#482](https://github.com/michels-lab/FoamLens/pull/482), sin reabrir casos CFD.
+
+**Nueva reparación de origen, pendiente de integrar:** [#484](https://github.com/michels-lab/FoamLens/pull/484) reproduce que el auditor antiguo aceptaba recibo de captura t=20 s e identidad física original t=22 s pese a SHA rehash correcto. El generador y auditor ahora comprueban campo, componente, tiempo y escala de la región principal, duplicados de escala, paneles y tamaños, manteniendo tiempos auténticos independientes en regiones secundarias; archivos antiguos sin anotaciones quedan explícitamente calificados como no verificables en físico. Suite científica ZIP/PNG Windows+Ubuntu anterior PASS; nuevo HEAD con refuerzo campo/componente y Windows real aún bajo CI. Esta funcionalidad NO está distribuida en v1.8.32.
+
+**Límites:** Foundation 13/14 snappyHexMesh experimental #386 continúa FAIL con 144/132/585 celdas cóncavas y 24 caras lowWeight; no hubo cambios a checkMesh, OpenFOAM ni datos CFD. Revisión B14/C14 y hardware WSL por propietario después de publicación, aún no certificada. G37 B13 3+3 es gate independiente [49327882006](https://github.com/michels-lab/FoamLens/actions/runs/49327882006), no atribuir PASS hasta finalizar.
+
 ## FoamLens Granada — 14-dic-2026: original scientific ZIP verifier (in native QA)
 
 **8/15 (53%) → 8/15 (53%), unchanged.** Latest official independently validated Windows stable is [v1.8.31](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.31), tag/source `5b54a24d6080a127cc1ed33cc1d0bf33b1fde009`; [actual QuickCup native Setup+Portable/G5 publisher](https://github.com/michels-lab/FoamLens/actions/runs/49276952430) and [independently downloaded Windows executable/checksum audit](https://github.com/michels-lab/FoamLens/actions/runs/49278630834) **PASS**.
