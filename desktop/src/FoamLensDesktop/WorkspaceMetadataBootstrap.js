@@ -20,6 +20,21 @@
       Object.keys(r).every(axis=>f2Axes.has(axis)&&finite(r[axis]))&&
       [...f2Axes].every(axis=>finite(r[axis])));
   };
+  // Mirror NativeWorkspaceMetadata.ExportPreferencesShape. Only UI choices,
+  // never source paths, fields, timestamps or numerical CFD quantities.
+  const exportPrefsShape=v=>{
+    const exact=(obj,names)=>object(obj)&&Object.keys(obj).length===names.length&&
+      names.every(name=>Object.hasOwn(obj,name));
+    return exact(v,['schema','video','frames'])&&v.schema===1&&
+      exact(v.video,['fps','resolution','format','scale','time','axes'])&&
+      exact(v.frames,['dpi','mode'])&&
+      ['24','30','60'].includes(v.video.fps)&&
+      ['1280x720','1920x1080','2560x1440','3840x2160'].includes(v.video.resolution)&&
+      ['auto','mp4','webm'].includes(v.video.format)&&
+      ['scale','time','axes'].every(key=>typeof v.video[key]==='boolean')&&
+      ['default','300','600'].includes(v.frames.dpi)&&
+      ['single','batches'].includes(v.frames.mode)
+  };
   // Match native WorkspaceShape and the real workspaceRestorePlan. A backup
   // with repeated or dangling identities cannot be restored deterministically.
   const workspaceReferences=v=>{
@@ -56,6 +71,7 @@
     try{const v=JSON.parse(value);if(['foamlens.field.viewport.order.v1','foamlens.material.library.v1'].includes(key))return Array.isArray(v);
       if(!object(v))return false;
       if(key==='foamlens.session.v1')return v.schema===1;
+      if(key==='foamlens.scientific.export.preferences.v1')return exportPrefsShape(v);
       if(key==='foamlens.workspace.recovery.v1')return v.format==='FoamLens Workspace'&&v.schemaVersion===2&&workspaceShape(v);
       if(['foamlens.field.f2.viewheights.v1','foamlens.field.comparison.deck.v1','foamlens.field.floating.geometry.v1'].includes(key))return f2Shape(key,v);
       return true
