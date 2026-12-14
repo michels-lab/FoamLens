@@ -28,8 +28,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "0214c9f643aa3a3c8f315e8c5873792c18da699ac9b9985c2c8b38964537b9e3",
-  "evidence_fingerprint": "0136e3719b14397f0122b8e00d9ece4566f8b31e4132a8d5705d6cf5e91867a1",
+  "inventory_fingerprint": "67d780169b4103e294346be12270ef64d63d634c54c0a0d5840e14766d61ce07",
+  "evidence_fingerprint": "cd2157690503b62be4c3cdac12f54205f7e568afaaa29a528a9df76cf4b75dac",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -4082,14 +4082,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c830966cd08f80649a4b1042ee1a24635190a915"
+      "blob": "53071c7b47954e6c8c5cd6c4d8a9f33acff4b3f7"
     },
     {
       "path": "tools/granada_native_qa_lineage.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0773a2e773975d549b56d87013e7d690153a1c1b"
+      "blob": "a583a6928570f91de6e2fce269ede6b4ba12bc56"
     },
     {
       "path": "tools/granada_official_windows_upgrade.test.cjs",
@@ -4367,11 +4367,11 @@
   ],
   "findings": [
     {
-      "id": "b4d9ab2d5ec0460d",
+      "id": "cf94b7148287e256",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, tools/granada_native_qa_lineage.cjs, tools/granada_native_qa_lineage.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
