@@ -443,6 +443,76 @@ async function singleFigureRegressions(){
  ]){
   await assert.rejects(meAuditFigureZip(scientificFixture('photo',mutate),cryptDigest),pattern,name);
  }
+ // Re-hash all metadata and ZIP CRCs: this is a scientific semantic audit,
+ // not a checksum-mismatch test. The legacy verifier accepted these lies.
+ const physicallyMissing=scientificFixture('photo',m=>{
+  m.panels[0].annotations.time=false;
+  delete m.panels[0].identity.time
+ });
+ await assert.rejects(meAuditFigureZip(physicallyMissing,cryptDigest),
+  /Original field identity physical time/,
+  'A hidden time overlay does not excuse a missing actual 3D source clock');
+ await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+  m.panels[0].identity.caseId=null;
+ }),cryptDigest),/Original field identity physical time or source/,
+ 'Even self-rehashed modern receipts must identify the loaded 3D case');
+ await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+  m.panels[0].annotations.scales[0].palette='fabricated-palette';
+ }),cryptDigest),/Invalid recorded scientific color scale/,
+ 'Self-rehashed 3D colorbar cannot claim a palette absent from the renderer');
+ const withVectors=scientificFixture('photo',m=>{
+  m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:12,lineVertices:30,
+   loaded:true,pending:false}
+ });
+ const vectorReport=await meAuditFigureZip(withVectors,cryptDigest);
+ assert.equal(vectorReport.panels[0].vectorEvidence,'source-recorded');
+ for(const [label,change] of [
+  ['missing vector clock',v=>{v.time=null}],
+  ['stale streamline clock',v=>{v.time=21}],
+  ['unloaded vectors',v=>{v.loaded=false}],
+  ['ghost source',v=>{v.source=''}],
+  ['invalid glyph count',v=>{v.glyphVertices=-1}],
+  ['concurrent unfinished vector',v=>{v.pending=true}]
+ ]){
+  await assert.rejects(meAuditFigureZip(scientificFixture('photo',m=>{
+   m.panels[0].identity.vector={source:'U:vector',time:20,glyphVertices:12,
+    lineVertices:30,loaded:true,pending:false};
+   change(m.panels[0].identity.vector)
+  }),cryptDigest),/vector|streamline/i,label)
+ }
+ console.log('✓ self-rehashed modern 3D source clocks, palette and vector/streamline time must be physically coherent');
+ const differenceFixture=mutate=>scientificFixture('photo',m=>{
+  const p=m.panels[0];
+  p.key='difference';p.type='difference';
+  p.identity={primary:{caseId:'B13',region:'metal',association:'volume',time:20},
+   comparison:{caseId:'C13',region:'metal',association:'volume',time:20},mode:'signed'};
+  p.annotations.scales[0].region='';
+  p.annotations.scales[0].palette='coolwarm';
+  mutate(p)
+ });
+ const differential=await meAuditFigureZip(differenceFixture(()=>{}),cryptDigest);
+ assert.deepEqual(differential.panels[0].differenceSources,
+  {primaryTime:20,comparisonTime:20,mode:'signed'});
+ for(const [label,change,pattern] of [
+  ['A/B near but different source times',p=>{p.identity.comparison.time=21},/A-B difference source clocks/],
+  ['missing original A source',p=>{p.identity.primary=null},/A-B difference source clocks/],
+  ['unknown original difference operator',p=>{p.identity.mode='synthetic'},/A-B difference source clocks/],
+  ['wrong difference palette',p=>{p.annotations.scales[0].palette='turbo'},/A-B difference color scale/],
+  ['mismatched difference field',p=>{p.annotations.scales[0].field='Ux'},/A-B difference color scale/],
+  ['fake independent-region difference colorbar',p=>{p.annotations.scales[0].region='mold'},/A-B difference color scale/],
+  ['different colorbar clock',p=>{p.annotations.scales[0].time=22},/A-B difference color scale/]
+ ]){
+  await assert.rejects(meAuditFigureZip(differenceFixture(change),cryptDigest),pattern,label)
+ }
+ const absolute=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.mode='absolute';p.annotations.scales[0].palette='turbo'
+ }),cryptDigest);
+ assert.equal(absolute.panels[0].differenceSources.mode,'absolute');
+ const percent=await meAuditFigureZip(differenceFixture(p=>{
+  p.identity.mode='percent';p.annotations.scales[0].unit='%'
+ }),cryptDigest);
+ assert.equal(percent.panels[0].differenceSources.mode,'percent');
+ console.log('✓ self-rehashed A-B figure uses two valid clocks, original difference operation and consistent computed colorbar');
  const stripped=scientificFixture('photo',m=>{
   delete m.panels[0].annotations;
   m.panels[0].identity.time=99;
@@ -473,6 +543,23 @@ async function singleFigureRegressions(){
   'Original native writer must refuse source frame drift before producing a receipt');
  frame.identity.time=20;
  assert.doesNotThrow(()=>writer('photo',2,2,[frame]));
+ frame.identity.vector={source:'U:vector',time:20,glyphVertices:12,lineVertices:30,
+  loaded:true,pending:false};
+ const vectorReceipt=writer('photo',2,2,[frame]);
+ assert.equal(vectorReceipt.panels[0].identity.vector.source,'U:vector');
+ assert.equal(vectorReceipt.panels[0].identity.vector.lineVertices,30);
+ frame.identity.vector.time=21;
+ assert.throws(()=>writer('photo',2,2,[frame]),/vector\/streamline source/,
+  'Native writer must refuse visually present streamlines from another physical frame');
+ frame.identity.vector.time=20;
+ const diffFrame={...frame,key:'difference',identity:{
+  primary:{caseId:'B13',region:'metal',association:'volume',time:20},
+  comparison:{caseId:'C13',region:'metal',association:'volume',time:20},mode:'signed'}};
+ assert.doesNotThrow(()=>writer('photo',2,2,[diffFrame]));
+ diffFrame.identity.comparison.time=21;
+ assert.throws(()=>writer('photo',2,2,[diffFrame]),/Captured A-B difference/,
+  'Original writer must never seal invalid A-B frames before ZIP generation');
+ diffFrame.identity.comparison.time=20;
  assert.throws(()=>writer('photo',4,4,[frame,{...frame,key:'view2'}]),/Invalid figure receipt/,
   'Original photo writer cannot claim two independently rendered panels');
  assert.doesNotThrow(()=>writer('multipanel',4,4,[frame,{...frame,key:'view2'}]));
