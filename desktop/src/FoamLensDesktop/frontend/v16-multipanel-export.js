@@ -1003,6 +1003,28 @@ async function meDecodePngPixels(bytes,width,height){
  return meDecodePngBlob(new Blob([bytes],{type:'image/png'}),width,height)
 }
 
+// A self-hashed receipt must still describe possible, finite source annotations.
+function meAuditPanelClaims(panel){
+ const notes=panel?.annotations;
+ if(notes==null)return{sourceRegion:null,component:null,dimensions:null,recordedColorScales:[]};
+ if(typeof notes!=='object'||!['scale','time','axes'].every(k=>typeof notes[k]==='boolean'))
+  throw Error('Invalid original scientific annotation flags');
+ const scales=notes.scales??[];
+ if(!Array.isArray(scales)||scales.length>64||
+    (notes.scale&&scales.length===0)||(!notes.scale&&scales.length))
+  throw Error('Original scientific color-scale evidence does not match annotation flags');
+ const recordedColorScales=scales.map(v=>{
+  if(!v||typeof v.region!=='string'||typeof v.field!=='string'||
+    typeof v.component!=='string'||typeof v.unit!=='string'||typeof v.palette!=='string'||
+    !Number.isFinite(v.time)||!Number.isFinite(v.min)||!Number.isFinite(v.max)||v.max<v.min)
+   throw Error('Invalid recorded scientific color scale or physical time');
+  return{region:v.region,field:v.field,component:v.component,unit:v.unit,
+   time:v.time,min:v.min,max:v.max,palette:v.palette}
+ });
+ return{sourceRegion:typeof panel?.identity?.region==='string'?panel.identity.region:null,
+  component:typeof panel?.component==='string'?panel.component:null,
+  dimensions:typeof panel?.dimensions==='string'?panel.dimensions:null,recordedColorScales}
+}
 async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodePngPixels){
  if(typeof digest!=='function'||typeof decodeImage!=='function'||!file)throw Error('Local SHA-256 or PNG decode audit unavailable');
  if(!(file instanceof Uint8Array)&&(!Number.isSafeInteger(file.size)||file.size>meBundleBudgetBytes))
@@ -1051,7 +1073,7 @@ async function meAuditPanelZip(file,digest,progress=()=>{},decodeImage=meDecodeP
    throw Error('PNG SHA-256 mismatch: '+key);
   await decodeImage(pixels,dims.width,dims.height);
   result.push({key,caseName:p.caseName||'',fieldName:p.fieldName||'',time:p.time??null,provenanceIntegrity,
-    width:dims.width,height:dims.height,sha256:p.sha256,
+    ...meAuditPanelClaims(receipt.panels[0]),width:dims.width,height:dims.height,sha256:p.sha256,
     annotationFlags:receipt.panels[0].annotations?{
      scale:receipt.panels[0].annotations.scale===true,
      time:receipt.panels[0].annotations.time===true,
@@ -1115,7 +1137,7 @@ async function meAuditFigureZip(file,digest,progress=()=>{},decodeImage=meDecode
   figure:{width:dimensions.width,height:dimensions.height,
    printDensity:receipt.figure.printDensity||null},
   archive:{bytes:bytes.byteLength,sha256:Array.from(archiveHash,x=>x.toString(16).padStart(2,'0')).join('')},
-  panels:receipt.panels.map(p=>({key:p.key,type:p.type||'',caseName:p.caseName||'',
+  panels:receipt.panels.map(p=>({key:p.key,type:p.type||'',...meAuditPanelClaims(p),caseName:p.caseName||'',
    fieldName:p.fieldName||'',time:Number.isFinite(p.time)?p.time:null,
    width:Number.isSafeInteger(p.width)?p.width:null,
    height:Number.isSafeInteger(p.height)?p.height:null,
