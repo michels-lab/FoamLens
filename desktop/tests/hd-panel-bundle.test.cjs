@@ -398,8 +398,8 @@ async function singleFigureRegressions(){
    {region:'metal',field:'T',component:'value',unit:'K',
     time:20,min:280,max:900,palette:'viridis'}]};
   mutate(m);
-  f.entries[1].data=JSON.stringify(m,null,2)+'\\n';
-  f.entries[3].data=crypto.createHash('sha256').update(f.entries[1].data).digest('hex')+'  provenance.json\\n';
+  f.entries[1].data=JSON.stringify(m,null,2)+'\n';
+  f.entries[3].data=crypto.createHash('sha256').update(f.entries[1].data).digest('hex')+'  provenance.json\n';
   return f.zip()
  };
  for(const [name,mutate,pattern] of [
