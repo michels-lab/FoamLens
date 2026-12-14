@@ -326,6 +326,8 @@ async function panelArchiveClockCoherenceRegressions(){
  for(const [label,mutate,expected] of [
   ['relabelled original frame',m=>{m.panels[0].identity.time=21},/identity physical time/],
   ['false primary scale frame',m=>{m.panels[0].annotations.scales[0].time=21},/primary color-scale time/],
+  ['field relabelled independently of scale',m=>{m.panels[0].annotations.scales[0].field='Ux'},/primary color-scale field\/component/],
+  ['vector component relabelled',m=>{m.panels[0].annotations.scales[0].component='z'},/primary color-scale field\/component/],
   ['duplicate source scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/]
  ])await assert.rejects(meAuditPanelZip(sealed(mutate),cryptDigest),expected,label);
  const secondary=sealed(m=>m.panels[0].annotations.scales.push({
@@ -433,6 +435,8 @@ async function singleFigureRegressions(){
   ['field-clock drift',m=>{m.panels[0].identity.time=22},/identity physical time/],
   ['source time missing',m=>{m.panels[0].time=null},/time annotation.*finite physical source/],
   ['primary measured scale from wrong time',m=>{m.panels[0].annotations.scales[0].time=22},/primary color-scale time/],
+  ['primary scale changes field',m=>{m.panels[0].annotations.scales[0].field='Ux'},/primary color-scale field\/component/],
+  ['primary scale changes vector component',m=>{m.panels[0].annotations.scales[0].component='z'},/primary color-scale field\/component/],
   ['duplicated measured color scale',m=>{m.panels[0].annotations.scales.push({...m.panels[0].annotations.scales[0]})},/Duplicate original scientific color-scale/],
   ['photo claims extra independent case',m=>{m.panels.push({...m.panels[0],key:'view2'})},/Invalid original scientific figure ZIP/],
   ['captured viewport larger than PNG',m=>{m.panels[0].width=8},/Invalid original scientific figure ZIP/]
