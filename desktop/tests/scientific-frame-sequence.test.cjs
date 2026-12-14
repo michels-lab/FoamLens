@@ -320,7 +320,9 @@ test('multi-ZIP scientific part receipts reject missing, reordered and forged co
  ];
  assert.deepEqual(api.sqAuditSequenceParts(parts),{
   mode:'batches',complete:true,verifiedFrames:5,expectedFrames:5,
-  verifiedParts:2,sequenceSha256:session,simulationValidated:false});
+  verifiedParts:2,sequenceSha256:session,
+  originalStart:0,originalEnd:80,
+  simulationValidated:false});
  for(const altered of [
   parts.slice(0,1),parts.slice().reverse(),
   [parts[0],{...parts[1],firstFrameIndex:3}],
