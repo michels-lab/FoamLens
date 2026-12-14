@@ -505,7 +505,15 @@ async function originalScientificZipDialogRegressions(){
  assert.equal(app.state().busy,false);assert.equal(input.disabled,false);
  assert.equal(save.disabled,true);assert.equal(save.hidden,true);
  assert.match(status.textContent,/verification failed.*SHA mismatch/i);
- assert(events.length>=4,'Ribbon readiness must update at start and end of either audit');
+ const finishedSequence=app.run(files);
+ pending.resolve({kind:'time-sequence',complete:true,verifiedFrames:12,expectedFrames:12,
+  verifiedParts:3,originalStart:0,originalEnd:220});
+ await finishedSequence;
+ assert.equal(save.disabled,false);assert.equal(save.hidden,false);
+ assert.match(status.textContent,/t=0…220 s/,
+  'Multipart ZIP audit must display verified original physical bounds instead of undefined');
+ assert(!status.textContent.includes('undefined'),'No fabricated or missing time label is allowed');
+ assert(events.length>=6,'Ribbon readiness must update at start and end of each audit');
  console.log('✓ original ZIP UI locks concurrent audit, recovers and never offers failed integrity report');
  const close=source.match(/function meClose\(\)\{[^\n]+/);
  assert(close&&close[0].includes('if(meScientificTransactionBusy())return'),
