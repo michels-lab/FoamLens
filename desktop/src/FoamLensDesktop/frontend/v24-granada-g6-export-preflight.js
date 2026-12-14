@@ -111,7 +111,9 @@ function inspect(){
  // Original PNG frames use exact physical times, never MediaRecorder codecs.
  // Downloaded ZIP verification is valid without any currently loaded case.
  const frames=f&&catalog.valid&&hasFrames&&busyKnown&&!busy;
- const verify=hasVerifier&&busyKnown&&!busy;
+ // An absent optional animation module cannot be encoding. An existing one
+ // without an authoritative busy API remains unknown and fails closed.
+ const verify=hasVerifier&&(busyKnown||nativeFrames==null)&&!busy;
  const video=f&&catalog.valid&&encoder()&&!busy;
  return{
   schema:'foamlens-granada-native-export-preflight-v1',
