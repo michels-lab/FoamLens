@@ -1127,6 +1127,16 @@ async function meAuditFigureZip(file,digest,progress=()=>{},decodeImage=meDecode
  const read=name=>new TextDecoder('utf-8',{fatal:true}).decode(files.get(name));
  let receipt;try{receipt=JSON.parse(read('provenance.json'))}catch{throw Error('Invalid scientific figure receipt')}
  const png=files.get('figure.png'),image=receipt?.image;
+ // A photograph is one original captured view, not a self-hashed synthetic
+ // multipanel. Give the actual source-contract failure before PNG/hash checks.
+ if(receipt&&['photo','individual-panel','multipanel'].includes(receipt.kind)&&
+    Array.isArray(receipt.panels)&&(
+      receipt.panels.length>333||
+      (receipt.kind!=='multipanel'&&receipt.panels.length!==1)||
+      receipt.panels.some(p=>p?.type!=='plot'&&(
+        Number.isSafeInteger(p?.width)&&p.width>receipt.figure?.width||
+        Number.isSafeInteger(p?.height)&&p.height>receipt.figure?.height))))
+  throw Error('Invalid original scientific figure ZIP panel layout');
  if(receipt?.schema!=='foamlens/scientific-figure-provenance/1'||
     !['photo','multipanel','individual-panel'].includes(receipt.kind)||
     !Array.isArray(receipt.panels)||!receipt.panels.length||receipt.panels.length>333||
