@@ -675,7 +675,10 @@ async function vaExport(options={}){
   let selection;try{const startControl=document.getElementById('fvVideoStart'),endControl=document.getElementById('fvVideoEnd');vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)}catch(e){vaSetStatus(String(e?.message||e),true);return}
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto';
    let backend;try{backend=vaVideoBackend(format)}catch(e){vaSetStatus(String(e?.message||e),true);return null}
-  if(typeof HTMLCanvasElement==='undefined'||!HTMLCanvasElement.prototype.toBlob||
+  if(format==='auto'&&backend.kind==='recorder'&&typeof HTMLCanvasElement!=='undefined'&&
+      !HTMLCanvasElement.prototype.captureStream)backend={kind:'avi',mime:'video/x-msvideo'};
+   if(typeof HTMLCanvasElement==='undefined'||
+      (backend.kind==='avi'&&!HTMLCanvasElement.prototype.toBlob)||
       (backend.kind==='recorder'&&!HTMLCanvasElement.prototype.captureStream)){
       vaSetStatus(vaUi('Video canvas encoder unavailable in this runtime.','El codificador de video no está disponible en este entorno.'),true);return null
      }
