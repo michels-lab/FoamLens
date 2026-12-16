@@ -384,6 +384,16 @@ async function vaVerifyAviContainer(blob,count){
  return {bytes:blob.size,header:'RIFF/AVI',encodedFrameCount:count,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true}
 }
 
+// Canonical source-exact AVI finish for both missing and failed browser codecs.
+async function vaFinalizeAviVideo(frames,width,height,fps,sourceCount,guard=()=>{}){
+ guard();
+ if(frames.length!==sourceCount)throw Error('Scientific AVI frame count changed; no video published.');
+ const blob=vaAviMjpegBlob(frames,width,height,fps);
+ const media=await vaVerifyAviContainer(blob,sourceCount);guard();
+ return {blob,type:'video/x-msvideo',ext:'avi',media,
+  decoded:{firstFrameDecoded:false,decodedWidth:null,decodedHeight:null,decoderValidation:'ffprobe-or-player-required'},
+  encoded:{encodedFrameCount:sourceCount,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true}}
+}
 function vaRecordingResult(recorder,chunks,requested){
   if(!chunks?.some(c=>Number.isFinite(c?.size)&&c.size>0))throw new Error('Video encoder produced no media data.');
   const declared=[recorder?.mimeType,...chunks.filter(c=>c?.size>0).map(c=>c.type)].filter(v=>typeof v==='string'&&v.trim()!=='');
@@ -675,10 +685,11 @@ async function vaExport(options={}){
   let selection;try{const startControl=document.getElementById('fvVideoStart'),endControl=document.getElementById('fvVideoEnd');vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)}catch(e){vaSetStatus(String(e?.message||e),true);return}
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto';
    let backend;try{backend=vaVideoBackend(format)}catch(e){vaSetStatus(String(e?.message||e),true);return null}
+  let fallbackReason=backend.kind==='avi'&&format==='auto'?'codec-unavailable':null;
   if(format==='auto'&&backend.kind==='recorder'&&typeof HTMLCanvasElement!=='undefined'&&
-      !HTMLCanvasElement.prototype.captureStream)backend={kind:'avi',mime:'video/x-msvideo'};
+      !HTMLCanvasElement.prototype.captureStream){backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='canvas-capture-unavailable'}
    if(typeof HTMLCanvasElement==='undefined'||
-      (backend.kind==='avi'&&!HTMLCanvasElement.prototype.toBlob)||
+      ((backend.kind==='avi'||format==='auto')&&!HTMLCanvasElement.prototype.toBlob)||
       (backend.kind==='recorder'&&!HTMLCanvasElement.prototype.captureStream)){
       vaSetStatus(vaUi('Video canvas encoder unavailable in this runtime.','El codificador de video no está disponible en este entorno.'),true);return null
      }
@@ -697,29 +708,52 @@ async function vaExport(options={}){
      }catch(error){
       vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;
       if(format!=='auto')throw error;
-      backend={kind:'avi',mime:'video/x-msvideo'};
+      backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='recorder-start-failed';
      }
     }
     vaState.phase='recording';
-    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);const sourceFrameRequested=capture?capture.requestFrame():false;
-    if(backend.kind==='avi')jpegFrames.push(await vaJpegVideoFrame(composite,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)}));
+    let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);let sourceFrameRequested=false;
+    if(capture){
+     try{sourceFrameRequested=capture.requestFrame()}
+     catch(error){
+      if(format!=='auto')throw error;
+      vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;
+      backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='source-capture-ended';
+     }
+    }
+    // Auto retains each fully painted original scientific sample so a codec
+    // failure at stop/decode can still yield a complete, source-exact AVI.
+    if(format==='auto'||backend.kind==='avi')
+     jpegFrames.push(await vaJpegVideoFrame(composite,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)}));
     vaCheckSession(plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes})),paintedAtElapsedMs:paintedAt-captureStarted,sourceFrameRequested});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);if(backend.kind==='recorder')await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=backend.kind==='recorder'?performance.now()-paintedAt:null;vaCheckSession(plan)}
-    if(backend.kind==='recorder')await vaDelay(Math.max(80,1000/fps));vaRequireAnnotations(annotations);vaCheckSession(plan);
-    vaState.phase='finalizing';if(backend.kind==='recorder')await vaStopAndWait(recorder,stopped);vaCheckSession(plan);
-    vaRequireAnnotations(annotations);let type,ext,blob,media,decoded,encoded;
+    if(backend.kind==='recorder')await vaDelay(Math.max(80,1000/fps));
+    vaRequireAnnotations(annotations);vaCheckSession(plan);vaState.phase='finalizing';
+    let type,ext,blob,media,decoded,encoded;
+    if(backend.kind==='recorder'){
+     try{
+      await vaStopAndWait(recorder,stopped);vaRequireAnnotations(annotations);vaCheckSession(plan);
+      ({type,ext}=vaRecordingResult(recorder,chunks,format));blob=new Blob(chunks,{type});
+      media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';
+      decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);
+      encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));
+      vaRequireAnnotations(annotations);vaCheckSession(plan)
+     }catch(error){
+      if(format!=='auto')throw error;
+      // Codec support can disappear after start or yield nondecodable media.
+      // Do not replay CFD or publish partial bytes; use the frames already
+      // produced from this very same source transaction.
+      vaRequireAnnotations(annotations);vaCheckSession(plan);
+      vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;
+      backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='recorder-finalize-or-decode-failed';
+     }
+    }
     if(backend.kind==='avi'){
-     ext='avi';type='video/x-msvideo';blob=vaAviMjpegBlob(jpegFrames,width,height,fps);
-     media=await vaVerifyAviContainer(blob,physicalFrames.length);vaCheckSession(plan);
-     decoded={firstFrameDecoded:false,decodedWidth:null,decodedHeight:null,decoderValidation:'ffprobe-or-player-required'};
-     encoded={encodedFrameCount:physicalFrames.length,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true};
-    }else{
-     ({type,ext}=vaRecordingResult(recorder,chunks,format));blob=new Blob(chunks,{type});
-     media=await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan);vaState.phase='validating';
-     decoded=await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan);
-     encoded=await vaEncodedSampleEvidence(blob,ext,physicalFrames.length,()=>vaCheckSession(plan));vaCheckSession(plan)
+     ({type,ext,blob,media,decoded,encoded}=await vaFinalizeAviVideo(
+      jpegFrames,width,height,fps,physicalFrames.length,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)}));
+     for(const frame of physicalFrames)frame.observedDwellMs=null;
     }
     const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
-    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:capture?.mode||'source-jpeg-avi',requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:capture?capture.requestedFrames():jpegFrames.length,sourceSampleMappingVerified:backend.kind==='avi',minimumRequestedDwellMs:backend.kind==='avi'?null:holdMs,...encoded},frames:physicalFrames};
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:backend.kind==='avi'?'source-jpeg-avi':capture?.mode||'timed-canvas-fallback',fallbackReason,requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:backend.kind==='avi'?jpegFrames.length:capture?.requestedFrames()||0,sourceSampleMappingVerified:backend.kind==='avi',minimumRequestedDwellMs:backend.kind==='avi'?null:holdMs,...encoded},frames:physicalFrames};
     vaRequireAnnotations(annotations);vaCheckSession(plan);if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
