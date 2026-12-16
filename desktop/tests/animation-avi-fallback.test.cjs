@@ -1,0 +1,91 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const cp=require('node:child_process');
+const source=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-animation-export.js'),'utf8');
+assert.doesNotThrow(()=>new Function(source),'The actual shipped 3D video source must parse');
+const begin=source.indexOf('function vaVideoBackend(format){'),end=source.indexOf('function vaRecordingResult(',begin);
+assert(begin>=0&&end>begin,'Real built-in codec fallback, not a copied standalone fake, must exist');
+const api=new Function('vaMime','vaUi',
+ source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaVerifyAviContainer,vaAviUint32}')(
+ ()=>null,(en)=>en);
+// A deterministic, independently encoded baseline JPEG (64 x 64 synthetic
+// blue frame); this fixture is NOT an OpenFOAM or experimental result.
+const jpegBytes=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgGBgcGBwgICAgICAkJCQoKCgkJCQkKCgoKCgoMDAwKCgoKCgoKCgoKDAwMDA0ODQ0NDA0ODg8PDxISEREVFRUZGR//xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAQABAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgDf0sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64');
+const jpeg=()=>new Blob([jpegBytes],{type:'image/jpeg'});
+function canvas(frame=jpeg()){return {width:64,height:64,toBlob(cb,type){assert.equal(type,'image/jpeg');queueMicrotask(()=>cb(frame))}}}
+test('automatic video mode works without any browser MediaRecorder or captureStream codec',()=>{
+ assert.deepEqual(api.vaVideoBackend('auto'),{kind:'avi',mime:'video/x-msvideo'});
+ assert.deepEqual(api.vaVideoBackend('avi'),{kind:'avi',mime:'video/x-msvideo'});
+ assert.throws(()=>api.vaVideoBackend('mp4'),/unavailable/);
+ assert.throws(()=>api.vaVideoBackend('webm'),/unavailable/);
+ assert.throws(()=>api.vaVideoBackend('made-up'),/Unknown video format/);
+});
+test('codec support remains preferred for auto, and explicit formats stay strict',()=>{
+ const real=new Function('vaMime','vaUi',source.slice(begin,end)+';return vaVideoBackend')(
+  format=>format==='avi'?null:'video/mp4;codecs=avc1',s=>s);
+ assert.equal(real('auto').kind,'recorder');
+ assert.equal(real('mp4').mime,'video/mp4;codecs=avc1');
+});
+test('source JPEG frame verifies actual JPEG bytes before it enters a video',async()=>{
+ const result=await api.vaJpegVideoFrame(canvas());
+ assert.equal(result.size,jpegBytes.length);
+ for(const bad of [new Blob([jpegBytes],{type:'image/png'}),new Blob([Buffer.from('not-jpeg')],{type:'image/jpeg'}),null]){
+  await assert.rejects(api.vaJpegVideoFrame(canvas(bad)),/JPEG|frame/i)
+ }
+ let allowed=true;
+ await assert.rejects(api.vaJpegVideoFrame(canvas(),()=>{if(!allowed)throw Error('stale OpenFOAM source');allowed=false}),/stale OpenFOAM source/);
+});
+test('original export uses source-bound JPEG frames and records actual codec provenance',()=>{
+ const start=source.indexOf('async function vaExport(options={}){'),end=source.indexOf('const vaExportPreferencesKey=',start);
+ const loop=source.slice(start,end);
+ for(const snippet of ['vaLoadPlannedTime(times[i],plan)','vaDrawComposite(composite','vaJpegVideoFrame(composite','vaAviMjpegBlob(jpegFrames,width,height,fps)','vaVerifyAviContainer(blob,physicalFrames.length)','vaCheckSession(plan)','vaReleaseRecordingSession(recording)'])
+  assert(loop.includes(snippet),'Missing full-source recording contract: '+snippet);
+ assert(loop.indexOf('vaJpegVideoFrame(composite')<loop.indexOf('vaAviMjpegBlob(jpegFrames'),'The AVI mux must wait for complete actual source frames');
+ assert(loop.indexOf('vaVerifyAviContainer(blob,physicalFrames.length)')<loop.indexOf('a.click()'),'No unverified partial downloads');
+ assert.match(source,/<option value="avi">AVI \(MJPEG\)<\/option>/);
+ assert.match(source,/\['auto','mp4','webm','avi'\]\.includes\(value\.video\.format\)/);
+});
+test('AVI mux uses exact ordered source frames with complete RIFF and index',async()=>{
+ const frames=[await api.vaJpegVideoFrame(canvas()),await api.vaJpegVideoFrame(canvas()),await api.vaJpegVideoFrame(canvas())];
+ const file=api.vaAviMjpegBlob(frames,64,64,30);
+ assert.equal(file.type,'video/x-msvideo');
+ const proof=await api.vaVerifyAviContainer(file,3);
+ assert.equal(proof.encodedFrameCount,3);
+ assert.equal(proof.sourceSampleMappingVerified,true);
+ const bytes=Buffer.from(await file.arrayBuffer());
+ assert.equal(bytes.toString('ascii',0,4),'RIFF');
+ assert.equal(bytes.readUInt32LE(4),bytes.length-8);
+ assert.equal(bytes.toString('ascii',8,12),'AVI ');
+ const idx=bytes.lastIndexOf(Buffer.from('idx1'));
+ assert(idx>0);
+ assert.equal(bytes.readUInt32LE(idx+4),3*16);
+ let position=idx+8;
+ for(let i=0;i<3;i++,position+=16){
+  assert.equal(bytes.toString('ascii',position,position+4),'00dc');
+  assert.equal(bytes.readUInt32LE(position+4),0x10);
+  assert.equal(bytes.readUInt32LE(position+12),jpegBytes.length);
+ }
+ await assert.rejects(api.vaVerifyAviContainer(new Blob([Buffer.from('RIFF bad')]),3),/invalid|mismatch/i);
+ assert.throws(()=>api.vaAviUint32(0x100000000),/RIFF 4 GiB limit/);
+});
+test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
+ const p=cp.spawnSync('ffprobe',['-version'],{encoding:'utf8'});
+ if(p.error||p.status!==0){t.skip('ffprobe unavailable on this runner; container structure covered above');return}
+ const frames=[jpeg(),jpeg(),jpeg()];
+ const file=api.vaAviMjpegBlob(frames,64,64,30);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'foamlens-avi-'));
+ try{
+  const destination=path.join(dir,'scientific-fixture.avi');
+  fs.writeFileSync(destination,Buffer.from(await file.arrayBuffer()));
+  const checked=cp.spawnSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_frames,r_frame_rate','-of','json',destination],{encoding:'utf8'});
+  assert.equal(checked.status,0,checked.stderr);
+  const stream=JSON.parse(checked.stdout).streams[0];
+  assert.deepEqual([stream.codec_name,stream.width,stream.height,stream.nb_frames,stream.r_frame_rate],['mjpeg',64,64,'3','30/1']);
+  const decoder=cp.spawnSync('ffmpeg',['-v','error','-i',destination,'-f','null','-'],{encoding:'utf8'});
+  assert.equal(decoder.status,0,decoder.stderr);
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+});
