@@ -31,7 +31,7 @@
       exact(v.photo,['longEdge','background','dpi','scale','time','axes','archive'])&&
       ['24','30','60'].includes(v.video.fps)&&
       ['1280x720','1920x1080','2560x1440','3840x2160'].includes(v.video.resolution)&&
-      ['auto','mp4','webm'].includes(v.video.format)&&
+      ['auto','mp4','webm','avi'].includes(v.video.format)&&
       ['scale','time','axes'].every(key=>typeof v.video[key]==='boolean')&&
       ['default','300','600'].includes(v.frames.dpi)&&
       ['single','batches'].includes(v.frames.mode)&&
