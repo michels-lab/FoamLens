@@ -3205,6 +3205,43 @@ internal sealed class FoamLensForm : Form
                              String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
                             throw Error('Native codec-negative AVI recording did not preserve real source frames');
                           nativeVideoEvidence.noCodec={...noCodecDecoded,bytes:noCodecOutput.blob.size,valid:true};
+                          // A browser may claim to support MP4 but fail only
+                          // after source frames have been painted. Exercise
+                          // this distinct failure with the real OpenFOAM
+                          // fixture and decode its resulting indexed AVI.
+                          const previousRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          let failedRecorderOutput;
+                          try{
+                            class FailingMediaRecorder{
+                              static isTypeSupported(mime){return String(mime).startsWith('video/mp4')}
+                              constructor(){this.state='inactive';this.mimeType='video/mp4'}
+                              start(){this.state='recording'}
+                              stop(){
+                                this.state='inactive';
+                                this.onerror?.({error:new Error('Synthetic post-start encoder failure')})
+                              }
+                            }
+                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:FailingMediaRecorder});
+                            videoControls[5].value='auto';
+                            failedRecorderOutput=await videoApi.exportVideo({download:false});
+                          }finally{
+                            if(previousRecorder)Object.defineProperty(window,'MediaRecorder',previousRecorder);
+                            else delete window.MediaRecorder;
+                          }
+                          if(!failedRecorderOutput?.blob||
+                             failedRecorderOutput.provenance?.media?.container!=='avi'||
+                             failedRecorderOutput.provenance?.media?.fallbackReason!=='recorder-finalize-or-decode-failed')
+                            throw Error('Native midstream-recorder AVI fallback failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const postStartDecoded=await decodeAviVideo(failedRecorderOutput.blob);
+                          if(postStartDecoded.indexedFrames!==2||postStartDecoded.varied<=100||
+                             failedRecorderOutput.provenance.media.sourceSampleMappingVerified!==true||
+                             failedRecorderOutput.provenance.frames.length!==2||
+                             failedRecorderOutput.provenance.frames[0].physicalTime>=failedRecorderOutput.provenance.frames[1].physicalTime||
+                             videoApi.getPhase()!=='idle'||
+                             String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
+                            throw Error('Native failed-recorder video lost original source timestamps or rendered frames');
+                          nativeVideoEvidence.failedRecorder={...postStartDecoded,bytes:failedRecorderOutput.blob.size,valid:true};
+
                         }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
