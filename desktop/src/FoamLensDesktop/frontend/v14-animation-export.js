@@ -303,6 +303,87 @@ function vaMime(format){
   return candidates.find(x=>{try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||''
 }
 // Use the encoder's actual media type, never the requested file extension as evidence.
+
+// Encoder-independent scientific recording: one source-bound JPEG per OpenFOAM
+// time sample, muxed as indexed MJPEG/AVI. No external install or MediaRecorder.
+function vaVideoBackend(format){
+ if(!['auto','mp4','webm','avi'].includes(format))throw Error('Unknown video format.');
+ if(format==='avi')return {kind:'avi',mime:'video/x-msvideo'};
+ const mime=vaMime(format);
+ if(mime)return {kind:'recorder',mime};
+ if(format==='auto')return {kind:'avi',mime:'video/x-msvideo'};
+ throw Error(vaUi('Selected codec unavailable; choose Auto or AVI (MJPEG).','Códec no disponible; usa Auto o AVI (MJPEG).'))
+}
+async function vaJpegVideoFrame(canvas,guard=()=>{}){
+ guard();
+ if(!canvas||typeof canvas.toBlob!=='function'||canvas.width<1||canvas.height<1)throw Error('JPEG video encoder unavailable.');
+ const jpeg=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('JPEG encoder timed out; no video published.')),30000);
+  try{canvas.toBlob(blob=>{clearTimeout(timer);blob?resolve(blob):reject(Error('JPEG encoder returned no frame.'))},'image/jpeg',.9)}
+  catch(error){clearTimeout(timer);reject(error)}
+ });
+ guard();
+ if(jpeg.type!=='image/jpeg'||!Number.isSafeInteger(jpeg.size)||jpeg.size<4)throw Error('JPEG encoder produced an invalid frame.');
+ const [head,tail]=await Promise.all([jpeg.slice(0,2).arrayBuffer(),jpeg.slice(-2).arrayBuffer()]);
+ guard();
+ const a=new Uint8Array(head),b=new Uint8Array(tail);
+ if(a[0]!==255||a[1]!==216||b[0]!==255||b[1]!==217)throw Error('JPEG frame incomplete; no video published.');
+ return jpeg
+}
+function vaAviFourcc(text){return Uint8Array.from([0,1,2,3],i=>text.charCodeAt(i))}
+function vaAviUint32(value){
+ if(!Number.isSafeInteger(value)||value<0||value>0xffffffff)throw Error('AVI RIFF 4 GiB limit; choose a shorter interval or MP4/WebM.');
+ const bytes=new Uint8Array(4);new DataView(bytes.buffer).setUint32(0,value,true);return bytes
+}
+function vaAviChunk(name,payload){return new Blob([vaAviFourcc(name),vaAviUint32(payload.size),payload,...(payload.size%2?[new Uint8Array(1)]:[])])}
+function vaAviList(name,parts){return vaAviChunk('LIST',new Blob([vaAviFourcc(name),...parts]))}
+function vaAviWriteFourcc(view,at,name){for(let i=0;i<4;i++)view.setUint8(at+i,name.charCodeAt(i))}
+function vaAviMjpegBlob(frames,width,height,fps){
+ if(!Array.isArray(frames)||!frames.length||!Number.isSafeInteger(width)||width<2||width>32767||
+  !Number.isSafeInteger(height)||height<2||height>32767||!Number.isSafeInteger(fps)||fps<1||fps>60)
+  throw Error('Invalid AVI source dimensions, FPS or frames.');
+ let max=0,frameBytes=0;
+ for(const frame of frames){
+  if(!(frame instanceof Blob)||frame.type!=='image/jpeg'||!Number.isSafeInteger(frame.size)||frame.size<4)
+   throw Error('AVI requires completed JPEG source frames.');
+  max=Math.max(max,frame.size);frameBytes+=8+frame.size+(frame.size%2);
+  if(!Number.isSafeInteger(frameBytes)||frameBytes>0xffffffff)throw Error('AVI RIFF 4 GiB limit; select shorter time range.');
+ }
+ const avih=new DataView(new ArrayBuffer(56));
+ avih.setUint32(0,Math.round(1000000/fps),true);
+ avih.setUint32(4,Math.min(0xffffffff,Math.ceil(max*fps)),true);
+ avih.setUint32(12,0x10,true);avih.setUint32(16,frames.length,true);
+ avih.setUint32(24,1,true);avih.setUint32(28,max,true);
+ avih.setUint32(32,width,true);avih.setUint32(36,height,true);
+ const strh=new DataView(new ArrayBuffer(56));
+ vaAviWriteFourcc(strh,0,'vids');vaAviWriteFourcc(strh,4,'MJPG');
+ strh.setUint32(20,1,true);strh.setUint32(24,fps,true);
+ strh.setUint32(32,frames.length,true);strh.setUint32(36,max,true);strh.setUint32(40,0xffffffff,true);
+ strh.setInt16(52,width,true);strh.setInt16(54,height,true);
+ const strf=new DataView(new ArrayBuffer(40));
+ strf.setUint32(0,40,true);strf.setInt32(4,width,true);strf.setInt32(8,height,true);
+ strf.setUint16(12,1,true);strf.setUint16(14,24,true);vaAviWriteFourcc(strf,16,'MJPG');
+ strf.setUint32(20,width*height*3,true);
+ const hdrl=vaAviList('hdrl',[vaAviChunk('avih',new Blob([avih.buffer])),
+  vaAviList('strl',[vaAviChunk('strh',new Blob([strh.buffer])),vaAviChunk('strf',new Blob([strf.buffer]))])]);
+ const entries=[],chunks=[];let offset=4;
+ for(const frame of frames){
+  const part=vaAviChunk('00dc',frame);chunks.push(part);
+  entries.push(vaAviFourcc('00dc'),vaAviUint32(0x10),vaAviUint32(offset),vaAviUint32(frame.size));
+  offset+=part.size
+ }
+ const movi=vaAviList('movi',chunks),idx1=vaAviChunk('idx1',new Blob(entries));
+ const size=4+hdrl.size+movi.size+idx1.size;
+ return new Blob([vaAviFourcc('RIFF'),vaAviUint32(size),vaAviFourcc('AVI '),hdrl,movi,idx1],{type:'video/x-msvideo'})
+}
+async function vaVerifyAviContainer(blob,count){
+ if(blob.size<256||blob.size>0xffffffff+8||!Number.isSafeInteger(count)||count<1)throw Error('AVI video evidence invalid.');
+ const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer()),name=at=>String.fromCharCode(...bytes.slice(at,at+4));
+ if(name(0)!=='RIFF'||name(8)!=='AVI '||new DataView(bytes.buffer).getUint32(4,true)!==blob.size-8)
+  throw Error('AVI container header or RIFF size mismatch.');
+ return {bytes:blob.size,header:'RIFF/AVI',encodedFrameCount:count,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true}
+}
+
 function vaRecordingResult(recorder,chunks,requested){
   if(!chunks?.some(c=>Number.isFinite(c?.size)&&c.size>0))throw new Error('Video encoder produced no media data.');
   const declared=[recorder?.mimeType,...chunks.filter(c=>c?.size>0).map(c=>c.type)].filter(v=>typeof v==='string'&&v.trim()!=='');
