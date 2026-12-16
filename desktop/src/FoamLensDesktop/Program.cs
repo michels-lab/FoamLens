@@ -3329,6 +3329,19 @@ internal sealed class FoamLensForm : Form
                              String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
                             throw Error('Native failed-recorder video lost original source timestamps or rendered frames');
                           nativeVideoEvidence.failedRecorder={...postStartDecoded,bytes:failedRecorderOutput.blob.size,valid:true};
+                          // End-to-end download, not just download:false Blob.
+                          // The real native WebView2 host must write the exact
+                          // original-source encoded video to its isolated temp.
+                          videoControls[5].value='avi';
+                          const diskOutput=await videoApi.exportVideo({download:true});
+                          if(!diskOutput?.blob||diskOutput.provenance?.media?.container!=='avi'||
+                             diskOutput.provenance.media.encodedFrameCount!==2||
+                             diskOutput.provenance.frames.length!==2)
+                            throw Error('Native AVI Save Video command failed');
+                          nativeVideoEvidence.savedFileRequested={
+                            bytes:diskOutput.blob.size,name:diskOutput.provenance.videoFileName,
+                            sourceSamples:diskOutput.provenance.frames.length,valid:true};
+
 
                         }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
@@ -3520,6 +3533,30 @@ internal sealed class FoamLensForm : Form
                             $"FoamLens View 2 case/legend/Probe runtime smoke failed: {secondaryVisualJson}");
                 }
                 Log($"FoamLens synchronized View 2 legend/Probe smoke passed: {secondaryVisualJson}");
+
+                // The exact packaged WebView2 must have completed the
+                // user-facing file download, not merely returned encoded bytes.
+                if (_videoDownloadSmokeCompletion is null)
+                    throw new InvalidOperationException("Scientific video disk-download receipt was not initialized.");
+                var savedVideoPath = await _videoDownloadSmokeCompletion.Task.WaitAsync(TimeSpan.FromSeconds(45));
+                var savedVideoBytes = await File.ReadAllBytesAsync(savedVideoPath);
+                long expectedVideoBytes;
+                using (var savedVideoEvidence = JsonDocument.Parse(secondaryVisualJson))
+                {
+                    var saved = savedVideoEvidence.RootElement.GetProperty("nativeVideoEvidence").GetProperty("savedFileRequested");
+                    if (!saved.GetProperty("valid").GetBoolean() ||
+                        saved.GetProperty("sourceSamples").GetInt32() != 2 ||
+                        !string.Equals(saved.GetProperty("name").GetString(), Path.GetFileName(savedVideoPath), StringComparison.Ordinal))
+                        throw new InvalidOperationException("Downloaded video does not match its original scientific source request.");
+                    expectedVideoBytes = saved.GetProperty("bytes").GetInt64();
+                }
+                if (savedVideoBytes.LongLength < 256 || savedVideoBytes.LongLength != expectedVideoBytes ||
+                    Encoding.ASCII.GetString(savedVideoBytes, 0, 4) != "RIFF" ||
+                    Encoding.ASCII.GetString(savedVideoBytes, 8, 4) != "AVI " ||
+                    BinaryPrimitives.ReadUInt32LittleEndian(savedVideoBytes.AsSpan(4, 4)) != savedVideoBytes.Length - 8)
+                    throw new InvalidOperationException("Downloaded AVI file has incorrect length, format or scientific receipt.");
+                Log($"FoamLens actual WebView2 video download passed: {savedVideoBytes.LongLength} AVI bytes, two source time samples.");
+
                 await _web.CoreWebView2.ExecuteScriptAsync(
                     "delete window.__foamLensSecondaryVisualSmokeResult;");
 
