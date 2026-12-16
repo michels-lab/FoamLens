@@ -1017,10 +1017,13 @@ test('video recorder releases all WebView2 media tracks on success and scientifi
     stream:{getTracks:()=>[{readyState:'live',stop(){failures.push('surviving track')}},{readyState:'live',stop(){throw new Error('unavailable track')}},{readyState:'live',stop(){failures.push('last track')}}]}});
   assert.deepStrictEqual(failures,['surviving track','last track'],
     'One failed recorder or track cleanup must not leave other media capture tracks alive');
-  assert(animationSource.includes('recording={stream,recorder:null}')&&
+  assert(animationSource.includes('recording={stream:capture.stream,recorder:null}')&&
     animationSource.includes('recording.recorder=recorder')&&
     animationSource.includes('finally{vaReleaseRecordingSession(recording);'),
-    'Scientific export must own capture stream before MediaRecorder construction and release it in finally');
+    'Scientific export must own the actual captured stream before MediaRecorder construction and release it in finally');
+  assert(animationSource.includes('vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;')&&
+    animationSource.includes("if(format!=='auto')throw error;"),
+    'Failed MediaRecorder startup must release every track before the Auto fallback; explicit codec errors stay strict');
   assert(animationSource.includes('stopped.catch(()=>{})'),
     'An early OpenFOAM error cannot cause an unhandled MediaRecorder stop rejection');
 });
