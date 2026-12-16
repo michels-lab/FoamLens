@@ -3090,6 +3090,43 @@ internal sealed class FoamLensForm : Form
                         if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
                         const videoOriginal=videoControls.map(x=>x.value),videoFrameBefore=String(document.getElementById('fvTimeSlider')?.value||'');
                         let nativeVideoEvidence=null;
+                        // Real WebView2 output: decode the two actual MJPEG frame payloads,
+                        // not a mock DOM canvas or a file-extension-only receipt.
+                        const decodeAviVideo=async blob=>{
+                          const bytes=new Uint8Array(await blob.arrayBuffer()),dv=new DataView(bytes.buffer);
+                          const tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+                          if(bytes.length<256||tag(0)!=='RIFF'||tag(8)!=='AVI '||
+                             dv.getUint32(4,true)!==bytes.length-8)throw Error('Native AVI container invalid');
+                          let movi=-1,index=-1,count=0;
+                          for(let p=12;p+8<=bytes.length;){
+                            const length=dv.getUint32(p+4,true),type=tag(p);
+                            if(p+8+length>bytes.length)throw Error('Truncated native AVI');
+                            if(type==='LIST'&&tag(p+8)==='movi')movi=p+8;
+                            if(type==='idx1'){index=p+8;count=length/16}
+                            p+=8+length+(length%2)
+                          }
+                          if(movi<0||index<0||count!==2)throw Error('Native AVI has missing source frame index');
+                          let varied=Infinity;
+                          for(let i=0;i<count;i++){
+                            const entry=index+i*16,offset=dv.getUint32(entry+8,true),length=dv.getUint32(entry+12,true),at=movi+offset;
+                            if(tag(entry)!=='00dc'||tag(at)!=='00dc'||length!==dv.getUint32(at+4,true)||
+                               at+8+length>bytes.length)throw Error('Native AVI indexed frame mismatch');
+                            const frame=new Blob([bytes.subarray(at+8,at+8+length)],{type:'image/jpeg'});
+                            const bitmap=await createImageBitmap(frame);
+                            try{
+                              if(bitmap.width!==1280||bitmap.height!==720)throw Error('Native AVI frame dimensions mismatch');
+                              const c=document.createElement('canvas');c.width=160;c.height=90;
+                              try{
+                                const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0,160,90);
+                                const data=ctx.getImageData(0,0,160,90).data;let colored=0;
+                                for(let k=0;k<data.length;k+=4)
+                                  if(Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])>15)colored++;
+                                varied=Math.min(varied,colored)
+                              }finally{c.width=c.height=1}
+                            }finally{bitmap.close()}
+                          }
+                          return {width:1280,height:720,varied,indexedFrames:count}
+                        };
                         const decodeScientificVideo=async blob=>{
                           const url=URL.createObjectURL(blob),video=document.createElement('video');
                           video.muted=true;video.preload='auto';let timer;
