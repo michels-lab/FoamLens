@@ -1,6 +1,8 @@
 /* FoamLens Desktop v1.4.3 — synchronized scientific 3D animation/video export. */
 
 const vaState={exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
+// Object URLs remain valid until the native host confirms disk-save outcome.
+const vaPendingVideoDownloads=new Set();
 function vaUi(en,es){try{return flUi(en,es)}catch{return en}}
 function vaEsc(v){try{return fvEsc(v)}catch{return String(v??'')}}
 function vaFmt(v){try{return fvFmt(v)}catch{return Number.isFinite(Number(v))?String(v):'—'}}
@@ -677,6 +679,10 @@ function vaRestoreTimeIndex(times,physicalTime){
 }
 async function vaExport(options={}){
   if(vaState.exporting)return;
+  if(typeof window!=='undefined'&&window.chrome?.webview&&vaPendingVideoDownloads.size){
+   vaSetStatus(vaUi('Finish the current Save Video dialog before exporting another video.',
+    'Termina el cuadro Guardar video actual antes de exportar otro video.'),true);return null
+  }
   if(typeof window!=='undefined'&&window.FoamLensMultiPanelExport?.isBusy?.()){
    vaSetStatus(vaUi('Finish the HD photo or scientific ZIP operation before recording video.',
     'Termina la foto HD o la operación ZIP científica antes de grabar video.'),true);return null
@@ -756,7 +762,17 @@ async function vaExport(options={}){
     const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:backend.kind==='avi'?'source-jpeg-avi':capture?.mode||'timed-canvas-fallback',fallbackReason,requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:backend.kind==='avi'?jpegFrames.length:capture?.requestedFrames()||0,sourceSampleMappingVerified:backend.kind==='avi',minimumRequestedDwellMs:backend.kind==='avi'?null:holdMs,...encoded},frames:physicalFrames};
     vaRequireAnnotations(annotations);vaCheckSession(plan);if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
-      try{document.body.appendChild(a);a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+      const hostSave=typeof window!=='undefined'&&!!window.chrome?.webview;
+      if(hostSave)vaPendingVideoDownloads.add(url);
+      let clicked=false;
+      try{document.body.appendChild(a);a.click();clicked=true}
+      finally{
+       a.remove();
+       if(!clicked){vaPendingVideoDownloads.delete(url);URL.revokeObjectURL(url)}
+      }
+      // Standalone browser path has no native download-completion message.
+      // The desktop must NEVER revoke a video while its Save dialog is open.
+      if(!hostSave)setTimeout(()=>URL.revokeObjectURL(url),600000)
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
     vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+(ext==='avi'?vaUi('indexed AVI frames','fotogramas AVI indexados'):vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)'))))
@@ -767,6 +783,9 @@ async function vaExport(options={}){
 // Windows download completion is distinct from an in-memory encoded Blob.
 // Cancellation or interrupted disk writes must never be reported as saved.
 function vaReportDownloadOutcome(status){
+ if(!['completed','cancelled','interrupted'].includes(status))return false;
+ for(const url of vaPendingVideoDownloads){try{URL.revokeObjectURL(url)}catch{}}
+ vaPendingVideoDownloads.clear();
  if(status==='completed'){vaSetStatus(vaUi('Simulation video saved successfully.','Video de simulación guardado correctamente.'));return true}
  if(status==='cancelled'){vaSetStatus(vaUi('Video save cancelled. No exported file was retained.','Se canceló guardar el video. No se conservó un archivo exportado.'),true);return true}
  if(status==='interrupted'){vaSetStatus(vaUi('Video file save interrupted. Please export again.','Se interrumpió el guardado del video. Vuelve a exportarlo.'),true);return true}
