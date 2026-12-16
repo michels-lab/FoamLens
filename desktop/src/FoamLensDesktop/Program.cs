@@ -2270,30 +2270,60 @@ internal sealed class FoamLensForm : Form
                 window.__foamLensVideoSmokeResult=null;
                 (async()=>{
                   try{
-                    if(typeof MediaRecorder==='undefined'){window.__foamLensVideoSmokeResult={ok:false,reason:'MediaRecorder unavailable'};return}
-                    if(typeof HTMLCanvasElement.prototype.captureStream!=='function'){window.__foamLensVideoSmokeResult={ok:false,reason:'captureStream unavailable'};return}
-                    const candidates=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-                    const mime=candidates.find(x=>{try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||'';
                     const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
-                    const ctx=canvas.getContext('2d'),stream=canvas.captureStream(12),chunks=[];
-                    let recorder;
-                    try{recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}
-                    catch(e){stream.getTracks().forEach(t=>t.stop());window.__foamLensVideoSmokeResult={ok:false,reason:String(e)};return}
-                    const stopped=new Promise((resolve,reject)=>{
-                      recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
-                      recorder.onstop=resolve;
-                      recorder.onerror=e=>reject(e.error||new Error('MediaRecorder runtime smoke error'));
-                    });
-                    recorder.start(50);
-                    for(let i=0;i<5;i++){
+                    const ctx=canvas.getContext('2d');
+                    const paint=i=>{
                       ctx.clearRect(0,0,160,90);
                       ctx.fillStyle='rgb('+(30+i*35)+','+(70+i*20)+','+(120+i*15)+')';
                       ctx.fillRect(0,0,160,90);
-                      await new Promise(r=>setTimeout(r,90));
+                    };
+                    const nativeAviFallback=async reason=>{
+                      if(typeof vaFinalizeAviVideo!=='function'||typeof canvas.toBlob!=='function')
+                        throw Error('Original scientific AVI encoder not loaded in WebView2');
+                      const frames=[];
+                      for(let i=0;i<5;i++){
+                        paint(i);
+                        const image=await new Promise((resolve,reject)=>
+                          canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Native JPEG source frame missing')),
+                            'image/jpeg',.9));
+                        frames.push(image);
+                      }
+                      const output=await vaFinalizeAviVideo(frames,160,90,12,5);
+                      const header=new Uint8Array(await output.blob.slice(0,12).arrayBuffer());
+                      if(header[0]!==82||header[1]!==73||header[2]!==70||header[3]!==70||
+                         header[8]!==65||header[9]!==86||header[10]!==73||header[11]!==32||
+                         output.encoded.encodedFrameCount!==5)
+                        throw Error('Native AVI header/source frame validation failed');
+                      return {ok:true,size:output.blob.size,mime:output.type,mode:'avi',reason,frames:5};
+                    };
+                    const candidates=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+                    const mime=typeof MediaRecorder==='undefined'?'':candidates.find(x=>{
+                      try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||'';
+                    if(!mime||typeof HTMLCanvasElement.prototype.captureStream!=='function'){
+                      window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable');return
                     }
-                    recorder.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
-                    const blob=new Blob(chunks,{type:recorder.mimeType||mime||'video/webm'});
-                    window.__foamLensVideoSmokeResult={ok:blob.size>0,size:blob.size,mime:recorder.mimeType||mime||blob.type,chunks:chunks.length};
+                    let stream=null,recorder=null;
+                    try{
+                      stream=canvas.captureStream(12);
+                      recorder=new MediaRecorder(stream,{mimeType:mime});
+                      const chunks=[];
+                      const stopped=new Promise((resolve,reject)=>{
+                        recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+                        recorder.onstop=resolve;
+                        recorder.onerror=e=>reject(e.error||new Error('MediaRecorder runtime smoke error'));
+                      });
+                      stopped.catch(()=>{});
+                      recorder.start(50);
+                      for(let i=0;i<5;i++){paint(i);await new Promise(r=>setTimeout(r,90))}
+                      recorder.stop();await stopped;
+                      const blob=new Blob(chunks,{type:recorder.mimeType||mime});
+                      if(!blob.size)throw Error('Native recorder produced no actual bytes');
+                      window.__foamLensVideoSmokeResult={ok:true,size:blob.size,mime:blob.type,mode:'recorder',chunks:chunks.length};
+                    }catch(error){
+                      window.__foamLensVideoSmokeResult=await nativeAviFallback('recorder-runtime-failed');
+                    }finally{
+                      for(const track of stream?.getTracks?.()||[])try{track.stop()}catch{}
+                    }
                   }catch(e){
                     window.__foamLensVideoSmokeResult={ok:false,reason:String(e?.stack||e)};
                   }
