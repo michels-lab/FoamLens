@@ -3183,6 +3183,28 @@ internal sealed class FoamLensForm : Form
                             String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!aviValid)throw Error('Native AVI exported frames, clocks or restoration failed');
                           nativeVideoEvidence.avi={...aviDecoded,bytes:aviOutput.blob.size,sourceSamples:avi.frames.length,valid:true};
+                          // Reproduce the reported failure: a WebView2 instance
+                          // without MediaRecorder must STILL export a playable video.
+                          const savedRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          let noCodecOutput;
+                          try{
+                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:undefined});
+                            if(typeof MediaRecorder!=='undefined')throw Error('Native codec-negative precondition not reached');
+                            videoControls[5].value='auto';
+                            noCodecOutput=await videoApi.exportVideo({download:false});
+                          }finally{
+                            if(savedRecorder)Object.defineProperty(window,'MediaRecorder',savedRecorder);
+                            else delete window.MediaRecorder;
+                          }
+                          if(!noCodecOutput?.blob||noCodecOutput.provenance?.media?.container!=='avi')
+                            throw Error('Native codec-negative Auto did not record an AVI video');
+                          const noCodecDecoded=await decodeAviVideo(noCodecOutput.blob);
+                          if(noCodecDecoded.indexedFrames!==2||noCodecDecoded.varied<=100||
+                             noCodecOutput.provenance.media.sourceSampleMappingVerified!==true||
+                             videoApi.getPhase()!=='idle'||
+                             String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
+                            throw Error('Native codec-negative AVI recording did not preserve real source frames');
+                          nativeVideoEvidence.noCodec={...noCodecDecoded,bytes:noCodecOutput.blob.size,valid:true};
                         }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
