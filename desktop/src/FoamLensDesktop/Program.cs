@@ -78,6 +78,8 @@ internal sealed class FoamLensForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly bool _smokeTest;
     private readonly bool _developerAuditSmoke;
+    private TaskCompletionSource<string>? _videoDownloadSmokeCompletion;
+    private string? _videoDownloadSmokeRoot;
     // Each original packaged Windows process owns its own non-reused CDP capture receipt.
     private readonly string _nativeCaptureSession = Guid.NewGuid().ToString("N");
     private readonly ConcurrentDictionary<string, string> _fileTokens = new(StringComparer.Ordinal);
@@ -200,6 +202,88 @@ internal sealed class FoamLensForm : Form
         WindowState = _viewFullscreenPriorState;
     }
 
+
+    // Use the existing WebView2 download transaction, not a second recorder.
+    // The original FoamLens origin owns blob URLs; no arbitrary navigation,
+    // source file, or external URL may select an output path.
+    private void OnScientificVideoDownloadStarting(CoreWebView2DownloadStartingEventArgs e)
+    {
+        var name = Path.GetFileName(e.ResultFilePath);
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        if (extension is not (".avi" or ".mp4" or ".webm")) return;
+        e.Handled = true;
+        var origin = e.DownloadOperation.Uri ?? string.Empty;
+        if (!origin.StartsWith("blob:https://foamlens.local/", StringComparison.OrdinalIgnoreCase) ||
+            !Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\.(?:avi|mp4|webm)$", RegexOptions.IgnoreCase))
+        {
+            e.Cancel = true;
+            NotifyScientificVideoSave("interrupted");
+            return;
+        }
+        string chosen;
+        if (_smokeTest)
+        {
+            _videoDownloadSmokeRoot ??= Path.Combine(
+                Path.GetTempPath(), "FoamLens-VideoDownloadSmoke-" + _nativeCaptureSession);
+            Directory.CreateDirectory(_videoDownloadSmokeRoot);
+            chosen = Path.Combine(_videoDownloadSmokeRoot, name);
+        }
+        else
+        {
+            using var picker = new SaveFileDialog
+            {
+                Title = "Guardar video de la simulación",
+                FileName = name,
+                DefaultExt = extension.TrimStart('.'),
+                AddExtension = true,
+                CheckPathExists = true,
+                OverwritePrompt = true,
+                RestoreDirectory = true,
+                Filter = $"{extension.ToUpperInvariant().TrimStart('.')} video (*{extension})|*{extension}"
+            };
+            if (picker.ShowDialog(this) != DialogResult.OK ||
+                !string.Equals(Path.GetExtension(picker.FileName), extension, StringComparison.OrdinalIgnoreCase))
+            {
+                e.Cancel = true;
+                NotifyScientificVideoSave("cancelled");
+                return;
+            }
+            chosen = picker.FileName;
+        }
+        e.ResultFilePath = chosen;
+        var operation = e.DownloadOperation;
+        operation.StateChanged += (_, _) =>
+        {
+            if (operation.State == CoreWebView2DownloadState.Completed)
+            {
+                if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetResult(chosen);
+                NotifyScientificVideoSave("completed");
+            }
+            else if (operation.State == CoreWebView2DownloadState.Interrupted)
+            {
+                if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetException(
+                    new IOException("WebView2 AVI video download was interrupted."));
+                NotifyScientificVideoSave("interrupted");
+            }
+        };
+    }
+
+    private void NotifyScientificVideoSave(string status)
+    {
+        // Only fixed enum-like values are passed into the in-app UI.
+        if (status is not ("completed" or "cancelled" or "interrupted")) return;
+        if (!IsHandleCreated || IsDisposed) return;
+        BeginInvoke(new Action(async () =>
+        {
+            try
+            {
+                await _web.CoreWebView2.ExecuteScriptAsync(
+                    "window.FoamLensAnimationExport?.reportDownloadOutcome?.('" + status + "')");
+            }
+            catch (Exception ex) { Log($"Video save status UI unavailable: {ex.GetType().Name}"); }
+        }));
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -249,6 +333,9 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            _web.CoreWebView2.DownloadStarting += (_, e) => OnScientificVideoDownloadStarting(e);
+            if (_smokeTest) _videoDownloadSmokeCompletion =
+                new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Durable metadata lives outside Desktop/WebView2, caches and versioned AppRoot.
             _workspaceMetadataSmokeRoot = _smokeTest ? Path.Combine(Path.GetTempPath(), "FoamLens-Workspace-Smoke-" + Guid.NewGuid().ToString("N")) : null;
             var metadataRoot = _workspaceRecoveryFixtureRoot is not null ? Path.Combine(_workspaceRecoveryFixtureRoot, "WorkspaceMetadata")
@@ -263,6 +350,7 @@ internal sealed class FoamLensForm : Form
             FormClosed += (_, _) =>
             {
                 if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } }
+                if (_videoDownloadSmokeRoot is not null) { try { Directory.Delete(_videoDownloadSmokeRoot, true); } catch { } }
                 if (_workspaceBrowserSmokeRoot is not null)
                 {
                     // Release our own handles; never delete originalWebView2Data.
