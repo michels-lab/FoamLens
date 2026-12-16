@@ -10,7 +10,7 @@ assert.doesNotThrow(()=>new Function(source),'The actual shipped 3D video source
 const begin=source.indexOf('function vaVideoBackend(format){'),end=source.indexOf('function vaRecordingResult(',begin);
 assert(begin>=0&&end>begin,'Real built-in codec fallback, not a copied standalone fake, must exist');
 const api=new Function('vaMime','vaUi',
- source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaFinalizeAviVideo,vaVerifyAviContainer,vaAviUint32}')(
+ source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaFinalizeAviVideo,vaVerifyAviContainer,vaAviUint32,vaAviNextLength}')(
  ()=>null,(en)=>en);
 // A deterministic, independently encoded baseline JPEG (64 x 64 synthetic
 // blue frame); this fixture is NOT an OpenFOAM or experimental result.
@@ -103,7 +103,7 @@ test('Auto retains scientific source JPEGs despite recorder support and recovers
  assert.match(run,/vaReleaseRecordingSession\(recording\);recording=null;capture=null;recorder=null;stopped=null;/);
  assert.match(run,/backend=\{kind:'avi',mime:'video\/x-msvideo'\};fallbackReason='recorder-finalize-or-decode-failed'/);
  assert.match(run,/await vaFinalizeAviVideo\(/);
- assert.match(run,/if\(backend.kind==='avi'\)\{\s*\(\{type,ext,blob,media,decoded,encoded\}/);
+ assert.match(run,/if\(backend.kind==='avi'\)\{\s*if\(aviLength===null\)throw vaAviLimitError\(\);\s*\(\{type,ext,blob,media,decoded,encoded\}/);
 });
 
 test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
@@ -161,21 +161,27 @@ test('native original OpenFOAM Windows smoke includes actual JPEG AVI and missin
 
 
 test('completed save is separate from encoding, cancellation and interrupted writes',()=>{
- const start=source.indexOf('function vaReportDownloadOutcome(status){');
+ const start=source.indexOf('function vaReportDownloadOutcome(status,url){');
  const end=source.indexOf("const vaExportPreferencesKey=",start);
  assert(start>=0&&end>start,'Original in-app save receipt handler missing');
- const messages=[],revoked=[],pending=new Set(['blob:scientific-frame-1','blob:scientific-frame-2']);
- const report=new Function('vaSetStatus','vaUi','vaPendingVideoDownloads','URL',
+ const messages=[],revoked=[],pending=new Set(['blob:1','blob:2']),state={},button={disabled:true};
+ let refreshes=0;
+ const report=new Function('vaSetStatus','vaUi','vaPendingVideoDownloads','URL','vaState','document','vaRefreshExportRibbon',
   source.slice(start,end)+';return vaReportDownloadOutcome')(
   (message,error=false)=>messages.push({message,error}),en=>en,pending,
-  {revokeObjectURL:url=>revoked.push(url)});
- assert.equal(report('completed'),true);
- assert.equal(report('cancelled'),true);
- assert.equal(report('interrupted'),true);
- assert.equal(report('fabricated'),false);
- assert.equal(messages.length,3);
+  {revokeObjectURL:url=>revoked.push(url)},state,{getElementById:()=>button},()=>refreshes++);
+ assert.equal(report('completed','blob:other'),false);
+ assert.equal(report('completed','blob:1'),true);
+ assert.equal(report('interrupted','blob:1'),false,'Late callback cannot affect the next file');
+ assert.equal(state.saveOutcome,'completed');assert.equal(button.disabled,true);
+ assert.deepEqual([...pending],['blob:2']);
+ assert.equal(report('cancelled','blob:2'),true);assert.equal(button.disabled,false);
+ pending.add('blob:3');
+ assert.equal(report('fabricated','blob:3'),false);
+ assert.equal(report('interrupted','blob:3'),true);
+ assert.equal(messages.length,3);assert.equal(refreshes,3);
  assert.equal(pending.size,0,'Native save acknowledgement must release held video memory');
- assert.deepEqual(revoked,['blob:scientific-frame-1','blob:scientific-frame-2']);
+ assert.deepEqual(revoked,['blob:1','blob:2','blob:3']);
  assert.match(messages[0].message,/saved successfully/);
  assert.equal(messages[0].error,false);
  assert.match(messages[1].message,/cancelled/);assert.equal(messages[1].error,true);
@@ -185,7 +191,7 @@ test('completed save is separate from encoding, cancellation and interrupted wri
  assert(run.includes('vaPendingVideoDownloads.add(url)'),'Desktop download URL must remain valid until the native completion event');
  assert(!run.includes('setTimeout(()=>URL.revokeObjectURL(url),30000)'),
   'The 30-second revoke once interrupted real video saves');
- assert(run.includes('if(hostSave)vaPendingVideoDownloads.add(url)'),
+ assert(run.includes("if(hostSave){vaState.saveOutcome='pending';vaPendingVideoDownloads.add(url)}"),
   'Keep original browser and WebView2 download lifetimes separate');
 
 });
@@ -195,7 +201,13 @@ test('native Windows WebView2 owns safe Save Video path and verifies real downlo
   'CoreWebView2.DownloadStarting += (_, e) => OnScientificVideoDownloadStarting(e)',
   'OnScientificVideoDownloadStarting(CoreWebView2DownloadStartingEventArgs e)',
   'origin.StartsWith("blob:https://foamlens.local/"',
-  'new SaveFileDialog',
+  'new SaveFileDialog','var deferral = e.GetDeferral()','finally { deferral.Complete(); }',
+  'operation.StateChanged -= OnStateChanged','saved.Length == operation.BytesReceived',
+  'JsonSerializer.Serialize(origin)','SHA256.HashData(savedVideoBytes)',
+  'window.__foamLensSmokeFinalizeAvi=vaFinalizeAviVideo',
+  "videoApi.getSaveOutcome()!=='completed'",
+  "gate?.videoBackend!=='avi'",
+
   'e.ResultFilePath = chosen',
   'CoreWebView2DownloadState.Completed',
   'CoreWebView2DownloadState.Interrupted',
@@ -241,4 +253,134 @@ test('timed capture rejects empty, dead, audio-only and ambiguous streams, dispo
   assert.throws(()=>capture({captureStream(rate){return rate===0?null:{getTracks:()=>tracks}}},24),/capture stream/);
   assert.deepEqual(stopped,kinds.filter(kind=>kind!=='ended'));
  }
+});
+
+// FFmpeg color sources, synthetic red / green / blue, 256 x 144.
+const syntheticJpegs=[
+ Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABgEBAQEAAAAAAAAAAAAAAAAAAAYHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAkAEAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AiwEo38AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64'),
+ Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABMAAEBAAAAAAAAAAAAAAAAAAAABQEBAQAAAAAAAAAAAAAAAAAAAAcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCACQAQADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCsAlaKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/2Q==','base64'),
+ Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAkAEAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgDf0sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64'),
+];
+// Exercise the production export loop, not the spelling of its branches.
+// The synthetic canvas adapter supplies three known JPEG samples; it is not
+// a substitute for the native QuickCup WebView2 render and disk tests.
+function videoSession({format='auto',fault='',hook=()=>{}}={}){
+ const frames=syntheticJpegs,clock=[0,.125,20],loads=[],requested=[],released=[],downloads=[],errors=[];
+ let current=1,api,staged=0;
+ const scene={caseId:3,choices:new Map(),layers:new Map()};
+ const selector=i=>({value:String(i),dataset:{},selectedOptions:[{dataset:{physicalTime:String(clock[i])}}]});
+ const nodes={fvVideoStart:selector(0),fvVideoEnd:selector(2),fvVideoFps:{value:'24'},fvVideoResolution:{value:'256x144'},
+  fvVideoFormat:{value:format},fvVideoStep:{value:'1'},fvVideoTime:{checked:true},fvVideoScale:{checked:false},
+  fvVideoAxes:{checked:false},fvRegion:{value:'solid'},fvVideoExport:{disabled:false}};
+ const hit=event=>hook(event,{nodes,api,clock});
+ class Canvas{
+  constructor(){this.width=64;this.height=64}
+  closest(){return null}
+  getContext(){return {drawImage(){},fillText(){},fillRect(){}}}
+  toBlob(callback){staged++;hit('jpeg');callback(new Blob([frames[current]],{type:'image/jpeg'}))}
+  captureStream(){
+   const track={kind:'video',readyState:'live',requestFrame(){
+    if(fault==='capture'&&current===1)throw Error('stream lost');
+    requested.push(clock[current])
+   },stop(){released.push('track');this.readyState='ended'}};
+   return {getTracks:()=>[track],getVideoTracks:()=>[track]}
+  }
+ }
+ class Recorder{
+  static isTypeSupported(){return true}
+  constructor(){this.state='inactive';this.mimeType='video/mp4'}
+  start(){if(fault==='start')throw Error('start failed');this.state='recording'}
+  stop(){this.state='inactive';hit('stop');this.onerror({error:Error('stop failed')})}
+ }
+ nodes.source=new Canvas();
+ const document={getElementById:id=>nodes[id],body:{appendChild(){}},
+  createElement:tag=>tag==='canvas'?new Canvas():{click(){downloads.push(this.download)},remove(){}}};
+ const window={chrome:{webview:{}},FoamLensRegionScene:{state:()=>scene},
+  FoamLensFieldView:{getVideoDescriptor:()=>({key:'primary',canvasId:'source',caseName:'Synthetic',
+   fieldName:'T',time:clock[current],range:{valid:true,min:300,max:900}})}};
+ const deps={window,document,console:{error:e=>errors.push(e.message),warn(){}},HTMLCanvasElement:Canvas,
+  MediaRecorder:fault==='absent'?undefined:Recorder,
+  fvCurrentFieldGroup:()=>({times:clock}),fvLoadFrame:async i=>{loads.push(i);current=i},
+  fvRegionScene:scene,meFieldIdentityForKey:()=>({caseId:3,region:'solid',association:'cell'}),
+  mePhotoLegendText(){},URL:{createObjectURL:()=>'blob:fixture',revokeObjectURL(){}}};
+ api=new Function(...Object.keys(deps),source.slice(0,source.indexOf('function vaInstallUi('))+
+  ';return {vaTimeSourceKey,vaExport,vaRequestCancel,vaState,vaReportDownloadOutcome,vaUpdateVideoSummary}')(...Object.values(deps));
+ for(const el of [nodes.fvVideoStart,nodes.fvVideoEnd])el.dataset.videoSourceKey=api.vaTimeSourceKey();
+ return {api,nodes,loads,requested,released,downloads,errors,get staged(){return staged}}
+}
+test('production Auto delivers one indexed frame per time after missing, startup, mid-stream and stop failures',async()=>{
+ for(const [fault,reason,requests] of [['absent','codec-unavailable',[]],['start','recorder-start-failed',[]],
+   ['capture','source-capture-ended',[0]],['stop','recorder-finalize-or-decode-failed',[0,.125,20]]]){
+  const session=videoSession({fault});
+  const result=await session.api.vaExport();
+  assert.ok(result,session.errors.join(' '));
+  const {blob,provenance:p}=result;
+  assert.equal(p.media.fallbackReason,reason);
+  assert.equal(p.media.sourceSampleMappingVerified,true);
+  assert.equal(p.media.encodedFrameCount,3);
+  assert.deepEqual(p.frames.map(f=>f.physicalTime),[0,.125,20]);
+  assert.deepEqual(p.frames.map(f=>f.views[0].sourceTime),[0,.125,20]);
+  assert.deepEqual(p.frames.map(f=>f.sourceFrameRequested),[0,.125,20].map(t=>requests.includes(t)));
+  assert(p.frames.every(f=>f.observedDwellMs===null));
+  assert.deepEqual(session.requested,requests);
+  assert.deepEqual(session.released,fault==='absent'?[]:['track']);
+  assert.deepEqual(session.loads,[0,1,2,0,0,1,2,1],'No re-scan or replay after a late codec failure');
+  assert.equal(session.staged,3);assert.equal(session.api.vaState.phase,'idle');
+  assert.deepEqual(session.downloads,['Synthetic_T_0-20s.avi']);
+  assert.equal(await session.api.vaExport(),null,'Must wait for this exact native save');
+  assert.equal(session.api.vaReportDownloadOutcome('completed','blob:unrelated'),false);
+  assert.equal(session.api.vaReportDownloadOutcome('completed','blob:fixture'),true);
+  assert.equal(session.nodes.fvVideoExport.disabled,false);
+  const data=Buffer.from(await blob.arrayBuffer()),idx=data.lastIndexOf('idx1'),base=data.indexOf('movi');
+  if(fault==='stop'&&!cp.spawnSync('ffmpeg',['-version']).error){
+   const decoded=cp.spawnSync('ffmpeg',['-v','error','-xerror','-i','pipe:0','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{input:data});
+   assert.equal(decoded.status,0,String(decoded.stderr));
+   assert.equal(decoded.stdout.length,9);
+   decoded.stdout.forEach((v,i)=>assert(Math.abs(v-(i%4===0?255:0))<6,'Unexpected decoded color or order: '+[...decoded.stdout]));
+  }
+  for(let i=0;i<3;i++){
+   const offset=base+data.readUInt32LE(idx+16+i*16)+8;
+   assert.deepEqual(data.subarray(offset,offset+data.readUInt32LE(idx+20+i*16)),syntheticJpegs[i]);
+  }
+ }
+});
+test('a codec failure never swallows cancel, changed clocks, changed annotations or a strict format',async()=>{
+ for(const [when,action,pattern] of [
+  ['jpeg',({api})=>api.vaRequestCancel(),/cancelled/],
+  ['stop',({api})=>api.vaRequestCancel(),/cancelled/],
+  ['stop',({nodes})=>nodes.fvVideoAxes.checked=true,/annotations changed/],
+  ['jpeg',({nodes})=>nodes.fvVideoStep.value='2',/range, step/],
+  ['stop',({nodes})=>nodes.fvVideoFormat.value='webm',/range, step/],
+  ['stop',({nodes})=>nodes.fvVideoFps.value='60',/range, step/],
+  ['stop',({clock})=>clock.push(21),/catalog changed/]
+ ]){
+  const s=videoSession({hook:(event,env)=>{if(event===when)action(env)}});
+  assert.equal(await s.api.vaExport(),null);
+  assert.match(s.errors[0],pattern);assert.equal(s.api.vaState.lastExportProvenance,null);
+  assert.equal(s.api.vaState.exporting,false);assert.deepEqual(s.downloads,[]);
+  assert.equal(s.loads.at(-1),1);assert.deepEqual(s.released,['track']);
+ }
+ const strict=videoSession({format:'mp4',fault:'capture'});
+ assert.equal(await strict.api.vaExport(),null);assert.deepEqual(strict.downloads,[]);
+ assert.equal(strict.staged,0);assert.match(strict.errors[0],/stream lost/);
+});
+
+test('video summary separates physical sampling, actual last sample and requested playback',()=>{
+ const {api,nodes}=videoSession({fault:'absent'});
+ nodes.fvVideoSummary={};nodes.fvVideoStep.value='3';api.vaUpdateVideoSummary();
+ assert.match(nodes.fvVideoSummary.textContent,/1 samples · 0 → 0 s .*requested end 20 s.*AVI .*0.04 s/);
+ nodes.fvVideoStep.value='1';api.vaUpdateVideoSummary();
+ assert.match(nodes.fvVideoSummary.textContent,/3 samples · 0 → 20 s · AVI .*0.13 s/);
+ nodes.fvVideoStep.value='0';api.vaUpdateVideoSummary();assert.match(nodes.fvVideoSummary.textContent,/Invalid/);
+ nodes.fvVideoStep.value='1';nodes.fvVideoFormat.value='mp4';api.vaUpdateVideoSummary();
+ assert.match(nodes.fvVideoSummary.textContent,/unavailable/);
+});
+
+test('AVI byte budget includes odd JPEG padding and index entries before staging a large file',()=>{
+ const padded=new Blob([jpegBytes,new Uint8Array(1)],{type:'image/jpeg'});
+ const n=api.vaAviNextLength(api.vaAviNextLength(224,jpegBytes.length),padded.size);
+ assert.equal(n,api.vaAviMjpegBlob([jpeg(),padded],64,64,30).size-8);
+ assert.equal(api.vaAviNextLength(0xffffffde,7),0xfffffffe);
+ assert.equal(api.vaAviNextLength(0xffffffde,9),null);
+ assert.throws(()=>api.vaAviNextLength(224,NaN),/size/);
 });

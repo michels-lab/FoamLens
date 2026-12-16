@@ -208,16 +208,45 @@ internal sealed class FoamLensForm : Form
     // source file, or external URL may select an output path.
     private void OnScientificVideoDownloadStarting(CoreWebView2DownloadStartingEventArgs e)
     {
-        var name = Path.GetFileName(e.ResultFilePath);
+        var name = Path.GetFileName(e.ResultFilePath) ?? string.Empty;
         var extension = Path.GetExtension(name).ToLowerInvariant();
         if (extension is not (".avi" or ".mp4" or ".webm")) return;
         e.Handled = true;
         var origin = e.DownloadOperation.Uri ?? string.Empty;
+        // Return control to WebView2 before a modal dialog starts another
+        // Windows message loop. Complete the native deferral on every path.
+        var deferral = e.GetDeferral();
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                try { ConfigureScientificVideoDownload(e, origin, name, extension); }
+                catch (Exception ex)
+                {
+                    e.Cancel = true;
+                    if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetException(ex);
+                    Log($"Video download could not start: {ex.GetType().Name}");
+                    NotifyScientificVideoSave("interrupted", origin);
+                }
+                finally { deferral.Complete(); }
+            }));
+        }
+        catch
+        {
+            e.Cancel = true;
+            deferral.Complete();
+            NotifyScientificVideoSave("interrupted", origin);
+        }
+    }
+
+    private void ConfigureScientificVideoDownload(CoreWebView2DownloadStartingEventArgs e,
+        string origin, string name, string extension)
+    {
         if (!origin.StartsWith("blob:https://foamlens.local/", StringComparison.OrdinalIgnoreCase) ||
             !Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\.(?:avi|mp4|webm)$", RegexOptions.IgnoreCase))
         {
             e.Cancel = true;
-            NotifyScientificVideoSave("interrupted");
+            NotifyScientificVideoSave("interrupted", origin);
             return;
         }
         string chosen;
@@ -248,7 +277,7 @@ internal sealed class FoamLensForm : Form
                 if (picker.ShowDialog(this) != DialogResult.OK)
                 {
                     e.Cancel = true;
-                    NotifyScientificVideoSave("cancelled");
+                    NotifyScientificVideoSave("cancelled", origin);
                     return;
                 }
                 if (!string.Equals(Path.GetExtension(picker.FileName), extension, StringComparison.OrdinalIgnoreCase))
@@ -270,25 +299,32 @@ internal sealed class FoamLensForm : Form
         }
         e.ResultFilePath = chosen;
         var operation = e.DownloadOperation;
-        operation.StateChanged += (_, _) =>
+        operation.StateChanged += OnStateChanged;
+        void OnStateChanged(object? sender, object args)
         {
-            if (operation.State == CoreWebView2DownloadState.Completed)
+            var state = operation.State;
+            if (state is not (CoreWebView2DownloadState.Completed or CoreWebView2DownloadState.Interrupted)) return;
+            operation.StateChanged -= OnStateChanged;
+            bool complete = false;
+            try
             {
-                if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetResult(chosen);
-                NotifyScientificVideoSave("completed");
+                var saved = new FileInfo(chosen);
+                complete = state == CoreWebView2DownloadState.Completed && operation.BytesReceived > 0 &&
+                    saved.Exists && saved.Length == operation.BytesReceived;
             }
-            else if (operation.State == CoreWebView2DownloadState.Interrupted)
+            catch (Exception ex) { Log($"Video size check failed: {ex.GetType().Name}"); }
+            if (_smokeTest)
             {
-                if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetException(
-                    new IOException("WebView2 AVI video download was interrupted."));
-                NotifyScientificVideoSave("interrupted");
+                if (complete) _videoDownloadSmokeCompletion?.TrySetResult(chosen);
+                else _videoDownloadSmokeCompletion?.TrySetException(new IOException("WebView2 video download interrupted or length mismatch."));
             }
-        };
+            NotifyScientificVideoSave(complete ? "completed" : "interrupted", origin);
+        }
     }
 
-    private void NotifyScientificVideoSave(string status)
+    private void NotifyScientificVideoSave(string status, string origin)
     {
-        // Only fixed enum-like values are passed into the in-app UI.
+        // Bind the result to the exact pending blob. Never include a local path.
         if (status is not ("completed" or "cancelled" or "interrupted")) return;
         if (!IsHandleCreated || IsDisposed) return;
         BeginInvoke(new Action(async () =>
@@ -296,7 +332,8 @@ internal sealed class FoamLensForm : Form
             try
             {
                 await _web.CoreWebView2.ExecuteScriptAsync(
-                    "window.FoamLensAnimationExport?.reportDownloadOutcome?.('" + status + "')");
+                    "window.FoamLensAnimationExport?.reportDownloadOutcome?.('" + status + "'," +
+                    JsonSerializer.Serialize(origin) + ")");
             }
             catch (Exception ex) { Log($"Video save status UI unavailable: {ex.GetType().Name}"); }
         }));
@@ -2278,6 +2315,7 @@ internal sealed class FoamLensForm : Form
                       ctx.fillRect(0,0,160,90);
                     };
                     const nativeAviFallback=async reason=>{
+                      const vaFinalizeAviVideo=window.__foamLensSmokeFinalizeAvi;
                       if(typeof vaFinalizeAviVideo!=='function'||typeof canvas.toBlob!=='function')
                         throw Error('Original scientific AVI encoder not loaded in WebView2');
                       const frames=[];
@@ -3327,6 +3365,9 @@ internal sealed class FoamLensForm : Form
                             Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:undefined});
                             if(typeof MediaRecorder!=='undefined')throw Error('Native codec-negative precondition not reached');
                             videoControls[5].value='auto';
+                            const gate=window.FoamLensGranadaExport?.inspect();
+                            if(gate?.videoBackend!=='avi'||!gate.readiness.video.ready)
+                              throw Error('Original Ribbon blocked codec-free AVI: '+gate?.readiness?.video?.reason);
                             noCodecOutput=await videoApi.exportVideo({download:false});
                           }finally{
                             if(savedRecorder)Object.defineProperty(window,'MediaRecorder',savedRecorder);
@@ -3386,8 +3427,14 @@ internal sealed class FoamLensForm : Form
                              diskOutput.provenance.media.encodedFrameCount!==2||
                              diskOutput.provenance.frames.length!==2)
                             throw Error('Native AVI Save Video command failed');
+                          const digest=await crypto.subtle.digest('SHA-256',await diskOutput.blob.arrayBuffer());
+                          const sha256=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+                          const saveDeadline=performance.now()+15000;
+                          while(videoApi.isSaving()&&performance.now()<saveDeadline)await new Promise(r=>setTimeout(r,25));
+                          if(videoApi.isSaving()||videoApi.getSaveOutcome()!=='completed')
+                            throw Error('Native save receipt missing for the original video');
                           nativeVideoEvidence.savedFileRequested={
-                            bytes:diskOutput.blob.size,name:diskOutput.provenance.videoFileName,
+                            sha256,bytes:diskOutput.blob.size,name:diskOutput.provenance.videoFileName,
                             sourceSamples:diskOutput.provenance.frames.length,valid:true};
 
 
@@ -3597,6 +3644,9 @@ internal sealed class FoamLensForm : Form
                         !string.Equals(saved.GetProperty("name").GetString(), Path.GetFileName(savedVideoPath), StringComparison.Ordinal))
                         throw new InvalidOperationException("Downloaded video does not match its original scientific source request.");
                     expectedVideoBytes = saved.GetProperty("bytes").GetInt64();
+                    if (!string.Equals(saved.GetProperty("sha256").GetString(),
+                        Convert.ToHexString(SHA256.HashData(savedVideoBytes)), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Saved AVI bytes differ from the verified WebView2 video.");
                 }
                 if (savedVideoBytes.LongLength < 256 || savedVideoBytes.LongLength != expectedVideoBytes ||
                     Encoding.ASCII.GetString(savedVideoBytes, 0, 4) != "RIFF" ||
@@ -3975,6 +4025,8 @@ window.__foamLensB13NumericBridge={
         if (_smokeTest)
         {
             extension += Environment.NewLine + """
+// The exporter is private inside the frontend IIFE. Bind only in --smoke-test.
+window.__foamLensSmokeFinalizeAvi=vaFinalizeAviVideo;
 window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
   const files=(refs||[]).map(ref=>new FoamLensNativeFile(ref));
   if(!files.length)throw new Error('Smoke OpenFOAM folder contains no files.');

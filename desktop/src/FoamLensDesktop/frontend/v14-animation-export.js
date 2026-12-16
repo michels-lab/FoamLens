@@ -1,6 +1,6 @@
 /* FoamLens Desktop v1.4.3 — synchronized scientific 3D animation/video export. */
 
-const vaState={exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
+const vaState={controlSnapshot:null,saveOutcome:null,exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
 // Object URLs remain valid until the native host confirms disk-save outcome.
 const vaPendingVideoDownloads=new Set();
 function vaUi(en,es){try{return flUi(en,es)}catch{return en}}
@@ -74,12 +74,13 @@ function vaRefreshTimeSelectors(){
   const times=vaTimes(),key=vaTimeSourceKey(),start=document.getElementById('fvVideoStart'),end=document.getElementById('fvVideoEnd');if(!start||!end)return;
   try{if(times.length)vaFreezeTimeCatalog(times)}catch(e){
    for(const selector of [start,end]){selector.innerHTML='';selector.dataset.videoSourceKey='';selector.selectedIndex=-1}
-   vaSetStatus(String(e?.message||e),true);return
+   vaSetStatus(String(e?.message||e),true);vaUpdateVideoSummary();return
   }
   const first=vaRebindTimeIndex(times,start.dataset.videoSourceKey,key,vaOptionTime(start),0),last=vaRebindTimeIndex(times,end.dataset.videoSourceKey,key,vaOptionTime(end),times.length-1);
   const opts=times.map((t,i)=>'<option value="'+i+'" data-physical-time="'+String(t)+'">'+String(t)+' s</option>').join('');
   for(const [selector,index] of [[start,first],[end,last]]){selector.innerHTML=opts;selector.dataset.videoSourceKey=key;selector.selectedIndex=index}
   if(times.length&&(first<0||last<0))vaSetStatus(vaUi('A selected physical time is no longer available; select the video range again.','Un tiempo físico seleccionado ya no está disponible; elige de nuevo el intervalo de video.'),true)
+  vaUpdateVideoSummary();
 }
 function vaDescriptorList(){
   const list=[];try{const p=window.FoamLensFieldView?.getVideoDescriptor?.();if(p)list.push(p)}catch{}
@@ -136,6 +137,9 @@ function vaCurrentSourcePlan(descriptors=vaDescriptorList()){
 }
 function vaCheckSession(expected,descriptors=vaDescriptorList()){
   if(vaState.timeCatalog!==null)vaRequireTimeCatalog(vaState.timeCatalog);
+  if(vaState.controlSnapshot!=null&&vaState.controlSnapshot!==vaControlSnapshot())
+   throw Error(vaUi('Video range, step, speed, resolution or format changed. No file was published.',
+    'Cambió el intervalo, paso, velocidad, resolución o formato de video. No se publicó el archivo.'));
   if(vaState.cancelRequested)throw Error(vaUi('Video export cancelled. No partial file was downloaded.','Exportación de video cancelada. No se descargó un archivo parcial.'));
   if(!vaSameSourcePlan(expected,vaCurrentSourcePlan(descriptors)))throw Error(vaUi('Video source selection or panel order changed. No partial file was downloaded.','Cambió la fuente o el orden de paneles. No se descargó un archivo parcial.'));
 }
@@ -316,6 +320,24 @@ function vaVideoBackend(format){
  if(format==='auto')return {kind:'avi',mime:'video/x-msvideo'};
  throw Error(vaUi('Selected codec unavailable; choose Auto or AVI (MJPEG).','Códec no disponible; usa Auto o AVI (MJPEG).'))
 }
+// One decision for the Ribbon, the panel and the actual recording. Capability
+// discovery must not create a stream, request a sample or change a preference.
+function vaVideoCapability(format){
+ try{
+  let backend=vaVideoBackend(format),fallbackReason=null;
+  const canvas=typeof HTMLCanvasElement!=='undefined'?HTMLCanvasElement.prototype:null;
+  if(format==='auto'){
+   if(backend.kind==='avi')fallbackReason='codec-unavailable';
+   else if(typeof canvas?.captureStream!=='function'){
+    backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='canvas-capture-unavailable'
+   }
+  }
+  if(((format==='auto'||backend.kind==='avi')&&typeof canvas?.toBlob!=='function')||
+     (backend.kind==='recorder'&&typeof canvas?.captureStream!=='function'))
+   throw Error(vaUi('Canvas encoder unavailable for this format.','Codificador de lienzo no disponible para este formato.'));
+  return {available:true,backend,fallbackReason}
+ }catch(error){return {available:false,backend:null,message:String(error?.message||error)}}
+}
 async function vaJpegVideoFrame(canvas,guard=()=>{}){
  guard();
  if(!canvas||typeof canvas.toBlob!=='function'||canvas.width<1||canvas.height<1)throw Error('JPEG video encoder unavailable.');
@@ -340,16 +362,28 @@ function vaAviUint32(value){
 function vaAviChunk(name,payload){return new Blob([vaAviFourcc(name),vaAviUint32(payload.size),payload,...(payload.size%2?[new Uint8Array(1)]:[])])}
 function vaAviList(name,parts){return vaAviChunk('LIST',new Blob([vaAviFourcc(name),...parts]))}
 function vaAviWriteFourcc(view,at,name){for(let i=0;i<4;i++)view.setUint8(at+i,name.charCodeAt(i))}
+// RIFF length excludes its first eight bytes. Include hdrl, movi and idx1
+// headers, the index entry for each frame and the padding of odd JPEGs.
+function vaAviNextLength(length,bytes){
+ if(!Number.isSafeInteger(length)||length<224||!Number.isSafeInteger(bytes)||bytes<4)
+  throw Error('AVI frame size invalid.');
+ const next=length+24+bytes+bytes%2;
+ return next<=0xffffffff?next:null
+}
+function vaAviLimitError(){
+ return Error(vaUi('AVI RIFF 4 GiB limit reached. Shorten the interval, increase the frame step or choose MP4/WebM.',
+  'Se alcanzó el límite de 4 GiB de AVI. Reduce el intervalo, aumenta el paso o elige MP4/WebM.'))
+}
 function vaAviMjpegBlob(frames,width,height,fps){
  if(!Array.isArray(frames)||!frames.length||!Number.isSafeInteger(width)||width<2||width>32767||
   !Number.isSafeInteger(height)||height<2||height>32767||!Number.isSafeInteger(fps)||fps<1||fps>60)
   throw Error('Invalid AVI source dimensions, FPS or frames.');
- let max=0,frameBytes=0;
+ let max=0,riffLength=224;
  for(const frame of frames){
   if(!(frame instanceof Blob)||frame.type!=='image/jpeg'||!Number.isSafeInteger(frame.size)||frame.size<4)
    throw Error('AVI requires completed JPEG source frames.');
-  max=Math.max(max,frame.size);frameBytes+=8+frame.size+(frame.size%2);
-  if(!Number.isSafeInteger(frameBytes)||frameBytes>0xffffffff)throw Error('AVI RIFF 4 GiB limit; select shorter time range.');
+  max=Math.max(max,frame.size);riffLength=vaAviNextLength(riffLength,frame.size);
+  if(riffLength===null)throw vaAviLimitError();
  }
  const avih=new DataView(new ArrayBuffer(56));
  avih.setUint32(0,Math.round(1000000/fps),true);
@@ -376,6 +410,7 @@ function vaAviMjpegBlob(frames,width,height,fps){
  }
  const movi=vaAviList('movi',chunks),idx1=vaAviChunk('idx1',new Blob(entries));
  const size=4+hdrl.size+movi.size+idx1.size;
+ if(size!==riffLength)throw Error('AVI byte accounting mismatch.');
  return new Blob([vaAviFourcc('RIFF'),vaAviUint32(size),vaAviFourcc('AVI '),hdrl,movi,idx1],{type:'video/x-msvideo'})
 }
 // Parse the exact single-stream MJPEG layout written above. A RIFF signature
@@ -759,24 +794,18 @@ async function vaExport(options={}){
    vaSetStatus(vaUi('Finish the current Save Video dialog before exporting another video.',
     'Termina el cuadro Guardar video actual antes de exportar otro video.'),true);return null
   }
-  if(typeof window!=='undefined'&&window.FoamLensMultiPanelExport?.isBusy?.()){
+  if(typeof window!=='undefined'&&(window.FoamLensMultiPanelExport?.isBusy?.()||window.FoamLensScientificFrames?.isBusy?.())){
    vaSetStatus(vaUi('Finish the HD photo or scientific ZIP operation before recording video.',
     'Termina la foto HD o la operación ZIP científica antes de grabar video.'),true);return null
   }
   const times=vaTimes();if(!times.length){vaSetStatus(vaUi('No Field View timeline is available.','No hay una línea temporal disponible en Vista 3D.'),true);return}
   let selection;try{const startControl=document.getElementById('fvVideoStart'),endControl=document.getElementById('fvVideoEnd');vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl);selection=vaFrameSelection(times,startControl.value,endControl.value,document.getElementById('fvVideoStep')?.value)}catch(e){vaSetStatus(String(e?.message||e),true);return}
   const {start,end,step,last,total}=selection,fps=Math.max(1,Math.min(60,Number(document.getElementById('fvVideoFps')?.value)||30)),res=String(document.getElementById('fvVideoResolution')?.value||'1920x1080').split('x').map(Number),width=res[0]||1920,height=res[1]||1080,format=document.getElementById('fvVideoFormat')?.value||'auto';
-   let backend;try{backend=vaVideoBackend(format)}catch(e){vaSetStatus(String(e?.message||e),true);return null}
-  let fallbackReason=backend.kind==='avi'&&format==='auto'?'codec-unavailable':null;
-  if(format==='auto'&&backend.kind==='recorder'&&typeof HTMLCanvasElement!=='undefined'&&
-      !HTMLCanvasElement.prototype.captureStream){backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='canvas-capture-unavailable'}
-   if(typeof HTMLCanvasElement==='undefined'||
-      ((backend.kind==='avi'||format==='auto')&&!HTMLCanvasElement.prototype.toBlob)||
-      (backend.kind==='recorder'&&!HTMLCanvasElement.prototype.captureStream)){
-      vaSetStatus(vaUi('Video canvas encoder unavailable in this runtime.','El codificador de video no está disponible en este entorno.'),true);return null
-     }
+  const capability=vaVideoCapability(format);
+  if(!capability.available){vaSetStatus(capability.message,true);return null}
+  let {backend,fallbackReason}=capability;
    const annotations=vaSelectedAnnotations(),frozenTimeline=vaFreezeTimeCatalog(times);
-  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null,jpegFrames=[];vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.lastExportProvenance=null;vaRefreshExportRibbon();if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
+  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null,jpegFrames=[];vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.controlSnapshot=vaControlSnapshot();vaState.lastExportProvenance=null;vaRefreshExportRibbon();if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
     if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaRequireAnnotations(annotations);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');await vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);
     let capture=null,recorder=null,stopped=null,chunks=[];
@@ -794,6 +823,7 @@ async function vaExport(options={}){
      }
     }
     vaState.phase='recording';
+    let aviLength=224;
     let frame=0;const physicalFrames=[],captureStarted=performance.now(),holdMs=vaFrameHoldMs(fps);for(let i=start;i<=end;i+=step){const descriptors=await vaLoadPlannedTime(times[i],plan);const evidence=vaFrameEvidence(times[i],descriptors.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');const supports=vaTimeSupports(descriptors,times[i],plan);vaRequireAnnotations(annotations);const painted=await vaDrawComposite(composite,width,height,descriptors,supports,plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);let sourceFrameRequested=false;
     if(capture){
      try{sourceFrameRequested=capture.requestFrame()}
@@ -805,8 +835,15 @@ async function vaExport(options={}){
     }
     // Auto retains each fully painted original scientific sample so a codec
     // failure at stop/decode can still yield a complete, source-exact AVI.
-    if(format==='auto'||backend.kind==='avi')
-     jpegFrames.push(await vaJpegVideoFrame(composite,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)}));
+    if(format==='auto'||backend.kind==='avi'){
+     if(aviLength!==null){
+      const jpeg=await vaJpegVideoFrame(composite,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});
+      aviLength=vaAviNextLength(aviLength,jpeg.size);
+      if(aviLength!==null)jpegFrames.push(jpeg);
+      else jpegFrames.length=0 // a still-valid MP4/WebM may continue without retaining an impossible backup
+     }
+     if(backend.kind==='avi'&&aviLength===null)throw vaAviLimitError()
+    }
     vaCheckSession(plan);const paintedAt=performance.now();physicalFrames.push({frameIndex:frame,...evidence,views:descriptors.map((d,k)=>({key:d.key,caseName:d.caseName||null,field:d.fieldName||null,component:d.component||null,dimensions:d.dimensions||null,identity:vaPublicIdentity(plan[k].identity),sourceTime:supports[k].sourceTime,renderedTime:supports[k].renderedTime,timeSupport:supports[k],paintedLegends:painted[k].legends,physicalAxes:painted[k].physicalAxes})),paintedAtElapsedMs:paintedAt-captureStarted,sourceFrameRequested});frame++;vaSetStatus(vaUi('Rendering video','Renderizando video')+' · '+frame+'/'+total+' · '+fps+' fps · '+width+'×'+height);if(backend.kind==='recorder')await vaDelay(holdMs);physicalFrames[frame-1].observedDwellMs=backend.kind==='recorder'?performance.now()-paintedAt:null;vaCheckSession(plan)}
     if(backend.kind==='recorder')await vaDelay(Math.max(80,1000/fps));
     vaRequireAnnotations(annotations);vaCheckSession(plan);vaState.phase='finalizing';
@@ -830,21 +867,22 @@ async function vaExport(options={}){
      }
     }
     if(backend.kind==='avi'){
+     if(aviLength===null)throw vaAviLimitError();
      ({type,ext,blob,media,decoded,encoded}=await vaFinalizeAviVideo(
       jpegFrames,width,height,fps,physicalFrames.length,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)}));
      for(const frame of physicalFrames)frame.observedDwellMs=null;
     }
     const caseName=plan.find(d=>d.key==='primary')?.caseName||'FoamLens',field=plan.find(d=>d.key==='primary')?.fieldName||'field',videoFileName=(caseName+'_'+field+'_'+String(times[start])+'-'+String(times[last])+'s.'+ext).replace(/[^a-z0-9._-]+/gi,'_');
-    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:backend.kind==='avi'?'source-jpeg-avi':capture?.mode||'timed-canvas-fallback',fallbackReason,requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:backend.kind==='avi'?jpegFrames.length:capture?.requestedFrames()||0,sourceSampleMappingVerified:backend.kind==='avi',minimumRequestedDwellMs:backend.kind==='avi'?null:holdMs,...encoded},frames:physicalFrames};
+    const provenance={schema:'foamlens-physical-region-video-v1',generatedAt:new Date().toISOString(),videoFileName,caseName,field,fps,resolution:{width,height},step,selection:{requestedStart:selection.requestedStart,requestedEnd:selection.requestedEnd,actualStart:times[start],actualEnd:times[last],sourceSampleCount:total},media:{mimeType:type,container:ext,...media,...decoded,captureMode:backend.kind==='avi'?'source-jpeg-avi':capture?.mode||'timed-canvas-fallback',fallbackReason,aviLimitExceeded:aviLength===null,requestedFps:fps,annotations,sourceFrameCount:physicalFrames.length,requestedFrameCount:backend.kind==='avi'?jpegFrames.length:capture?.requestedFrames()||0,sourceSampleMappingVerified:backend.kind==='avi',minimumRequestedDwellMs:backend.kind==='avi'?null:holdMs,...encoded},frames:physicalFrames};
     vaRequireAnnotations(annotations);vaCheckSession(plan);if(options?.download!==false){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       const hostSave=typeof window!=='undefined'&&!!window.chrome?.webview;
-      if(hostSave)vaPendingVideoDownloads.add(url);
+      if(hostSave){vaState.saveOutcome='pending';vaPendingVideoDownloads.add(url)}
       let clicked=false;
       try{document.body.appendChild(a);a.click();clicked=true}
       finally{
        a.remove();
-       if(!clicked){vaPendingVideoDownloads.delete(url);URL.revokeObjectURL(url)}
+       if(!clicked){if(hostSave)vaState.saveOutcome='interrupted';vaPendingVideoDownloads.delete(url);URL.revokeObjectURL(url)}
       }
       // Standalone browser path has no native download-completion message.
       // The desktop must NEVER revoke a video while its Save dialog is open.
@@ -852,16 +890,20 @@ async function vaExport(options={}){
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
     vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+(ext==='avi'?vaUi('indexed AVI frames','fotogramas AVI indexados'):vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)'))))
-  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);jpegFrames.length=0;if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;if(button)button.disabled=false;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);jpegFrames.length=0;if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;vaState.controlSnapshot=null;if(button)button.disabled=vaPendingVideoDownloads.size>0;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
   return result
 }
 
 // Windows download completion is distinct from an in-memory encoded Blob.
 // Cancellation or interrupted disk writes must never be reported as saved.
-function vaReportDownloadOutcome(status){
+function vaReportDownloadOutcome(status,url){
  if(!['completed','cancelled','interrupted'].includes(status))return false;
- for(const url of vaPendingVideoDownloads){try{URL.revokeObjectURL(url)}catch{}}
- vaPendingVideoDownloads.clear();
+ if(!vaPendingVideoDownloads.delete(url))return false;
+ try{URL.revokeObjectURL(url)}catch{}
+ vaState.saveOutcome=status;
+ const button=document.getElementById('fvVideoExport');
+ if(button&&!vaState.exporting)button.disabled=vaPendingVideoDownloads.size>0;
+ vaRefreshExportRibbon();
  if(status==='completed'){vaSetStatus(vaUi('Simulation video saved successfully.','Video de simulación guardado correctamente.'));return true}
  if(status==='cancelled'){vaSetStatus(vaUi('Video save cancelled. No exported file was retained.','Se canceló guardar el video. No se conservó un archivo exportado.'),true);return true}
  if(status==='interrupted'){vaSetStatus(vaUi('Video file save interrupted. Please export again.','Se interrumpió el guardado del video. Vuelve a exportarlo.'),true);return true}
@@ -959,15 +1001,45 @@ function vaExportPreferencesBind(){
   control.addEventListener('change',vaExportPreferencesSave)
  }
 }
+function vaControlSnapshot(){
+ return JSON.stringify(['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat']
+  .map(id=>{
+   const el=document.getElementById(id);
+   return [el?.value,id==='fvVideoStart'||id==='fvVideoEnd'?vaOptionTime(el):null]
+  }))
+}
+function vaUpdateVideoSummary(){
+ const summary=document.getElementById('fvVideoSummary');
+ if(!summary)return;
+ const el=id=>document.getElementById(id);
+ try{
+  const times=vaTimes(),start=el('fvVideoStart'),end=el('fvVideoEnd');
+  if(!times.length){summary.textContent=vaUi('Select a 3D field to see its time range.','Selecciona un campo 3D para ver su intervalo.');return}
+  vaValidateTimeSelectors(times,vaTimeSourceKey(),start,end);
+  const selected=vaFrameSelection(times,start.value,end.value,el('fvVideoStep')?.value);
+  const fps=Number(el('fvVideoFps').value),caps=vaVideoCapability(el('fvVideoFormat').value);
+  if(!caps.available){summary.textContent=caps.message;return}
+  const type=caps.backend.kind==='avi'?'AVI (MJPEG)':caps.backend.mime.split(';')[0].slice(6).toUpperCase();
+  summary.textContent=selected.total+' '+vaUi('samples','muestras')+' · '+selected.requestedStart+' → '+selected.lastTime+' s'+
+   (selected.lastTime!==selected.requestedEnd?' ('+vaUi('requested end','fin solicitado')+' '+selected.requestedEnd+' s)':'')+
+   ' · '+type+' · '+vaUi('target playback','reproducción prevista')+' ≈ '+(selected.total/fps).toFixed(2)+' s'+
+   (caps.fallbackReason?vaUi(' · automatic fallback',' · alternativa automática'):'')
+ }catch(error){summary.textContent=String(error?.message||error)}
+}
 function vaInstallUi(){
   if(document.getElementById('fvAnimationPanel'))return true;const controls=document.getElementById('fieldViewControls'),status=document.getElementById('fvStatus');if(!controls||!status)return false;const box=document.createElement('details');box.id='fvAnimationPanel';box.className='analysisExt';box.innerHTML='<summary class="analysisExtHead"><strong data-fl-en="Animation / Video" data-fl-es="Animación / Video">Animation / Video</strong><span class="badge">3D</span></summary><div class="extSectionBody">'+
   '<div class="row2"><div class="field"><label data-fl-en="Start time" data-fl-es="Tiempo inicial">Start time</label><select id="fvVideoStart"></select></div><div class="field"><label data-fl-en="End time" data-fl-es="Tiempo final">End time</label><select id="fvVideoEnd"></select></div></div>'+
   '<div class="row2"><div class="field"><label data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" step="1" value="1"></div><div class="field"><label>FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
   '<div class="row2"><div class="field"><label data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field"><label data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4/WebM, AVI fallback" data-fl-es="Auto · MP4/WebM, AVI alternativo">Auto · MP4/WebM, AVI fallback</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="avi">AVI (MJPEG)</option></select></div></div>'+
+  '<div class="smallnote" role="status" aria-live="polite" id="fvVideoSummary" style="overflow-wrap:anywhere"></div>'+
   '<fieldset class="field" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend data-fl-en="Scientific video annotations" data-fl-es="Anotaciones científicas de video">Scientific video annotations</legend><label style="display:flex;gap:8px"><input id="fvVideoScale" type="checkbox" checked><span data-fl-en="Measured color scales" data-fl-es="Escalas de color medidas">Measured color scales</span></label><label style="display:flex;gap:8px"><input id="fvVideoTime" type="checkbox" checked><span data-fl-en="Original simulation time" data-fl-es="Tiempo original de simulación">Original simulation time</span></label><label style="display:flex;gap:8px"><input id="fvVideoAxes" type="checkbox"><span data-fl-en="Physical XYZ axes" data-fl-es="Ejes físicos XYZ">Physical XYZ axes</span></label></fieldset>'+
   '<div class="smallnote" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+
-  '<div class="smallnote" data-fl-en="AVI (MJPEG) records without a browser video codec; files may be much larger than MP4/WebM and are limited by the 4 GiB AVI format." data-fl-es="AVI (MJPEG) graba sin códec del navegador; los archivos pueden ser mucho mayores que MP4/WebM y el formato admite hasta 4 GiB.">AVI MJPEG fallback · up to 4 GiB</div><div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaExportPreferencesRestore();vaExportPreferencesBind();vaRefreshTimeSelectors();return true
+  '<div class="smallnote" data-fl-en="AVI (MJPEG) records without a browser video codec; files may be much larger than MP4/WebM and are limited by the 4 GiB AVI format." data-fl-es="AVI (MJPEG) graba sin códec del navegador; los archivos pueden ser mucho mayores que MP4/WebM y el formato admite hasta 4 GiB.">AVI MJPEG fallback · up to 4 GiB</div><div class="fvTimelineActions"><button class="btn soft" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel video" data-fl-es="Cancelar video">Cancel video</button><button class="btn soft" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus"></div></div>';status.insertAdjacentElement('beforebegin',box);try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance);box.addEventListener('toggle',()=>{if(box.open)vaRefreshTimeSelectors()});for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaExportPreferencesRestore();vaExportPreferencesBind();
+  box.addEventListener('change',vaUpdateVideoSummary);
+  document.getElementById('fvVideoStep').addEventListener('input',vaUpdateVideoSummary);
+  document.addEventListener('foamlens-language-change',vaUpdateVideoSummary);
+  vaRefreshTimeSelectors();return true
 }
 function vaInstall(){if(vaInstallUi())return;const retry=()=>{if(vaInstallUi())return;requestAnimationFrame(retry)};requestAnimationFrame(retry)}
 vaInstall();
-window.FoamLensAnimationExport={exportVideo:vaExport,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,reportDownloadOutcome:vaReportDownloadOutcome,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};
+window.FoamLensAnimationExport={exportVideo:vaExport,capability:vaVideoCapability,isSaving:()=>vaPendingVideoDownloads.size>0,getSaveOutcome:()=>vaState.saveOutcome,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,reportDownloadOutcome:vaReportDownloadOutcome,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};

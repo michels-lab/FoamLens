@@ -1,3 +1,13 @@
+## 16 de diciembre de 2026 · Grabación científica de Windows · [PR #490](https://github.com/michels-lab/FoamLens/pull/490)
+
+**8/15 (53 %) → 8/15 (53 %)**. La estable comprobada es [v1.8.35](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35), [fuente](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37), [publicador](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) y [auditoría](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). El desarrollo de video se valida aparte.
+
+- El verificador lee cabeceras, dimensiones, reloj e índice AVI y contrasta cada JPEG con la muestra original. El contador ya no se toma de la solicitud. La memoria temporal de verificación se limita a un bloque de entradas y un fotograma comprimido a la vez. Auto conserva temporalmente las imágenes comprimidas hasta terminar o superar el límite de RIFF.
+- La barra y la grabación usan una misma decisión de formato. El resumen distingue tiempos físicos, último instante incluido y duración de reproducción prevista. Un cambio de intervalo, paso, resolución, FPS, formato, anotaciones o fuente cancela la entrega.
+- Windows asocia cada respuesta de guardado al blob solicitado y comprueba el tamaño en disco. La prueba de instalación compara además el SHA-256 del archivo con el original en memoria.
+
+**Evidencia inicial**. [Video Windows/Ubuntu](https://github.com/michels-lab/FoamLens/actions/runs/49915120592) y [Field](https://github.com/michels-lab/FoamLens/actions/runs/49915120973) aprobados en [9c46085](https://github.com/michels-lab/FoamLens/commit/9c460856433c73f8fa68aece02d512c22e20071b). [QuickCup, Portable e instalación de Windows](https://github.com/michels-lab/FoamLens/actions/runs/49915121053) aprobados en esa misma revisión con AVI 1280 × 720 de dos tiempos físicos. Este registro distingue esa primera revisión del cambio posterior de barra y guardado, que requiere su propia ejecución. [Calidad CAD](https://github.com/michels-lab/FoamLens/actions/runs/49915120878) mantiene el fallo estricto de snappyHexMesh 13/14 independiente del video. Sin cambio de versión ni publicación en este corte.
+
 ## FoamLens Granada — 14-dic-2026: release v1.8.32 verificable y fidelidad científica del ZIP
 
 **Avance global: 8/15 (53%) → 8/15 (53%), sin inventar hitos.**
