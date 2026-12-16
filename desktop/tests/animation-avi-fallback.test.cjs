@@ -89,3 +89,38 @@ test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
   assert.equal(decoder.status,0,decoder.stderr);
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 });
+
+test('AVI format persists across frontend, document-created storage bridge and native CAS',()=>{
+ const base=path.join(__dirname,'../src/FoamLensDesktop');
+ const boot=fs.readFileSync(path.join(base,'WorkspaceMetadataBootstrap.js'),'utf8');
+ const native=fs.readFileSync(path.join(base,'NativeWorkspaceMetadata.cs'),'utf8');
+ const start=boot.indexOf('const exportPrefsShape=v=>{');
+ const end=boot.indexOf('// Match native WorkspaceShape',start);
+ assert(start>0&&end>start,'Must execute the original embedded storage validator');
+ const shape=new Function('object',boot.slice(start,end)+';return exportPrefsShape')(
+  v=>!!v&&typeof v==='object'&&!Array.isArray(v));
+ const prefs={
+  schema:1,video:{fps:'30',resolution:'1920x1080',format:'avi',scale:true,time:true,axes:false},
+  frames:{dpi:'default',mode:'single'},
+  photo:{longEdge:3840,background:'white',dpi:'default',scale:true,time:true,axes:false,archive:false}
+ };
+ assert.equal(shape(prefs),true,'Document-created WebView2 storage must not reject AVI');
+ assert.equal(shape({...prefs,video:{...prefs.video,format:'flv'}}),false,'Unknown codecs must remain rejected');
+ assert.equal(shape({...prefs,video:{...prefs.video,caseRoot:'private/source'}}),false,'No source path in export preferences');
+ assert.match(source,/\['auto','mp4','webm','avi'\]\.includes\(value\.video\.format\)/);
+ assert(native.includes('Choice(video, "format", "auto", "mp4", "webm", "avi")'));
+ assert(native.includes('Native video AVI preference did not persist'),'Must exercise actual native CAS restore');
+ assert(native.includes('"\\"format\\":\\"flv\\""'),'Unknown formats must have a native negative fixture');
+});
+test('native original OpenFOAM Windows smoke includes actual JPEG AVI and missing MediaRecorder',()=>{
+ const host=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/Program.cs'),'utf8');
+ for(const marker of [
+  'const decodeAviVideo=async blob=>',
+  "videoControls[5].value='avi'",
+  'await decodeAviVideo(aviOutput.blob)',
+  "Object.defineProperty(window,'MediaRecorder'",
+  "videoControls[5].value='auto'",
+  'await decodeAviVideo(noCodecOutput.blob)',
+  "noCodecOutput.provenance?.media?.container!=='avi'"
+ ])assert(host.includes(marker),'Missing genuine installed-WebView2 video smoke: '+marker);
+});
