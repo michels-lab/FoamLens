@@ -860,7 +860,21 @@ test('video format is verified against non-empty actual media and never guessed'
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:12,type:'video/webm'}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
-  assert(animationSource.includes("if(format!=='auto'&&!mime)"));
+  // Run the actual production codec-selection function rather than relying
+  // on the removed inline preflight spelling. Explicit format strictness
+  // remains mandatory, while Auto must support the independent AVI backend.
+  const backendStart=animationSource.indexOf('function vaVideoBackend(format){'),
+    backendEnd=animationSource.indexOf('async function vaJpegVideoFrame(',backendStart);
+  assert(backendStart>=0&&backendEnd>backendStart,'Original codec selection is missing');
+  const build=new Function('vaMime','vaUi',animationSource.slice(backendStart,backendEnd)+';return vaVideoBackend');
+  const unavailable=build(()=>'',en=>en),supported=build(format=>format==='auto'?'video/webm;codecs=vp9':'video/mp4',en=>en);
+  assert.deepStrictEqual(unavailable('auto'),{kind:'avi',mime:'video/x-msvideo'});
+  assert.deepStrictEqual(unavailable('avi'),{kind:'avi',mime:'video/x-msvideo'});
+  assert.throws(()=>unavailable('mp4'),/unavailable/);
+  assert.throws(()=>unavailable('webm'),/unavailable/);
+  assert.throws(()=>unavailable('wrong'),/Unknown video format/);
+  assert.deepStrictEqual(supported('auto'),{kind:'recorder',mime:'video/webm;codecs=vp9'});
+  assert.deepStrictEqual(supported('mp4'),{kind:'recorder',mime:'video/mp4'});
   assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
   assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
