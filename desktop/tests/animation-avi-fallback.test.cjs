@@ -201,9 +201,14 @@ test('native Windows WebView2 owns safe Save Video path and verifies real downlo
   'savedVideoPath = await _videoDownloadSmokeCompletion.Task.WaitAsync',
   'BinaryPrimitives.ReadUInt32LittleEndian(savedVideoBytes.AsSpan(4, 4))',
   'const diskOutput=await videoApi.exportVideo({download:true});',
-  'FoamLens actual WebView2 video download passed'
+  'FoamLens actual WebView2 video download passed',
+  "window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable')",
+  'const output=await vaFinalizeAviVideo(frames,160,90,12,5)',
+  "window.__foamLensVideoSmokeResult=await nativeAviFallback('recorder-runtime-failed')"
  ])assert(host.includes(token),'Original native download integration missing: '+token);
  assert(host.includes('Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\\.(?:avi|mp4|webm)$"'),'A downloaded file name must not escape the output path');
+ assert(!host.includes("{ok:false,reason:'MediaRecorder unavailable'}"),
+  'A codec-less original WebView2 must prove the AVI path, not fail before the actual OpenFOAM test');
  assert(host.includes('OverwritePrompt = false')&&host.includes('if (File.Exists(picker.FileName))'),
   'The WebView2 download target must not silently overwrite an existing scientific video');
 });
