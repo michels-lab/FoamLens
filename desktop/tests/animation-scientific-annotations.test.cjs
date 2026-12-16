@@ -285,7 +285,8 @@ test('zero-rate unsupported exception falls back to timed capture without fake m
 test('invalid video stream fails closed without starting a recorder',()=>{
  assert.throws(()=>createFrameCapture({},30),/canvas capture unavailable/);
  assert.throws(()=>createFrameCapture({captureStream(){return null}},30),/Video capture stream unavailable/);
- assert.match(video,/const sourceFrameRequested=capture\.requestFrame\(\);vaCheckSession\(plan\);const paintedAt/);
+ assert.match(video,/const sourceFrameRequested=capture\?capture\.requestFrame\(\):false;/);
+ assert.match(video,/if\(backend\.kind==='avi'\)jpegFrames\.push\(await vaJpegVideoFrame\(composite,/);
  assert.match(video,/sourceFrameRequested\}\);frame\+\+/);
- assert.match(video,/sourceSampleMappingVerified:false/);
+ assert.match(video,/sourceSampleMappingVerified:backend\.kind==='avi'/);
 });
