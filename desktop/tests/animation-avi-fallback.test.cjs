@@ -157,3 +157,41 @@ test('native original OpenFOAM Windows smoke includes actual JPEG AVI and missin
   "noCodecOutput.provenance?.media?.container!=='avi'"
  ])assert(host.includes(marker),'Missing genuine installed-WebView2 video smoke: '+marker);
 });
+
+
+test('completed save is separate from encoding, cancellation and interrupted writes',()=>{
+ const start=source.indexOf('function vaReportDownloadOutcome(status){');
+ const end=source.indexOf("const vaExportPreferencesKey=",start);
+ assert(start>=0&&end>start,'Original in-app save receipt handler missing');
+ const messages=[];
+ const report=new Function('vaSetStatus','vaUi',source.slice(start,end)+';return vaReportDownloadOutcome')(
+  (message,error=false)=>messages.push({message,error}),en=>en);
+ assert.equal(report('completed'),true);
+ assert.equal(report('cancelled'),true);
+ assert.equal(report('interrupted'),true);
+ assert.equal(report('fabricated'),false);
+ assert.equal(messages.length,3);
+ assert.match(messages[0].message,/saved successfully/);
+ assert.equal(messages[0].error,false);
+ assert.match(messages[1].message,/cancelled/);assert.equal(messages[1].error,true);
+ assert.match(messages[2].message,/interrupted/);assert.equal(messages[2].error,true);
+ const run=source.slice(source.indexOf('async function vaExport(options={}){'),start);
+ assert(run.includes('confirm the Save Video dialog'),'Never claim downloaded before the disk write completes');
+});
+test('native Windows WebView2 owns safe Save Video path and verifies real downloaded bytes',()=>{
+ const host=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/Program.cs'),'utf8');
+ for(const token of [
+  'CoreWebView2.DownloadStarting += (_, e) => OnScientificVideoDownloadStarting(e)',
+  'OnScientificVideoDownloadStarting(CoreWebView2DownloadStartingEventArgs e)',
+  'origin.StartsWith("blob:https://foamlens.local/"',
+  'new SaveFileDialog',
+  'e.ResultFilePath = chosen',
+  'CoreWebView2DownloadState.Completed',
+  'CoreWebView2DownloadState.Interrupted',
+  'savedVideoPath = await _videoDownloadSmokeCompletion.Task.WaitAsync',
+  'BinaryPrimitives.ReadUInt32LittleEndian(savedVideoBytes.AsSpan(4, 4))',
+  'const diskOutput=await videoApi.exportVideo({download:true});',
+  'FoamLens actual WebView2 video download passed'
+ ])assert(host.includes(token),'Original native download integration missing: '+token);
+ assert(host.includes('Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\\.(?:avi|mp4|webm)$"'),'A downloaded file name must not escape the output path');
+});
