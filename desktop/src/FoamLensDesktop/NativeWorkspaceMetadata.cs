@@ -89,7 +89,7 @@ internal sealed class NativeWorkspaceMetadata
         }
         return Choice(video, "fps", "24", "30", "60") &&
             Choice(video, "resolution", "1280x720", "1920x1080", "2560x1440", "3840x2160") &&
-            Choice(video, "format", "auto", "mp4", "webm") &&
+            Choice(video, "format", "auto", "mp4", "webm", "avi") &&
             new[] { "scale", "time", "axes" }.All(name =>
                 video.GetProperty(name).ValueKind is JsonValueKind.True or JsonValueKind.False) &&
             Choice(frames, "dpi", "default", "300", "600") &&
@@ -429,6 +429,15 @@ internal sealed class NativeWorkspaceMetadata
             const string prefsKey = "foamlens.scientific.export.preferences.v1";
             const string prefsGood = """{"schema":1,"video":{"fps":"30","resolution":"1920x1080","format":"auto","scale":true,"time":true,"axes":false},"frames":{"dpi":"300","mode":"batches"},"photo":{"longEdge":7680,"background":"transparent","dpi":"600","scale":true,"time":true,"axes":true,"archive":true}}""";
             var prefsGeneration = store.Write(prefsKey, null, prefsGood);
+            // Video fallback is a valid durable preference, not corrupted
+            // metadata that should silently revert to the previous codec.
+            var prefsAvi = prefsGood.Replace("\"format\":\"auto\"", "\"format\":\"avi\"");
+            if (!Valid(prefsKey, prefsAvi))
+                throw new Exception("Native video AVI preference was rejected");
+            prefsGeneration = store.Write(prefsKey, prefsGeneration.Token, prefsAvi);
+            if (store.ReadAll()[prefsKey].Value != prefsAvi)
+                throw new Exception("Native video AVI preference did not persist");
+            prefsGeneration = store.Write(prefsKey, prefsGeneration.Token, prefsGood);
             foreach (var bad in new[]
             {
                 prefsGood.Replace("\"fps\":\"30\"", "\"fps\":\"0\""),
@@ -439,6 +448,7 @@ internal sealed class NativeWorkspaceMetadata
                 prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":0"),
                 prefsGood.Replace("\"longEdge\":7680", "\"longEdge\":200000"),
                 prefsGood.Replace("\"background\":\"transparent\"", "\"background\":\"invalid\""),
+                prefsGood.Replace("\"format\":\"auto\"", "\"format\":\"flv\""),
                 prefsGood.Replace("\"archive\":true", "\"archive\":\"yes\""),
                 prefsGood.Replace("\"mode\":\"batches\"", "\"mode\":\"batches\",\"caseRoot\":\"private/source\"")
             })
