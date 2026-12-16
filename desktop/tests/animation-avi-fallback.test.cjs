@@ -194,4 +194,6 @@ test('native Windows WebView2 owns safe Save Video path and verifies real downlo
   'FoamLens actual WebView2 video download passed'
  ])assert(host.includes(token),'Original native download integration missing: '+token);
  assert(host.includes('Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\\.(?:avi|mp4|webm)$"'),'A downloaded file name must not escape the output path');
+ assert(host.includes('OverwritePrompt = false')&&host.includes('if (File.Exists(picker.FileName))'),
+  'The WebView2 download target must not silently overwrite an existing scientific video');
 });
