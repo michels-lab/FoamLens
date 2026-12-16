@@ -378,12 +378,81 @@ function vaAviMjpegBlob(frames,width,height,fps){
  const size=4+hdrl.size+movi.size+idx1.size;
  return new Blob([vaAviFourcc('RIFF'),vaAviUint32(size),vaAviFourcc('AVI '),hdrl,movi,idx1],{type:'video/x-msvideo'})
 }
-async function vaVerifyAviContainer(blob,count){
- if(blob.size<256||blob.size>0xffffffff+8||!Number.isSafeInteger(count)||count<1)throw Error('AVI video evidence invalid.');
- const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer()),name=at=>String.fromCharCode(...bytes.slice(at,at+4));
- if(name(0)!=='RIFF'||name(8)!=='AVI '||new DataView(bytes.buffer).getUint32(4,true)!==blob.size-8)
-  throw Error('AVI container header or RIFF size mismatch.');
- return {bytes:blob.size,header:'RIFF/AVI',encodedFrameCount:count,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true}
+// Parse the exact single-stream MJPEG layout written above. A RIFF signature
+// alone says nothing about the number, order or identity of the video samples.
+function vaCheckJpegDimensions(bytes,width,height){
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const invalid=()=>{throw Error('AVI JPEG header, dimensions or end marker invalid.')};
+ if(bytes.length<8||view.getUint16(0)!==0xffd8||view.getUint16(bytes.length-2)!==0xffd9)invalid();
+ let pos=2,found=false;
+ while(pos<bytes.length-2){
+  if(bytes[pos++]!==0xff)invalid();
+  while(bytes[pos]===0xff)pos++;
+  const marker=bytes[pos++];
+  if(pos+2>bytes.length-2)invalid();
+  const n=view.getUint16(pos);
+  if(n<2||pos+n>bytes.length-2)invalid();
+  if(marker===0xc0||marker===0xc1||marker===0xc2){
+   if(found||n<8||view.getUint16(pos+3)!==height||view.getUint16(pos+5)!==width)invalid();
+   found=true
+  }
+  if(marker===0xda){
+   if(!found||n<6||pos+n>=bytes.length-2)invalid();
+   return
+  }
+  pos+=n
+ }
+ invalid()
+}
+async function vaVerifyAviContainer(blob,count,frames=null,guard=()=>{},expected=null){
+ const requireAvi=(condition,label)=>{if(!condition)throw Error('AVI '+label+' mismatch; no video published.')};
+ requireAvi(blob?.size>=256&&blob.size<=0xffffffff+8&&Number.isSafeInteger(count)&&count>=1,'video evidence');
+ const read=async(start,length)=>{
+  const bytes=new Uint8Array(await blob.slice(start,start+length).arrayBuffer());
+  requireAvi(bytes.length===length,'truncated data');
+  return new DataView(bytes.buffer)
+ };
+ const h=await read(0,224),u=at=>h.getUint32(at,true);
+ const tag=(view,at,name)=>String.fromCharCode(...new Uint8Array(view.buffer,at,4))===name;
+ for(const [at,name] of [[0,'RIFF'],[8,'AVI '],[12,'LIST'],[20,'hdrl'],[24,'avih'],[88,'LIST'],
+   [96,'strl'],[100,'strh'],[108,'vids'],[112,'MJPG'],[164,'strf'],[188,'MJPG'],[212,'LIST'],[220,'movi']])
+  requireAvi(tag(h,at,name),'header '+name);
+ const width=u(64),height=u(68),fps=u(132),measured=u(48),indexStart=220+u(216);
+ requireAvi(u(4)===blob.size-8&&u(16)===192&&u(28)===56&&u(44)===16&&u(56)===1&&
+  u(92)===116&&u(104)===56&&u(116)===0&&u(136)===0&&u(168)===40&&u(172)===40,'stream header');
+ requireAvi(measured===count&&u(140)===measured&&(!frames||frames.length===measured)&&
+  indexStart>=224&&indexStart+8+16*measured===blob.size,'frame count or index length');
+ requireAvi(width>=2&&height>=2&&u(176)===width&&u(180)===height&&h.getInt16(160,true)===width&&
+  h.getInt16(162,true)===height&&h.getUint16(184,true)===1&&h.getUint16(186,true)===24&&
+  u(192)===width*height*3&&(!expected||(expected.width===width&&expected.height===height)),'dimensions');
+ requireAvi(u(128)===1&&fps>=1&&fps<=60&&u(32)===Math.round(1000000/fps)&&(!expected||fps===expected.fps),'FPS');
+ const index=await read(indexStart,8);
+ requireAvi(tag(index,0,'idx1')&&index.getUint32(4,true)===measured*16,'idx1');
+ // Never materialize the whole movie. Bound the index window and compare one
+ // compressed frame at a time, including RIFF odd-byte alignment.
+ let cursor=224,max=0;
+ for(let start=0;start<measured;start+=256){
+  const items=Math.min(256,measured-start),entries=await read(indexStart+8+start*16,items*16);
+  for(let j=0;j<items;j++){
+   const at=j*16,i=start+j,size=entries.getUint32(at+12,true),pad=size%2;
+   requireAvi(tag(entries,at,'00dc')&&entries.getUint32(at+4,true)===16&&
+    entries.getUint32(at+8,true)===cursor-220&&size>=4&&cursor+8+size+pad<=indexStart,'indexed frame '+i);
+   if(frames)requireAvi(frames[i]?.size===size,'source size '+i);
+   const [chunk,source]=await Promise.all([read(cursor,8+size+pad),frames?.[i].arrayBuffer()]);
+   requireAvi(tag(chunk,0,'00dc')&&chunk.getUint32(4,true)===size&&(!pad||chunk.getUint8(8+size)===0),'chunk '+i);
+   const bytes=new Uint8Array(chunk.buffer,8,size);
+   vaCheckJpegDimensions(bytes,width,height);
+   if(source){
+    const original=new Uint8Array(source);
+    for(let k=0;k<size;k++)if(original[k]!==bytes[k])throw Error('AVI JPEG source mismatch at frame '+i)
+   }
+   cursor+=chunk.byteLength;max=Math.max(max,size);
+   if((i+1)%16===0){await new Promise(resolve=>setTimeout(resolve,0));guard()}
+  }
+ }
+ requireAvi(cursor===indexStart&&u(60)===max&&u(144)===max&&u(36)===Math.min(0xffffffff,max*fps),'media boundary');
+ return {bytes:blob.size,header:'RIFF/AVI',encodedFrameCount:measured,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',
+  sourceSampleMappingVerified:!!frames,indexVerified:true,encodedWidth:width,encodedHeight:height,encodedFps:fps}
 }
 
 // Canonical source-exact AVI finish for both missing and failed browser codecs.
@@ -391,10 +460,10 @@ async function vaFinalizeAviVideo(frames,width,height,fps,sourceCount,guard=()=>
  guard();
  if(frames.length!==sourceCount)throw Error('Scientific AVI frame count changed; no video published.');
  const blob=vaAviMjpegBlob(frames,width,height,fps);
- const media=await vaVerifyAviContainer(blob,sourceCount);guard();
+ const media=await vaVerifyAviContainer(blob,sourceCount,frames,guard,{width,height,fps});guard();
  return {blob,type:'video/x-msvideo',ext:'avi',media,
   decoded:{firstFrameDecoded:false,decodedWidth:null,decodedHeight:null,decoderValidation:'ffprobe-or-player-required'},
-  encoded:{encodedFrameCount:sourceCount,encodedFrameCountBasis:'avi-indexed-mjpeg-frames',sourceSampleMappingVerified:true}}
+  encoded:{encodedFrameCount:media.encodedFrameCount,encodedFrameCountBasis:media.encodedFrameCountBasis,sourceSampleMappingVerified:media.sourceSampleMappingVerified}}
 }
 function vaRecordingResult(recorder,chunks,requested){
   if(!chunks?.some(c=>Number.isFinite(c?.size)&&c.size>0))throw new Error('Video encoder produced no media data.');
@@ -538,8 +607,15 @@ function vaCreateFrameCapture(canvas,fps){
   try{if(track?.readyState!=='ended')track.stop()}catch(error){/* cleanup best effort */}
  }
  const stream=canvas.captureStream(fps);
- if(!stream||typeof stream.getTracks!=='function')throw Error('Video capture stream unavailable');
- return {stream,mode:'timed-canvas-fallback',requestFrame:()=>false,requestedFrames:()=>0}
+ const tracks=stream?.getTracks?.()||[];
+ if(tracks.length!==1||tracks[0]?.kind!=='video'||tracks[0].readyState==='ended'){
+  for(const track of tracks){try{if(track?.readyState!=='ended')track.stop()}catch{}}
+  throw Error('Video capture stream unavailable')
+ }
+ return {stream,mode:'timed-canvas-fallback',requestFrame(){
+  if(tracks[0].readyState==='ended')throw Error('Scientific capture track ended during timed frame export');
+  return false
+ },requestedFrames:()=>0}
 }
 function vaFrameHoldMs(fps){
   if(!Number.isFinite(fps)||fps<1||fps>60)throw Error('Invalid requested video FPS.');

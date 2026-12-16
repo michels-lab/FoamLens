@@ -14,7 +14,8 @@ const api=new Function('vaMime','vaUi',
  ()=>null,(en)=>en);
 // A deterministic, independently encoded baseline JPEG (64 x 64 synthetic
 // blue frame); this fixture is NOT an OpenFOAM or experimental result.
-const jpegBytes=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgGBgcGBwgICAgICAkJCQoKCgkJCQkKCgoKCgoMDAwKCgoKCgoKCgoKDAwMDA0ODQ0NDA0ODg8PDxISEREVFRUZGR//xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAQABAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgDf0sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64');
+const malformed=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgGBgcGBwgICAgICAkJCQoKCgkJCQkKCgoKCgoMDAwKCgoKCgoKCgoKDAwMDA0ODQ0NDA0ODg8PDxISEREVFRUZGR//xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAQABAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgDf0sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64');
+const jpegBytes=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAQABAAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgDf0sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=','base64');
 const jpeg=()=>new Blob([jpegBytes],{type:'image/jpeg'});
 function canvas(frame=jpeg()){return {width:64,height:64,toBlob(cb,type){assert.equal(type,'image/jpeg');queueMicrotask(()=>cb(frame))}}}
 test('automatic video mode works without any browser MediaRecorder or captureStream codec',()=>{
@@ -60,7 +61,7 @@ test('AVI mux uses exact ordered source frames with complete RIFF and index',asy
  const frames=[await api.vaJpegVideoFrame(canvas()),await api.vaJpegVideoFrame(canvas()),await api.vaJpegVideoFrame(canvas())];
  const file=api.vaAviMjpegBlob(frames,64,64,30);
  assert.equal(file.type,'video/x-msvideo');
- const proof=await api.vaVerifyAviContainer(file,3);
+ const proof=await api.vaVerifyAviContainer(file,3,frames);
  assert.equal(proof.encodedFrameCount,3);
  assert.equal(proof.sourceSampleMappingVerified,true);
  const bytes=Buffer.from(await file.arrayBuffer());
@@ -84,7 +85,7 @@ test('canonical AVI finalizer rejects incomplete source times and late invalidat
  let calls=0;
  const check=()=>{calls++};
  const result=await api.vaFinalizeAviVideo(frames,64,64,30,2,check);
- assert.equal(calls,2);
+ assert(calls>=2);
  assert.equal(result.ext,'avi');assert.equal(result.type,'video/x-msvideo');
  assert.equal(result.encoded.sourceSampleMappingVerified,true);
  assert.equal(result.encoded.encodedFrameCount,2);
@@ -118,7 +119,7 @@ test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
   assert.equal(checked.status,0,checked.stderr);
   const stream=JSON.parse(checked.stdout).streams[0];
   assert.deepEqual([stream.codec_name,stream.width,stream.height,stream.nb_frames,stream.r_frame_rate],['mjpeg',64,64,'3','30/1']);
-  const decoder=cp.spawnSync('ffmpeg',['-v','error','-i',destination,'-f','null','-'],{encoding:'utf8'});
+  const decoder=cp.spawnSync('ffmpeg',['-v','error','-xerror','-i',destination,'-f','null','-'],{encoding:'utf8'});
   assert.equal(decoder.status,0,decoder.stderr);
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 });
@@ -211,4 +212,33 @@ test('native Windows WebView2 owns safe Save Video path and verifies real downlo
   'A codec-less original WebView2 must prove the AVI path, not fail before the actual OpenFOAM test');
  assert(host.includes('OverwritePrompt = false')&&host.includes('if (File.Exists(picker.FileName))'),
   'The WebView2 download target must not silently overwrite an existing scientific video');
+});
+
+test('AVI verification derives frame count from the bytes and rejects corrupt order, index, JPEG and clocks',async()=>{
+ const frames=[jpeg(),jpeg(),jpeg()];
+ const file=api.vaAviMjpegBlob(frames,64,64,24);
+ const b=Buffer.from(await file.arrayBuffer());
+ const idx=b.lastIndexOf('idx1'),first=b.indexOf('movi')+4,second=first+8+jpegBytes.length+(jpegBytes.length%2);
+ await assert.rejects(api.vaFinalizeAviVideo([new Blob([malformed],{type:'image/jpeg'})],64,64,24,1),/JPEG/);
+ await assert.rejects(api.vaVerifyAviContainer(file,2),/AVI/);
+ await assert.rejects(api.vaFinalizeAviVideo(frames,128,64,24,3),/JPEG|dimensions/);
+ for(const at of [0,16,32,48,64,108,116,128,140,188,212,220,first,first+4,first+8,
+     second+8+jpegBytes.length-1,idx,idx+4,idx+8,idx+12,idx+16,idx+20,idx+32,idx+48]){
+  const copy=Buffer.from(b);copy[at]^=1;
+  await assert.rejects(api.vaVerifyAviContainer(new Blob([copy]),3,frames),/AVI|JPEG/,'invalid offset '+at);
+ }
+ const changed=Buffer.from(b);changed[second+8+jpegBytes.length-8]^=1;
+ await assert.rejects(api.vaVerifyAviContainer(new Blob([changed]),3,frames),/source|JPEG/);
+ assert.equal((await api.vaVerifyAviContainer(file,3)).sourceSampleMappingVerified,false);
+});
+
+test('timed capture rejects empty, dead, audio-only and ambiguous streams, disposing all acquired tracks',()=>{
+ const start=source.indexOf('function vaCreateFrameCapture('),end=source.indexOf('function vaFrameHoldMs(',start);
+ const capture=new Function(source.slice(start,end)+';return vaCreateFrameCapture')();
+ for(const kinds of [[],['audio'],['ended'],['video','video']]){
+  const stopped=[];
+  const tracks=kinds.map(kind=>({kind:kind==='ended'?'video':kind,readyState:kind==='ended'?'ended':'live',stop(){stopped.push(kind)}}));
+  assert.throws(()=>capture({captureStream(rate){return rate===0?null:{getTracks:()=>tracks}}},24),/capture stream/);
+  assert.deepEqual(stopped,kinds.filter(kind=>kind!=='ended'));
+ }
 });

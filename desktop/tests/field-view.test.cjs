@@ -971,7 +971,7 @@ test('cancelled video sessions never deliver partial files or restore a differen
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
- assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaCheckSession(plan)'));
+ assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaRequireAnnotations(annotations);vaCheckSession(plan)'));
  assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
  assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}'));
  assert(animationSource.includes('id="fvVideoCancel"'));
@@ -3164,7 +3164,7 @@ async function testMp4SampleEvidence(){
  await assert.rejects(()=>api.vaEncodedSampleEvidence(regular,'mp4',3,()=>{throw Error('cancelled')}),/cancelled/);
  assert.equal(api.vaFrameHoldMs(24),43);assert.equal(api.vaFrameHoldMs(60),18);assert.throws(()=>api.vaFrameHoldMs(0),/FPS/);
  const actual=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('function vaInstallUi('));
- assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes('observedDwellMs=performance.now()-paintedAt'));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
+ assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes("observedDwellMs=backend.kind==='recorder'?performance.now()-paintedAt:null"));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
  console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
 }
 testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});
