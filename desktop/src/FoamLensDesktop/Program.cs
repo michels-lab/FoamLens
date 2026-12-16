@@ -237,18 +237,36 @@ internal sealed class FoamLensForm : Form
                 DefaultExt = extension.TrimStart('.'),
                 AddExtension = true,
                 CheckPathExists = true,
-                OverwritePrompt = true,
+                // WebView2's download ResultFilePath must NOT already exist.
+                // An overwrite prompt is not permission to risk the old video.
+                OverwritePrompt = false,
                 RestoreDirectory = true,
                 Filter = $"{extension.ToUpperInvariant().TrimStart('.')} video (*{extension})|*{extension}"
             };
-            if (picker.ShowDialog(this) != DialogResult.OK ||
-                !string.Equals(Path.GetExtension(picker.FileName), extension, StringComparison.OrdinalIgnoreCase))
+            while (true)
             {
-                e.Cancel = true;
-                NotifyScientificVideoSave("cancelled");
-                return;
+                if (picker.ShowDialog(this) != DialogResult.OK)
+                {
+                    e.Cancel = true;
+                    NotifyScientificVideoSave("cancelled");
+                    return;
+                }
+                if (!string.Equals(Path.GetExtension(picker.FileName), extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this, "Conserva el formato original del video.", "FoamLens",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    continue;
+                }
+                if (File.Exists(picker.FileName))
+                {
+                    MessageBox.Show(this, "El archivo ya existe. Elige otro nombre para conservarlo.",
+                        "FoamLens", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    picker.FileName = Path.GetFileNameWithoutExtension(picker.FileName) + "-nuevo" + extension;
+                    continue;
+                }
+                chosen = picker.FileName;
+                break;
             }
-            chosen = picker.FileName;
         }
         e.ResultFilePath = chosen;
         var operation = e.DownloadOperation;
