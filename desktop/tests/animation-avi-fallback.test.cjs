@@ -163,20 +163,30 @@ test('completed save is separate from encoding, cancellation and interrupted wri
  const start=source.indexOf('function vaReportDownloadOutcome(status){');
  const end=source.indexOf("const vaExportPreferencesKey=",start);
  assert(start>=0&&end>start,'Original in-app save receipt handler missing');
- const messages=[];
- const report=new Function('vaSetStatus','vaUi',source.slice(start,end)+';return vaReportDownloadOutcome')(
-  (message,error=false)=>messages.push({message,error}),en=>en);
+ const messages=[],revoked=[],pending=new Set(['blob:scientific-frame-1','blob:scientific-frame-2']);
+ const report=new Function('vaSetStatus','vaUi','vaPendingVideoDownloads','URL',
+  source.slice(start,end)+';return vaReportDownloadOutcome')(
+  (message,error=false)=>messages.push({message,error}),en=>en,pending,
+  {revokeObjectURL:url=>revoked.push(url)});
  assert.equal(report('completed'),true);
  assert.equal(report('cancelled'),true);
  assert.equal(report('interrupted'),true);
  assert.equal(report('fabricated'),false);
  assert.equal(messages.length,3);
+ assert.equal(pending.size,0,'Native save acknowledgement must release held video memory');
+ assert.deepEqual(revoked,['blob:scientific-frame-1','blob:scientific-frame-2']);
  assert.match(messages[0].message,/saved successfully/);
  assert.equal(messages[0].error,false);
  assert.match(messages[1].message,/cancelled/);assert.equal(messages[1].error,true);
  assert.match(messages[2].message,/interrupted/);assert.equal(messages[2].error,true);
  const run=source.slice(source.indexOf('async function vaExport(options={}){'),start);
  assert(run.includes('confirm the Save Video dialog'),'Never claim downloaded before the disk write completes');
+ assert(run.includes('vaPendingVideoDownloads.add(url)'),'Desktop download URL must remain valid until the native completion event');
+ assert(!run.includes('setTimeout(()=>URL.revokeObjectURL(url),30000)'),
+  'The 30-second revoke once interrupted real video saves');
+ assert(run.includes('if(hostSave)vaPendingVideoDownloads.add(url)'),
+  'Keep original browser and WebView2 download lifetimes separate');
+
 });
 test('native Windows WebView2 owns safe Save Video path and verifies real downloaded bytes',()=>{
  const host=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/Program.cs'),'utf8');
