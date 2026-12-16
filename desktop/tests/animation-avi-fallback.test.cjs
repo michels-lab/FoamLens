@@ -10,7 +10,7 @@ assert.doesNotThrow(()=>new Function(source),'The actual shipped 3D video source
 const begin=source.indexOf('function vaVideoBackend(format){'),end=source.indexOf('function vaRecordingResult(',begin);
 assert(begin>=0&&end>begin,'Real built-in codec fallback, not a copied standalone fake, must exist');
 const api=new Function('vaMime','vaUi',
- source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaVerifyAviContainer,vaAviUint32}')(
+ source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaFinalizeAviVideo,vaVerifyAviContainer,vaAviUint32}')(
  ()=>null,(en)=>en);
 // A deterministic, independently encoded baseline JPEG (64 x 64 synthetic
 // blue frame); this fixture is NOT an OpenFOAM or experimental result.
@@ -42,10 +42,17 @@ test('source JPEG frame verifies actual JPEG bytes before it enters a video',asy
 test('original export uses source-bound JPEG frames and records actual codec provenance',()=>{
  const start=source.indexOf('async function vaExport(options={}){'),end=source.indexOf('const vaExportPreferencesKey=',start);
  const loop=source.slice(start,end);
- for(const snippet of ['vaLoadPlannedTime(times[i],plan)','vaDrawComposite(composite','vaJpegVideoFrame(composite','vaAviMjpegBlob(jpegFrames,width,height,fps)','vaVerifyAviContainer(blob,physicalFrames.length)','vaCheckSession(plan)','vaReleaseRecordingSession(recording)'])
+ for(const snippet of ['vaLoadPlannedTime(times[i],plan)','vaDrawComposite(composite','vaJpegVideoFrame(composite',
+  'vaFinalizeAviVideo(','vaCheckSession(plan)','vaReleaseRecordingSession(recording)',
+  "if(format==='auto'||backend.kind==='avi')",
+  "fallbackReason='recorder-finalize-or-decode-failed'"])
   assert(loop.includes(snippet),'Missing full-source recording contract: '+snippet);
- assert(loop.indexOf('vaJpegVideoFrame(composite')<loop.indexOf('vaAviMjpegBlob(jpegFrames'),'The AVI mux must wait for complete actual source frames');
- assert(loop.indexOf('vaVerifyAviContainer(blob,physicalFrames.length)')<loop.indexOf('a.click()'),'No unverified partial downloads');
+ assert(loop.indexOf('vaJpegVideoFrame(composite')<loop.indexOf('await vaFinalizeAviVideo('),
+  'Source JPEG staging must finish before video finalization');
+ assert(loop.indexOf('await vaFinalizeAviVideo(')<loop.indexOf('a.click()'),
+  'Never download an unvalidated or partial scientific video');
+ assert(source.includes('if(frames.length!==sourceCount)throw Error('),
+  'AVI finalizer must prevent a missing physical OpenFOAM sample');
  assert.match(source,/<option value="avi">AVI \(MJPEG\)<\/option>/);
  assert.match(source,/\['auto','mp4','webm','avi'\]\.includes\(value\.video\.format\)/);
 });
@@ -72,6 +79,32 @@ test('AVI mux uses exact ordered source frames with complete RIFF and index',asy
  await assert.rejects(api.vaVerifyAviContainer(new Blob([Buffer.from('RIFF bad')]),3),/invalid|mismatch/i);
  assert.throws(()=>api.vaAviUint32(0x100000000),/RIFF 4 GiB limit/);
 });
+test('canonical AVI finalizer rejects incomplete source times and late invalidation',async()=>{
+ const frames=[jpeg(),jpeg()];
+ let calls=0;
+ const check=()=>{calls++};
+ const result=await api.vaFinalizeAviVideo(frames,64,64,30,2,check);
+ assert.equal(calls,2);
+ assert.equal(result.ext,'avi');assert.equal(result.type,'video/x-msvideo');
+ assert.equal(result.encoded.sourceSampleMappingVerified,true);
+ assert.equal(result.encoded.encodedFrameCount,2);
+ const bytes=Buffer.from(await result.blob.arrayBuffer());
+ assert.equal(bytes.toString('ascii',0,4),'RIFF');
+ await assert.rejects(()=>api.vaFinalizeAviVideo(frames,64,64,30,3,check),/frame count changed/);
+ await assert.rejects(()=>api.vaFinalizeAviVideo(frames,64,64,30,2,()=>{throw Error('source invalidated')}),/source invalidated/);
+});
+test('Auto retains scientific source JPEGs despite recorder support and recovers after failed encoder completion',()=>{
+ const start=source.indexOf('async function vaExport(options={}){'),end=source.indexOf('const vaExportPreferencesKey=',start);
+ const run=source.slice(start,end);
+ assert.match(run,/if\(format==='auto'\|\|backend.kind==='avi'\)/);
+ assert.match(run,/await vaStopAndWait\(recorder,stopped\);vaRequireAnnotations\(annotations\);vaCheckSession\(plan\)/);
+ assert.match(run,/catch\(error\)\{\s*if\(format!=='auto'\)throw error;\s*\/\/ Codec support can disappear/s);
+ assert.match(run,/vaReleaseRecordingSession\(recording\);recording=null;capture=null;recorder=null;stopped=null;/);
+ assert.match(run,/backend=\{kind:'avi',mime:'video\/x-msvideo'\};fallbackReason='recorder-finalize-or-decode-failed'/);
+ assert.match(run,/await vaFinalizeAviVideo\(/);
+ assert.match(run,/if\(backend.kind==='avi'\)\{\s*\(\{type,ext,blob,media,decoded,encoded\}/);
+});
+
 test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
  const p=cp.spawnSync('ffprobe',['-version'],{encoding:'utf8'});
  if(p.error||p.status!==0){t.skip('ffprobe unavailable on this runner; container structure covered above');return}
