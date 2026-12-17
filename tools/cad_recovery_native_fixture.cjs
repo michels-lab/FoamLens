@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const src=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'),'utf8');
 const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
 assert(a>=0&&b>a);
-const api=new Function(src.slice(a,b)+';return {wall:cmbWallRecovery,recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,suggestTarget:cmbSuggestUniformTargetCounts,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
+const api=new Function(src.slice(a,b)+';return {structured:cmbStructuredWall,dictionary:cmbDictionary,wall:cmbWallRecovery,recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,suggestTarget:cmbSuggestUniformTargetCounts,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
@@ -107,6 +107,26 @@ const regionFixtures=[{name:'cuboid-region-single',solids:[{name:'insert',bytes:
  for(const i of plan.interfaces)assert.equal(i.plannedFaces,f.faces[i.region]);
  return {name:f.name,expected:f.expected,volumes:f.volumes,faces:f.faces,payload:api.native(plan.plan,version,true)}
 });
+// Exercise the direct wall planner through both equivalent native writers.
+if(process.argv[4]==='core'){
+ const stl=cube(.25,.75);
+ const settings={...adv,snapEnabled:true,boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}]};
+ regionFixtures[0].structuredControls=[
+  {name:'direct-relative',count:1,relative:true,last:.25,ratio:1.2,maxCells:20000},
+  {name:'direct-double',count:2,relative:false,last:.015625,ratio:2,maxCells:40000}
+ ].map(({name,count,relative,last,ratio,maxCells})=>{
+  const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells};
+  const controls={...settings,surfaceSettings:[{...settings.surfaceSettings[0],layers:count}],layerSettings:{expansionRatio:ratio,relativeSizes:relative,finalLayerThickness:last,minThickness:relative?.1:.003,featureAngle:60}};
+  const q=api.structured(input,stl,cfg,controls);
+  assert(q.nativeEligible);assert.equal(q.wallFaces,1536);assert.equal(q.expectedFluidVolumeM3,.875);assert.equal(q.excludedCells,4096);
+  assert.deepEqual(q.widthsM,count===1?[1/128]:[1/128,1/64]);
+  assert.equal(q.plan.cellCount,count===1?17856:22904);
+  const payload=api.native(q.plan,version);
+  assert(!payload.snappy);assert.equal(payload.patches.length,6);assert.deepEqual(payload.structuredWall.widthsM,q.widthsM);
+  assert(!q.actualThicknessVerified);assert(!q.qualityCertified);
+  return {name,payload,expectedCells:q.plan.cellCount,wallFaces:q.wallFaces,widthsM:q.widthsM,expectedFluidVolumeM3:q.expectedFluidVolumeM3,source:stl.toString('base64'),controls,jsDictionary:api.dictionary(q.plan)}
+ });
+}
 const suite=process.argv[4]||'snappy';assert(['core','snappy'].includes(suite));const fixtures=suite==='core'?regionFixtures:recoveryFixtures;
 fs.writeFileSync(out,JSON.stringify(fixtures,null,2)+'\n');
 console.log('Generated exact production '+suite+' planner native fixtures: '+fixtures.length);

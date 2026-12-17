@@ -54,9 +54,44 @@ internal static class NativeCartesianMesh
         int nx=axes[0].Counts.Length, ny=axes[1].Counts.Length, nz=axes[2].Counts.Length;
         if (nx*ny*nz > 512) throw new ArgumentException("Too many blocks.");
         long cells=axes.Aggregate(1L,(v,a)=>checked(v*a.Counts.Sum()));
-        if (cells > MaxCells) throw new ArgumentException("Native run limited to 200,000 planned cells.");
         var patches=root.GetProperty("patches").EnumerateArray().Select(Name).ToArray();
         if (patches.Length!=6 || patches.Distinct(StringComparer.Ordinal).Count()!=6) throw new ArgumentException("Six distinct exterior patches required.");
+        // A physical cavity is a structured numeric input, never a raw
+        // dictionary. Validate its planes and each one-cell band again
+        // in the host before emitting any blockMesh geometry.
+        bool cavity=root.TryGetProperty("structuredWall",out var wall);
+        int[] low=new int[3], high=new int[3];
+        if(cavity)
+        {
+            if(root.TryGetProperty("snappy",out _)||root.TryGetProperty("splitRegions",out var split)&&split.GetBoolean()||
+               root.GetProperty("zones").GetArrayLength()!=0||patches.Contains("flSurface_001")||
+               wall.GetProperty("patch").GetString()!="flSurface_001"||axes.Any(a=>a.Grading.Any(g=>g!=1)))
+                throw new ArgumentException("Structured wall cannot use split regions, local snappy, duplicate patches, zones or grading.");
+            double[] Values(string name)=>wall.GetProperty(name).EnumerateArray().Select(n=>n.GetDouble()).ToArray();
+            var min=Values("min");var max=Values("max");var widths=Values("widthsM");
+            if(min.Length!=3||max.Length!=3||widths.Length is <1 or >8||widths.Any(w=>!double.IsFinite(w)||w<=0))
+                throw new ArgumentException("Invalid structured wall dimensions.");
+            long excluded=1;
+            for(int d=0;d<3;d++)
+            {
+                var a=axes[d];var p=a.Points;
+                low[d]=Array.IndexOf(p,min[d]);high[d]=Array.IndexOf(p,max[d]);
+                if(low[d]<=widths.Length||high[d]<=low[d]||high[d]+widths.Length>=a.Counts.Length)
+                    throw new ArgumentException("Cavity must leave space beyond both outermost layers.");
+                for(int i=0;i<widths.Length;i++)
+                {
+                    int left=low[d]-1-i,right=high[d]+i;
+                    foreach(int j in new[]{left,right})
+                        if(a.Counts[j]!=1||Math.Abs((p[j+1]-p[j])-widths[i])>widths[i]*1e-9)
+                            throw new ArgumentException("Structured wall band does not reproduce the requested physical thickness.");
+                }
+                excluded=checked(excluded*a.Counts[low[d]..high[d]].Sum());
+            }
+            cells-=excluded;
+            if(cells<=0||cells>wall.GetProperty("maxCells").GetInt64())throw new ArgumentException("Structured wall exceeds requested cell budget.");
+        }
+        bool InSolid(int i,int j,int k)=>cavity&&i>=low[0]&&i<high[0]&&j>=low[1]&&j<high[1]&&k>=low[2]&&k<high[2];
+        if (cells > MaxCells) throw new ArgumentException("Native run limited to 200,000 planned cells.");
         var zones=new Dictionary<(int,int,int),string>();
         foreach (var z in root.GetProperty("zones").EnumerateArray())
         {
@@ -69,20 +104,27 @@ internal static class NativeCartesianMesh
         for(int k=0;k<=nz;k++)for(int j=0;j<=ny;j++)for(int i=0;i<=nx;i++)
             b.AppendLine(FoamList(new[]{Num(axes[0].Points[i]),Num(axes[1].Points[j]),Num(axes[2].Points[k])}));
         b.AppendLine(");\nblocks\n(");
-        var faces=Enumerable.Range(0,6).Select(_=>new List<string>()).ToArray();
+        var faces=Enumerable.Range(0,cavity?7:6).Select(_=>new List<string>()).ToArray();
         int[][] sides={new[]{0,4,7,3},new[]{1,2,6,5},new[]{0,1,5,4},new[]{3,7,6,2},new[]{0,3,2,1},new[]{4,5,6,7}};
         for(int k=0;k<nz;k++)for(int j=0;j<ny;j++)for(int i=0;i<nx;i++)
         {
+            if(InSolid(i,j,k))continue;
             int[] v={Id(i,j,k),Id(i+1,j,k),Id(i+1,j+1,k),Id(i,j+1,k),Id(i,j,k+1),Id(i+1,j,k+1),Id(i+1,j+1,k+1),Id(i,j+1,k+1)};
             int[] q={i,j,k};var size=axes.Select((a,d)=>a.Points[q[d]+1]-a.Points[q[d]]).Aggregate(1.0,(a,c)=>a*c);
             if (!(size>0) || !double.IsFinite(size)) throw new ArgumentException("Invalid block volume.");
             zones.TryGetValue((i,j,k),out var zone);
             b.AppendLine("hex "+FoamList(v)+(zone is null?"":" "+zone)+" "+FoamList(axes.Select((a,d)=>a.Counts[q[d]]))+" simpleGrading "+FoamList(axes.Select((a,d)=>Num(a.Grading[q[d]]))));
             bool[] exterior={i==0,i==nx-1,j==0,j==ny-1,k==0,k==nz-1};
+            if(cavity)
+            {
+                bool[] interior={InSolid(i-1,j,k),InSolid(i+1,j,k),InSolid(i,j-1,k),InSolid(i,j+1,k),InSolid(i,j,k-1),InSolid(i,j,k+1)};
+                for(int d=0;d<6;d++)if(interior[d])faces[6].Add(FoamList(sides[d].Select(x=>v[x])));
+            }
             for(int d=0;d<6;d++)if(exterior[d])faces[d].Add(FoamList(sides[d].Select(x=>v[x])));
         }
         b.AppendLine(");\nedges ();\nboundary\n(");
         for(int i=0;i<6;i++)b.AppendLine(patches[i]+" { type patch; faces (\n"+string.Join("\n",faces[i])+"\n); }");
+        if(cavity)b.AppendLine("flSurface_001 { type wall; faces (\n"+string.Join("\n",faces[6])+"\n); }");
         b.AppendLine(");\nmergePatchPairs ();");
         return (b.ToString(),cells);
     }
@@ -1117,6 +1159,7 @@ internal static class NativeCartesianMesh
         if(gmsh&&msh is null)throw new ArgumentException("Canonical MSH missing.");
         bool split=root.TryGetProperty("splitRegions",out var splitNode)&&splitNode.GetBoolean();
         bool snappy=!gmsh&&root.TryGetProperty("snappy",out _);
+        if(gmsh&&root.TryGetProperty("structuredWall",out _))throw new ArgumentException("Structured wall requires blockMesh.");
         if(snappy&&split)throw new ArgumentException("Surface snappy and zone splitting are separate operations.");
         if(snappy&&(!root.TryGetProperty("snappyDiagnosticOnly",out var diagnostic)||diagnostic.ValueKind!=JsonValueKind.True))throw new ArgumentException("Snappy refinement is diagnostic-only until strict native quality acceptance; explicit acknowledgement required.");
         var background=snappy?PrepareSnappyBackground(root):(Input:root,UniformLevel:(int?)null,OriginalCells:(long?)null);

@@ -18,6 +18,7 @@ function cmbAxis(text){
   return{points,counts,grading}
 }
 function cmbName(s){if(!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(s)||['none','defaultFaces'].includes(s))throw Error('Invalid or reserved patch/zone name: '+s);return s}
+const cmbSideCorners=[[0,4,7,3],[1,2,6,5],[0,1,5,4],[3,7,6,2],[0,3,2,1],[4,5,6,7]];
 function cmbPlan(input){
   const axes=input.axes.map(cmbAxis);if(axes.length!==3)throw Error('Three axes required');
   const dims=axes.map(a=>a.counts.length),[nx,ny,nz]=dims,blockCount=nx*ny*nz;
@@ -43,7 +44,7 @@ function cmbPlan(input){
     if(!(volume>0&&Number.isFinite(volume)))throw Error('Invalid block volume');
     blocks.push({ijk,vertices:v,counts,grading,zone,cells,volume});
     if(zone)zoneCells[zone]=(Object.hasOwn(zoneCells,zone)?zoneCells[zone]:0)+cells;
-    const sides=[[0,4,7,3],[1,2,6,5],[0,1,5,4],[3,7,6,2],[0,3,2,1],[4,5,6,7]];
+    const sides=cmbSideCorners;
     const external=[i===0,i===nx-1,j===0,j===ny-1,k===0,k===nz-1];
     external.forEach((yes,n)=>{if(yes)boundary[n].faces.push(sides[n].map(q=>v[q]))});
     for(let d=0;d<3;d++)if(ijk[d]+1<dims[d]){
@@ -434,6 +435,97 @@ function cmbWallRecovery(input,bytes,cfg,advanced){
   classification:featureAngle<90?'below-right-angle':featureAngle===90?'at-right-angle':'above-right-angle',measured:false};
  return {schema:'foamlens/wall-aligned-recovery/1',featureRisk,axes,plan,settings:base.settings,originalCells:base.originalCells,axisEvidence,wallSpacingM:h,layerSizing,stackM,onGrid,blockers,nativeEligible:!blockers.length,expectedRetainedBeforeLayers,expectedRetainedVolume,expectedPatchFacesBeforeLayers,projectedResolution:{notCoarserThanProjectedTargets:true,originalIntervals:base.axisEvidence},localResolutionEquivalent:false,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
 }
+// Direct block topology for a closed, axis-aligned solid. There is no
+// castellated stage or displaced point. All layer widths are physical
+// distances from a wall, measured into the surrounding fluid.
+function cmbStructuredWall(input,bytes,cfg,advanced){
+ const sources=Array.isArray(bytes)?bytes:[bytes];
+ if(sources.length!==1)throw Error('Structured walls require one exact closed cuboid');
+ const solid=cmbClosedCuboid(sources[0]),original=cmbPlan(input);
+ const {base,layer}=cmbLayerInputs(input,[solid],cfg,advanced,original);
+ const patch='flSurface_001';
+ if(input.patches.includes(patch))throw Error('Exterior patch name conflicts with the interior wall');
+ const referenceM=Math.min(...base.axisEvidence.flatMap(a=>a.intervals.map(r=>r.target)));
+ const factor=layer.relativeSizes?referenceM:1,lastM=layer.finalLayerThickness*factor;
+ const depth=advanced.surfaceSettings[0].layers;
+ const widthsM=Array.from({length:depth},(_,i)=>lastM/layer.expansionRatio**(depth-i-1));
+ const stackM=widthsM.reduce((x,y)=>x+y,0);
+ if(!(widthsM[0]>0&&Number.isFinite(stackM))||stackM<layer.minThickness*factor)throw Error('Invalid total physical wall thickness');
+ const axisEvidence=[],inner=[],onGrid=[],blockers=[];
+ const axes=original.axes.map(({points},d)=>{
+  const axis='XYZ'[d],a=solid.min[d],b=solid.max[d],start=points[0],end=points.at(-1);
+  const left=[a],right=[b];
+  for(const w of widthsM){left.push(left.at(-1)-w);right.push(right.at(-1)+w)}
+  const lo=left.at(-1),hi=right.at(-1);
+  if(!(lo>start&&hi<end))throw Error(axis+': wall layers leave no exterior cells');
+  const near=(x,y)=>Math.abs(x-y)<=widthsM[0]*1e-9;
+  if(points.some(v=>(v>lo&&v<a||v>b&&v<hi)&&![...left,...right].some(x=>near(v,x))))throw Error(axis+': original block plane crosses a requested layer');
+  const snap=x=>points.find(v=>near(x,v))??x;
+  const cuts=[...new Set([...points,...left.map(snap),...right.map(snap)])].sort((x,y)=>x-y);
+  if(!cuts.includes(a)||!cuts.includes(b))throw Error(axis+': cannot preserve exact CAD coordinates');
+  const intervals=cuts.slice(1).map((to,i)=>{
+   const from=cuts[i],w=to-from;
+   const index=from>=snap(lo)&&to<=a?left.findIndex(x=>near(x,to)):
+               from>=b&&to<=snap(hi)?right.findIndex(x=>near(x,from)):-1;
+   const targets=base.axisEvidence[d].intervals.filter(r=>r.hi>from&&r.lo<to);
+   const target=Math.min(...targets.map(r=>r.target));
+   if(!Number.isFinite(target)||target<=0)throw Error('Missing projected target');
+   const count=index>=0?1:Math.max(1,Math.ceil(w/target-1e-12*Math.max(1,w/target)));
+   if(index>=0&&(!near(w,widthsM[index])||w>target*(1+1e-10)))throw Error(axis+': layer thickness conflicts with projected resolution');
+   return {lo:from,hi:to,target,count,layer:index>=0?index+1:null}
+  });
+  if(intervals.filter(r=>r.layer).length!==depth*2)throw Error('Collapsed wall planes. Review coordinate precision.');
+  // Keep spacing-induced face weights above 0.05 (width ratio < 19).
+  // Refine only free bands. Never thin or stretch a requested layer.
+  for(let sweep=0;;sweep++){
+   let moved=false;
+   for(let i=1;i<intervals.length;i++){
+    const size=r=>(r.hi-r.lo)/r.count,u=intervals[i-1],v=intervals[i],large=size(u)>size(v)?u:v,small=u===large?v:u;
+    if(size(large)<19*size(small)*(1-1e-10))continue;
+    if(large.layer)throw Error(axis+': cannot balance a fixed layer against the adjacent interval');
+    large.count=Math.max(large.count+1,Math.ceil((large.hi-large.lo)/(18*size(small))));
+    if(large.count>10000||sweep>intervals.length*2)throw Error(axis+': spacing exceeds block planner budget');
+    moved=true
+   }
+   if(!moved)break
+  }
+  for(const row of intervals){
+   row.actual=(row.hi-row.lo)/row.count;
+   const point=cfg.inside[d],index=(point-row.lo)/row.actual;
+   if(point>=row.lo&&point<=row.hi&&Math.abs(index-Math.round(index))<1e-9&&!onGrid.includes(axis))onGrid.push(axis)
+  }
+  inner.push(intervals.filter(r=>r.lo>=a&&r.hi<=b).reduce((n,r)=>n+r.count,0));
+  axisEvidence.push({axis,intervals,balance:cmbRecoveryBalance(intervals,null)});
+  return [String(start),...intervals.map(r=>r.hi+' '+r.count+' 1')].join('\n')
+ });
+ const plan=cmbPlan({...input,axes,zones:''}),full=plan.cellCount;
+ const cavity={patch,min:solid.min.slice(),max:solid.max.slice(),widthsM,maxCells:cfg.maxCells};
+ const inside=ijk=>ijk.every((i,d)=>i>=0&&i<plan.dims[d]&&plan.axes[d].points[i]>=solid.min[d]&&plan.axes[d].points[i+1]<=solid.max[d]);
+ const wall={name:patch,type:'wall',faces:[]},kept=[];
+ let removed=0,wallFaces=0;
+ for(const block of plan.blocks){
+  if(inside(block.ijk)){removed+=block.cells;continue}
+  kept.push(block);
+  for(let side=0;side<6;side++){
+   const ijk=block.ijk.slice(),d=side>>1;ijk[d]+=side%2?1:-1;
+   if(!inside(ijk))continue;
+   wall.faces.push(cmbSideCorners[side].map(i=>block.vertices[i]));
+   wallFaces+=block.counts[(d+1)%3]*block.counts[(d+2)%3]
+  }
+ }
+ const expected=2*(inner[0]*inner[1]+inner[1]*inner[2]+inner[0]*inner[2]);
+ const volume=original.axes.reduce((v,a)=>v*(a.points.at(-1)-a.points[0]),1)-solid.volume_m3;
+ const actual=kept.reduce((s,b)=>s+b.volume,0);
+ if(!removed||removed!==inner.reduce((a,b)=>a*b,1)||wallFaces!==expected||!(volume>0&&Number.isFinite(volume))||Math.abs(actual-volume)>volume*1e-10)throw Error('Structured wall topology inconsistent');
+ plan.cellCount=plan.unassignedCells=full-removed;plan.blocks=kept;plan.boundary.push(wall);plan.structuredWall=cavity;
+ if(plan.cellCount>200000||plan.cellCount>cfg.maxCells)blockers.push('native-cell-budget');
+ if(onGrid.length)blockers.push('retained-point-on-grid-plane');
+ return {schema:'foamlens/structured-wall/1',plan,axes,originalCells:original.cellCount,axisEvidence,
+  wallFaces,excludedCells:removed,expectedFluidVolumeM3:volume,widthsM,stackM,referenceM,
+  thicknessMode:layer.relativeSizes?'relative-to-finest-projected-pitch':'absolute_m',
+  unusedSnappyControls:['featureAngle','snap','explicitFeatures','transitionLayers'],onGrid,blockers,nativeEligible:!blockers.length,
+  localResolutionEquivalent:false,actualThicknessVerified:false,qualityCertified:false,diagnosticOnly:true}
+}
 // Explicit alternative for exact axis-aligned cuboids. Never silently
 // reinterpret a requested local refinement or relative layer thickness.
 function cmbUniformLayerRecovery(input,bytes,cfg,advanced,counts){
@@ -621,7 +713,7 @@ function cmbCuboidRegions(input,sources,background,spacing,ratio=null){
 }
 function cmbDictionary(p){
   const list=a=>'('+a.join(' ')+')';
-  return 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object blockMeshDict;\n}\n\n// Cartesian plan only; review and run in a new case.\nscale 1;\n\nvertices\n(\n'+p.vertices.map(v=>'    '+list(v)).join('\n')+'\n);\n\nblocks\n(\n'+p.blocks.map(b=>'    hex '+list(b.vertices)+(b.zone?' '+b.zone:'')+' '+list(b.counts)+' simpleGrading '+list(b.grading)).join('\n')+'\n);\n\nedges ();\n\nboundary\n(\n'+p.boundary.map(patch=>'    '+patch.name+'\n    {\n        type patch;\n        faces\n        (\n'+patch.faces.map(f=>'            '+list(f)).join('\n')+'\n        );\n    }').join('\n')+'\n);\n\nmergePatchPairs ();\n'
+  return 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object blockMeshDict;\n}\n\n// Cartesian plan only; review and run in a new case.\nscale 1;\n\nvertices\n(\n'+p.vertices.map(v=>'    '+list(v)).join('\n')+'\n);\n\nblocks\n(\n'+p.blocks.map(b=>'    hex '+list(b.vertices)+(b.zone?' '+b.zone:'')+' '+list(b.counts)+' simpleGrading '+list(b.grading)).join('\n')+'\n);\n\nedges ();\n\nboundary\n(\n'+p.boundary.map(patch=>'    '+patch.name+'\n    {\n        type '+(patch.type==='wall'?'wall':'patch')+';\n        faces\n        (\n'+patch.faces.map(f=>'            '+list(f)).join('\n')+'\n        );\n    }').join('\n')+'\n);\n\nmergePatchPairs ();\n'
 }
 function cmbSlice(p,axis,index){
   if(!Number.isInteger(axis)||axis<0||axis>2||!Number.isInteger(index)||index<0||index>=p.dims[axis])throw Error('Invalid slice');
@@ -631,7 +723,7 @@ function cmbSlice(p,axis,index){
 function cmbNativePayload(p,version,split=false){
  if(!['13','14'].includes(version)||p.cellCount>200000)throw Error('Native Foundation 13/14 run supports at most 200,000 cells');
  if(split&&(p.unassignedCells||Object.keys(p.zoneCells).length<2||Object.keys(p.zoneCells).length>12))throw Error('Split requires 2–12 explicit zones covering every cell');
- return {version,axes:p.axes,patches:p.boundary.map(x=>x.name),zones:p.blocks.filter(b=>b.zone).map(b=>({ijk:b.ijk,name:b.zone})),...(split?{splitRegions:true}:{})};
+ return {version,axes:p.axes,patches:p.boundary.slice(0,6).map(x=>x.name),...(p.structuredWall?{structuredWall:p.structuredWall}:{}),zones:p.blocks.filter(b=>b.zone).map(b=>({ijk:b.ijk,name:b.zone})),...(split?{splitRegions:true}:{})};
 }
 /* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */
 function flMeshNativeRequest(type,payload){
@@ -1338,7 +1430,7 @@ function cmbMount(){
   el('cmbExport').onclick=()=>{if(!plan)return;try{const current=cmbPlan(input());cgDownloadZip('FoamLens-cartesian-blockMesh-plan.zip',cgStoreZip([{name:'staging/system/blockMeshDict',data:cmbDictionary(current)},{name:'plan.json',data:JSON.stringify(current,null,2)+'\n'},{name:'README.txt',data:'Review installed version and patches. Run blockMesh and checkMesh only in a NEW case. Zones are not split regions or verified interfaces. No curved edges, CAD fit, BC, polyMesh or solver generated.\n'}]))}catch(e){invalidate();el('cmbStatus').textContent=String(e.message)}}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cmbMount,{once:true});else cmbMount();
-window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload,recovery:cmbConformalRecovery,wallRecovery:cmbWallRecovery,uniformLayerRecovery:cmbUniformLayerRecovery,suggestUniformCounts:cmbSuggestUniformCounts,suggestUniformTargetCounts:cmbSuggestUniformTargetCounts,stlBounds:cmbRecoveryStlBounds,closedCuboid:cmbClosedCuboid,cuboidRegions:cmbCuboidRegions};
+window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload,recovery:cmbConformalRecovery,wallRecovery:cmbWallRecovery,structuredWall:cmbStructuredWall,uniformLayerRecovery:cmbUniformLayerRecovery,suggestUniformCounts:cmbSuggestUniformCounts,suggestUniformTargetCounts:cmbSuggestUniformTargetCounts,stlBounds:cmbRecoveryStlBounds,closedCuboid:cmbClosedCuboid,cuboidRegions:cmbCuboidRegions};
 
 
 /* FOAMLENS_MESH_STUDIO_CORE_START */

@@ -866,6 +866,59 @@ if(suite!="core"&&args.Length>3)await Scenario("snappy-multi-uniform-layer-contr
  if(!geometryPreserved||quality!="mesh-ok-reported"||!positive)throw new InvalidOperationException("Multi-patch control failed physical geometry, strict quality or positive extrusion");
  return evidence;
 });
+// A separate, direct blockMesh of the exterior domain. It does not run
+// snappyHexMesh or imply that any previous failed snap case has passed.
+if(suite=="core"&&args.Length>3){
+ using var cases=JsonDocument.Parse(File.ReadAllText(args[3]));
+ var controls=cases.RootElement[0].GetProperty("structuredControls");
+ if(controls.GetArrayLength()!=2)throw new InvalidOperationException("Expected two direct exterior wall cases");
+ foreach(string name in new[]{"direct-relative","direct-double"}){
+  var row=controls.EnumerateArray().Single(x=>x.GetProperty("name").GetString()==name);
+  await Scenario(name,async()=>{
+   var cfg=row.GetProperty("payload");
+   var (dict,count)=NativeCartesianMesh.Build(cfg);
+   int expected=name=="direct-relative"?17856:22904;
+   if(count!=expected||row.GetProperty("expectedCells").GetInt32()!=expected||cfg.TryGetProperty("snappy",out _))
+    throw new InvalidOperationException("Unexpected direct mesh request");
+   // Fixture coordinates and grading are binary exact in this comparison.
+   string Body(string text)=>Regex.Replace(Regex.Replace(text[text.IndexOf("scale 1;",StringComparison.Ordinal)..],@"//[^\r\n]*",""),@"\s+","");
+   if(Body(dict)!=Body(row.GetProperty("jsDictionary").GetString()!))throw new InvalidOperationException("Exported and executed dictionaries differ");
+   foreach(var variant in new[]{"min","widthsM","maxCells","snappy","splitRegions","patch"}){
+    var n=System.Text.Json.Nodes.JsonNode.Parse(cfg.GetRawText())!;
+    if(variant=="maxCells")n["structuredWall"]!["maxCells"]=expected-1;
+    else if(variant=="patch")n["structuredWall"]!["patch"]="xMin";
+    else if(variant=="snappy"||variant=="splitRegions")n[variant]=true;
+    else n["structuredWall"]![variant]![0]=.0375;
+    try{NativeCartesianMesh.Build(JsonSerializer.SerializeToElement(n));throw new InvalidOperationException("Invalid structured wall was accepted: "+variant);}catch(ArgumentException){}
+   }
+   var dir=await Run(name,"blockMesh",false,cfg);
+   CheckLog(dir,"checkMesh.log");
+   if(Cells(dir)!=expected||NativeCartesianMesh.FinalMeshCellCount(0,File.ReadAllText(Path.Combine(dir,"checkMesh.log")))!=expected)
+    throw new InvalidOperationException("Direct topology and checkMesh disagree");
+   var mesh=Path.Combine(dir,"constant","polyMesh");var metrics=Path.Combine(dir,"nativeQuality");
+   if(File.ReadAllText(metrics+".exit").Trim()!="0")throw new InvalidOperationException("Native quality extraction failed");
+   double[] Metric(string key)=>File.ReadLines(Path.Combine(metrics,key+".csv")).Skip(1).Select((line,i)=>{
+    var parts=line.Split(',');
+    if(parts.Length!=2||int.Parse(parts[0],CultureInfo.InvariantCulture)!=i)throw new InvalidOperationException("Metric ID mismatch");
+    var x=double.Parse(parts[1],CultureInfo.InvariantCulture);if(!double.IsFinite(x)||x<=0)throw new InvalidOperationException("Invalid native metric");return x;
+   }).ToArray();
+   var volumes=Metric("cellVolume");var areas=Metric("faceArea");var weights=Metric("faceWeight");
+   var owner=ReadCellLabels(File.ReadAllText(Path.Combine(mesh,"owner")),"owner");
+   var patch=Regex.Matches(File.ReadAllText(Path.Combine(mesh,"boundary")),@"(?m)^\s*flSurface_001\s*\{([^}]+)\}");
+   if(patch.Count!=1||!Regex.IsMatch(patch[0].Groups[1].Value,@"\btype\s+wall\s*;"))throw new InvalidOperationException("Missing cavity wall");
+   int PatchValue(string key)=>int.Parse(Regex.Match(patch[0].Groups[1].Value,@"\b"+key+@"\s+(\d+)\s*;").Groups[1].Value,CultureInfo.InvariantCulture);
+   int start=PatchValue("startFace"),faces=PatchValue("nFaces");
+   if(volumes.Length!=expected||areas.Length!=owner.Length||faces!=1536||start<0||start>areas.Length-faces||weights.Min()<.05)
+    throw new InvalidOperationException("Invalid direct wall topology or interpolation weight");
+   var distances=Enumerable.Range(start,faces).Select(i=>volumes[owner[i]]/areas[i]).ToArray();
+   double volume=volumes.Sum(),area=areas.Skip(start).Take(faces).Sum();
+   if(Math.Abs(volume-.875)>1e-8||Math.Abs(area-1.5)>1e-8||distances.Any(x=>Math.Abs(x-1.0/128)>1e-9))
+    throw new InvalidOperationException("Direct wall volume, area or first-layer thickness changed");
+   var proof=new{cells=count,volume,area,faces,minFaceWeight=weights.Min(),minWidthM=distances.Min(),maxWidthM=distances.Max(),snappyExecuted=false,solverReady=false};
+   Console.WriteLine("DIRECT_WALL "+name+" "+JsonSerializer.Serialize(proof));return proof;
+  });
+ }
+}
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));
 var failed=outcomes.Where(x=>!(bool)x.Value.GetType().GetProperty("passed")!.GetValue(x.Value)!).Select(x=>x.Key).ToArray();
 if(failed.Length>0)throw new InvalidOperationException("Actual Foundation "+version+" failed scenarios: "+string.Join(", ",failed));

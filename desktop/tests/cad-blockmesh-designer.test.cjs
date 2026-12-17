@@ -664,6 +664,23 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert.throws(()=>wall({...bg,axes:['0\n0.3 2 1\n1 5 1',...bg.axes.slice(1)]},stl,small,adv),/not divisible|block plane/);
  assert.throws(()=>wall({...bg,zones:'0 0 0 metal'},stl,small,adv),/unzoned/);
  assert(src.includes("q.mode==='wall'?cmbWallRecovery")&&src.includes('<option value="wall">'));
+ const direct=new Function(src.slice(a,b)+';return cmbStructuredWall')();
+ const q=direct(bg,[stl],small,adv),payload=apiNative(q.plan);
+ function apiNative(plan){return new Function(src.slice(a,b)+';return cmbNativePayload')()(plan,'14')}
+ assert.equal(q.plan.cellCount,17856);assert.equal(q.excludedCells,4096);assert.equal(q.wallFaces,1536);
+ assert.equal(q.expectedFluidVolumeM3,.875);assert.deepEqual(q.widthsM,[.0078125]);assert(q.nativeEligible);assert(!q.qualityCertified);
+ assert.equal(q.plan.blocks.reduce((n,r)=>n+r.cells,0),q.plan.cellCount);assert.equal(q.plan.boundary.at(-1).type,'wall');
+ assert.equal(q.plan.boundary.at(-1).faces.length,10);
+ assert.deepEqual(payload.structuredWall.min,[.25,.25,.25]);assert.equal(payload.patches.length,6);assert(!payload.snappy);
+ assert.equal(JSON.stringify([bg,small,adv]),snapshot);assert.deepEqual(stl,bytes);
+ assert.equal(direct(bg,stl,{...small,maxCells:17855},adv).nativeEligible,false);
+ assert.throws(()=>direct(bg,[stl,stl],small,adv),/one exact/);
+ assert.throws(()=>direct({...bg,patches:['flSurface_001',...bg.patches.slice(1)]},stl,small,adv),/conflicts/);
+ assert.throws(()=>direct(bg,stl,{...small,inside:[.5,.5,.5]},adv),/outside/);
+ assert.throws(()=>direct(bg,stl,small,{...adv,layerSettings:{...adv.layerSettings,relativeSizes:false,finalLayerThickness:.07,minThickness:.01}}),/projected/);
+ const two=direct(bg,stl,cfg,{...adv,surfaceSettings:[{...adv.surfaceSettings[0],layers:2}],layerSettings:{expansionRatio:2,relativeSizes:false,finalLayerThickness:.015625,minThickness:.003}});
+ assert.deepEqual(two.widthsM,[.0078125,.015625]);assert.equal(two.plan.cellCount,22904);assert.equal(two.wallFaces,1536);
+ console.log('Direct wall topology, projected spacing, preserved CAD and independent explicit layer widths PASS');
  console.log('Wall alignment preserves the projected spacing, CAD planes, original inputs and explicit budget PASS');
  console.log('Explicit isotropic relative-layer recovery and no automatic conversion; preserved native controls PASS');
 }
