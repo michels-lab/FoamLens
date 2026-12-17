@@ -183,6 +183,12 @@ jobs:
             node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$fixture" core
             dotnet run --project "$work" -- "$GITHUB_WORKSPACE/cad-native-evidence" "$FOAM_VERSION" "$FOAM_SUITE" "$fixture"
           fi
+      - name: Check every structured wall column with the production Mesh Studio parser
+        if: matrix.suite == 'core'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$GITHUB_WORKSPACE/cad-native-evidence" core inspect
       - name: Inspect actual native snappy defect sets with production Mesh Studio parser
         if: always() && matrix.suite == 'snappy'
         shell: bash

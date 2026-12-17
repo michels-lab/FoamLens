@@ -128,5 +128,50 @@ if(process.argv[4]==='core'){
  });
 }
 const suite=process.argv[4]||'snappy';assert(['core','snappy'].includes(suite));const fixtures=suite==='core'?regionFixtures:recoveryFixtures;
+if(process.argv[5]==='inspect'){
+ assert.equal(suite,'core');
+ const start=src.indexOf('/* FOAMLENS_MESH_STUDIO_CORE_START */'),end=src.indexOf('/* FOAMLENS_MESH_STUDIO_CORE_END */');
+ assert(start>0&&end>start);
+ const ms=new Function(src.slice(start,end)+';return msCore;')();
+ const summary=JSON.parse(fs.readFileSync(path.join(out,'summary.json'),'utf8'));
+ assert.equal(summary.version,version);assert.equal(summary.suite,'core');
+ const original=JSON.parse(fs.readFileSync(path.join(out,'cuboid-region-fixtures.json'),'utf8'));
+ assert.deepEqual(original[0].structuredControls,fixtures[0].structuredControls);
+ for(const q of fixtures[0].structuredControls){
+  const folder=path.join(out,q.name),files={};
+  for(const field of ['points','faces','owner','neighbour','boundary']){
+   const name='constant/polyMesh/'+field;files[name]=fs.readFileSync(path.join(folder,name),'utf8')
+  }
+  const result=summary.scenarios[q.name];
+  assert(result.passed);assert.equal(result.evidence.cells,q.expectedCells);
+  assert(result.quality.some(v=>v.file==='checkMesh.log'&&v.exitCode===0&&v.status==='mesh-ok-reported'&&v.failedChecks===0));
+  const r={schema:'foamlens/native-cartesian-mesh/1',originalCaseModified:false,meshGenerated:true,generationExit:0,generationUtility:'blockMesh',
+   version,files,plannedCells:q.expectedCells,structuredWallPlan:{...q.payload.structuredWall,wallFaces:q.wallFaces}};
+  const proof=ms.structuredWallEvidence(r);
+  assert(proof.widthsMatch);assert.equal(proof.faces,1536);assert.equal(proof.layers.length,q.widthsM.length);
+  assert.equal(proof.qualityCertified,false);assert.equal(proof.solverReady,false);
+  assert(proof.areasM2.every(x=>Math.abs(x-.25)<1e-10));
+  const mesh=ms.fromNativeReport(r);
+  for(const [i,w] of q.widthsM.entries()){
+   const metric=ms.structuredWallMetric(proof,i);
+   assert.equal(metric.values.length,q.wallFaces);
+   assert(metric.values.every(v=>Math.abs(v.value-w)<1e-10));
+   const mapped=ms.qualityMap(mesh,metric);
+   assert.equal(ms.qualityFacePolygons(mesh,mapped,'faceSet').length,q.wallFaces);
+  }
+  const csv=ms.structuredWallCsv(proof);assert.equal(csv.trim().split('\n').length,q.wallFaces*q.widthsM.length+1);
+  assert.equal(ms.structuredWallCsv(proof,new Set([proof.rows[0].face])).trim().split('\n').length,q.widthsM.length+1);
+  const mutate=change=>({...r,structuredWallPlan:{...r.structuredWallPlan,...change}});
+  assert.throws(()=>ms.structuredWallEvidence(mutate({wallFaces:1535})));
+  assert.throws(()=>ms.structuredWallEvidence(mutate({min:[.26,.25,.25]})));
+  const wrong=q.widthsM.slice();wrong[wrong.length-1]*=1.1;
+  assert.equal(ms.structuredWallEvidence(mutate({widthsM:wrong})).widthsMatch,false);
+  assert.throws(()=>ms.structuredWallEvidence({...r,originalCaseModified:true}));
+  fs.writeFileSync(path.join(folder,'wall-widths.csv'),csv);
+  const {rows,...metadata}=proof;fs.writeFileSync(path.join(folder,'wall-summary.json'),JSON.stringify(metadata,null,2));
+  console.log('MEASURED_WALL_COLUMNS '+JSON.stringify({version,source:q.name,...metadata}));
+ }
+}else{
 fs.writeFileSync(out,JSON.stringify(fixtures,null,2)+'\n');
 console.log('Generated exact production '+suite+' planner native fixtures: '+fixtures.length);
+}
