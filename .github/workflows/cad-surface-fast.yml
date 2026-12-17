@@ -12,6 +12,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
+      - 'tools/cad_wall_browser.py'
       - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -40,6 +41,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_native_refinement_evidence.cjs'
       - 'tools/cad_recovery_native_fixture.cjs'
+      - 'tools/cad_wall_browser.py'
       - 'desktop/tests/cad-recovery-manifest.test.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -189,6 +191,10 @@ jobs:
         env:
           FOAM_VERSION: ${{ matrix.version }}
         run: node tools/cad_recovery_native_fixture.cjs "$FOAM_VERSION" "$GITHUB_WORKSPACE/cad-native-evidence" core inspect
+      - name: Render the actual wall maps and verify downloaded ZIPs in Chrome
+        if: matrix.suite == 'core'
+        timeout-minutes: 4
+        run: python3 tools/cad_wall_browser.py "$GITHUB_WORKSPACE/cad-native-evidence"
       - name: Inspect actual native snappy defect sets with production Mesh Studio parser
         if: always() && matrix.suite == 'snappy'
         shell: bash

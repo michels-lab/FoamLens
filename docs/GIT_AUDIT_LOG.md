@@ -1,3 +1,7 @@
+## 2026-12-17 — Recheck measured wall maps in the CAD dialog
+
+[Core results at 1698eee](https://github.com/michels-lab/FoamLens/actions/runs/50092171944) confirm the native-to-Mesh Studio path on both Foundation versions. Each measured width matched its target. The CAD dialog's flex layout could make hidden controls visible. Scope the hidden rule to the dialog and its descendants. The new Chrome gate loads both production scripts, verifies contextual visibility, renders every layer, reads actual downloads back against the native CSV, checks empty selections and switches data sources. Browser gate pending at commit time. The original snappy gates remain independent.
+
 ## 2026-12-17 — Structured exterior wall, source and measurement · #386
 
 [The native 60° control](https://github.com/michels-lab/FoamLens/actions/runs/49983196196) pins 192 feature edges, removes extrusion at 24, 48 and 72 faces in the first three iterations and ends with no layers. Direct mode explicitly builds a different topology. It removes all solid blocks, constructs the fluid-side wall faces and reserves one band per physical layer. Relative widths use the finest projected nominal pitch. No snap, feature-angle interpretation, solver run or modification to the original case. The option is restricted to one strictly recognized axis-aligned closed cuboid. It rejects incompatible fixed planes, preserves the projected spacing bound and counts only fluid cells against the requested budget.

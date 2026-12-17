@@ -1269,7 +1269,7 @@ function cgInstall(){
   document.getElementById('modeData')?.insertAdjacentElement('afterend',nav);
   const sheet=document.createElement('section');sheet.id='cgShell';sheet.hidden=true;sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label','CAD & Geometry');
   const css=document.createElement('style');css.textContent=
-    '#cgShell[hidden]{display:none!important}#cgShell{position:fixed;inset:0;z-index:12000;background:rgba(5,12,23,.96);color:#eaf1fc;overflow:auto;padding:18px;box-sizing:border-box}' +
+    '#cgShell[hidden],#cgShell [hidden]{display:none!important}#cgShell{position:fixed;inset:0;z-index:12000;background:rgba(5,12,23,.96);color:#eaf1fc;overflow:auto;padding:18px;box-sizing:border-box}' +
     '#cgShell *{box-sizing:border-box}#cgShell .cgInner{max-width:1180px;margin:0 auto;display:grid;gap:12px}#cgShell .cgHeader{display:flex;align-items:center;justify-content:space-between;gap:12px}' +
     '#cgShell .cgTools{display:flex;gap:9px;flex-wrap:wrap;align-items:center}#cgShell .cgTools label{font-size:12px}#cgShell button,#cgShell select,#cgShell input{min-height:34px}' +
     '#cgShell #cgCanvas{display:block;width:100%;height:min(55vh,520px);min-height:260px;border:1px solid #3b5578;border-radius:12px;touch-action:none;cursor:grab}' +

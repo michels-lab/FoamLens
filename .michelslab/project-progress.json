@@ -3,16 +3,16 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-12-08",
+  "as_of": "2026-12-17",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "Four functional PRs #411/#408/#412/#413 integrated after 18/18 exact PR workflows PASS; combined main Windows gate pending; #414 correct per-view/region scientific video legends; master #129 scoped static Store auditor fix pending",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/414",
-  "source_head_sha": "0d4a282919b18ad58de7f2ff1fceb3876259e788",
-  "latest_verified_stable": "v1.8.27",
+  "phase": "CAD #386. Explicit structured exterior for a single closed axis-aligned STL cuboid. Projection and layer maps remain separate from the original snappy route.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/386",
+  "source_head_sha": "1698eeeef67f9941a2f337102b7ead85cd33da56",
+  "latest_verified_stable": "v1.8.35",
   "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
@@ -161,16 +161,16 @@
       ]
     }
   ],
-  "next_step": "Complete exact integrated Windows 48188448480 and #414 Windows 48188914317; review actual video recording and rendered multi-panel figures; stable release only after applicable gates. #386 strict snappy 144/132/489 concave + 96 underdetermined cells remains red, #405 overlapping WSL staging retained. Owner real B14/C14/DPI/scientific acceptance separate. Master #129 blocked by unrelated claim-history validation; coordinate repair of four missing Granada Engine handoffs, then rerun Python CI and refresh audit; Store submission paused.",
-  "limitations": "8/15 unchanged (53% rounded, 53.3% exact), V2 N/D. 18/18 individual PR workflows PASS incl native QuickCup, Setup and Portable smoke, exact PNG header/dimensions/content and independent photo overlays/restore, G5 36/36 capture slots, no physical monitor acceptance. All four merged nonoverlapping. Combined main Windows pending due main CI queue; intermediate main runs cancelled, not counted as PASS. #414 11 direct V8 checks + syntax and 4/5 workflows PASS, native pending; actual codec and pixels not verified by adapter. Master #129 10 direct regex checks incl real old failure and unsafe guard negatives; Python CI pending; source Store guard unchanged. No new public binary, original simulation or signing claim. Master #129 governance run 48189311410 FAILED before cross-app tests: four unrelated Granada Engine claim-history references have missing handoffs (ledger-concurrency, supervisor-decision, orca-integration, orca-version-contract). Do not alter other project records from FoamLens; direct regex checks are not Python CI. Scoped claim released with handoff, patch retained, Store pause unchanged.",
+  "next_step": "Preserve strict snappyHexMesh checks. Resolve refinement interface concavity and feature edge layer loss. Reconcile the draft with main and exercise the Windows WSL path.",
+  "limitations": "8/15 (53%) unchanged. Preserve strict snappyHexMesh checks. Resolve refinement interface concavity and feature edge layer loss. Reconcile the draft with main and exercise the Windows WSL path.",
   "last_granada": {
-    "as_of": "2026-12-08",
+    "as_of": "2026-12-17",
     "progress_before": 53,
     "progress_after": 53,
-    "verified_milestones": 8,
-    "total_milestones": 15,
-    "source_code_sha": "75100b7fd5ed04370a3bfe622ffa624bec033a5f",
-    "scope": "Converge and integrate thesis export, scientific case health, series coverage and video integrity; repair wrong video legend and scoped master Store auditor",
+    "source_pr": "https://github.com/michels-lab/FoamLens/pull/386",
+    "source_sha": "1698eeeef67f9941a2f337102b7ead85cd33da56",
+    "feature": "CAD #386. Explicit structured exterior for a single closed axis-aligned STL cuboid. Projection and layer maps remain separate from the original snappy route.",
+    "verification": "Foundation 13 and 14 core, C# host and CAD surface suite passed. Synthetic single and double walls, 1,536 faces each, 9,216 measured layer widths with zero discrepancy. No CFD solve.",
     "evidence": [
       "https://github.com/michels-lab/FoamLens/pull/210",
       "https://github.com/michels-lab/FoamLens/commit/43d951f6736195f8e456f268e6b0212f7c27fdf3",
@@ -301,9 +301,18 @@
       "https://github.com/michels-lab/FoamLens/actions/runs/48188914317",
       "https://github.com/michels-lab/FoamLens/actions/runs/48188914320",
       "https://github.com/michels-lab/Michel-Software-Standards/pull/129",
-      "https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48189311410"
+      "https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48189311410",
+      "https://github.com/michels-lab/FoamLens/actions/runs/49982369311",
+      "https://github.com/michels-lab/FoamLens/actions/runs/49983196196",
+      "https://github.com/michels-lab/FoamLens/actions/runs/50091021115",
+      "https://github.com/michels-lab/FoamLens/actions/runs/50092171944"
     ],
-    "pending": "Complete exact integrated Windows 48188448480 and #414 Windows 48188914317; review actual video recording and rendered multi-panel figures; stable release only after applicable gates. #386 strict snappy 144/132/489 concave + 96 underdetermined cells remains red, #405 overlapping WSL staging retained. Owner real B14/C14/DPI/scientific acceptance separate. Master #129 blocked by unrelated claim-history validation; coordinate repair of four missing Granada Engine handoffs, then rerun Python CI and refresh audit; Store submission paused."
+    "remaining_work": "Preserve strict snappyHexMesh checks. Resolve refinement interface concavity and feature edge layer loss. Reconcile the draft with main and exercise the Windows WSL path.",
+    "release_published": false,
+    "verified_milestones": 8,
+    "total_milestones": 15,
+    "source_code_sha": "1698eeeef67f9941a2f337102b7ead85cd33da56",
+    "scope": "CAD #386. Explicit structured exterior for a single closed axis-aligned STL cuboid. Projection and layer maps remain separate from the original snappy route."
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
