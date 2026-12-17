@@ -81,7 +81,10 @@ const coverageCases=[
  ['snappy-advanced-uniform-relative60-control',1,0],
  ['snappy-advanced-uniform-relative100-control',1,1],
  ['snappy-advanced-uniform-target-control',1,1],
- ['snappy-multi-uniform-layer-control',2,1]
+ ['snappy-multi-uniform-layer-control',2,1],
+ ['snappy-advanced-wall-absolute100-control',1,1],
+ ['snappy-advanced-wall-relative100-control',1,1],
+ ['snappy-advanced-wall-relative60-control',1,0]
 ];
 const coverageRecords=[];
 for(const [name,patches,expectedFraction] of coverageCases){

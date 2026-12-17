@@ -1,3 +1,7 @@
+## 2026-12-16 — Wall-aligned layer recovery in draft #386
+
+The [previous native diagnostics](https://github.com/michels-lab/FoamLens/actions/runs/49010145905) showed zero extrusion even when checkMesh accepted the projected grid. Cutting the wall cells at box endpoints made their widths depend on arbitrary box placement. A full uniform grid at the nominal pitch needed 32,768 cells. The opt-in planner now grows projected bounds to cell edges and preserves original block and CAD planes. The synthetic cube needs 19,683 background cells under the unchanged 20,000 budget. This is a different discretization. Layer settings, CAD bytes and retained point are preserved. Three independent Foundation controls compare 60° and 100° and relative and absolute sizing. Local plan, rejection and manifest tests passed. Native results remain pending at commit time. Original strict snappy cases remain required. No solver run, release or physical claim.
+
 ## 2026-12-08 — master P1 auditor CI blocker
 
 Master #129 governance run 48189311410 FAILED before cross-app tests: four unrelated Granada Engine claim-history references have missing handoffs (ledger-concurrency, supervisor-decision, orca-integration, orca-version-contract). Do not alter other project records from FoamLens; direct regex checks are not Python CI. Scoped claim released with handoff, patch retained, Store pause unchanged. [Actual failed job](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48189311410/job/147912642397). 8/15 unchanged. No unrelated registry mutation.

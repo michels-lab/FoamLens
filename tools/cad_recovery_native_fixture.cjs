@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const src=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js'),'utf8');
 const a=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_START */'),b=src.indexOf('/* FOAMLENS_BLOCKMESH_DESIGN_CORE_END */');
 assert(a>=0&&b>a);
-const api=new Function(src.slice(a,b)+';return {recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,suggestTarget:cmbSuggestUniformTargetCounts,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
+const api=new Function(src.slice(a,b)+';return {wall:cmbWallRecovery,recover:cmbConformalRecovery,uniform:cmbUniformLayerRecovery,suggestTarget:cmbSuggestUniformTargetCounts,bounds:cmbRecoveryStlBounds,native:cmbNativePayload,cuboid:cmbClosedCuboid,regions:cmbCuboidRegions}')();
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
@@ -59,6 +59,18 @@ for(const q of [
  const baseline=recoveryFixtures.find(x=>x.changedAbsoluteSizing),stl=cube(.25,.75);
  const cfg={inside:[.11,.11,.11],minLevel:1,maxLevel:1,maxCells:20000};
  const advanced={...adv,snapEnabled:true,boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:1}],layerSettings:{...baseline.payload.snappy.layerSettings}};
+ // Same 20k constraint. Never change user layer settings in the planner.
+ baseline.wallControls=['absolute100','relative100','relative60'].map(key=>{
+  const layerSettings=key==='absolute100'?advanced.layerSettings:{...adv.layerSettings,relativeSizes:true,featureAngle:key==='relative60'?60:100};
+  const plan=api.wall(input,stl,cfg,{...advanced,layerSettings});
+  assert(plan.nativeEligible);assert.equal(plan.plan.cellCount,19683);assert.equal(plan.wallSpacingM,1/32);
+  assert.equal(plan.expectedRetainedBeforeLayers,15587);assert.equal(plan.expectedPatchFacesBeforeLayers,1536);
+  assert.equal(plan.expectedRetainedVolume,.875);assert.equal(plan.localResolutionEquivalent,false);
+  const payload={...api.native(plan.plan,version),snappy:{...plan.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};
+  assert.deepEqual(payload.snappy,{...baseline.payload.snappy,layerSettings});
+  const {wallSpacingM,expectedPatchFacesBeforeLayers,expectedRetainedBeforeLayers,expectedRetainedVolume,localResolutionEquivalent,projectedResolution,layerSizing}=plan;
+  return {key,payload,background:plan.plan.cellCount,wallSpacingM,expectedPatchFacesBeforeLayers,expectedRetainedBeforeLayers,expectedRetainedVolume,localResolutionEquivalent,projectedResolution,layerSizing};
+ });
  const v=api.uniform(input,stl,cfg,advanced,[24,24,24]);assert(v.nativeEligible);assert.equal(v.plan.cellCount,13824);assert.equal(v.expectedRetainedBeforeLayers,12096);assert.equal(v.expectedRetainedVolume,.875);assert.equal(v.localResolutionEquivalent,false);
  const payload={...api.native(v.plan,version),snappy:{...v.settings,surfaces:[{stlBase64:stl.toString('base64')}]}};assert.deepEqual(payload.snappy,baseline.payload.snappy);
  baseline.uniformLayerControl={payload,background:v.plan.cellCount,expectedRetainedBeforeLayers:v.expectedRetainedBeforeLayers,expectedRetainedVolume:v.expectedRetainedVolume,localResolutionEquivalent:false,projectedResolution:v.projectedResolution};

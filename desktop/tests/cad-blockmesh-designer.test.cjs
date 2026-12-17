@@ -622,6 +622,37 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert.throws(()=>api.uniform(bg,stl,cfg,{...adv,layerSettings:{...adv.layerSettings,finalLayerThickness:.95}},[24,24,24]));
  const absolute={...adv,layerSettings:{expansionRatio:1.2,finalLayerThickness:.004,minThickness:.001,relativeSizes:false}};
  const absPlan=api.uniform(bg,stl,cfg,absolute,[24,28,24]);assert.equal(absPlan.layerSizing.mode,'absolute_m');assert.equal(absPlan.layerSizing.featureAngle,60);assert.equal(absPlan.layerSizing.nominalFinalThicknessM,.004);assert.equal(absPlan.layerSizing.isotropic,false);assert.deepEqual(absPlan.settings.layerSettings,absolute.layerSettings);
+ const wall=new Function(src.slice(a,b)+';return cmbWallRecovery')();
+ const small={...cfg,maxCells:20000},snapshot=JSON.stringify([bg,small,adv]),bytes=stl.slice();
+ const w=wall(bg,[stl],small,adv);
+ assert.equal(w.plan.cellCount,19683);assert(w.nativeEligible);assert.equal(w.wallSpacingM,1/32);
+ assert.equal(w.layerSizing.nominalFinalThicknessM,.25/32);assert.equal(w.layerSizing.actualThicknessVerified,false);
+ assert.equal(w.localResolutionEquivalent,false);assert.equal(w.qualityCertified,false);assert.equal(w.geometryVerified,false);
+ assert.deepEqual(w.settings.layerSettings,adv.layerSettings);assert.deepEqual(w.settings.inside,small.inside);
+ assert.equal(w.settings.maxCells,20000);assert.equal(w.settings.snapEnabled,true);assert.deepEqual(w.settings.boxes,[]);
+ for(const [i,e] of w.axisEvidence.entries()){
+  assert.equal(e.loWall,1/32);assert.equal(e.hiWall,25/32);
+  for(const row of e.intervals){
+   if(row.wall)assert.equal(row.actual,1/32);
+   for(const r of w.projectedResolution.originalIntervals[i].intervals){
+    if(r.lo<row.hi&&r.hi>row.lo)assert(row.actual<=r.target);
+   }
+  }
+ }
+ assert.deepEqual(w.plan.axes[0].points,[0,1/32,.25,.5,.75,25/32,1]);
+ assert.equal(JSON.stringify([bg,small,adv]),snapshot);assert.deepEqual(bytes,stl);
+ assert(wall(bg,stl,{...small,maxCells:19682},adv).blockers.includes('native-cell-budget'));
+ const onPlane=wall(bg,stl,{...small,inside:[.125,.11,.11]},adv);assert.deepEqual(onPlane.onGrid,['X']);assert(!onPlane.nativeEligible);
+ assert.throws(()=>wall(bg,stl,{...small,inside:[.4,.4,.4]},adv),/outside/);
+ assert.throws(()=>wall(bg,[stl,stl],small,adv),/one exact/);
+ assert.throws(()=>wall(bg,stl.slice(1),small,adv));
+ assert.throws(()=>wall(bg,stl,small,{...adv,layerSettings:{...adv.layerSettings,relativeSizes:undefined}}),/explicit/);
+ assert.throws(()=>wall(bg,stl,small,{...adv,snapEnabled:false}),/snap/);
+ assert.throws(()=>wall(bg,cube(.25,.74),small,adv),/not divisible/);
+ assert.throws(()=>wall({...bg,axes:['0\n0.3 2 1\n1 5 1',...bg.axes.slice(1)]},stl,small,adv),/not divisible|block plane/);
+ assert.throws(()=>wall({...bg,zones:'0 0 0 metal'},stl,small,adv),/unzoned/);
+ assert(src.includes("q.mode==='wall'?cmbWallRecovery")&&src.includes('<option value="wall">'));
+ console.log('Wall alignment preserves the projected spacing, CAD planes, original inputs and explicit budget PASS');
  console.log('Explicit isotropic relative-layer recovery and no automatic conversion; preserved native controls PASS');
 }
 

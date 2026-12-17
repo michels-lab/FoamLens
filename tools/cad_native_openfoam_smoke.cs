@@ -727,18 +727,23 @@ if(suite!="core"&&args.Length>3){
 // another thickness sweep, change ONLY the background axes. The cube and
 // retained point are identical to the failed advanced case, the 20k budget
 // stays, and all original strict cases above remain mandatory.
-if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine","relative60","relative100"}){
- bool targetControl=variant!="coarse",relativeControl=variant.StartsWith("relative",StringComparison.Ordinal);
- int angle=variant=="relative60"?60:100;
- string scenario=relativeControl?"snappy-advanced-uniform-"+variant+"-control":targetControl?"snappy-advanced-uniform-target-control":"snappy-advanced-uniform-layer-control";
+if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine","relative60","relative100","wall-absolute100","wall-relative100","wall-relative60"}){
+ bool wall=variant.StartsWith("wall-",StringComparison.Ordinal);
+ bool targetControl=!wall&&variant!="coarse",relativeControl=variant.Contains("relative",StringComparison.Ordinal);
+ int angle=variant.EndsWith("relative60",StringComparison.Ordinal)?60:100;
+ string scenario=wall?"snappy-advanced-"+variant+"-control":relativeControl?"snappy-advanced-uniform-"+variant+"-control":targetControl?"snappy-advanced-uniform-target-control":"snappy-advanced-uniform-layer-control";
  await Scenario(scenario,async()=>{
  using var manifest=JsonDocument.Parse(File.ReadAllText(args[3]));
  ValidateRecoveryManifest(manifest.RootElement);
  var row=manifest.RootElement.EnumerateArray().Single(v=>v.GetProperty("name").GetString()=="snappy-advanced-same-input-recovery-absolute-small");
- var baseline=row.GetProperty("payload");var uniform=relativeControl?row.GetProperty("uniformRelativeControls").EnumerateArray().Single(x=>x.GetProperty("angle").GetInt32()==angle):row.GetProperty(targetControl?"uniformTargetControl":"uniformLayerControl");var cfg=uniform.GetProperty("payload");
- long expectedBackground=targetControl?32768:13824,expectedRetained=targetControl?28672:12096;
+ var baseline=row.GetProperty("payload");var uniform=wall
+  ?row.GetProperty("wallControls").EnumerateArray().Single(x=>x.GetProperty("key").GetString()==variant[5..])
+  :relativeControl?row.GetProperty("uniformRelativeControls").EnumerateArray().Single(x=>x.GetProperty("angle").GetInt32()==angle):row.GetProperty(targetControl?"uniformTargetControl":"uniformLayerControl");var cfg=uniform.GetProperty("payload");
+ long expectedBackground=wall?19683:targetControl?32768:13824,expectedRetained=wall?15587:targetControl?28672:12096;
+ if(wall&&(uniform.GetProperty("wallSpacingM").GetDouble()!=.03125||uniform.GetProperty("expectedPatchFacesBeforeLayers").GetInt32()!=1536||cfg.GetProperty("snappy").GetProperty("maxCells").GetInt32()!=20000))
+  throw new InvalidOperationException("Wall pitch, face count or original 20k budget mismatch");
  if(uniform.GetProperty("background").GetInt64()!=expectedBackground||uniform.GetProperty("expectedRetainedBeforeLayers").GetInt64()!=expectedRetained||uniform.GetProperty("expectedRetainedVolume").GetDouble()!=.875||uniform.GetProperty("localResolutionEquivalent").GetBoolean())throw new InvalidOperationException("Production uniform planner evidence mismatch");
- if(uniform.GetProperty("projectedResolution").GetProperty("notCoarserThanProjectedTargets").GetBoolean()!=targetControl)throw new InvalidOperationException("Uniform nominal target receipt mismatch");
+ if(uniform.GetProperty("projectedResolution").GetProperty("notCoarserThanProjectedTargets").GetBoolean()!=(targetControl||wall))throw new InvalidOperationException("Uniform nominal target receipt mismatch");
  var background=NativeCartesianMesh.Build(cfg).Cells;
  var (before,source)=NativeCartesianMesh.BuildSnappy(baseline,NativeCartesianMesh.Build(baseline).Cells);
  var (after,surfaces)=NativeCartesianMesh.BuildSnappy(cfg,background);
@@ -791,11 +796,15 @@ if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine",
  double volume=volumes.Sum(),patchArea=areas.Skip(start).Take(faceCount).Sum();
  bool geometryPreserved=Math.Abs(volume-.875)<=1e-8&&Math.Abs(patchArea-1.5)<=1e-8;
  bool positive=layers.Values.All(v=>v.AverageLayers>0&&v.ThicknessM>0);
- var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl,explicitBudget=targetControl?40000:20000,nominalTargetsNotCoarser=targetControl,relativeSizing=relativeControl,layerFeatureAngle=angle,nominalFinalThicknessM=relativeControl?.0078125:.00390625,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
- Console.WriteLine((relativeControl?"UNIFORM_RELATIVE_LAYER_CONTROL ":targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl&&!relativeControl,explicitBudget=targetControl?40000:20000,wall,faceCount,expectedRetained,nominalTargetsNotCoarser=targetControl||wall,relativeSizing=relativeControl,layerFeatureAngle=angle,nominalFinalThicknessM=relativeControl?.0078125:.00390625,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ Console.WriteLine((wall?"WALL_LAYER_CONTROL "+variant+" ":relativeControl?"UNIFORM_RELATIVE_LAYER_CONTROL ":targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
  File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
  // Diagnostic negative is useful; never turns the original strict gate green.
  if(!geometryPreserved)throw new InvalidOperationException("Uniform control changed analytic retained geometry");
+ if(wall&&(faceCount!=1536||cells!=expectedRetained+(angle==100?faceCount:0)||quality!="mesh-ok-reported"||positive!=(angle==100)))
+  throw new InvalidOperationException("Wall-aligned control quality, face count or retained layer signature mismatch");
+ // The 60 degree wall run is a separate negative control. All existing
+ // uniform targets and the original strict cases retain their assertions.
  if(targetControl&&(quality!="mesh-ok-reported"||!positive))throw new InvalidOperationException("Finer nominal target control failed strict quality or positive layer extrusion");
  return evidence;
 });
