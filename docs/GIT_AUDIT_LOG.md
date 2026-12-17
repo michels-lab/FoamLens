@@ -1,3 +1,7 @@
+## 2026-12-16 — Video preferences through the mounted panel
+
+[Windows validation at 5ee5bb7](https://github.com/michels-lab/FoamLens/actions/runs/49980729059) passed version checks, then stopped at a test requiring three adjacent strings in the installer function. New summary listeners broke the string match. The regression now invokes the production mount twice against the preference bridge and parsed panel options. It asserts AVI and MP4 restoration before the first refresh, one listener, one subsequent native write, preserved photo and PNG choices, and no initial write. Removing restoration, binding or initial refresh independently failed this test. All 104 selected local Node tests passed. Windows validation remains required.
+
 **Seguimiento de #490 · 16-dic-2026.** La revisión [25461e9](https://github.com/michels-lab/FoamLens/commit/25461e97e71c3181066d3ed0d46f29fe54be45a6) superó las pruebas de video, Field y QuickCup. El [build](https://github.com/michels-lab/FoamLens/actions/runs/49917478331) se detuvo porque al actualizar el README se había quitado el nombre canónico de Desktop exigido por la comprobación de versión. Fallo reproducido y corregido en la presentación de la versión oficial. La comprobación original pasó localmente sin modificarla. El instalador con verificación de huella requiere la nueva ejecución.
 
 ## 16 de diciembre de 2026 · Grabación científica de Windows · [PR #490](https://github.com/michels-lab/FoamLens/pull/490)

@@ -744,6 +744,49 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
  assert(photo.includes('window.FoamLensAnimationExport?.restorePreferences?.()'));
  assert(photo.includes('window.FoamLensAnimationExport?.savePreferences?.()'));
  assert(photo.includes('window.FoamLensAnimationExport?.bindPreferences?.()'));
- assert(video.includes('vaExportPreferencesRestore();vaExportPreferencesBind();vaRefreshTimeSelectors();return true'));
+ // Exercise the mounted panel. A literal sequence of calls cannot detect
+ // a stale summary, a duplicate listener or a missing AVI option.
+ for(const format of ['avi','mp4']){
+  const saved=JSON.stringify({...preset,video:{...preset.video,format}});
+  const storage=setup({[prefsKey]:{status:'current',token:'video-'+format,value:saved}},{});
+  const byId=new Map(),events=[];
+  const make=id=>{
+   const node={id,listeners:[],addEventListener(type,fn){this.listeners.push({type,fn})}};
+   if(id)byId.set(id,node);
+   return node
+  };
+  const doc={getElementById:id=>byId.get(id)||null,createElement:()=>make(null),addEventListener:type=>events.push(type)};
+  const status=make('fvStatus');
+  status.insertAdjacentElement=(position,box)=>{
+   assert.equal(position,'beforebegin');byId.set(box.id,box);
+   for(const [,id] of box.innerHTML.matchAll(/\bid="([^"]+)"/g))make(id);
+   for(const [,id] of box.innerHTML.matchAll(/<input id="([^"]+)" type="checkbox"/g))byId.get(id).type='checkbox';
+   for(const [,id,html] of box.innerHTML.matchAll(/<select id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)){
+    const node=byId.get(id);node.options=Array.from(html.matchAll(/<option([^>]*)>([^<]*)<\/option>/g),m=>({value:m[1].match(/value="([^"]+)"/)?.[1]||m[2]}));
+    node.value=node.options[0]?.value;
+   }
+  };
+  let refreshes=0;
+  const refresh=()=>{
+   refreshes++;
+   for(const [id,expected] of [['fvVideoFormat',format],['fvVideoFps','60'],['fvVideoResolution','3840x2160']]){
+    const node=byId.get(id);
+    assert.equal(node.value,expected,'First summary must use restored '+id);
+    assert.equal(node.listeners.filter(r=>r.type==='change').length,1,id+' must be bound once before first refresh');
+   }
+  };
+  const mountEnd=video.indexOf('function vaInstall(){',end);assert(mountEnd>end);
+  const mount=new Function('document','localStorage','vaRefreshTimeSelectors','vaExport','vaRequestCancel','vaDownloadProvenance',
+   video.slice(begin,mountEnd)+';return vaInstallUi')(doc,storage.win.localStorage,refresh,()=>{},()=>{},()=>{});
+  assert.equal(mount(),false);make('fieldViewControls');
+  assert.equal(mount(),true);assert.equal(mount(),true);
+  assert.equal(refreshes,1);assert.equal(storage.outgoing.length,0);
+  assert.equal(events.filter(type=>type==='foamlens-language-change').length,1);
+  const fps=byId.get('fvVideoFps');fps.value='24';fps.listeners[0].fn();
+  assert.equal(storage.outgoing.length,1);
+  const write=JSON.parse(storage.outgoing[0].value);
+  assert.equal(write.video.fps,'24');assert.equal(write.video.format,format);
+  assert.deepEqual(write.frames,preset.frames);assert.deepEqual(write.photo,preset.photo);
+ }
  console.log('P0 scientific export persistence PASS: original HD photo/video/PNG, cache removal, migration, corruption, tombstones, CAS, strict source-free schema');
 })();
