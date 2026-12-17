@@ -100,6 +100,26 @@ for(const [name,patches,expectedFraction] of coverageCases){
  const layerThicknessFields=Object.fromEntries(['thickness','thicknessFraction'].map(k=>[k,fs.readFileSync(path.join(dirCase,'0',k),'utf8')]));
  const thickness=ms.generatedLayerThickness({schema:'foamlens/native-snappy-mesh/1',version,generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers,layerThicknessFields,layerThicknessStatuses:{thickness:'captured',thicknessFraction:'captured'}});
  for(const metric of Object.values(thickness.metrics)){assert.equal(metric.status,'captured',JSON.stringify(metric));assert.equal(metric.rows.length,patches);for(const row of metric.rows){assert.equal(row.positiveWithoutLayers,0);assert.equal(row.zeroWithLayers,0);if(expectedFraction===0)assert.equal(row.retainedAreaWeightedMean,null);else assert(row.retainedAreaWeightedMean>0)}}
+ const receipt={schema:'foamlens/native-snappy-mesh/1',version,generationUtility:'snappyHexMesh',generationExit:0,meshGenerated:true,originalCaseModified:false,files,layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField,requestedSurfaceLayers,layerThicknessFields,layerThicknessStatuses:{thickness:'captured',thicknessFraction:'captured'},qualityStatus:quality.status};
+ const mesh=ms.fromNativeReport(receipt),faceMaps={};
+ for(const metric of ['nSurfaceLayers','missingLayers','thickness','thicknessFraction']){
+  const q=ms.generatedLayerMetric(receipt,metric,'',mesh),csv=ms.layerMetricCsv(q.values);
+  const total=evidence.rows.reduce((n,r)=>n+r.faces,0);
+  assert.equal(q.conflicts,0);assert.equal(q.eligible,total);assert.equal(new Set(q.values.map(v=>v.id)).size,total);
+  assert.equal(q.missing,total*(1-expectedFraction));assert.equal(csv.trimEnd().split('\n').length,total+1);
+  for(const row of q.values){
+   assert.equal(row.layers,expectedFraction);
+   const patch=mesh.patches.find(p=>p.name===row.patch);
+   assert.equal(row.id,patch.start+row.localFace);assert(row.localFace<patch.count);
+   if(metric==='missingLayers')assert.equal(row.value,1-expectedFraction);
+   if(name.includes('-wall-')&&metric==='thickness')assert.equal(row.value,expectedFraction*(name.includes('absolute')?.00390625:.0078125));
+  }
+  const mapped=ms.qualityMap(mesh,q);assert.equal(mapped.total,total);
+  assert.equal(ms.qualityFacePolygons(mesh,mapped,'faceSet').length,mapped.points.length);
+  fs.writeFileSync(path.join(dirCase,'layer-map-'+metric+'.csv'),csv);
+  faceMaps[metric]={unit:q.unit,faces:total,missing:q.missing,sha256:createHash('sha256').update(csv).digest('hex')};
+ }
+ console.log('ACTUAL_LAYER_MAP '+JSON.stringify({name,faceMaps}));
  fs.writeFileSync(path.join(dirCase,'layer-thickness.csv'),ms.layerThicknessCsv(thickness));
  console.log('ACTUAL_LAYER_THICKNESS '+JSON.stringify({name,metrics:thickness.metrics}));
  coverageRecords.push({name,sha256:createHash('sha256').update(layerFaceField).digest('hex'),thicknessHashes:Object.fromEntries(Object.entries(layerThicknessFields).map(([k,v])=>[k,createHash('sha256').update(v).digest('hex')])),thickness,...evidence});

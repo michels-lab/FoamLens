@@ -474,6 +474,13 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  assert.deepEqual(classify(base),{status:'partial-retention',missing:['b'],partial:[],coverageCertified:false});
  assert.deepEqual(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:{...positive,averageLayers:.5}}}),{status:'partial-retention',missing:[],partial:['b'],coverageCertified:false});
  assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:positive}}).status,'mean-target-reported');
+ const full={faces:96,target:1,zeroFaces:0,partialFaces:0,fullFaces:96};
+ const measured={...base,finalSurfaceLayerEvidence:{a:positive,b:positive},layerFaceCoverage:{schema:'foamlens/native-layer-face-count/1',rows:[{...full,patch:'a'},{...full,patch:'b'}]}};
+ assert.equal(classify(measured).status,'full-face-count-reported');assert(!classify(measured).coverageCertified);
+ assert.equal(classify({...measured,layerThicknessEvidence:{metrics:{thickness:{rows:[{positiveWithoutLayers:1}]}}}}).status,'inconsistent');
+ Object.assign(measured.layerFaceCoverage.rows[1],{zeroFaces:1,fullFaces:95});
+ assert.equal(classify(measured).status,'partial-retention');assert.deepEqual(classify(measured).partial,['b']);
+ measured.layerFaceCoverage.rows[1].fullFaces=96;assert.equal(classify(measured).status,'inconsistent');
  assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:positive,b:positive}}).coverageCertified,false);
  assert.equal(classify({...base,finalSurfaceLayerEvidence:{a:{...positive,thicknessM:0},b:{...positive,thicknessM:0}}}).status,'zero-extrusion');
  assert.equal(classify({...base,layerStageEnabled:false}).status,'not-executed');

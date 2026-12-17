@@ -322,5 +322,37 @@ console.log('Native refinement interface topology and concavity overlap PASS');
  const discrepancy=ms.generatedLayerThickness({...base,layerThicknessFields:{...base.layerThicknessFields,thickness:field('thickness','uniform .002')}});assert.equal(discrepancy.metrics.thickness.rows[0].positiveWithoutLayers,4);
  const zero=ms.generatedLayerThickness({...base,layerFaceField:field('nSurfaceLayers','uniform 0'),layerThicknessFields:{thickness:field('thickness','uniform 0'),thicknessFraction:field('thicknessFraction','uniform 0')}});assert.equal(zero.metrics.thickness.rows[0].retainedAreaWeightedMean,null);assert.equal(zero.metrics.thickness.rows[0].areaWeightedMean,0);
  assert(ms.layerThicknessCsv(ev).includes('thickness,m,captured'));assert.throws(()=>ms.generatedLayerThickness({...base,version:'OpenCFD'}));assert.equal(ms.generatedLayerThickness({...base,layerStageEnabled:false}),null);
+ // Native patch-local order must never be confused with global face IDs.
+ const mounted=ms.fromNativeReport(base);
+ const missingFaces=ms.generatedLayerMetric(base,'missingLayers','',mounted);
+ assert.deepEqual(missingFaces.values.map(r=>r.value),[0,0,1,1,1,1]);
+ assert.equal(missingFaces.missing,4);assert.equal(missingFaces.qualityCertified,false);
+ assert.equal(missingFaces.solverReady,false);assert.equal(missingFaces.sourceBindingVerified,true);
+ const thickness=ms.generatedLayerMetric(base,'thickness',patch);
+ assert.equal(thickness.unit,'m');assert.equal(thickness.conflicts,0);
+ assert.deepEqual(ms.metricThreshold(thickness,.002,.004).map(r=>r.id),[0,1]);
+ assert.equal(ms.generatedLayerMetric({...base,version:'14'},'thicknessFraction').values[0].value,.5);
+ assert.equal(ms.generatedLayerMetric({...base,layerThicknessFields:{thickness:field('thickness','uniform .002')}},'thickness').conflicts,4);
+ const other='flSurface_002';
+ const split={...base,requestedSurfaceLayers:{[patch]:1,[other]:2},files:{...files,'constant/polyMesh/boundary':head('boundary','polyBoundaryMesh')+'2('+patch+' { type wall; nFaces 2; startFace 0; } '+other+' { type wall; nFaces 4; startFace 2; })'},
+  layerFaceField:field('nSurfaceLayers','uniform 1').replace(/ } }$/,' } '+other+' { type fixedValue; value nonuniform List<scalar> 4 (2 0 1 2); } }')};
+ const q2=ms.generatedLayerMetric(split,'missingLayers',other);
+ assert.deepEqual(q2.values.map(r=>[r.id,r.localFace,r.value]),[[2,0,0],[3,1,2],[4,2,1],[5,3,0]]);
+ const selected=ms.metricThreshold(q2,1,2);
+ assert.equal(ms.layerMetricCsv(selected).trim().split('\n').length,3);
+ assert(ms.layerMetricCsv(selected).includes('3,flSurface_002,1,2,0,2,0'));
+ const map=ms.qualityMap(ms.fromNativeReport(split),q2,selected);
+ assert.deepEqual(ms.qualityFacePolygons(ms.fromNativeReport(split),map,'faceSet').map(v=>v.id).sort(),[3,4]);
+ assert.throws(()=>ms.generatedLayerMetric({...base},'nSurfaceLayers','',mounted),/snapshot/);
+ assert.throws(()=>ms.generatedLayerMetric(base,'nSurfaceLayers','bogus'));
+ assert.throws(()=>ms.generatedLayerMetric(base,'unknown'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,version:'OpenCFD'},'thickness'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,layerStageEnabled:false},'missingLayers'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,layerThicknessStatuses:{}},'thickness'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,finalSurfaceLayerEvidence:{[patch]:{faces:5}}},'nSurfaceLayers'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,layerFaceField:field('nSurfaceLayers','uniform 2')},'nSurfaceLayers'));
+ assert.throws(()=>ms.generatedLayerMetric({...base,layerThicknessFields:{thickness:field('thickness','uniform -1')}},'thickness'));
+ assert(src.includes('msLayerMapPatch')&&src.includes("name:'layer-faces.csv'"));
+ console.log('Layer metrics by patch, global face IDs, full export and rejected stale or malformed evidence PASS');
  console.log('Native thickness/fraction independent provenance, retained area weighting and missing/rejected fields PASS');
 }
