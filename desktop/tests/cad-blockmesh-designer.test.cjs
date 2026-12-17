@@ -632,6 +632,11 @@ console.log('Refinement-only retained-point plane avoidance: same coordinates, r
  const wall=new Function(src.slice(a,b)+';return cmbWallRecovery')();
  const small={...cfg,maxCells:20000},snapshot=JSON.stringify([bg,small,adv]),bytes=stl.slice();
  const w=wall(bg,[stl],small,adv);
+ assert.deepEqual(w.featureRisk,{angleDeg:60,rightAngleSegments:192,classification:'below-right-angle',measured:false});
+ for(const [angle,expected] of [[75,'below-right-angle'],[90,'at-right-angle'],[100,'above-right-angle']]){
+  const trial=wall(bg,stl,small,{...adv,layerSettings:{...adv.layerSettings,featureAngle:angle}});
+  assert.equal(trial.featureRisk.classification,expected);assert.equal(trial.settings.layerSettings.featureAngle,angle);
+ }
  assert.equal(w.plan.cellCount,19683);assert(w.nativeEligible);assert.equal(w.wallSpacingM,1/32);
  assert.equal(w.layerSizing.nominalFinalThicknessM,.25/32);assert.equal(w.layerSizing.actualThicknessVerified,false);
  assert.equal(w.localResolutionEquivalent,false);assert.equal(w.qualityCertified,false);assert.equal(w.geometryVerified,false);

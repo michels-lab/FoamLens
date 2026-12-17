@@ -428,7 +428,11 @@ function cmbWallRecovery(input,bytes,cfg,advanced){
  const expectedRetainedBeforeLayers=plan.cellCount-inner.reduce((a,b)=>a*b,1);
  if(!(expectedRetainedVolume>0&&Number.isFinite(expectedRetainedVolume)&&expectedRetainedBeforeLayers>0))throw Error('Invalid retained geometry');
  const expectedPatchFacesBeforeLayers=2*(inner[0]*inner[1]+inner[1]*inner[2]+inner[0]*inner[2]);
- return {schema:'foamlens/wall-aligned-recovery/1',axes,plan,settings:base.settings,originalCells:base.originalCells,axisEvidence,wallSpacingM:h,layerSizing,stackM,onGrid,blockers,nativeEligible:!blockers.length,expectedRetainedBeforeLayers,expectedRetainedVolume,expectedPatchFacesBeforeLayers,projectedResolution:{notCoarserThanProjectedTargets:true,originalIntervals:base.axisEvidence},localResolutionEquivalent:false,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
+ // Four edges parallel to each Cartesian direction. A cuboid has
+ // right-angle features. Classification at equality needs native evidence.
+ const featureRisk={rightAngleSegments:4*inner.reduce((n,x)=>n+x,0),angleDeg:featureAngle,
+  classification:featureAngle<90?'below-right-angle':featureAngle===90?'at-right-angle':'above-right-angle',measured:false};
+ return {schema:'foamlens/wall-aligned-recovery/1',featureRisk,axes,plan,settings:base.settings,originalCells:base.originalCells,axisEvidence,wallSpacingM:h,layerSizing,stackM,onGrid,blockers,nativeEligible:!blockers.length,expectedRetainedBeforeLayers,expectedRetainedVolume,expectedPatchFacesBeforeLayers,projectedResolution:{notCoarserThanProjectedTargets:true,originalIntervals:base.axisEvidence},localResolutionEquivalent:false,geometryVerified:false,qualityCertified:false,diagnosticOnly:true}
 }
 // Explicit alternative for exact axis-aligned cuboids. Never silently
 // reinterpret a requested local refinement or relative layer thickness.
@@ -1098,6 +1102,8 @@ function cmbMount(){
    if(r.uniformBackgroundLevel!=null)el('cmbNativeStatus').textContent+=' · '+tr('Uniform background','Fondo uniforme')+' L'+r.uniformBackgroundLevel+' · '+r.originalBackgroundCells+' → '+r.plannedCells+' '+tr('planned cells','celdas planificadas');if(r.generationUtility==='snappyHexMesh')el('cmbNativeStatus').textContent+=' · '+tr('DIAGNOSTIC ONLY','SOLO DIAGNÓSTICO')+' · '+tr('Planned stage: ','Etapa planificada: ')+r.plannedSnappyStage;if(r.qualityStatus==='checks-failed')el('cmbNativeStatus').textContent+=' · '+tr('Not solver-ready. Inspect defect sets before changing refinement or snapping.','No apta para solver. Inspecciona conjuntos de defectos antes de cambiar refinamiento o snap.');
    const requestedLayers=Object.entries(r.requestedSurfaceLayers||{});if(requestedLayers.length)el('cmbNativeStatus').textContent+=' · '+cgUi('Requested layers (coverage unverified): ','Capas solicitadas (cobertura sin verificar): ')+requestedLayers.map(([name,n])=>name+': '+n).join(' | ');
    const finalLayers=cmbFinalLayerSummary(r);if(requestedLayers.length){el('cmbNativeStatus').textContent+=' · '+(r.layerStageEnabled===false?cgUi('Layers not executed in this diagnostic prefix.','Capas no ejecutadas en este prefijo diagnóstico.'):finalLayers?cgUi('Final native mean layers: ','Capas medias finales nativas: ')+finalLayers.map(v=>v.name+': '+v.averageLayers+' / '+v.target+' · '+v.faces+' '+cgUi('faces','caras')+' · '+v.thicknessM+' m · '+v.thicknessPercent+'% '+cgUi('thickness','espesor')).join(' | ')+'. '+cgUi('Thickness percentage is not face coverage.','El porcentaje de espesor no es cobertura de caras.'):cgUi('Final layer table unavailable; extrusion unverified.','Tabla final de capas no disponible; extrusión sin verificar.'))}
+   if(r.layerStageEnabled===true&&Number.isSafeInteger(r.layerZeroDisplacementEdges)&&r.layerZeroDisplacementEdges>=0)
+    el('cmbNativeStatus').textContent+=' · '+cgUi('Feature edges with zero displacement during extrusion','Aristas con desplazamiento nulo durante la extrusión')+' '+r.layerZeroDisplacementEdges;
    const layerRecovery=cmbLayerRecoveryEvidence(r);if(layerRecovery?.zeroExtrusion){el('cmbNativeStatus').textContent+=' · '+cgUi('No layers retained. Mesh OK is not extrusion success.','No se conservaron capas. Mesh OK no implica extrusión exitosa.');if(layerRecovery.peakLowWeightFaces>0)el('cmbNativeStatus').textContent+=' · '+cgUi('Peak low-weight faces during attempted extrusion (<0.05): ','Máximo de caras con bajo peso durante el intento de extrusión (<0.05): ')+layerRecovery.peakLowWeightFaces+'. '+cgUi('For a separate run, compare explicit absolute thickness or layer feature angle if physically appropriate; keep the quality threshold unchanged.','En otra ejecución, compara espesor absoluto o ángulo de arista de capas explícitos si son físicamente apropiados; conserva el umbral de calidad.') }
    if(r.layerFaceFieldStatus==='captured'){
     try{
@@ -1245,7 +1251,8 @@ function cmbMount(){
       cgUi('Nominal final layer [m]','Última capa nominal [m]')+' '+v.layerSizing.nominalFinalThicknessM.toPrecision(6),
       cgUi('Local resolution changes. Verify coverage and thickness with OpenFOAM.','Cambia la resolución local. Verifica cobertura y espesor con OpenFOAM.'),
       cgUi('Layer feature angle','Ángulo de arista de capas')+' '+v.layerSizing.featureAngle+'°',
-      v.layerSizing.featureAngle===60?cgUi('The synthetic 60° cube lost all layers despite passing checkMesh. Check the face map.','El cubo sintético de 60° perdió todas las capas aunque pasó checkMesh. Revisa el mapa de caras.'):'',
+      v.featureRisk.rightAngleSegments+' '+cgUi('edge segments at 90°','segmentos de arista a 90°'),
+      v.featureRisk.angleDeg<=90?cgUi('The feature angle may prevent extrusion at the corners. Check actual displacement constraints and layer coverage.','El ángulo puede impedir la extrusión en las esquinas. Revisa las restricciones de desplazamiento y la cobertura medidas.'):'',
       v.blockers.join(', '),v.onGrid.join('/')
      ].filter(Boolean).join(' · ');return
     }
@@ -1524,6 +1531,7 @@ const msCore=(()=>{
   return {schema:'foamlens/layer-face-map/1',version:r.version,kind:'faceSet',metric:name,unit:physical?(name==='thickness'?'m':'1'):'layers',
    values,eligible:values.length,invalid:[],patches,conflicts,missing,
    method:name==='missingLayers'?'requested minus 0/nSurfaceLayers':'0/'+name,
+   layerAttempt:{scope:'entire mesh',zeroDisplacementEdges:r.layerZeroDisplacementEdges??null,peakLowWeightFaces:r.layerPeakLowWeightFaces??null},
    checkMesh:r.qualityStatus??'undetermined',association:'final boundary face, global polyMesh ID',sourceBindingVerified:true,qualityCertified:false,solverReady:false}
  }
  function layerMetricCsv(rows){

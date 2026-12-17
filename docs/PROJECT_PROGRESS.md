@@ -1,3 +1,9 @@
+## 2026-12-16 — Feature constraints and native layer provenance in #386
+
+[Native ef20e15](https://github.com/michels-lab/FoamLens/actions/runs/49982369311) produced 56 face maps in seven controls per Foundation version. Independent reads of both artifact archives verified SHA-256 and matched all 77,184 CSV rows to boundary startFace, patch-local IDs and the original nSurfaceLayers, thickness and thicknessFraction fields. The 60° control locked displacement on 192 segments during extrusion and reached 168 low-weight faces. The 100° controls reported zero for both metrics. The strict suite still rejected eight scenarios on each version.
+
+The planner now derives right-angle segment counts from actual wall subdivisions. The host reads native feature constraints before UI log shortening and exports them separately from the number of faces missing layers. Absent or duplicated evidence stays unknown. Angle selection remains explicit. Local tests passed. Native revalidation pending. No solver certification.
+
 ## 2026-12-16 — Mesh Studio layer maps and native wall results
 
 [Foundation 13 and 14 at b636424](https://github.com/michels-lab/FoamLens/actions/runs/49981576160) both reproduced 19,683 background cells, a retained volume of 0.875 m³ and a patch area of 1.5 m² on synthetic geometry. At an explicitly selected 100° the absolute and relative controls each retained 1,536/1,536 faces, 17,123 final cells and uniform measured thickness of 0.00390625 m and 0.0078125 m respectively. At 60° checkMesh passed but 0/1,536 faces retained layers, with 168 low-weight faces at peak. No default changed. Eight pre-existing strict scenarios failed per version.

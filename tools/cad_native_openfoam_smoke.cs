@@ -776,6 +776,8 @@ if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine",
  if(quality is not ("mesh-ok-reported" or "checks-failed")||NativeCartesianMesh.FinalMeshCellCount(0,log)!=cells)throw new InvalidOperationException("Uniform control quality/topology evidence missing");
  var requested=NativeCartesianMesh.RequestedSurfaceLayers(cfg);
  var layers=NativeCartesianMesh.FinalLayerEvidence(0,generation,requested);
+ var zeroDisplacementEdges=NativeCartesianMesh.LayerZeroDisplacementEdges(0,generation);
+ if(wall&&zeroDisplacementEdges!=(angle==60?192:0))throw new InvalidOperationException("Wall control edge constraints differ from the actual cuboid segmentation");
  var peakLowWeightFaces=NativeCartesianMesh.LayerPeakLowWeightFaces(0,generation);
  if(layers is null||requested.Count!=1)throw new InvalidOperationException("Uniform control layer table missing");
  var q=Path.Combine(dir,"nativeQuality");
@@ -796,7 +798,7 @@ if(suite!="core"&&args.Length>3)foreach(string variant in new[]{"coarse","fine",
  double volume=volumes.Sum(),patchArea=areas.Skip(start).Take(faceCount).Sum();
  bool geometryPreserved=Math.Abs(volume-.875)<=1e-8&&Math.Abs(patchArea-1.5)<=1e-8;
  bool positive=layers.Values.All(v=>v.AverageLayers>0&&v.ThicknessM>0);
- var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl&&!relativeControl,explicitBudget=targetControl?40000:20000,wall,faceCount,expectedRetained,nominalTargetsNotCoarser=targetControl||wall,relativeSizing=relativeControl,layerFeatureAngle=angle,nominalFinalThicknessM=relativeControl?.0078125:.00390625,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
+ var evidence=new{cells,backgroundCells=background,quality,volume,patchArea,geometryPreserved,layers,zeroDisplacementEdges,peakLowWeightFaces,positiveExtrusion=positive,strictControlsIdentical=true,sourceBytesIdentical=true,changedBackgroundOnly=!targetControl&&!relativeControl,explicitBudget=targetControl?40000:20000,wall,faceCount,expectedRetained,nominalTargetsNotCoarser=targetControl||wall,relativeSizing=relativeControl,layerFeatureAngle=angle,nominalFinalThicknessM=relativeControl?.0078125:.00390625,localResolutionEquivalent=false,qualityCertified=false,physicalOwnerAcceptance=false};
  Console.WriteLine((wall?"WALL_LAYER_CONTROL "+variant+" ":relativeControl?"UNIFORM_RELATIVE_LAYER_CONTROL ":targetControl?"UNIFORM_TARGET_CONTROL ":"UNIFORM_LAYER_CONTROL ")+JsonSerializer.Serialize(evidence));
  File.WriteAllText(Path.Combine(dir,"recovery-evidence.json"),JsonSerializer.Serialize(evidence));
  // Diagnostic negative is useful; never turns the original strict gate green.
