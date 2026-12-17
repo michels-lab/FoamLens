@@ -1,6 +1,6 @@
 # FoamLens
 
-**Windows · [estable v1.8.35](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35)** · [fuente del 14 de diciembre](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37) · [Setup, Portable y dos SHA-256](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) · [auditoría de los archivos publicados](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). Incluye la procedencia temporal de las diferencias A−B y la verificación de figuras ZIP. [Bitácora de ingeniería](docs/GIT_AUDIT_LOG.md).
+**FoamLens Desktop v1.8.35** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35)** · [fuente del 14 de diciembre](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37) · [Setup, Portable y dos SHA-256](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) · [auditoría de los archivos publicados](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). Incluye la procedencia temporal de las diferencias A−B y la verificación de figuras ZIP. [Bitácora de ingeniería](docs/GIT_AUDIT_LOG.md).
 
 **Grabación de simulaciones en desarrollo · [#490](https://github.com/michels-lab/FoamLens/pull/490)**. En Vista 3D abre Exportar → Video. Elige el intervalo físico, el paso y los FPS. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción. El tiempo anotado es el de la simulación.
 

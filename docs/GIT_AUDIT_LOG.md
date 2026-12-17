@@ -1,3 +1,5 @@
+**Seguimiento de #490 · 16-dic-2026.** La revisión [25461e9](https://github.com/michels-lab/FoamLens/commit/25461e97e71c3181066d3ed0d46f29fe54be45a6) superó las pruebas de video, Field y QuickCup. El [build](https://github.com/michels-lab/FoamLens/actions/runs/49917478331) se detuvo porque al actualizar el README se había quitado el nombre canónico de Desktop exigido por la comprobación de versión. Fallo reproducido y corregido en la presentación de la versión oficial. La comprobación original pasó localmente sin modificarla. El instalador con verificación de huella requiere la nueva ejecución.
+
 ## 16 de diciembre de 2026 · Grabación científica de Windows · [PR #490](https://github.com/michels-lab/FoamLens/pull/490)
 
 **8/15 (53 %) → 8/15 (53 %)**. La estable comprobada es [v1.8.35](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35), [fuente](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37), [publicador](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) y [auditoría](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). El desarrollo de video se valida aparte.
