@@ -27,11 +27,40 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
-async Task<string> Run(string name, string utility, bool split, JsonElement input)
+async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true)
 {
     var dir=Path.Combine(output,name);
     Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
     File.WriteAllText(Path.Combine(dir,"system","controlDict"),control);
+    if(utility=="snappyHexMesh"&&useProductionRefinement)
+    {
+        // The Windows CAD dialog uses exactly this frontend planner on the
+        // ORIGINAL user request. The strict fixtures still use their original
+        // CAD bytes, XYZ, refinement requests, layer settings and budget.
+        var tool=Path.GetFullPath(Path.Combine(output,"..","tools","cad_conformal_request.cjs"));
+        var start=new ProcessStartInfo("node"){RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};
+        start.ArgumentList.Add(tool);
+        using var proc=Process.Start(start)??throw new InvalidOperationException("Unable to start production refinement planner");
+        var stdout=proc.StandardOutput.ReadToEndAsync();var stderr=proc.StandardError.ReadToEndAsync();
+        await proc.StandardInput.WriteAsync(input.GetRawText());proc.StandardInput.Close();
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try{await proc.WaitForExitAsync(timeout.Token);}catch{if(!proc.HasExited)proc.Kill(true);throw;}
+        if(proc.ExitCode!=0)throw new InvalidOperationException("Production conformal planner failed: "+await stderr);
+        using var result=JsonDocument.Parse(await stdout);
+        var prepared=result.RootElement.GetProperty("payload").Clone();
+        var proof=result.RootElement.GetProperty("conformal");
+        File.WriteAllText(Path.Combine(dir,"conformal-receipt.json"),proof.GetRawText());
+        File.WriteAllText(Path.Combine(dir,"original-request.json"),input.GetRawText());
+        if(proof.ValueKind!=JsonValueKind.Null)
+        {
+            if(NativeCartesianMesh.Build(prepared).Cells!=proof.GetProperty("backgroundCells").GetInt64())
+                throw new InvalidOperationException("Prepared background count mismatch");
+            Console.WriteLine("PRODUCTION_CONFORMAL "+name+" "+proof.GetProperty("backgroundCells").GetInt64()+" "+proof.GetProperty("nominalPitchM").GetDouble().ToString("G17",CultureInfo.InvariantCulture));
+        }
+        input=prepared;
+        File.WriteAllText(Path.Combine(dir,"prepared-request.json"),input.GetRawText());
+    }
+
     if(utility=="gmshToFoam"){
         var groups=new Dictionary<string,long>();string msh=input.GetProperty("msh").GetString()!;
         NativeCartesianMesh.ValidateGmsh(msh,groups);File.WriteAllText(Path.Combine(dir,"source.msh"),msh);
@@ -174,7 +203,7 @@ if(suite!="core")await Scenario("snappy-aligned-control",async()=>{
 // must produce a valid mesh snapshot and a determinate quality report;
 // its mesh-quality status is separate from the strict snapped scenarios.
 if(suite!="core")await Scenario("snappy-refinement-diagnostic",async()=>{
-    var dir=await Run("snappy-refinement-diagnostic","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=false,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}));
+    var dir=await Run("snappy-refinement-diagnostic","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=false,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}),false);
     int cells=Cells(dir);if(cells<=0||cells==512)throw new InvalidOperationException("Castellated refinement diagnostic did not change mesh");
     string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));string quality=NativeCartesianMesh.QualityStatus(0,log);
     if(quality is not ("mesh-ok-reported" or "checks-failed"))throw new InvalidOperationException("Missing determinate quality evidence");
@@ -183,7 +212,7 @@ if(suite!="core")await Scenario("snappy-refinement-diagnostic",async()=>{
     return new{cells,quality,snap=false,transitionLayers=3,qualityCertified=false};
 });
 if(suite!="core")await Scenario("snappy-explicit-recovery",async()=>{
-    var dir=await Run("snappy-explicit-recovery","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,explicitFeatures=true,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}));
+    var dir=await Run("snappy-explicit-recovery","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,explicitFeatures=true,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}),false);
     if(File.ReadAllText(Path.Combine(dir,"surfaceFeatures.exit")).Trim()!="0")throw new InvalidOperationException("Explicit feature extraction failed");
     int cells=Cells(dir);if(cells<=0||cells==512)throw new InvalidOperationException("Explicit recovery did not create a mesh");
     string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));string quality=NativeCartesianMesh.QualityStatus(0,log);

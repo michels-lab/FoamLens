@@ -10,6 +10,8 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_conformal_request.cjs'
+      - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -34,6 +36,8 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_conformal_request.cjs'
+      - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
@@ -66,6 +70,8 @@ jobs:
         run: node desktop/tests/cad-assembly-visibility.test.cjs
       - name: OpenFOAM Foundation vs .com staging of original physical STL surfaces and geometry references
         run: node desktop/tests/cad-openfoam-staging.test.cjs
+      - name: Conformal projection preserves the original CAD geometry, levels, retained point and budget
+        run: node tools/cad_conformal_request.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
