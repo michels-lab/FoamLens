@@ -8,6 +8,9 @@ namespace FoamLensDesktop;
 // executable paths, case paths, includes, directives or arbitrary shell code.
 internal static class NativeCartesianMesh
 {
+    // Foundation checkMesh -allGeometry rejects face interpolation weights below 0.05.
+    // Apply the same lower bound during mesh generation, not a weaker 0.02.
+    private const double MinimumGeneratedFaceWeight = 0.05;
     private const long MaxCells = 200000;
     private const long MaxOutput = 24 * 1024 * 1024;
     private static readonly string[] MeshNames = { "points", "faces", "owner", "neighbour", "boundary", "cellZones", "faceZones", "pointZones" };
@@ -370,7 +373,8 @@ internal static class NativeCartesianMesh
             }
             snapControls { nSmoothPatch 3; tolerance {{(explicitFeatures?"1":"2")}}; nSolveIter {{(explicitFeatures?300:30)}}; nRelaxIter 5; nFeatureSnapIter 10; implicitFeatureSnap {{(explicitFeatures?"false":"true")}}; explicitFeatureSnap {{(explicitFeatures?"true":"false")}}; multiRegionFeatureSnap {{(explicitFeatures?"true":"false")}}; }
             addLayersControls { relativeSizes true; layers { {{layerPatches.ToString()}} } expansionRatio {{Num(expansion)}}; finalLayerThickness {{Num(final)}}; minThickness {{Num(minThickness)}}; nGrow 0; featureAngle 60; nRelaxIter 5; nSmoothSurfaceNormals 1; nSmoothNormals 3; nSmoothThickness 10; maxFaceThicknessRatio 0.5; maxThicknessToMedialRatio 0.3; minMedialAxisAngle 90; nBufferCellsNoExtrude 0; nLayerIter 50; }
-            meshQualityControls { maxNonOrtho 65; maxBoundarySkewness 20; maxInternalSkewness 4; maxConcave 80; minVol 1e-20; minTetQuality 1e-15; minArea -1; minTwist 0.02; minDeterminant 0.001; minFaceWeight 0.02; minVolRatio 0.01; minTriangleTwist -1; nSmoothScale 4; errorReduction 0.75; }
+            meshQualityControls { maxNonOrtho 65; maxBoundarySkewness 20; maxInternalSkewness 4; maxConcave 80; minVol 1e-20; minTetQuality 1e-15; minArea -1; minTwist 0.02; minDeterminant 0.001; minFaceWeight {{Num(MinimumGeneratedFaceWeight)}}; minVolRatio 0.01; minTriangleTwist -1; nSmoothScale 4; errorReduction 0.75; }
+            writeFlags (layerFields);
             singleRegionName true;
             debug 0;
             mergeTolerance 1e-6;
@@ -955,7 +959,35 @@ internal static class NativeCartesianMesh
                 }
                 if(exportError!=null)files.Clear();else{var captured=await ReadSets(mesh,exportLimit-total);nativeSets=captured.Sets;setWarnings=captured.Warnings;total+=captured.Bytes;var volumes=await ReadVolumes(null,exportLimit-total);nativeQualityFields=volumes.Fields;nativeVolumeStatus=volumes.Status;total+=volumes.Bytes;var quality=await ReadQuality(null,exportLimit-total);nativeMetrics=quality.Metrics;nativeMetricsStatus=quality.Status;nativeMetricsManifest=quality.Manifest;}
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy };
+            // Only read the field emitted by this isolated native run. Never infer layers from settings.
+            var requestedSurfaceLayers=new Dictionary<string,int>(StringComparer.Ordinal);
+            if(snappy&&root.GetProperty("snappy").TryGetProperty("surfaceSettings",out var layerSettings))
+                foreach(var cfg in layerSettings.EnumerateArray()){
+                    int n=cfg.GetProperty("layers").GetInt32();
+                    if(n>0)requestedSurfaceLayers["flSurface_"+cfg.GetProperty("id").GetInt32().ToString("D3",CultureInfo.InvariantCulture)]=n;
+                }
+            string? layerFaceField=null;
+            string layerFaceFieldStatus=requestedSurfaceLayers.Count==0?"not-requested":"unavailable";
+            if(requestedSurfaceLayers.Count>0&&bm==0&&exportError==null){
+                var zero=Path.Combine(dir,"0");
+                if(Directory.Exists(zero)&&(File.GetAttributes(zero)&FileAttributes.ReparsePoint)==0){
+                    var field=new FileInfo(Path.Combine(zero,"nSurfaceLayers"));
+                    if(field.Exists){
+                        if((field.Attributes&FileAttributes.ReparsePoint)!=0||field.Length>Math.Min(16*1024*1024,exportLimit-total))
+                            layerFaceFieldStatus="transfer-budget-or-link";
+                        else{
+                            var data=await File.ReadAllTextAsync(field.FullName,token);
+                            var header=data.Substring(0,Math.Min(data.Length,2048));
+                            if(data.Contains('\0')||!System.Text.RegularExpressions.Regex.IsMatch(header,@"\bformat\s+ascii\s*;")||
+                               !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bclass\s+volScalarField\s*;")||
+                               !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bobject\s+nSurfaceLayers\s*;"))
+                                layerFaceFieldStatus="unsupported-format";
+                            else{layerFaceField=data;layerFaceFieldStatus="captured";}
+                        }
+                    }
+                }
+            }
+            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy,requestedSurfaceLayers,layerStageEnabled=requestedSurfaceLayers.Count>0,layerFaceField,layerFaceFieldStatus };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }

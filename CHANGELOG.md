@@ -1,3 +1,11 @@
+## Desktop v1.8.36 — Scientific video and conformal CAD evidence (2026-12-18)
+
+- Scientific video from frozen selected physical simulation times; MP4/WebM when available and indexed AVI MJPEG fallback, exact JPEG frame and clock validation, and Windows save-byte digest verification.
+- Shared capture-format decision and persistent export preferences. Explicit codec requests fail clearly and the existing file is never overwritten by the save bridge.
+- Conformal background for exact closed cuboids in CAD, preserving original physical planes and requested maximum pitches, cell budget and raw STL; original octree diagnostic remains available.
+- Align generated mesh face-weight cutoff with the independent Foundation 13/14 `checkMesh -allGeometry` acceptance threshold. Preserve strict acceptance checks. Measure actual retained volume, walls and reported layer face counts, and export the coverage CSV and native field.
+- Native layer coverage is a measured final-mesh statistic, not original CAD area coverage or solver certification. The 60-degree sharp-corner layer case can remain incomplete and is reported explicitly. Publication requires exact automated gates.
+
 ## Desktop v1.8.35 — Faithful A−B source clocks, interpolation and scientific ZIP audit (2026-12-14)
 
 - **Official versioned source under real Windows validation, NOT YET PUBLISHED.** The latest independently verified stable remains [v1.8.34](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.34). Publication is conditional on native release SHA Setup/Portable, original QuickCup, installed WebView2/Field and G5 full QA, four public assets and independent downloaded PE/SHA audit. No RC or separate Developer Edition.

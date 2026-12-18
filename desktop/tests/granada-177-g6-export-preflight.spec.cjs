@@ -55,9 +55,10 @@ function make(){
   FoamLensRegionScene:{physicalTime:x=>Number(x)},
   FoamLensScientificFrames:{exportFrames:()=>{},verifySelectedParts:()=>{},isBusy:()=>state.framesBusy}
  };
- const state={series:[],fieldSources:[],times:[],busy:false,framesBusy:false,multiBusy:false};
+ const state={series:[],fieldSources:[],times:[],busy:false,saving:false,framesBusy:false,multiBusy:false};
  class HTMLCanvasElement{}
  HTMLCanvasElement.prototype.captureStream=function(){};
+ HTMLCanvasElement.prototype.toBlob=function(){};
  const sandbox={window,document,MutationObserver,HTMLCanvasElement,MediaRecorder:class{static isTypeSupported(){return true}},
   currentDataView:'timeseries',
   visibleCurrentSeries:()=>state.series,
@@ -65,7 +66,12 @@ function make(){
   requestAnimationFrame:fn=>{fn();return 1},
   flUi:(en,es)=>language.value==='es'?es:en,
   console};
- vm.createContext(sandbox);vm.runInContext(source,sandbox);
+ vm.createContext(sandbox);
+ // Execute the shipped capability owner in the same runtime as the Ribbon.
+ vm.runInContext(video.slice(0,video.indexOf('function vaInstallUi(')),sandbox);
+ Object.assign(window.FoamLensAnimationExport,{exportVideo:sandbox.vaExport,
+  capability:sandbox.vaVideoCapability,isSaving:()=>state.saving});
+ vm.runInContext(source,sandbox);
  const api=window.FoamLensGranadaExport;assert(api);
  return{api,body,panel,native,handlers,document,window,html,state,sandbox,all,language,fv,viewport}
 }
@@ -194,7 +200,7 @@ test('video additionally requires physical timeline, runtime encoder and not alr
  m.state.times=[];m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  m.state.times=[0];m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,false,'steady physical time zero is valid');
  m.state.busy=true;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
- m.state.busy=false;m.sandbox.MediaRecorder=undefined;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
+ m.state.busy=false;m.sandbox.MediaRecorder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  assert.equal(m.native.flRaExportMulti.disabled,false,'still-image export independent of encoder');
 });
 test('Export Ribbon refuses duplicate physical source samples instead of silently deduplicating',()=>{
@@ -228,6 +234,45 @@ test('Export Ribbon rejects missing/non-finite source timestamps without modifyi
  m.state.times=Float64Array.from([2,0,1]);m.api.refresh();
  assert.equal(m.api.inspect().physicalTimes,3,'Valid original typed numeric catalogs are supported');
  assert.equal(m.native.flRaExportVideo.disabled,false);
+});
+test('codec-free Auto and explicit AVI stay reachable through the original Export Ribbon',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ const format=m.document.getElementById('fvVideoFormat');
+ m.sandbox.HTMLCanvasElement.prototype.toBlob=function(){};
+ m.sandbox.MediaRecorder=undefined;
+ delete m.sandbox.HTMLCanvasElement.prototype.captureStream;
+ for(const choice of ['auto','avi']){
+  format.value=choice;m.api.refresh();
+  assert.equal(m.native.flRaExportVideo.disabled,false,choice);
+  assert.equal(m.api.inspect().videoBackend,'avi');
+  assert.match(m.document.getElementById('flG6-flRaExportVideo').textContent,/AVI/);
+ }
+ for(const choice of ['mp4','webm','flv']){
+  format.value=choice;m.api.refresh();
+  assert.equal(m.native.flRaExportVideo.disabled,true);
+  assert.equal(m.document.getElementById('flG6VideoFormat').hidden,false);
+  assert.equal(format.value,choice,'Never change user preference to a different codec silently');
+ }
+ format.value='auto';m.state.saving=true;m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,true);
+ assert.equal(m.api.inspect().readiness.video.reason,'video-save-pending');
+ assert.equal(m.native.flRaExportFrames.disabled,false);
+ m.state.saving=false;m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,false);
+ delete m.window.FoamLensAnimationExport.capability;m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,true,'No duplicated capability list in G6');
+});
+test('an advertised codec without captureStream uses AVI only for Auto',()=>{
+ const m=make();changeMode(m,'field');setField(m);
+ const format=m.document.getElementById('fvVideoFormat');
+ m.sandbox.HTMLCanvasElement.prototype.toBlob=function(){};
+ assert.equal(m.api.inspect().videoBackend,'recorder');
+ delete m.sandbox.HTMLCanvasElement.prototype.captureStream;
+ assert.equal(m.api.inspect().videoBackend,'avi');
+ format.value='mp4';m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
+ format.value='avi';m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,false);
+ delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();
+ assert.equal(m.native.flRaExportVideo.disabled,true);
 });
 test('video codec follows original selected MP4/WebM format rather than generic MediaRecorder presence',()=>{
  const m=make();changeMode(m,'field');setField(m);
@@ -269,7 +314,7 @@ test('scientific PNG sequence is ready without MediaRecorder, but not with corru
  const m=make();changeMode(m,'field');setField(m);
  assert.equal(m.native.flRaExportFrames.disabled,false);
  assert.equal(m.native.flRaVerifyFrames.disabled,false);
- m.sandbox.MediaRecorder=undefined;m.api.refresh();
+ m.sandbox.MediaRecorder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();
  assert.equal(m.native.flRaExportVideo.disabled,true);
  assert.equal(m.native.flRaExportFrames.disabled,false,
   'PNG/ZIP source path must not inherit video codec requirements');

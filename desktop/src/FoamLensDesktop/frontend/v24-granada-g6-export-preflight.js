@@ -81,16 +81,16 @@ function timeCatalog(){
   return{valid:true,values,count:values.length,reason:'real-physical-timeline'}
  }catch{return{valid:false,values:[],count:0,reason:'invalid-physical-timeline'}}
 }
-function encoder(){
+function videoAvailability(){
+ const api=window.FoamLensAnimationExport;
  try{
-  if(typeof MediaRecorder==='undefined'||typeof MediaRecorder.isTypeSupported!=='function'||
-     typeof HTMLCanvasElement==='undefined'||typeof HTMLCanvasElement.prototype.captureStream!=='function')return false;
-  const format=$('fvVideoFormat')?.value||'auto';
-  const formats=format==='mp4'?['video/mp4;codecs=avc1','video/mp4']:
-    format==='webm'?['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']:
-    ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-  return formats.some(mime=>{try{return !!MediaRecorder.isTypeSupported(mime)}catch{return false}})
- }catch{return false}
+  if(typeof api?.exportVideo==='function'&&typeof api?.isExporting==='function'&&
+     typeof api?.capability==='function'&&typeof api?.isSaving==='function'){
+   const result=api.capability($('fvVideoFormat')?.value||'auto');
+   return {available:result?.available===true,backend:result?.backend?.kind||null,saving:api.isSaving()}
+  }
+ }catch{}
+ return {available:false,backend:null,saving:false}
 }
 function inspect(){
  const sourcePlots=plots(),sourceFields=fields(),catalog=timeCatalog(),physicalTimes=catalog.values;
@@ -114,7 +114,7 @@ function inspect(){
  // An absent optional animation module cannot be encoding. An existing one
  // without an authoritative busy API remains unknown and fails closed.
  const verify=hasVerifier&&(busyKnown||nativeFrames==null)&&!busy;
- const video=f&&catalog.valid&&encoder()&&!busy;
+ const encoder=videoAvailability(),video=f&&catalog.valid&&encoder.available&&!encoder.saving&&!busy;
  return{
   schema:'foamlens-granada-native-export-preflight-v1',
   mode:mode(),view:typeof currentDataView==='string'?currentDataView:'',
@@ -122,14 +122,14 @@ function inspect(){
   physicalTimeSourceCount:catalog.count,physicalTimelineValid:catalog.valid,
   dimensions:[...new Set(sourcePlots.map(x=>String(x.field?.dimensions||x.dimensions||'').trim()).filter(Boolean))],
   cases:[...new Set(sourcePlots.map(x=>String(x.caseName||'').trim()).concat(sourceFields.map(x=>String(x.caseName||'').trim())).filter(Boolean))].length,
-  hasEncoder:encoder(),busy,readiness:{
+  hasEncoder:encoder.available,videoBackend:encoder.backend,busy,readiness:{
    plot:{ready:p&&!busy,reason:!p?'no-finite-visible-series':busy?'export-or-audit-in-progress':'real-visible-series'},
    multi:{ready:m&&!busy,reason:!m?'no-visible-series-or-3d-source':busy?'export-or-audit-in-progress':'real-source'},
    frames:{ready:frames,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:
      !hasFrames||!busyKnown?'scientific-png-exporter-unavailable':busy?'export-or-audit-in-progress':'original-png-physical-times'},
    verify:{ready:verify,reason:!hasVerifier||!busyKnown?'scientific-zip-auditor-unavailable':
      busy?'export-or-audit-in-progress':'local-original-zip-verification'},
-   video:{ready:video,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:!encoder()?'no-video-encoder':busy?'encoding-in-progress':'real-3d-timeline'}
+   video:{ready:video,reason:!f?'no-3d-source':!catalog.valid?catalog.reason:encoder.saving?'video-save-pending':!encoder.available?'no-video-encoder':busy?'encoding-in-progress':'real-3d-timeline'}
   },generatedData:false
  }
 }
@@ -164,6 +164,11 @@ function update(){
   ui('Original command requested: ','Se solicitó comando original: ')+s.lastRequested+
   ui(' · Download not verified',' · Descarga no verificada'):
   ui('No exports requested in this session.','No se han solicitado exportaciones en esta sesión.');
+ const change=$('flG6VideoFormat');
+ if(change){
+  change.hidden=r.readiness.video.reason!=='no-video-encoder'||r.busy||!$('fvVideoFormat');
+  change.textContent=ui('Change video format','Cambiar formato de video')
+ }
  for(const [id,type,label] of ACTIONS){
   const button=$(id),p=r.readiness[type],status=$('flG6-'+id);
   guard(button,p.ready);
@@ -171,7 +176,9 @@ function update(){
     ui('Unavailable: ','No disponible: ')+p.reason;
    button.setAttribute('aria-describedby','flG6-'+id)}
   if(status)status.textContent=label+' · '+(p.ready?ui('Ready','Listo'):ui('Unavailable','No disponible'))+
-    (p.ready?'':' · '+p.reason)
+    (type==='video'&&p.ready&&r.videoBackend==='avi'?' · AVI (MJPEG)':
+     p.ready?'':' · '+(p.reason==='no-video-encoder'?ui('Format unavailable','Formato no disponible'):
+      p.reason==='video-save-pending'?ui('Saving video','Guardando video'):p.reason))
  }
 }
 function schedule(){if(s.scheduled)return;s.scheduled=true;requestAnimationFrame(()=>{s.scheduled=false;update()})}
@@ -206,6 +213,11 @@ function install(){
  }
  for(const [id] of ACTIONS){const n=document.createElement('p');n.id='flG6-'+id;
   n.className='flG6State';right.appendChild(n)}
+ const change=document.createElement('button');change.type='button';change.id='flG6VideoFormat';
+ change.className='btn soft';change.hidden=true;
+ change.addEventListener('click',()=>{if(!change.hidden&&typeof flRibbonOpenScientificFrames==='function')
+   flRibbonOpenScientificFrames('fvVideoFormat')});
+ right.appendChild(change);
  dock.appendChild(left);dock.appendChild(right);ribbon.appendChild(dock);
  // Original Ribbon flRibbonBind() calls stopPropagation(), so document click
  // listeners cannot reliably audit an export request. Register a capturing

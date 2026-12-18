@@ -424,6 +424,9 @@ jobs:
       - name: Test exact original video annotations and atomic physical frames
         shell: pwsh
         run: node desktop/tests/animation-scientific-annotations.test.cjs
+      - name: Test codec-independent scientific AVI video and JPEG evidence
+        shell: pwsh
+        run: node desktop/tests/animation-avi-fallback.test.cjs
 
       - name: Test original scientific time-frame PNG sequence and local archive
         shell: pwsh

@@ -78,6 +78,8 @@ internal sealed class FoamLensForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly bool _smokeTest;
     private readonly bool _developerAuditSmoke;
+    private TaskCompletionSource<string>? _videoDownloadSmokeCompletion;
+    private string? _videoDownloadSmokeRoot;
     // Each original packaged Windows process owns its own non-reused CDP capture receipt.
     private readonly string _nativeCaptureSession = Guid.NewGuid().ToString("N");
     private readonly ConcurrentDictionary<string, string> _fileTokens = new(StringComparer.Ordinal);
@@ -200,6 +202,143 @@ internal sealed class FoamLensForm : Form
         WindowState = _viewFullscreenPriorState;
     }
 
+
+    // Use the existing WebView2 download transaction, not a second recorder.
+    // The original FoamLens origin owns blob URLs; no arbitrary navigation,
+    // source file, or external URL may select an output path.
+    private void OnScientificVideoDownloadStarting(CoreWebView2DownloadStartingEventArgs e)
+    {
+        var name = Path.GetFileName(e.ResultFilePath) ?? string.Empty;
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        if (extension is not (".avi" or ".mp4" or ".webm")) return;
+        e.Handled = true;
+        var origin = e.DownloadOperation.Uri ?? string.Empty;
+        // Return control to WebView2 before a modal dialog starts another
+        // Windows message loop. Complete the native deferral on every path.
+        var deferral = e.GetDeferral();
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                try { ConfigureScientificVideoDownload(e, origin, name, extension); }
+                catch (Exception ex)
+                {
+                    e.Cancel = true;
+                    if (_smokeTest) _videoDownloadSmokeCompletion?.TrySetException(ex);
+                    Log($"Video download could not start: {ex.GetType().Name}");
+                    NotifyScientificVideoSave("interrupted", origin);
+                }
+                finally { deferral.Complete(); }
+            }));
+        }
+        catch
+        {
+            e.Cancel = true;
+            deferral.Complete();
+            NotifyScientificVideoSave("interrupted", origin);
+        }
+    }
+
+    private void ConfigureScientificVideoDownload(CoreWebView2DownloadStartingEventArgs e,
+        string origin, string name, string extension)
+    {
+        if (!origin.StartsWith("blob:https://foamlens.local/", StringComparison.OrdinalIgnoreCase) ||
+            !Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\.(?:avi|mp4|webm)$", RegexOptions.IgnoreCase))
+        {
+            e.Cancel = true;
+            NotifyScientificVideoSave("interrupted", origin);
+            return;
+        }
+        string chosen;
+        if (_smokeTest)
+        {
+            _videoDownloadSmokeRoot ??= Path.Combine(
+                Path.GetTempPath(), "FoamLens-VideoDownloadSmoke-" + _nativeCaptureSession);
+            Directory.CreateDirectory(_videoDownloadSmokeRoot);
+            chosen = Path.Combine(_videoDownloadSmokeRoot, name);
+        }
+        else
+        {
+            using var picker = new SaveFileDialog
+            {
+                Title = "Guardar video de la simulación",
+                FileName = name,
+                DefaultExt = extension.TrimStart('.'),
+                AddExtension = true,
+                CheckPathExists = true,
+                // WebView2's download ResultFilePath must NOT already exist.
+                // An overwrite prompt is not permission to risk the old video.
+                OverwritePrompt = false,
+                RestoreDirectory = true,
+                Filter = $"{extension.ToUpperInvariant().TrimStart('.')} video (*{extension})|*{extension}"
+            };
+            while (true)
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK)
+                {
+                    e.Cancel = true;
+                    NotifyScientificVideoSave("cancelled", origin);
+                    return;
+                }
+                if (!string.Equals(Path.GetExtension(picker.FileName), extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this, "Conserva el formato original del video.", "FoamLens",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    continue;
+                }
+                if (File.Exists(picker.FileName))
+                {
+                    MessageBox.Show(this, "El archivo ya existe. Elige otro nombre para conservarlo.",
+                        "FoamLens", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    picker.FileName = Path.GetFileNameWithoutExtension(picker.FileName) + "-nuevo" + extension;
+                    continue;
+                }
+                chosen = picker.FileName;
+                break;
+            }
+        }
+        e.ResultFilePath = chosen;
+        var operation = e.DownloadOperation;
+        operation.StateChanged += OnStateChanged;
+        void OnStateChanged(object? sender, object args)
+        {
+            var state = operation.State;
+            if (state is not (CoreWebView2DownloadState.Completed or CoreWebView2DownloadState.Interrupted)) return;
+            operation.StateChanged -= OnStateChanged;
+            bool complete = false;
+            try
+            {
+                var saved = new FileInfo(chosen);
+                complete = state == CoreWebView2DownloadState.Completed && operation.BytesReceived > 0 &&
+                    saved.Exists && saved.Length == operation.BytesReceived;
+            }
+            catch (Exception ex) { Log($"Video size check failed: {ex.GetType().Name}"); }
+            if (_smokeTest)
+            {
+                if (complete) _videoDownloadSmokeCompletion?.TrySetResult(chosen);
+                else _videoDownloadSmokeCompletion?.TrySetException(new IOException("WebView2 video download interrupted or length mismatch."));
+            }
+            NotifyScientificVideoSave(complete ? "completed" : "interrupted", origin);
+        }
+    }
+
+    private void NotifyScientificVideoSave(string status, string origin)
+    {
+        // Bind the result to the exact pending blob. Never include a local path.
+        if (status is not ("completed" or "cancelled" or "interrupted")) return;
+        if (!IsHandleCreated || IsDisposed) return;
+        BeginInvoke(new Action(async () =>
+        {
+            try
+            {
+                await _web.CoreWebView2.ExecuteScriptAsync(
+                    "window.FoamLensAnimationExport?.reportDownloadOutcome?.('" + status + "'," +
+                    JsonSerializer.Serialize(origin) + ")");
+            }
+            catch (Exception ex) { Log($"Video save status UI unavailable: {ex.GetType().Name}"); }
+        }));
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -249,6 +388,9 @@ internal sealed class FoamLensForm : Form
             _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
             _web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            _web.CoreWebView2.DownloadStarting += (_, e) => OnScientificVideoDownloadStarting(e);
+            if (_smokeTest) _videoDownloadSmokeCompletion =
+                new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Durable metadata lives outside Desktop/WebView2, caches and versioned AppRoot.
             _workspaceMetadataSmokeRoot = _smokeTest ? Path.Combine(Path.GetTempPath(), "FoamLens-Workspace-Smoke-" + Guid.NewGuid().ToString("N")) : null;
             var metadataRoot = _workspaceRecoveryFixtureRoot is not null ? Path.Combine(_workspaceRecoveryFixtureRoot, "WorkspaceMetadata")
@@ -263,6 +405,7 @@ internal sealed class FoamLensForm : Form
             FormClosed += (_, _) =>
             {
                 if (_workspaceMetadataSmokeRoot is not null) { try { Directory.Delete(_workspaceMetadataSmokeRoot, true); } catch { } }
+                if (_videoDownloadSmokeRoot is not null) { try { Directory.Delete(_videoDownloadSmokeRoot, true); } catch { } }
                 if (_workspaceBrowserSmokeRoot is not null)
                 {
                     // Release our own handles; never delete originalWebView2Data.
@@ -2164,30 +2307,61 @@ internal sealed class FoamLensForm : Form
                 window.__foamLensVideoSmokeResult=null;
                 (async()=>{
                   try{
-                    if(typeof MediaRecorder==='undefined'){window.__foamLensVideoSmokeResult={ok:false,reason:'MediaRecorder unavailable'};return}
-                    if(typeof HTMLCanvasElement.prototype.captureStream!=='function'){window.__foamLensVideoSmokeResult={ok:false,reason:'captureStream unavailable'};return}
-                    const candidates=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-                    const mime=candidates.find(x=>{try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||'';
                     const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
-                    const ctx=canvas.getContext('2d'),stream=canvas.captureStream(12),chunks=[];
-                    let recorder;
-                    try{recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}
-                    catch(e){stream.getTracks().forEach(t=>t.stop());window.__foamLensVideoSmokeResult={ok:false,reason:String(e)};return}
-                    const stopped=new Promise((resolve,reject)=>{
-                      recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
-                      recorder.onstop=resolve;
-                      recorder.onerror=e=>reject(e.error||new Error('MediaRecorder runtime smoke error'));
-                    });
-                    recorder.start(50);
-                    for(let i=0;i<5;i++){
+                    const ctx=canvas.getContext('2d');
+                    const paint=i=>{
                       ctx.clearRect(0,0,160,90);
                       ctx.fillStyle='rgb('+(30+i*35)+','+(70+i*20)+','+(120+i*15)+')';
                       ctx.fillRect(0,0,160,90);
-                      await new Promise(r=>setTimeout(r,90));
+                    };
+                    const nativeAviFallback=async reason=>{
+                      const vaFinalizeAviVideo=window.__foamLensSmokeFinalizeAvi;
+                      if(typeof vaFinalizeAviVideo!=='function'||typeof canvas.toBlob!=='function')
+                        throw Error('Original scientific AVI encoder not loaded in WebView2');
+                      const frames=[];
+                      for(let i=0;i<5;i++){
+                        paint(i);
+                        const image=await new Promise((resolve,reject)=>
+                          canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Native JPEG source frame missing')),
+                            'image/jpeg',.9));
+                        frames.push(image);
+                      }
+                      const output=await vaFinalizeAviVideo(frames,160,90,12,5);
+                      const header=new Uint8Array(await output.blob.slice(0,12).arrayBuffer());
+                      if(header[0]!==82||header[1]!==73||header[2]!==70||header[3]!==70||
+                         header[8]!==65||header[9]!==86||header[10]!==73||header[11]!==32||
+                         output.encoded.encodedFrameCount!==5)
+                        throw Error('Native AVI header/source frame validation failed');
+                      return {ok:true,size:output.blob.size,mime:output.type,mode:'avi',reason,frames:5};
+                    };
+                    const candidates=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+                    const mime=typeof MediaRecorder==='undefined'?'':candidates.find(x=>{
+                      try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||'';
+                    if(!mime||typeof HTMLCanvasElement.prototype.captureStream!=='function'){
+                      window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable');return
                     }
-                    recorder.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
-                    const blob=new Blob(chunks,{type:recorder.mimeType||mime||'video/webm'});
-                    window.__foamLensVideoSmokeResult={ok:blob.size>0,size:blob.size,mime:recorder.mimeType||mime||blob.type,chunks:chunks.length};
+                    let stream=null,recorder=null;
+                    try{
+                      stream=canvas.captureStream(12);
+                      recorder=new MediaRecorder(stream,{mimeType:mime});
+                      const chunks=[];
+                      const stopped=new Promise((resolve,reject)=>{
+                        recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+                        recorder.onstop=resolve;
+                        recorder.onerror=e=>reject(e.error||new Error('MediaRecorder runtime smoke error'));
+                      });
+                      stopped.catch(()=>{});
+                      recorder.start(50);
+                      for(let i=0;i<5;i++){paint(i);await new Promise(r=>setTimeout(r,90))}
+                      recorder.stop();await stopped;
+                      const blob=new Blob(chunks,{type:recorder.mimeType||mime});
+                      if(!blob.size)throw Error('Native recorder produced no actual bytes');
+                      window.__foamLensVideoSmokeResult={ok:true,size:blob.size,mime:blob.type,mode:'recorder',chunks:chunks.length};
+                    }catch(error){
+                      window.__foamLensVideoSmokeResult=await nativeAviFallback('recorder-runtime-failed');
+                    }finally{
+                      for(const track of stream?.getTracks?.()||[])try{track.stop()}catch{}
+                    }
                   }catch(e){
                     window.__foamLensVideoSmokeResult={ok:false,reason:String(e?.stack||e)};
                   }
@@ -3090,6 +3264,43 @@ internal sealed class FoamLensForm : Form
                         if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
                         const videoOriginal=videoControls.map(x=>x.value),videoFrameBefore=String(document.getElementById('fvTimeSlider')?.value||'');
                         let nativeVideoEvidence=null;
+                        // Real WebView2 output: decode the two actual MJPEG frame payloads,
+                        // not a mock DOM canvas or a file-extension-only receipt.
+                        const decodeAviVideo=async blob=>{
+                          const bytes=new Uint8Array(await blob.arrayBuffer()),dv=new DataView(bytes.buffer);
+                          const tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+                          if(bytes.length<256||tag(0)!=='RIFF'||tag(8)!=='AVI '||
+                             dv.getUint32(4,true)!==bytes.length-8)throw Error('Native AVI container invalid');
+                          let movi=-1,index=-1,count=0;
+                          for(let p=12;p+8<=bytes.length;){
+                            const length=dv.getUint32(p+4,true),type=tag(p);
+                            if(p+8+length>bytes.length)throw Error('Truncated native AVI');
+                            if(type==='LIST'&&tag(p+8)==='movi')movi=p+8;
+                            if(type==='idx1'){index=p+8;count=length/16}
+                            p+=8+length+(length%2)
+                          }
+                          if(movi<0||index<0||count!==2)throw Error('Native AVI has missing source frame index');
+                          let varied=Infinity;
+                          for(let i=0;i<count;i++){
+                            const entry=index+i*16,offset=dv.getUint32(entry+8,true),length=dv.getUint32(entry+12,true),at=movi+offset;
+                            if(tag(entry)!=='00dc'||tag(at)!=='00dc'||length!==dv.getUint32(at+4,true)||
+                               at+8+length>bytes.length)throw Error('Native AVI indexed frame mismatch');
+                            const frame=new Blob([bytes.subarray(at+8,at+8+length)],{type:'image/jpeg'});
+                            const bitmap=await createImageBitmap(frame);
+                            try{
+                              if(bitmap.width!==1280||bitmap.height!==720)throw Error('Native AVI frame dimensions mismatch');
+                              const c=document.createElement('canvas');c.width=160;c.height=90;
+                              try{
+                                const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0,160,90);
+                                const data=ctx.getImageData(0,0,160,90).data;let colored=0;
+                                for(let k=0;k<data.length;k+=4)
+                                  if(Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])>15)colored++;
+                                varied=Math.min(varied,colored)
+                              }finally{c.width=c.height=1}
+                            }finally{bitmap.close()}
+                          }
+                          return {width:1280,height:720,varied,indexedFrames:count}
+                        };
                         const decodeScientificVideo=async blob=>{
                           const url=URL.createObjectURL(blob),video=document.createElement('video');
                           video.muted=true;video.preload='auto';let timer;
@@ -3115,21 +3326,118 @@ internal sealed class FoamLensForm : Form
                           videoControls[3].value='24';videoControls[4].value='1280x720';videoControls[5].value='auto';
                           const output=await videoApi.exportVideo({download:false});
                           if(!output?.blob||!output?.provenance)throw Error('Native scientific video export failed: '+document.getElementById('fvVideoStatus')?.textContent);
-                          const decoded=await decodeScientificVideo(output.blob),receipt=output.provenance;
+                          const receipt=output.provenance,isAvi=receipt.media.container==='avi';
+                          const decoded=isAvi?await decodeAviVideo(output.blob):await decodeScientificVideo(output.blob);
                           const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
                             receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
                             receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
-                            (receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===false&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0)&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                            (isAvi?receipt.media.encodedFrameCount===2&&receipt.media.encodedFrameCountBasis==='avi-indexed-mjpeg-frames'&&decoded.indexedFrames===2:
+                            receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===isAvi&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&(isAvi?f.observedDwellMs===null:Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0))&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
                           const pending=videoApi.exportVideo({download:false});
+                          const started=videoApi.isExporting();
                           const until=performance.now()+12000;
-                          while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
-                          const recording=videoApi.getPhase()==='recording',requested=videoApi.cancel();
+                          if(!isAvi)while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
+                          const recording=isAvi?started:videoApi.getPhase()==='recording',requested=videoApi.cancel();
                           const cancelled=await pending;
                           const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
                             !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!clean)throw Error('Actual recording cancellation or source restoration failed');
                           nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};
+                          // Independently force the codec-free path in the exact
+                          // installed/portable WebView2 using genuine 3D source frames.
+                          videoControls[5].value='avi';
+                          const aviOutput=await videoApi.exportVideo({download:false});
+                          if(!aviOutput?.blob||!aviOutput?.provenance)throw Error('Native AVI export failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const aviDecoded=await decodeAviVideo(aviOutput.blob),avi=aviOutput.provenance;
+                          const aviValid=avi.media.container==='avi'&&avi.media.encodedFrameCount===2&&
+                            avi.media.sourceSampleMappingVerified===true&&avi.frames.length===2&&
+                            avi.frames[0].physicalTime<avi.frames[1].physicalTime&&
+                            aviDecoded.varied>100&&aviDecoded.indexedFrames===2&&videoApi.getPhase()==='idle'&&
+                            String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                          if(!aviValid)throw Error('Native AVI exported frames, clocks or restoration failed');
+                          nativeVideoEvidence.avi={...aviDecoded,bytes:aviOutput.blob.size,sourceSamples:avi.frames.length,valid:true};
+                          // Reproduce the reported failure: a WebView2 instance
+                          // without MediaRecorder must STILL export a playable video.
+                          const savedRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          let noCodecOutput;
+                          try{
+                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:undefined});
+                            if(typeof MediaRecorder!=='undefined')throw Error('Native codec-negative precondition not reached');
+                            videoControls[5].value='auto';
+                            const gate=window.FoamLensGranadaExport?.inspect();
+                            if(gate?.videoBackend!=='avi'||!gate.readiness.video.ready)
+                              throw Error('Original Ribbon blocked codec-free AVI: '+gate?.readiness?.video?.reason);
+                            noCodecOutput=await videoApi.exportVideo({download:false});
+                          }finally{
+                            if(savedRecorder)Object.defineProperty(window,'MediaRecorder',savedRecorder);
+                            else delete window.MediaRecorder;
+                          }
+                          if(!noCodecOutput?.blob||noCodecOutput.provenance?.media?.container!=='avi')
+                            throw Error('Native codec-negative Auto did not record an AVI video');
+                          const noCodecDecoded=await decodeAviVideo(noCodecOutput.blob);
+                          if(noCodecDecoded.indexedFrames!==2||noCodecDecoded.varied<=100||
+                             noCodecOutput.provenance.media.sourceSampleMappingVerified!==true||
+                             videoApi.getPhase()!=='idle'||
+                             String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
+                            throw Error('Native codec-negative AVI recording did not preserve real source frames');
+                          nativeVideoEvidence.noCodec={...noCodecDecoded,bytes:noCodecOutput.blob.size,valid:true};
+                          // A browser may claim to support MP4 but fail only
+                          // after source frames have been painted. Exercise
+                          // this distinct failure with the real OpenFOAM
+                          // fixture and decode its resulting indexed AVI.
+                          const previousRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          let failedRecorderOutput;
+                          try{
+                            class FailingMediaRecorder{
+                              static isTypeSupported(mime){return String(mime).startsWith('video/mp4')}
+                              constructor(){this.state='inactive';this.mimeType='video/mp4'}
+                              start(){this.state='recording'}
+                              stop(){
+                                this.state='inactive';
+                                this.onerror?.({error:new Error('Synthetic post-start encoder failure')})
+                              }
+                            }
+                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:FailingMediaRecorder});
+                            videoControls[5].value='auto';
+                            failedRecorderOutput=await videoApi.exportVideo({download:false});
+                          }finally{
+                            if(previousRecorder)Object.defineProperty(window,'MediaRecorder',previousRecorder);
+                            else delete window.MediaRecorder;
+                          }
+                          if(!failedRecorderOutput?.blob||
+                             failedRecorderOutput.provenance?.media?.container!=='avi'||
+                             failedRecorderOutput.provenance?.media?.fallbackReason!=='recorder-finalize-or-decode-failed')
+                            throw Error('Native midstream-recorder AVI fallback failed: '+document.getElementById('fvVideoStatus')?.textContent);
+                          const postStartDecoded=await decodeAviVideo(failedRecorderOutput.blob);
+                          if(postStartDecoded.indexedFrames!==2||postStartDecoded.varied<=100||
+                             failedRecorderOutput.provenance.media.sourceSampleMappingVerified!==true||
+                             failedRecorderOutput.provenance.frames.length!==2||
+                             failedRecorderOutput.provenance.frames[0].physicalTime>=failedRecorderOutput.provenance.frames[1].physicalTime||
+                             videoApi.getPhase()!=='idle'||
+                             String(document.getElementById('fvTimeSlider')?.value||'')!==videoFrameBefore)
+                            throw Error('Native failed-recorder video lost original source timestamps or rendered frames');
+                          nativeVideoEvidence.failedRecorder={...postStartDecoded,bytes:failedRecorderOutput.blob.size,valid:true};
+                          // End-to-end download, not just download:false Blob.
+                          // The real native WebView2 host must write the exact
+                          // original-source encoded video to its isolated temp.
+                          videoControls[5].value='avi';
+                          const diskOutput=await videoApi.exportVideo({download:true});
+                          if(!diskOutput?.blob||diskOutput.provenance?.media?.container!=='avi'||
+                             diskOutput.provenance.media.encodedFrameCount!==2||
+                             diskOutput.provenance.frames.length!==2)
+                            throw Error('Native AVI Save Video command failed');
+                          const digest=await crypto.subtle.digest('SHA-256',await diskOutput.blob.arrayBuffer());
+                          const sha256=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+                          const saveDeadline=performance.now()+15000;
+                          while(videoApi.isSaving()&&performance.now()<saveDeadline)await new Promise(r=>setTimeout(r,25));
+                          if(videoApi.isSaving()||videoApi.getSaveOutcome()!=='completed')
+                            throw Error('Native save receipt missing for the original video');
+                          nativeVideoEvidence.savedFileRequested={
+                            sha256,bytes:diskOutput.blob.size,name:diskOutput.provenance.videoFileName,
+                            sourceSamples:diskOutput.provenance.frames.length,valid:true};
+
+
                         }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
@@ -3320,6 +3628,33 @@ internal sealed class FoamLensForm : Form
                             $"FoamLens View 2 case/legend/Probe runtime smoke failed: {secondaryVisualJson}");
                 }
                 Log($"FoamLens synchronized View 2 legend/Probe smoke passed: {secondaryVisualJson}");
+
+                // The exact packaged WebView2 must have completed the
+                // user-facing file download, not merely returned encoded bytes.
+                if (_videoDownloadSmokeCompletion is null)
+                    throw new InvalidOperationException("Scientific video disk-download receipt was not initialized.");
+                var savedVideoPath = await _videoDownloadSmokeCompletion.Task.WaitAsync(TimeSpan.FromSeconds(45));
+                var savedVideoBytes = await File.ReadAllBytesAsync(savedVideoPath);
+                long expectedVideoBytes;
+                using (var savedVideoEvidence = JsonDocument.Parse(secondaryVisualJson))
+                {
+                    var saved = savedVideoEvidence.RootElement.GetProperty("nativeVideoEvidence").GetProperty("savedFileRequested");
+                    if (!saved.GetProperty("valid").GetBoolean() ||
+                        saved.GetProperty("sourceSamples").GetInt32() != 2 ||
+                        !string.Equals(saved.GetProperty("name").GetString(), Path.GetFileName(savedVideoPath), StringComparison.Ordinal))
+                        throw new InvalidOperationException("Downloaded video does not match its original scientific source request.");
+                    expectedVideoBytes = saved.GetProperty("bytes").GetInt64();
+                    if (!string.Equals(saved.GetProperty("sha256").GetString(),
+                        Convert.ToHexString(SHA256.HashData(savedVideoBytes)), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Saved AVI bytes differ from the verified WebView2 video.");
+                }
+                if (savedVideoBytes.LongLength < 256 || savedVideoBytes.LongLength != expectedVideoBytes ||
+                    Encoding.ASCII.GetString(savedVideoBytes, 0, 4) != "RIFF" ||
+                    Encoding.ASCII.GetString(savedVideoBytes, 8, 4) != "AVI " ||
+                    BinaryPrimitives.ReadUInt32LittleEndian(savedVideoBytes.AsSpan(4, 4)) != savedVideoBytes.Length - 8)
+                    throw new InvalidOperationException("Downloaded AVI file has incorrect length, format or scientific receipt.");
+                Log($"FoamLens actual WebView2 video download passed: {savedVideoBytes.LongLength} AVI bytes, two source time samples.");
+
                 await _web.CoreWebView2.ExecuteScriptAsync(
                     "delete window.__foamLensSecondaryVisualSmokeResult;");
 
@@ -3690,6 +4025,8 @@ window.__foamLensB13NumericBridge={
         if (_smokeTest)
         {
             extension += Environment.NewLine + """
+// The exporter is private inside the frontend IIFE. Bind only in --smoke-test.
+window.__foamLensSmokeFinalizeAvi=vaFinalizeAviVideo;
 window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
   const files=(refs||[]).map(ref=>new FoamLensNativeFile(ref));
   if(!files.length)throw new Error('Smoke OpenFOAM folder contains no files.');

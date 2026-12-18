@@ -860,7 +860,21 @@ test('video format is verified against non-empty actual media and never guessed'
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:12,type:'video/webm'}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
   assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
-  assert(animationSource.includes("if(format!=='auto'&&!mime)"));
+  // Run the actual production codec-selection function rather than relying
+  // on the removed inline preflight spelling. Explicit format strictness
+  // remains mandatory, while Auto must support the independent AVI backend.
+  const backendStart=animationSource.indexOf('function vaVideoBackend(format){'),
+    backendEnd=animationSource.indexOf('async function vaJpegVideoFrame(',backendStart);
+  assert(backendStart>=0&&backendEnd>backendStart,'Original codec selection is missing');
+  const build=new Function('vaMime','vaUi',animationSource.slice(backendStart,backendEnd)+';return vaVideoBackend');
+  const unavailable=build(()=>'',en=>en),supported=build(format=>format==='auto'?'video/webm;codecs=vp9':'video/mp4',en=>en);
+  assert.deepStrictEqual(unavailable('auto'),{kind:'avi',mime:'video/x-msvideo'});
+  assert.deepStrictEqual(unavailable('avi'),{kind:'avi',mime:'video/x-msvideo'});
+  assert.throws(()=>unavailable('mp4'),/unavailable/);
+  assert.throws(()=>unavailable('webm'),/unavailable/);
+  assert.throws(()=>unavailable('wrong'),/Unknown video format/);
+  assert.deepStrictEqual(supported('auto'),{kind:'recorder',mime:'video/webm;codecs=vp9'});
+  assert.deepStrictEqual(supported('mp4'),{kind:'recorder',mime:'video/mp4'});
   assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
   assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
@@ -957,7 +971,7 @@ test('cancelled video sessions never deliver partial files or restore a differen
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
- assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaCheckSession(plan)'));
+ assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaRequireAnnotations(annotations);vaCheckSession(plan)'));
  assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
  assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}'));
  assert(animationSource.includes('id="fvVideoCancel"'));
@@ -1003,10 +1017,13 @@ test('video recorder releases all WebView2 media tracks on success and scientifi
     stream:{getTracks:()=>[{readyState:'live',stop(){failures.push('surviving track')}},{readyState:'live',stop(){throw new Error('unavailable track')}},{readyState:'live',stop(){failures.push('last track')}}]}});
   assert.deepStrictEqual(failures,['surviving track','last track'],
     'One failed recorder or track cleanup must not leave other media capture tracks alive');
-  assert(animationSource.includes('recording={stream,recorder:null}')&&
+  assert(animationSource.includes('recording={stream:capture.stream,recorder:null}')&&
     animationSource.includes('recording.recorder=recorder')&&
     animationSource.includes('finally{vaReleaseRecordingSession(recording);'),
-    'Scientific export must own capture stream before MediaRecorder construction and release it in finally');
+    'Scientific export must own the actual captured stream before MediaRecorder construction and release it in finally');
+  assert(animationSource.includes('vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;')&&
+    animationSource.includes("if(format!=='auto')throw error;"),
+    'Failed MediaRecorder startup must release every track before the Auto fallback; explicit codec errors stay strict');
   assert(animationSource.includes('stopped.catch(()=>{})'),
     'An early OpenFOAM error cannot cause an unhandled MediaRecorder stop rejection');
 });
@@ -3147,7 +3164,7 @@ async function testMp4SampleEvidence(){
  await assert.rejects(()=>api.vaEncodedSampleEvidence(regular,'mp4',3,()=>{throw Error('cancelled')}),/cancelled/);
  assert.equal(api.vaFrameHoldMs(24),43);assert.equal(api.vaFrameHoldMs(60),18);assert.throws(()=>api.vaFrameHoldMs(0),/FPS/);
  const actual=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('function vaInstallUi('));
- assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes('observedDwellMs=performance.now()-paintedAt'));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
+ assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes("observedDwellMs=backend.kind==='recorder'?performance.now()-paintedAt:null"));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
  console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
 }
 testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});
