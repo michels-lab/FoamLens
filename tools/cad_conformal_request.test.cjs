@@ -1,4 +1,8 @@
 const assert=require('assert/strict'),{prepare}=require('./cad_conformal_request.cjs');
+const fs=require('node:fs');
+const nativeMesh=fs.readFileSync(require('node:path').join(__dirname,'../desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'),'utf8');
+assert(nativeMesh.includes('minFaceWeight 0.02;'),'checkMesh face-weight threshold must remain at the original 0.02');
+assert(!nativeMesh.includes('minFaceWeight 0.05;'),'PR 490 must not change the checkMesh face-weight threshold');
 function cube(lo,hi){
  const v=[[lo,lo,lo],[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,lo,hi],[hi,lo,hi],[hi,hi,hi],[lo,hi,hi]];
  const faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],buf=Buffer.alloc(684);buf.writeUInt32LE(12,80);
