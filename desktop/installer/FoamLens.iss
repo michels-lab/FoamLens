@@ -26,7 +26,6 @@ SetupIconFile=..\src\FoamLensDesktop\Assets\FoamLens.ico
 UninstallDisplayIcon={app}\FoamLens.exe
 
 [Files]
-Source: "TaskbarPinning.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\FoamLens.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -34,10 +33,7 @@ Name: "{autoprograms}\FoamLens"; Filename: "{app}\FoamLens.exe"; IconFilename: "
 Name: "{autodesktop}\FoamLens"; Filename: "{app}\FoamLens.exe"; IconFilename: "{app}\FoamLens.exe"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Optional shortcuts and guidance:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Optional shortcuts:"; Flags: unchecked
 
 [Run]
-; Windows does not expose a supported unattended taskbar pinning API.
-; Taskbar guidance is offered on the final wizard page, unchecked by default.
 Filename: "{app}\FoamLens.exe"; Description: "Launch FoamLens"; Flags: nowait postinstall skipifsilent
-Filename: "{sys}\notepad.exe"; Parameters: """{app}\TaskbarPinning.txt"""; Description: "Show how to pin FoamLens to the taskbar"; Flags: nowait postinstall skipifsilent unchecked
