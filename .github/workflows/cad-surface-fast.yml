@@ -142,6 +142,9 @@ jobs:
       - name: Verify actual Foundation split meshes with production frontend topology parser
         if: matrix.suite == 'core'
         run: node tools/cad_native_topology_receipt.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
+      - name: Independently measure final CAD volume, wall areas and layer coverage
+        if: matrix.suite == 'snappy'
+        run: node tools/cad_conformal_mesh_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

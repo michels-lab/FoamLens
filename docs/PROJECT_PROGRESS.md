@@ -1,3 +1,7 @@
+## 2026-12-18 — Scientific video and native CAD convergence
+
+**8/15 verified (53%)**, unchanged until complete milestone acceptance. PR #490 source 1392c92: 16/17 PR workflows succeeded; CAD 13/14 advanced failed on 24 low interpolation-weight faces. Repair restores generation cutoff to 0.05 without changing the strict checker, and adds separate final mesh geometry/layer proof. Candidate v1.8.36 awaits exact gates. Published stable remains v1.8.35. The raw octree and unrestricted CAD/layer acceptance in #386 remain separate.
+
 ## 16 de diciembre de 2026 · Grabación científica de Windows · [PR #490](https://github.com/michels-lab/FoamLens/pull/490)
 
 **8/15 (53 %) → 8/15 (53 %)**. La estable comprobada es [v1.8.35](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35), [fuente](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37), [publicador](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) y [auditoría](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). El desarrollo de video se valida aparte.
