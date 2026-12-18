@@ -384,3 +384,19 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert.equal(kind(split),'mesh');assert.equal(kind({...split,regions:{metal:ok,mold:{...ok,qualityStatus:'checks-failed'}}}),'diagnostic');assert.equal(kind({...split,regions:{metal:ok,mold:{}}}),'diagnostic');assert.equal(kind({...split,regions:{metal:ok}}),'diagnostic');
  console.log('Cyclic face correspondence, opposite normals and independent all-region quality export PASS');
 }
+
+// Synthetic field/mesh association: covers zero, partial and full layers,
+// actual final boundary areas and malformed/mismatched fields. Native CI
+// separately validates the production field from Foundation 13 and 14.
+{
+ const files=Object.fromEntries(Object.entries({...cube,boundary:cube.boundary.replace('1(wall {','1(flSurface_001 {')}).map(([k,v])=>['constant/polyMesh/'+k,v]));
+ const layerFaceField='FoamFile { format ascii; class volScalarField; location "0"; object nSurfaceLayers; } dimensions []; internalField uniform 0; boundaryField { flSurface_001 { type fixedValue; value nonuniform List<scalar> 6 (0 1 2 2 1 0); } }';
+ const report={schema:'foamlens/native-snappy-mesh/1',generationUtility:'snappyHexMesh',generationExit:0,originalCaseModified:false,meshGenerated:true,version:'14',files,requestedSurfaceLayers:{flSurface_001:2},layerStageEnabled:true,layerFaceFieldStatus:'captured',layerFaceField};
+ const v=ms.generatedLayerCoverage(report),q=v.rows[0];
+ assert.deepEqual(q.counts,[2,2,2]);assert.equal(q.fullFaceFraction,1/3);assert.equal(q.fullMeshAreaFraction,1/3);
+ assert.equal(q.totalAreaM2,6);assert.equal(v.solverReady,false);
+ assert.equal(ms.layerCoverageCsv(v).trim().split('\n').length,4);
+ for(const field of [layerFaceField.replace('6 (0','5 (0'),layerFaceField.replace('2 2','3 2'),layerFaceField.replace('nSurfaceLayers','thickness'),layerFaceField.replace('dimensions []','dimensions [0 1 0 0 0 0 0]')])assert.throws(()=>ms.generatedLayerCoverage({...report,layerFaceField:field}));
+ assert.equal(ms.generatedLayerCoverage({...report,layerFaceFieldStatus:'unavailable'}),null);
+ console.log('Native final wall layer coverage, actual areas and invalid field rejection PASS');
+}

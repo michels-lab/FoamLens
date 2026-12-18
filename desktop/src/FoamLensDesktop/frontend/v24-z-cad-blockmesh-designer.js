@@ -770,10 +770,14 @@ const msCore=(()=>{
   const t=max===min?.5:Math.max(0,Math.min(1,(v-min)/(max-min))),stops=[[35,89,176],[49,180,178],[245,215,86],[202,55,43]],u=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(u)),f=u-i;
   return '#'+stops[i].map((x,j)=>Math.round(x+(stops[i+1][j]-x)*f).toString(16).padStart(2,'0')).join('');
  }
- function nativeQualityField(source,m,scope='internal'){
+ function scalarDictionary(source){
   if(typeof source!=='string'||source.length>48*1024*1024)fail('Native field size limit');
   const r=reader(source),d=Object.create(null);
   while(r.peek()!==null){const k=word(r.take());if(Object.hasOwn(d,k))fail('Duplicate '+k);if(r.peek()==='{'){d[k]=r.dict();continue}const vals=[];while(r.peek()!==';'){if(r.peek()===null||r.peek()==='}')fail('Missing field semicolon');vals.push(r.peek()==='('?r.list():r.peek()==='['?r.list('[',']'):r.take())}r.expect(';');d[k]=vals.length===1?vals[0]:vals}
+  return d;
+ }
+ function nativeQualityField(source,m,scope='internal'){
+  const d=scalarDictionary(source);
   const h=d.FoamFile,kind={volScalarField:'cellSet',surfaceScalarField:'faceSet',pointScalarField:'pointSet'}[h?.class];
   if(!h||h.format!=='ascii'||!kind||!h.object)fail('Expected ASCII native scalar field');const object=word(h.object);
   if(!Array.isArray(d.dimensions)||d.dimensions.length!==7)fail('Expected seven dimensions');const dimensions=d.dimensions.map(num);
