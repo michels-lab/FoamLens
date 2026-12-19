@@ -27,12 +27,12 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
-async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true)
+async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false)
 {
     var dir=Path.Combine(output,name);
     Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
     File.WriteAllText(Path.Combine(dir,"system","controlDict"),control);
-    if(utility=="snappyHexMesh"&&useProductionRefinement)
+    if(direct||(utility=="snappyHexMesh"&&useProductionRefinement))
     {
         // The Windows CAD dialog uses exactly this frontend planner on the
         // ORIGINAL user request. The strict fixtures still use their original
@@ -40,6 +40,7 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
         var tool=Path.GetFullPath(Path.Combine(output,"..","tools","cad_conformal_request.cjs"));
         var start=new ProcessStartInfo("node"){RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};
         start.ArgumentList.Add(tool);
+        if(direct)start.ArgumentList.Add("direct");
         using var proc=Process.Start(start)??throw new InvalidOperationException("Unable to start production refinement planner");
         var stdout=proc.StandardOutput.ReadToEndAsync();var stderr=proc.StandardError.ReadToEndAsync();
         await proc.StandardInput.WriteAsync(input.GetRawText());proc.StandardInput.Close();
@@ -48,14 +49,14 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
         if(proc.ExitCode!=0)throw new InvalidOperationException("Production conformal planner failed: "+await stderr);
         using var result=JsonDocument.Parse(await stdout);
         var prepared=result.RootElement.GetProperty("payload").Clone();
-        var proof=result.RootElement.GetProperty("conformal");
-        File.WriteAllText(Path.Combine(dir,"conformal-receipt.json"),proof.GetRawText());
+        var proof=result.RootElement.GetProperty(direct?"direct":"conformal");
+        File.WriteAllText(Path.Combine(dir,direct?"direct-receipt.json":"conformal-receipt.json"),proof.GetRawText());
         File.WriteAllText(Path.Combine(dir,"original-request.json"),input.GetRawText());
         if(proof.ValueKind!=JsonValueKind.Null)
         {
-            if(NativeCartesianMesh.Build(prepared).Cells!=proof.GetProperty("backgroundCells").GetInt64())
+            if(NativeCartesianMesh.Build(prepared).Cells!=proof.GetProperty(direct?"plannedCells":"backgroundCells").GetInt64())
                 throw new InvalidOperationException("Prepared background count mismatch");
-            Console.WriteLine("PRODUCTION_CONFORMAL "+name+" "+proof.GetProperty("backgroundCells").GetInt64()+" "+proof.GetProperty("nominalPitchM").GetDouble().ToString("G17",CultureInfo.InvariantCulture));
+            if(!direct)Console.WriteLine("PRODUCTION_CONFORMAL "+name+" "+proof.GetProperty("backgroundCells").GetInt64()+" "+proof.GetProperty("nominalPitchM").GetDouble().ToString("G17",CultureInfo.InvariantCulture));
         }
         input=prepared;
         File.WriteAllText(Path.Combine(dir,"prepared-request.json"),input.GetRawText());
@@ -252,6 +253,28 @@ CheckLog(advanced,"checkMesh.log");
 var advancedLog=File.ReadAllText(Path.Combine(advanced,"generation.log"));
 if(!advancedLog.Contains("layer",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Layer stage diagnostics unavailable");
 return new{cells=advancedCells,layerCoverageCertified=false};});
+// These cases exercise the SAME production JS planner and C# builder as
+// the Windows direct-wall route. No existing strict snappy gate is removed.
+if(suite!="snappy")foreach(int depth in new[]{1,2})await Scenario("direct-wall-"+depth,async()=>{
+ var original=JsonSerializer.SerializeToElement(new{version,axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=100000,stlBase64=Convert.ToBase64String(stream.ToArray()),boxes=new[]{new{min=new[]{.05,.05,.05},max=new[]{.23,.23,.23},level=2}},surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=2,layers=depth}},layerSettings=new{expansionRatio=2,finalLayerThickness=.5,minThickness=.1}}});
+ var name="direct-wall-"+depth;
+ var dir=await Run(name,"blockMesh",false,original,direct:true);
+ using var receipt=JsonDocument.Parse(File.ReadAllText(Path.Combine(dir,"direct-receipt.json")));
+ var expected=receipt.RootElement.GetProperty("plannedCells").GetInt64();
+ CheckLog(dir,"checkMesh.log");
+ if(Cells(dir)!=expected)throw new InvalidOperationException("Direct cavity cell count mismatch");
+ var preparedPath=Path.Combine(dir,"prepared-request.json");
+ var prepared=JsonDocument.Parse(File.ReadAllText(preparedPath)).RootElement;
+ foreach(var variant in new[]{"maxCells","patch","snappy","splitRegions","widthsM"}){
+  var bad=System.Text.Json.Nodes.JsonNode.Parse(prepared.GetRawText())!;
+  if(variant=="maxCells")bad["structuredWall"]!["maxCells"]=expected-1;
+  else if(variant=="patch")bad["structuredWall"]!["patch"]="xMin";
+  else if(variant=="widthsM")bad["structuredWall"]!["widthsM"]![0]=.05;
+  else bad[variant]=true;
+  try{NativeCartesianMesh.Build(JsonSerializer.SerializeToElement(bad));throw new InvalidOperationException("Host accepted invalid direct wall: "+variant);}catch(ArgumentException){}
+ }
+ return new{cells=expected,depth,quality="mesh-ok-reported",solverReady=false};
+});
 File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(new{version,suite,scenarios=outcomes,engine="actual Foundation CLI",windowsWslTransportVerified=false},new JsonSerializerOptions{WriteIndented=true}));
 var failed=outcomes.Where(x=>!(bool)x.Value.GetType().GetProperty("passed")!.GetValue(x.Value)!).Select(x=>x.Key).ToArray();
 if(failed.Length>0)throw new InvalidOperationException("Actual Foundation "+version+" failed scenarios: "+string.Join(", ",failed));

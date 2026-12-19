@@ -11,25 +11,10 @@ $desktop=[Environment]::GetFolderPath('DesktopDirectory')
 if ([string]::IsNullOrWhiteSpace($desktop)) { throw 'Current-user desktop path unavailable' }
 $link=Join-Path $desktop 'FoamLens.lnk'
 if (Test-Path -LiteralPath $link) { throw "Refusing to replace existing user desktop shortcut: $link" }
-$expectedGuide=(Resolve-Path -LiteralPath 'desktop/installer/TaskbarPinning.txt').Path
 $installerSource=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../desktop/installer/FoamLens.iss') -Raw
-# Taskbar assistance belongs on the final Setup page, unchecked by default.
-# Check a real [Run] instruction entry rather than relying on whole-file
-# multiline regex anchors (the checkout uses Windows CRLF line endings).
-$guideRuns=@($installerSource -split '[\r\n]+' | Where-Object {
-  $_.Contains('notepad.exe') -and $_.Contains('TaskbarPinning.txt')
-})
-if($guideRuns.Count -ne 1){
-  throw 'Installer must offer exactly one taskbar guidance action'
-}
-if($guideRuns[0] -notmatch 'Flags:\s*nowait\s+postinstall\s+skipifsilent\s+unchecked\s*$'){
-  throw 'Taskbar guide must be an unchecked, skipifsilent postinstall final-page action'
-}
-if($installerSource -match '(?m)^Name: "taskbarhelp";|^Filename: "\{sys\}\\notepad\.exe";[^\r\n]*Tasks: taskbarhelp'){
-  throw 'Taskbar guide must not depend on a prior Tasks-page selection'
-}
-if($installerSource -notmatch 'Description: "Show how to pin FoamLens to the taskbar"'){
-  throw 'Final-page taskbar help must use an explicit user-facing instruction label'
+# Never offer instructions, silently pin, or display a nonfunctional pin action.
+if($installerSource -match '(?i)TaskbarPinning[.]txt|(?:Pin)?TaskbarHelp|notepad[.]exe|Show how to pin|Ver cómo anclar|RequestPinCurrentAppAsync|taskbarpin|User Pinned'){
+  throw 'Setup contains a prohibited taskbar instruction or forced pin route'
 }
 
 function Invoke-FoamSetup([string]$exe,[string]$destination,[bool]$withShortcut) {
@@ -60,11 +45,7 @@ try{
   $exe=Join-Path $dir 'FoamLens.exe'
   $help=Join-Path $dir 'TaskbarPinning.txt'
   if(-not (Test-Path -LiteralPath $exe)){throw 'Installed FoamLens.exe missing'}
-  if(-not (Test-Path -LiteralPath $help)){throw 'Installed taskbar guide missing'}
-  if((Get-FileHash -LiteralPath $expectedGuide -Algorithm SHA256).Hash -ne
-     (Get-FileHash -LiteralPath $help -Algorithm SHA256).Hash){
-    throw 'Installed taskbar guidance differs from source'
-  }
+  if(Test-Path -LiteralPath $help){throw 'Fresh install contains the obsolete taskbar guide'}
   if(-not (Test-Path -LiteralPath $link)){throw 'Opt-in desktopicon task did not create shortcut'}
   $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link)
   if([IO.Path]::GetFullPath($shortcut.TargetPath) -ne [IO.Path]::GetFullPath($exe)){
@@ -88,8 +69,8 @@ try{
   if(-not (Test-Path -LiteralPath (Join-Path $optOutDir 'FoamLens.exe'))){
     throw 'Opt-out install did not deploy FoamLens.exe'
   }
-  if(-not (Test-Path -LiteralPath (Join-Path $optOutDir 'TaskbarPinning.txt'))){
-    throw 'Opt-out install lost the optional taskbar guidance file'
+  if(Test-Path -LiteralPath (Join-Path $optOutDir 'TaskbarPinning.txt')){
+    throw 'Opt-out install contains obsolete taskbar instructions'
   }
   if(Test-Path -LiteralPath $link){
     throw 'Explicit !desktopicon opt-out still created a desktop shortcut'
