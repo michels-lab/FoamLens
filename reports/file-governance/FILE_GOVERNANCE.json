@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 628,
-  "classified_files_total": 624,
-  "docs_content_inspected": 174,
+  "tracked_files_total": 629,
+  "classified_files_total": 625,
+  "docs_content_inspected": 175,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 167,
+    "document": 168,
     "index": 7,
     "license": 1,
     "source": 172,
@@ -23,11 +23,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "66e49410a1402a8e7d57be1078a0568a8bfc899bc3c75c01d25402852906a4a1",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "d190dde1efbceeb387c2826fdd38b189cabe6477e079b8b88692cfed21282284",
+  "evidence_fingerprint": "f77a29fe1a3afb11014eed900e77547f2e059096784af8eb315cedf0ba53011a",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -622,7 +623,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "fd93df27245fb8e2ed4820192a812d81303c4c64"
+      "blob": "6a3436359e558790d72c6341e8254f760fe9465f"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1224,7 +1225,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9e67c73c6fd4523514a2a374e7bab41ca93e1e2f"
+      "blob": "4e1fe5e9d1168758c53e00e5da958ff0028fe87b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -2085,7 +2086,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "62963fd4395d2c2ccd864198dab6b54519bb642e"
+      "blob": "7d669d1e52e535c376893cf98e07e4bcd358c1cb"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -2435,7 +2436,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "63a0a6a4a143124dd62f39085db77dee1e3f387f"
+      "blob": "b8faf619dafbf8809bd9d5e638bf7acb517cf677"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2513,6 +2514,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "55cf3fc7d02332f2265b80dc9968db0699ac1bd9"
+    },
+    {
+      "path": "docs/GRANADA_155_CASE_HEALTH_SOURCE_PAIRS_2026-12-22.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0ed8f578b0cf4a126d5dcefb99acbee3c5dd001c"
     },
     {
       "path": "docs/GRANADA_155_SCIENTIFIC_CASE_HEALTH_2026-10-19.md",
@@ -3282,7 +3290,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "0dc0aaa4e74bbf15486d55620fb9116326b44597"
+      "blob": "1fa2e5f080fd37ea8f578f86cf4dc64bd6a2970e"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4399,6 +4407,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "2c79f0dc396cc3b1",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/scientific-case-health.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
