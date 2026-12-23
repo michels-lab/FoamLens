@@ -201,7 +201,7 @@ function chSourceTimeCoverage(saved=[],indexed=[]){
 }
 function chAudit(input={}){
   const c=input.case||{},m=c.discoveryModel||{},d=c.discovery||{},
-    rawLogs=(input.logs||[]).filter(s=>String(s.caseId)===String(c.id)&&s.derived!==true),
+    rawLogs=(input.logs||[]).filter(s=>String(s.caseId)===String(c.id)&&s.derived!==true&&s.derivedKind!=='difference'),
     config=c.config||{},cfgSource=config.source||{},fields=Array.isArray(m.fields)?m.fields:[],
     dictionary=Array.isArray(m.dictionaries)?m.dictionaries:[],
     timeDirs=Array.isArray(m.timeDirectories)?m.timeDirectories:[],
@@ -267,7 +267,7 @@ function chAudit(input={}){
       (runtimeEnd!==null?' Latest authoritative physical time: '+runtimeEnd+' s.':' Latest authoritative physical time unavailable.')+
       (configuredEnd!==null?' Configured endTime='+configuredEnd+' s.':'')+
       (endMismatch?' Terminal time differs from configured endTime; intentional early stop or changed controlDict is possible, not proven.':'');
-    record('completion','Solver run completion',failed?'error':ended&&!endMismatch?'verified':'warning',details,runtime.sourceFile?[runtime.sourceFile]:[],
+    record('completion','Solver run completion',failed?'error':ended&&!endMismatch&&runtimeEnd!==null?'verified':'warning',details,runtime.sourceFile?[runtime.sourceFile]:[],
       'The log is manually selected and not independently proven to belong to this case.');
   }
   const maxCo=chLogMetrics(rawLogs,'Courant','courantMax','nonnegative'),validCo=maxCo.filter(x=>x.summary);
@@ -287,11 +287,32 @@ function chAudit(input={}){
   if(!residualSeries.length)record('residuals','Linear solver residual evidence','insufficient-information',
     'No original initial/final residual log data available.');
   else{
-    const groups=[...new Set(residualSeries.map(s=>s.logRoot))],invalid=residualSeries.filter(s=>!String(s.logRoot||'').trim()||!chSeriesSummary(s,'nonnegative')),
-      unsolved=groups.filter(g=>!residualSeries.some(s=>s.logRoot===g&&s.logMetric==='finalResidual')||!residualSeries.some(s=>s.logRoot===g&&s.logMetric==='initialResidual'));
-    record('residuals','Linear solver residual evidence',invalid.length?'error':unsolved.length?'warning':'verified',
-      groups.length+' residual root(s): '+groups.join(', ')+'. Missing/invalid series: '+invalid.length+
-      '. Roots lacking initial or final residual evidence: '+unsolved.join(', ')+'. Low residuals are NOT convergence proof.',
+    // Pair histories by the source file, residual root and actual solver
+    // subiteration, never merely by the displayed variable name.
+    const groups=new Map();let invalid=0,unknownSource=0;
+    for(const s of residualSeries){
+      const root=String(s.logRoot||'').trim(),source=String(s.sourcePath||'').trim(),
+        sub=s.logSubIter??0;
+      if(!root||!Number.isSafeInteger(sub)||sub<0||!chSeriesSummary(s,'nonnegative')){invalid++;continue}
+      if(!source){unknownSource++;continue}
+      const key=JSON.stringify([root,source,sub]);
+      if(!groups.has(key))groups.set(key,{initialResidual:[],finalResidual:[]});
+      groups.get(key)[s.logMetric].push(s);
+    }
+    let matched=0,unpaired=0,ambiguous=0,clockMismatch=0;
+    for(const g of groups.values()){
+      const a=g.initialResidual,b=g.finalResidual;
+      if(a.length>1||b.length>1){ambiguous++;continue}
+      if(a.length!==1||b.length!==1){unpaired++;continue}
+      const left=a[0].t,right=b[0].t;
+      if(left.length!==right.length||!Array.prototype.every.call(left,(t,i)=>chNumber(t)===chNumber(right[i]))){clockMismatch++;continue}
+      matched++;
+    }
+    const incomplete=unknownSource+unpaired+ambiguous+clockMismatch;
+    record('residuals','Linear solver residual evidence',invalid?'error':incomplete||!matched?'warning':'verified',
+      matched+' source-file/subiteration pairs on identical observed clocks; invalid histories '+invalid+
+      ', missing source '+unknownSource+', unmatched pairs '+unpaired+', ambiguous duplicates '+ambiguous+
+      ', mismatched clocks '+clockMismatch+'. Low residuals are NOT convergence proof.',
       paths(residualSeries),'Use existing Diagnostic and Coupling Auditor for per-solve and PIMPLE details.');
   }
   const cont=rawLogs.filter(s=>String(s.logMetric||'').startsWith('continuity'));
