@@ -113,7 +113,8 @@ jobs:
       fail-fast: false
       matrix:
         version: ['13', '14']
-        suite: ['core', 'snappy']
+        # 'octree' is the strict gate for the original local refinement route.
+        suite: ['core', 'snappy', 'octree']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

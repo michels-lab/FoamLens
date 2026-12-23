@@ -1,3 +1,10 @@
+## 2026-12-23 — Strict snappy gates on the original octree route (not yet run natively)
+
+- **Why:** `snappy`, `snappy-multi` and `snappy-advanced` pass through the production conformal planner, so strict CI no longer exercises the original local-refinement request that failed. The diagnostic scenarios accept `checks-failed`.
+- **Change:** new `octree` suite in `cad-surface-fast.yml` (Foundation 13/14): the same three original requests without projection, plus a closed non-cuboid octahedron through the production planner (must stay on octree). Unchanged `CheckLog` acceptance; failures list the native `***` lines. No app, mesh or threshold changes. Existing `core` and `snappy` suites keep their scenarios.
+- **Expected:** the `octree` jobs stay RED while native `checkMesh` rejects these meshes. That is an open defect, not a CI flake.
+- **Validation:** .NET 8 runner build and native-host self-test PASS; CAD JS tests PASS; octahedron closed with outward normals; runner executed with STUB OpenFOAM tools only to confirm the gates fail on a rejected report. No real OpenFOAM, CI or WSL run. Master task claims were not readable.
+
 ## 2026-12-22 — Official v1.8.37 published and audited
 
 **8/15 (53%) unchanged.** [Stable v1.8.37](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.37) is published from exact source `78da4ee7e5f9054f9b594e9175d9e0284822b4b8` with Setup/Portable and both SHA-256 sidecars. The [official Windows publisher](https://github.com/michels-lab/FoamLens/actions/runs/51244558425) completed SUCCESS including real QuickCup, install/launch and G5 36-slot rendered evidence, and actual published binary/checksums. Independent [public release audit](https://github.com/michels-lab/FoamLens/actions/runs/51246317319) SUCCESS. Authenticode optional, unsigned. [Master initial receipt](https://github.com/michels-lab/Michel-Software-Standards/commit/2bed7ee2ff43d71cb269e3eb956d860b10a96900) validated and merged; final publication receipt follows. #493/#494 are separate source candidates, no claim they are in the released installer. PENDING POST-RELEASE OWNER REVIEW; experimental CAD #386 separate.
