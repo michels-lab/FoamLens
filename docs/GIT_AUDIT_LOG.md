@@ -1,9 +1,10 @@
-## 2026-12-23 — Strict snappy gates on the original octree route (not yet run natively)
+## 2026-12-23 — Strict snappy gates on the original octree route (native RED as expected)
 
 - **Why:** `snappy`, `snappy-multi` and `snappy-advanced` pass through the production conformal planner, so strict CI no longer exercises the original local-refinement request that failed. The diagnostic scenarios accept `checks-failed`.
 - **Change:** new `octree` suite in `cad-surface-fast.yml` (Foundation 13/14): the same three original requests without projection, plus a closed non-cuboid octahedron through the production planner (must stay on octree). Unchanged `CheckLog` acceptance; failures list the native `***` lines. No app, mesh or threshold changes. Existing `core` and `snappy` suites keep their scenarios.
 - **Expected:** the `octree` jobs stay RED while native `checkMesh` rejects these meshes. That is an open defect, not a CI flake.
-- **Validation:** .NET 8 runner build and native-host self-test PASS; CAD JS tests PASS; octahedron closed with outward normals; runner executed with STUB OpenFOAM tools only to confirm the gates fail on a rejected report. No real OpenFOAM, CI or WSL run. Master task claims were not readable.
+- **Validation:** .NET 8 runner build and native-host self-test PASS; CAD JS tests PASS; octahedron closed with outward normals; gates first exercised with STUB tools.
+- **Native evidence (PR #496, head `098cb61`, runs 51436976984 and 51436956096):** Foundation 13 and 14 `octree` jobs FAIL with concave cells only: single 144, multi 132, advanced 489, non-cuboid octahedron 80. `core`, `snappy`, `cad-surface` and `cartesian-host` jobs PASS. Master task claims were not readable; master progress sync BLOCKED for the same reason. 8/15 (53%) unchanged.
 
 ## 2026-12-22 — Official v1.8.37 published and audited
 
