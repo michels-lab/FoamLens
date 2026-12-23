@@ -174,3 +174,25 @@ assert(transientHealth.details.includes('2 time-labeled section(s)'));
 const rejectedTransient=parsedMesh('Exec : checkMesh\nTime = 0\nMesh OK.\nTime = 1\nFailed 1 mesh checks.');
 assert.equal(by(api.audit({case:mkCase(),logs:allLogs(),meshReport:rejectedTransient}),'mesh').status,'error');
 console.log('Case Health preserves time-separated checkMesh status and source counts PASS');
+
+{
+ const summary=logs=>by(api.audit({case:mkCase(),logs}),'residuals');
+ const pair=[l('U','initialResidual',[.2,.1,.05]),l('U','finalResidual',[.01,.005,.001])];
+ assert.equal(summary(pair).status,'verified');
+ for(const changed of [
+ {...pair[1],sourcePath:'case12/log.old'},
+ {...pair[1],logSubIter:1},
+ {...pair[1],t:[1,2,3]},
+ {...pair[1],t:[0,1,2.000001]},
+ {...pair[1],derivedKind:'difference'},
+ {...pair[1],sourcePath:'',fileName:''}
+ ]) assert.notEqual(summary([pair[0],changed]).status,'verified','Do not pair unrelated solver histories');
+ assert.equal(summary([...pair,{...pair[1]}]).status,'warning','Ambiguous duplicate source histories');
+ assert.equal(summary(pair.map(x=>({...x,sourcePath:''}))).status,'warning','No source identity');
+ assert.equal(summary(pair.map(x=>({...x,t:Float64Array.from(x.t)}))).status,'verified');
+ assert.equal(summary([pair[0],{...pair[1],y:[1,NaN,2]}]).status,'error');
+ const timeMissing=api.audit({case:mkCase(),runtime:api.runtime('Exec : foamRun\nSolving for U\nExecutionTime = 5 s\nEnd\n')});
+ assert.equal(by(timeMissing,'completion').status,'warning','End without physical clock is evidence of marker only');
+ assert.equal(timeMissing.runtimeEvidence.latestTime_s,null);
+ console.log('Exact source file, subiteration and clock residual pairing plus missing physical end clock PASS');
+}
