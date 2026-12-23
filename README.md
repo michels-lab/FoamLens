@@ -1,14 +1,14 @@
 # FoamLens
 
-**FoamLens Desktop v1.8.35** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35)** · [fuente del 14 de diciembre](https://github.com/michels-lab/FoamLens/commit/d5845c87788e8155aec44d0275f1b37dd75f3c37) · [Setup, Portable y dos SHA-256](https://github.com/michels-lab/FoamLens/actions/runs/49357799025) · [auditoría de los archivos publicados](https://github.com/michels-lab/FoamLens/actions/runs/49357799214). Incluye la procedencia temporal de las diferencias A−B y la verificación de figuras ZIP. [Bitácora de ingeniería](docs/GIT_AUDIT_LOG.md).
+**FoamLens Desktop v1.8.36** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.36) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/64688ea856870984895f3c807777bc108a15eb29) · [Windows Setup + Portable](https://github.com/michels-lab/FoamLens/actions/runs/50347306220) · [auditoría](https://github.com/michels-lab/FoamLens/actions/runs/50347306219). Contiene video científico AVI/MP4/WebM y mallado conforme para cuboides. [Bitácora](docs/GIT_AUDIT_LOG.md).
 
-**FoamLens Desktop v1.8.36** for Windows · candidate under exact-head Windows and native Foundation validation. [PR #490](https://github.com/michels-lab/FoamLens/pull/490).
+**FoamLens Desktop v1.8.37** for Windows · candidato bajo validación de OpenFOAM Foundation 13/14 y Windows: capas físicas directas de pared para cuboides exactos, recibo por columna y eliminación de ayuda de anclaje en Setup. No publicado.
 
-**Grabación de simulaciones en desarrollo · [#490](https://github.com/michels-lab/FoamLens/pull/490)**. En Vista 3D abre Exportar → Video. Elige el intervalo físico, el paso y los FPS. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción. El tiempo anotado es el de la simulación.
+**Grabación de simulaciones (v1.8.36) · [#490](https://github.com/michels-lab/FoamLens/pull/490)**. En Vista 3D abre Exportar → Video. Elige el intervalo físico, el paso y los FPS. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción. El tiempo anotado es el de la simulación.
 
 - **Auto** intenta MP4/WebM y puede recuperar la grabación en AVI cuando el navegador no puede codificar. Elegir MP4 o WebM explícitamente conserva ese formato o informa que no está disponible.
 - **AVI (MJPEG)** guarda un fotograma por muestra seleccionada. Usa compresión JPEG con pérdida. Para conservar los píxeles de cada captura usa la secuencia PNG. El formato AVI clásico tiene un límite de 4 GiB. Para reducir el tamaño, selecciona un intervalo más corto o una resolución menor.
-- El recibo JSON documenta tiempos, vistas, escalas y método de captura. Solo el aviso de guardado de Windows confirma la escritura. La versión 1.8.35 todavía no incluye estas funciones del PR.
+- El recibo JSON documenta tiempos, vistas, escalas y método de captura. Solo el aviso de guardado de Windows confirma la escritura. Disponible desde la v1.8.36.
 
 ## Historial de entregas
 

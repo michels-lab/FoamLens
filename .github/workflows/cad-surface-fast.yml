@@ -13,6 +13,7 @@ on:
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
+      - 'tools/cad_direct_wall_evidence.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -39,6 +40,7 @@ on:
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
+      - 'tools/cad_direct_wall_evidence.cjs'
       - 'tools/native-quality/**'
       - 'desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs'
       - 'desktop/src/FoamLensDesktop/Program.cs'
@@ -142,6 +144,9 @@ jobs:
       - name: Verify actual Foundation split meshes with production frontend topology parser
         if: matrix.suite == 'core'
         run: node tools/cad_native_topology_receipt.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
+      - name: Verify direct wall mesh topology, every physical layer and native quality
+        if: matrix.suite == 'core'
+        run: node tools/cad_direct_wall_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
       - name: Independently measure final CAD volume, wall areas and layer coverage
         if: matrix.suite == 'snappy'
         run: node tools/cad_conformal_mesh_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"

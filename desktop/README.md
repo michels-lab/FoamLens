@@ -1,6 +1,6 @@
-# FoamLens Desktop v1.8.36
+# FoamLens Desktop v1.8.37
 
-**FoamLens Desktop v1.8.36 with frontend v51** is the candidate under exact automated validation. It includes scientific video capture with AVI fallback, exact Windows file-save receipts, conformal CAD refinement for supported cuboids and measured native layer coverage. The currently published stable is [v1.8.35](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.35).
+**FoamLens Desktop v1.8.37 with frontend v51** is a candidate for direct structured cuboid wall layers and the corrected Windows installer. Latest public stable: [v1.8.36](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.36), exact source [64688ea](https://github.com/michels-lab/FoamLens/commit/64688ea856870984895f3c807777bc108a15eb29), 15/15 exact-main workflows succeeded.
 
 
 **FoamLens Desktop v1.8.34 with frontend v51** is the [prior latest officially verified stable](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.34), source tag/commit `2740d03ac70ea883e14460d48e2db5ee5a217531`, with actual QuickCup, Setup/Portable, G5 [49344749781](https://github.com/michels-lab/FoamLens/actions/runs/49344749781) SUCCESS, G23 profile [49344749693](https://github.com/michels-lab/FoamLens/actions/runs/49344749693) SUCCESS, and G37 B13 six-cycle [49344749758](https://github.com/michels-lab/FoamLens/actions/runs/49344749758) SUCCESS. It contains durable original HD photo, video and PNG user choices from #486, but not the later #488 source-integrity fix.
@@ -9,7 +9,7 @@
 
 **FoamLens Desktop v1.8.32 with frontend v51** was the [previous official stable Windows Setup + Portable release](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.32), exact tag/source SHA `8e46d1f1c0b392a80d5a98aebfaf089cb88dc38b`, protected original QuickCup/installed native/G5 [49327882160](https://github.com/michels-lab/FoamLens/actions/runs/49327882160) SUCCESS, and independent public downloaded PE/checksum [49330514745](https://github.com/michels-lab/FoamLens/actions/runs/49330514745) SUCCESS. It integrates [scientific ZIP source #482](https://github.com/michels-lab/FoamLens/pull/482) into the source-owned Ribbon: independent actual HD photo, panel/composition, verified scientific PNG time-series ZIP and multipart archive validation with source field/region/units/scale/physical clocks, CRC/SHA and mandatory complete frame-chain integrity. Original QuickCup/installed Setup/Portable/G5 and a new independently audited public release are required for this version. No RC or separate Developer Edition, no modified OpenFOAM results or mesh quality thresholds; `snappyHexMesh` #386 still fails experimental native tests.
 
-## Latest published stable: v1.8.34
+## Previous published stable: v1.8.34
 
 [Official v1.8.34 Setup, Portable and SHA-256](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.34) from the exact published source, validated by native QuickCup/installed Windows/G5 and independent release evidence; experimental snappy CAD remains excluded.
 

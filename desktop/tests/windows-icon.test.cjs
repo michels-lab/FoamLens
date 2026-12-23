@@ -8,7 +8,6 @@ const root=path.join(__dirname,'..');
 const project=fs.readFileSync(path.join(root,'src','FoamLensDesktop','FoamLensDesktop.csproj'),'utf8');
 const program=fs.readFileSync(path.join(root,'src','FoamLensDesktop','Program.cs'),'utf8');
 const installer=fs.readFileSync(path.join(root,'installer','FoamLens.iss'),'utf8');
-const guide=fs.readFileSync(path.join(root,'installer','TaskbarPinning.txt'),'utf8');
 const license=fs.readFileSync(path.join(root,'LICENSE.txt'),'utf8');
 const version=/<Version>(\d+\.\d+\.\d+)<\/Version>/.exec(project)?.[1];
 assert(version,'Native FoamLens Desktop version metadata missing');
@@ -34,11 +33,9 @@ assert(installer.includes('DisableWelcomePage=no')&&installer.includes('LicenseF
 assert(license.includes('FoamLens')&&license.length>500,'Setup EULA must be the full product license.');
 assert(/Name:\s*"desktopicon"[^\n]*Flags:\s*unchecked/.test(installer),'Desktop shortcut must be optional.');
 assert(/Tasks:\s*desktopicon/.test(installer),'Optional shortcut task must be connected to a real icon.');
-assert(/notepad\.exe[^\n]*TaskbarPinning\.txt[^\n]*postinstall skipifsilent unchecked/.test(installer)&&
-  !/Name:\s*"taskbarhelp"/.test(installer)&&
-  !/notepad\.exe[^\n]*Tasks:\s*taskbarhelp/.test(installer),
-  'User-only taskbar pin instructions must be an unchecked final-page postinstall action, skipped during silent setup.');
-assert(/Pin to Windows taskbar/.test(guide)&&/Anclar a la barra de tareas/.test(guide),'Bilingual pinning help required.');
+assert(!/TaskbarPinning[.]txt|(?:Pin)?TaskbarHelp|notepad[.]exe|Show how to pin|Ver cómo anclar|RequestPinCurrentAppAsync|taskbarpin|User Pinned/i.test(installer),
+  'Setup must not offer misleading taskbar instructions or unsupported pin actions.');
+assert(!fs.existsSync(path.join(root,'installer','TaskbarPinning.txt')),'Obsolete guide must not be shipped.');
 const iconPath=path.join(root,'src','FoamLensDesktop','Assets','FoamLens.ico');
 const icon=fs.readFileSync(iconPath);
 

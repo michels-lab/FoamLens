@@ -1,3 +1,11 @@
+## Desktop v1.8.37 — Direct structured wall mesh and honest installer (2026-12-19)
+
+- Explicit exact-cuboid exterior wall route: conformal Cartesian geometry, physically fixed layer thicknesses, preserved authored planes and projected refinement targets, no snappy execution.
+- Native host rejects mixed routes, missing wall planes, altered layer widths, duplicate patch names, overlapping zone/split requests and budget overflow. Unknown or curved geometry retains the separate original diagnostic route.
+- Inspect actual wall columns, every layer's measured min/max, individual face and cell IDs, area and fluid volume from the transferred polyMesh. Export the measured CSV and raw source STL reference separately; no fabricated layer success or solver certification.
+- Remove the obsolete taskbar-help action from Windows Setup, retain optional desktop and Start menu shortcuts. No unsupported automatic pinning.
+- Candidate until exact native Foundation and Windows release gates succeed.
+
 ## Desktop v1.8.36 — Scientific video and conformal CAD evidence (2026-12-18)
 
 - Scientific video from frozen selected physical simulation times; MP4/WebM when available and indexed AVI MJPEG fallback, exact JPEG frame and clock validation, and Windows save-byte digest verification.

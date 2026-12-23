@@ -38,3 +38,31 @@ for(const [name,s] of [['single',{}],['multi',{surfaces:[{stlBase64:cube(.25,.5)
  assert.equal(prepare(fallback).conformal,null);
  console.log('CONFORMAL_PLAN',name,q.backgroundCells,q.nominalPitchM);
 }
+// A requested snappy layer is not an actual layer: explicit direct mode
+// makes a true wall cavity and fixed-thickness bands before native generation.
+const directInput={...base,snappy:{...base.snappy,maxCells:100000,boxes:[{min:[.05,.05,.05],max:[.23,.23,.23],level:2}],surfaceSettings:[{id:1,minLevel:1,maxLevel:2,layers:2}],layerSettings:{expansionRatio:2,finalLayerThickness:.5,minThickness:.1}}};
+for(const layers of [1,2]){
+ const input=structuredClone(directInput);input.snappy.surfaceSettings[0].layers=layers;
+ const before=JSON.stringify(input),q=prepare(input,'direct'),p=q.payload,d=q.direct;
+ assert.equal(JSON.stringify(input),before);assert(!p.snappy);assert.equal(p.structuredWall.patch,'flSurface_001');assert.equal(d.wallFaces,1536);assert.equal(d.expectedFluidVolumeM3,.875);
+ assert.deepEqual(d.widthsM,layers===1?[.015625]:[.0078125,.015625]);
+ assert.equal(q.plan.cellCount,q.plan.blocks.reduce((sum,b)=>sum+b.cells,0));assert.equal(q.plan.boundary.at(-1).type,'wall');
+ for(let axis=0;axis<3;axis++){
+  const a=p.axes[axis],lo=a.points.indexOf(.25),hi=a.points.indexOf(.75);
+  for(let i=0;i<layers;i++)for(const j of [lo-1-i,hi+i]){assert.equal(a.counts[j],1);assert(Math.abs(a.points[j+1]-a.points[j]-d.widthsM[i])<1e-12)}
+ }
+ console.log('DIRECT_PLAN',layers,q.plan.cellCount,d.wallFaces,d.widthsM);
+}
+for(const [label,change,pattern] of [
+ ['budget',q=>q.snappy.maxCells=10,/budget/],
+ ['no layers',q=>q.snappy.surfaceSettings[0].layers=0,/layers/],
+ ['multiple surfaces',q=>q.snappy.surfaces=[{stlBase64:cube(.25,.5)},{stlBase64:cube(.625,.875)}],/one exact/],
+ ['graded',q=>q.axes[0].grading[0]=2,/uniformly graded/],
+ ['solid retained',q=>q.snappy.inside=[.4,.4,.4],/closed solid/],
+ ['authored plane cuts layer',q=>{q.axes[1]=axis([0,.24,1],[2,6])},/crosses a requested layer/i],
+ ['absolute mode',q=>q.snappy.layerSettings.relativeSizes=false,/relative thickness/],
+ ['conflicting patch',q=>q.patches[0]='flSurface_001',/conflicts/],
+ ['unclosed',q=>{const b=Buffer.from(q.snappy.stlBase64,'base64');b.writeFloatLE(.3,96);q.snappy.stlBase64=b.toString('base64')},/cuboid/]
+]){
+ const q=structuredClone(directInput);change(q);assert.throws(()=>prepare(q,'direct'),pattern,label)
+}
