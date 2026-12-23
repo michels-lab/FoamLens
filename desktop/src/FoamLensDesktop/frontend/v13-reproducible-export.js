@@ -64,11 +64,14 @@ function rxSafeObject(value){
   try{return JSON.parse(JSON.stringify(value,(k,v)=>typeof v==='number'&&!Number.isFinite(v)?null:v))}catch{return String(value)}
 }
 function rxProvenance(s){
+  const derived=!!s?.derived||!!s?.derivedKind||s?.sourceKind==='derived';
+  const reportedSourceKind=s?.sourceKind||'';
   return{
     sourcePath:s?.sourcePath||'',
     fileName:s?.fileName||'',
-    sourceKind:rxLogEvolution(s)?'derived':(s?.sourceKind||'native'),
-    derived:!!s?.derived||!!s?.derivedKind||s?.sourceKind==='derived',
+    sourceKind:derived?'derived':(reportedSourceKind||'native'),
+    ...(derived&&reportedSourceKind&&reportedSourceKind!=='derived'?{reportedSourceKind}:{}),
+    derived,
     derivedKind:s?.derivedKind||'',
     temporalAlignment:rxSafeObject(s?.temporalAlignment),
     physicalAnalysis:rxSafeObject(s?.physicalAnalysis),
@@ -255,6 +258,7 @@ function rxVisiblePayload(sourceSeries){
     schemaVersion:1,
     generatedBy:flBuildIdentity(),
     alignment:{mode:'none',method:'original-source-samples',ordering:'visible-series-then-original-sample-index',interpolated:false},
+    sourceSemantics:'as-presented-source-series; per-series provenance may include derived or interpolated values; no new alignment during export',
     datasets
   }
 }
@@ -276,8 +280,9 @@ function rxVisibleCsv(payload){
   const meta=['# FoamLens visible series export',
     '# generatedBy='+payload.generatedBy,
     '# schemaVersion='+payload.schemaVersion,
-    '# alignment=none; original independent source samples; no interpolation',
-    '# sourceCount='+payload.datasets.length];
+    '# alignment=none; independent as-presented samples; no additional interpolation during export',
+    '# sourceCount='+payload.datasets.length,
+    '# sourceSemantics='+(payload.sourceSemantics||'per-series provenance; no new alignment during export')];
   const rows=[['source_index','sample_index','x','physical_time_s','value'].map(quote).join(',')];
   payload.datasets.forEach((p,i)=>{
     if(!p||!p.dataset||!Array.isArray(p.points))throw new TypeError('FoamLens visible CSV requires every original source');
@@ -340,8 +345,8 @@ function rxRefresh(){
   if(vc)vc.textContent=(typeof diagEs==='function'&&diagEs())?'Exportar curvas visibles (CSV)':'Export visible curves (CSV)';
   const summary=document.getElementById('rxVisibleExportInfo');
   if(summary)summary.textContent=(typeof diagEs==='function'&&diagEs())
-    ?'Curvas visibles: '+visible.length+' · muestras originales independientes; sin interpolación ni sincronización.'
-    :'Visible curves: '+visible.length+' · independent original samples; no interpolation or time alignment.'
+    ?'Curvas visibles: '+visible.length+' · muestras de cada curva con su procedencia; sin interpolación adicional al exportar.'
+    :'Visible curves: '+visible.length+' · per-curve samples with provenance; no additional interpolation during export.'
 }
 function rxBuildUi(){
   if(document.getElementById('rxExportWrap'))return;
