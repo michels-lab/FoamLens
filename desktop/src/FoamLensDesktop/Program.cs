@@ -2040,9 +2040,9 @@ internal sealed class FoamLensForm : Form
                       if(!wasActive)tab.click();
                       return valid
                     })(),
-                    typographyUniform:['flRaQuickIso','flRaQuickTop','flRaFieldWorkspace'].every(id=>{
+                    typographyUniform:['flRaQuickIso','flRaQuickTop','flRaFieldWorkspace','flRaPhotoHd','flRaFieldVideo'].every(id=>{
                       const label=document.querySelector('#'+id+' .flRibbonLabel');
-                      return !!label&&getComputedStyle(label).fontSize==='10px'
+                      return !!label&&getComputedStyle(label).fontSize==='13px'
                     })
                   };
                   if(toggle){toggle.click();const after=rect(bar),product=rect(document.querySelector('.flGlobalIdentity')),
