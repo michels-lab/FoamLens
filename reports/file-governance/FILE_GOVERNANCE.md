@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 627; classified: 623; readable documents: 173; above read cap: 2; findings: 3.
+Tracked: 628; classified: 624; readable documents: 174; above read cap: 2; findings: 2.
 
 ## File roles
 
@@ -16,11 +16,10 @@ Tracked: 627; classified: 623; readable documents: 173; above read cap: 2; findi
 | bitacora | 2 |
 | build_script | 10 |
 | config | 10 |
-| document | 166 |
+| document | 167 |
 | index | 7 |
-| installer_metadata | 1 |
 | license | 1 |
-| source | 171 |
+| source | 172 |
 | test | 164 |
 | text_metadata | 1 |
 | unknown | 2 |
@@ -29,7 +28,6 @@ Tracked: 627; classified: 623; readable documents: 173; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js, desktop/tests/cad-mesh-studio.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 002eb11634c3c93f)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

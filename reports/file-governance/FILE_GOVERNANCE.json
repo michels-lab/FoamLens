@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 627,
-  "classified_files_total": 623,
-  "docs_content_inspected": 173,
+  "tracked_files_total": 628,
+  "classified_files_total": 624,
+  "docs_content_inspected": 174,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,11 +12,10 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 166,
+    "document": 167,
     "index": 7,
-    "installer_metadata": 1,
     "license": 1,
-    "source": 171,
+    "source": 172,
     "test": 164,
     "text_metadata": 1,
     "unknown": 2,
@@ -24,12 +23,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "a56711ccc776ad2c7ffa6de3012abeabb092858f64c61c506f912b2e43e518f9",
-  "evidence_fingerprint": "b73b6dcc6067954c3bf72719bd74964f78326ea042db75e706db80c0bf365cde",
+  "finding_total": 2,
+  "inventory_fingerprint": "66e49410a1402a8e7d57be1078a0568a8bfc899bc3c75c01d25402852906a4a1",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -64,7 +62,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "d4513dadccec57b79fcb911ecd3908cd3aac10cb"
+      "blob": "19c71cdb8583087e2bbc7ea2ee97ad7b05d81a01"
     },
     {
       "path": ".github/workflows/audit-published-foamlens.yml",
@@ -92,7 +90,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "194028076486993c5ee4b527007d627674a512a3"
+      "blob": "8223993229e2e5869b4a3cb9f2fa26092761ca75"
     },
     {
       "path": ".github/workflows/data-loaded-cases-fast.yml",
@@ -624,7 +622,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "71fb9738e678ef9308a362cff17c6b792d35eb59"
+      "blob": "fd93df27245fb8e2ed4820192a812d81303c4c64"
     },
     {
       "path": ".michelslab/project.yml",
@@ -638,14 +636,14 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "940222739f091715a87390287ee54cc77e8dcd6c"
+      "blob": "5eda17cc1a28c4f6290c232434151c045e41f112"
     },
     {
       "path": "CHANGELOG.md",
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "454aac2ebc926a1aff1fedad3dfe51c89a59bd5e"
+      "blob": "c6d8e569b152f86fcb415b3aff4c300b397551e6"
     },
     {
       "path": "LICENSE",
@@ -666,7 +664,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "bb3fb088ff85aacb5441c3c88cfdee81996fdca2"
+      "blob": "11cab922b30f55adea2b9d28bd6e74a3c1be66d2"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -680,7 +678,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "4c29790c44212f2bd58d302b44823129ce33d820"
+      "blob": "3df9181e9ddb89c2eaf7df03c06f6f5be9d7f14d"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -694,7 +692,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "5871a4c1619d0cce4cd54dc4c4b4b52826f1c5d3"
+      "blob": "64703d3bef8dec8cc54c154c325b0bd2ec0ec3bc"
     },
     {
       "path": "desktop/installer/FoamLensDeveloper.iss",
@@ -702,13 +700,6 @@
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
       "blob": "bfedb7ba3ea369eb0782e8024732de600522cf23"
-    },
-    {
-      "path": "desktop/installer/TaskbarPinning.txt",
-      "role": "installer_metadata",
-      "purpose": "Windows taskbar installer configuration",
-      "certainty": "inferred",
-      "blob": "076d877924fc314e2a47264a05c5ac3ba998873c"
     },
     {
       "path": "desktop/src/FoamLensDesktop/Assets/FoamLens.ico",
@@ -736,7 +727,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "dda3594637e45aa2a9481f0cc38375fc5782975b"
+      "blob": "7c006f4ed80e7ed1fe5b2b2886b46b742698badb"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -764,7 +755,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "caf925db545fee52feb9e7a2c6e6d6017dee381f"
+      "blob": "a0d9aa34bb3be95b46ed763e5af34c9fdb8aea83"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCaseCatalog.cs",
@@ -1261,7 +1252,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a11a5ffac6bb8b5d860b126b97cbe120cc05127b"
+      "blob": "d4712cb8cafe8f23a48e6af6e2a7411939fe406a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v25-case-builder.js",
@@ -2318,7 +2309,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "34a100707999a5a2c5152a6b5d0082032d6d2792"
+      "blob": "d78c14d416c82418edafc4ddae8977ad11e37b24"
     },
     {
       "path": "desktop/tests/workspace-recovery.test.cjs",
@@ -2444,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "5a149148dece68a234fcdc8f8ab56115369420e3"
+      "blob": "63a0a6a4a143124dd62f39085db77dee1e3f387f"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3291,7 +3282,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "3d472b2734f12b6a95495057c14f68f31cb278e8"
+      "blob": "0dc0aaa4e74bbf15486d55620fb9116326b44597"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3348,6 +3339,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "80ced0b5818dc6f193996dca7674368ef1dde1eb"
+    },
+    {
+      "path": "docs/audits/2026-12-18-installer-taskbar-owner-decision.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "6f20bba62a5b30306a1a02b6cc1ddfb3a09e468b"
     },
     {
       "path": "docs/chatgpt-sources/README.md",
@@ -3564,21 +3562,28 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "721ec682ebc2f05c352710c46d106fed235a75b8"
+      "blob": "5f8e2916de4bd5121aa4d0aa9c1f109390c1e3d6"
     },
     {
       "path": "tools/cad_conformal_request.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "eb0cbe3e5905d45e408a1a7cfecfe405786a7c4b"
+      "blob": "14d2ef4da798ea63103a152f34372b3219e44b6f"
+    },
+    {
+      "path": "tools/cad_direct_wall_evidence.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "4f6c61fa040475483890572ee161af5bbc482b4e"
     },
     {
       "path": "tools/cad_native_openfoam_smoke.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e2120a678c6c357a46ec3c722c8c6bc9e1cc75a4"
+      "blob": "e4795445212c483ed062eacac74cc485fc88d0c5"
     },
     {
       "path": "tools/cad_native_topology_receipt.cjs",
@@ -4292,7 +4297,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0ee9f406d640966344a99ec4dc8b21289ee7a8be"
+      "blob": "4c3ae80e7049c8e8839466a56301e7fd82c85e1a"
     },
     {
       "path": "tools/test_installer_wizard_eula.ps1",
@@ -4394,15 +4399,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "002eb11634c3c93f",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js, desktop/tests/cad-mesh-studio.test.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
