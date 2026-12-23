@@ -3259,6 +3259,19 @@ internal sealed class FoamLensForm : Form
 
                         const videoApi=window.FoamLensAnimationExport;
                         if(typeof videoApi?.exportVideo!=='function'||typeof videoApi?.getPhase!=='function')throw Error('Scientific video runtime unavailable');
+                        // Reproduce the owner's invisible inspector failure using the real Field button.
+                        const fieldVideo=document.getElementById('flRaFieldVideo');
+                        const videoDialog=document.getElementById('fvAnimationPanel');
+                        if(!fieldVideo||fieldVideo.getBoundingClientRect().width<20||!videoDialog)
+                          throw Error('Direct 3D animation action is not reachable');
+                        fieldVideo.click();
+                        if(!videoDialog.matches(':modal')||document.activeElement?.id!=='fvVideoStart'||videoApi.isExporting())
+                          throw Error('Direct Field video did not open its visible configuration without recording');
+                        const vr=videoDialog.getBoundingClientRect();
+                        if(vr.width<250||vr.left<0||vr.right>innerWidth+1||vr.top<0||vr.bottom>innerHeight+1)
+                          throw Error('Animation dialog clips outside the native viewport');
+                        const controlSizes=['fvVideoStart','fvVideoFps','fvVideoExport'].map(id=>getComputedStyle(document.getElementById(id)).fontSize);
+                        if(new Set(controlSizes).size!==1)throw Error('Animation control typography diverged: '+controlSizes.join(','));
                         videoApi.refresh();
                         const videoControls=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat'].map(id=>document.getElementById(id));
                         if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
@@ -3438,7 +3451,7 @@ internal sealed class FoamLensForm : Form
                             sourceSamples:diskOutput.provenance.frames.length,valid:true};
 
 
-                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
+                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]});document.getElementById('fvVideoClose')?.click()}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
 

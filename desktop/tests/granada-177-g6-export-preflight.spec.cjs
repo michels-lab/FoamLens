@@ -376,8 +376,9 @@ test('Ribbon opens original PNG and universal ZIP verifier without implicit down
  assert(ribbon.includes("flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'))"));
  assert(ribbon.includes("flRibbonBind('flRaVerifyFrames',()=>window.FoamLensMultiPanelExport?.openScientificVerifier?.())"));
  assert(ribbon.includes("flRibbonActionHtml('flRaVerifyFrames','verify','Verify scientific ZIP','Verificar ZIP científico')"));
- assert(ribbon.includes('panel.open=true;'));
- assert(ribbon.includes('control.focus?.();'));
+ assert(ribbon.includes('FoamLensAnimationExport?.openDialog?.(targetId)'));
+ assert(video.includes('panel.showModal()'));
+ assert(video.includes('target.focus?.()'));
  assert(!ribbon.includes("flRibbonClick('fvVideoFrames')"));
  assert(!ribbon.includes("flRibbonClick('fvSequenceVerify')"));
  assert(!ribbon.includes("flRibbonOpenScientificFrames('fvSequenceVerify')"));
@@ -386,25 +387,32 @@ test('actual native Ribbon helper opens each original tool, focuses it and never
  const begin=ribbon.indexOf('function flRibbonOpenScientificFrames(');
  const end=ribbon.indexOf('function flRibbonToggleCheck(',begin);
  assert(begin>=0&&end>begin,'Missing original live Ribbon navigation owner');
- const calls=[],panel={open:false,scrollIntoView(){calls.push('panel')}},
-  frame={scrollIntoView(){calls.push('frame-scroll')},focus(){calls.push('frame-focus')},
-   click(){throw Error('Ribbon must NEVER start PNG encode automatically')}},
-  verify={scrollIntoView(){calls.push('verify-scroll')},focus(){calls.push('verify-focus')},
-   click(){throw Error('Ribbon must NEVER open a file picker automatically')}};
- const document={getElementById:id=>({
-  fvAnimationPanel:panel,fvVideoFrames:frame,fvSequenceVerify:verify
- })[id]||null};
- const navigate=new Function('flRibbonField','document',
-  ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
-  (callback,tab)=>{calls.push('tab:'+tab);return callback()},document);
- navigate('fvVideoFrames');
+ const calls=[],panel={open:false,showModal(){this.open=true;calls.push('modal')},close(){this.open=false;calls.push('close')}},
+  frame={focus(){calls.push('frame-focus')},click(){throw Error('Do not start PNG encode')}},
+  videoStart={focus(){calls.push('video-focus')},click(){throw Error('Do not start video encode')}},
+  document={getElementById:id=>({fvAnimationPanel:panel,fvVideoFrames:frame,fvVideoStart:videoStart})[id]||null},
+  state={exporting:false},pending=new Set();
+ const vb=video.indexOf('function vaOpenDialog('),ve=video.indexOf('function vaInstallUi(',vb);
+ assert(vb>=0&&ve>vb,'Original exporter must own the modal');
+ const api=new Function('document','vaInstallUi','vaRefreshTimeSelectors','vaState','vaPendingVideoDownloads',video.slice(vb,ve)+';return {openDialog:vaOpenDialog,closeDialog:vaCloseDialog}')(
+  document,()=>true,()=>calls.push('refresh'),state,pending);
+ const navigate=new Function('flRibbonField','window',ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
+  (callback,tab)=>{calls.push('tab:'+tab);return callback()},{FoamLensAnimationExport:api});
+ navigate('fvVideoFrames');assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','refresh','modal','frame-focus']);
+ assert.equal(api.closeDialog(),true);calls.length=0;
+ navigate('fvVideoStart');assert.equal(panel.open,true);
+ assert.deepEqual(calls,['tab:export','refresh','modal','video-focus']);
+ state.exporting=true;assert.equal(api.closeDialog(),false);
+ state.exporting=false;pending.add('blob:pending');assert.equal(api.closeDialog(),false);
+ pending.clear();assert.equal(api.closeDialog(),true);calls.length=0;
+ navigate('nonexistent-action');assert.equal(panel.open,false);
+ assert.deepEqual(calls,['tab:export']);
+ const direct=ribbon.split('\n').find(line=>line.includes("flRibbonBind('flRaFieldVideo'"));
+ assert(direct,'Field video command must be present alongside HD Photo');
+ new Function('flRibbonBind','window',direct)((id,fn)=>{assert.equal(id,'flRaFieldVideo');fn()},{FoamLensAnimationExport:api});
  assert.equal(panel.open,true);
- assert.deepEqual(calls,['tab:export','panel','frame-scroll','frame-focus']);
- panel.open=false;calls.length=0;navigate('fvSequenceVerify');
- assert.equal(panel.open,true);
- assert.deepEqual(calls,['tab:export','panel','verify-scroll','verify-focus']);
- calls.length=0;navigate('nonexistent-action');
- assert.deepEqual(calls,['tab:export'],'Unavailable native tool must not initiate a download');
+ assert.deepEqual(calls,['tab:export','refresh','modal','video-focus']);
 });
 test('scientific ZIP audit owns its icon rather than inheriting the generic information fallback',()=>{
  const begin=ribbon.indexOf('function flRibbonIcon(name){'),
