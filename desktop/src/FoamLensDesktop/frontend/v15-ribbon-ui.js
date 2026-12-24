@@ -140,6 +140,7 @@ function flRibbonBuild(){
       flRibbonActionHtml('flRaVisualSync','sliders','Visual sync','Sync visual'),
       flRibbonActionHtml('flRaFitAll','fit','Fit all','Ajustar todas'),
       flRibbonActionHtml('flRaPhotoHd','image','HD Photo','Foto HD'),
+      flRibbonActionHtml('flRaFieldVideo','video','Export video','Exportar video'),
       flRibbonActionHtml('flRaResetCamera','reset','Reset','Restablecer'),
       flRibbonActionHtml('flRaCameraIso','cube','Isometric','Isométrica'),
       flRibbonActionHtml('flRaCameraFront','viewFront','Front','Frontal'),
@@ -209,7 +210,7 @@ function flRibbonCss(){
     'body.flRibbonReady #modeNavBar{display:none!important}',
     'body.flRibbonReady .top{min-height:44px;padding:7px 14px;flex-wrap:nowrap}',
     'body.flRibbonReady .top h2{font-size:14px}',
-    'body.flRibbonReady .top .sub{font-size:9px;margin-top:2px}',
+    'body.flRibbonReady .top .sub{font-size:var(--fl-ui-control,13px);margin-top:2px}',
     'body.flRibbonReady .top .tools{display:none!important}',
     'body.flRibbonReady.appMode-data .datasetTabs,body.flRibbonReady.appMode-analysis .datasetTabs{display:none!important}',
     'body.flRibbonReady.appMode-data #dataViewTitle,body.flRibbonReady.appMode-analysis #dataViewTitle{display:none!important}',
@@ -223,13 +224,14 @@ function flRibbonCss(){
     'body.flRibbonReady .sidebar,.main>.top,#flRibbon{transition:none}',
     '.flRibbon{position:fixed;left:0;right:0;top:var(--flChromeTop,58px);width:100%;box-sizing:border-box;z-index:390;border-bottom:1px solid var(--line);background:var(--panel);box-shadow:0 4px 18px rgba(18,32,51,.045);min-width:0}',
     'body.dark .flRibbon{box-shadow:0 4px 18px rgba(0,0,0,.18)}',
+    'body.flRibbonReady{--fl-ui-control:13px;--fl-ui-secondary:12px}body.flRibbonReady :is(.sidebar,.fwControlsDrawer,.flRibbonCameraTools) :is(button,select,input:not([type=checkbox]):not([type=radio]),textarea){font-family:inherit;font-size:var(--fl-ui-control)}body.flRibbonReady :is(.sidebar,.fwControlsDrawer) :is(.field label,.smallnote,.badge){font-size:var(--fl-ui-secondary)}#flFieldContextShelf .flRibbonCameraTools :is(select,input:not([type=checkbox]):not([type=radio])){width:auto;min-width:0;max-width:100%;min-height:32px;font-size:var(--fl-ui-control);padding:4px 8px}#flFieldContextShelf .flRibbonCameraTools label{font-size:var(--fl-ui-control)}',
     '.flRibbonTabRow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel2)}',
     '.flRibbonTabs{display:flex;align-items:stretch;gap:1px;overflow-x:auto;scrollbar-width:thin;min-width:0}',
-    '.flRibbonTab{display:flex;align-items:center;gap:5px;min-width:max-content;padding:7px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:10px;font-weight:780;border-radius:7px 7px 0 0}',
+    '.flRibbonTab{display:flex;align-items:center;gap:5px;min-width:max-content;padding:7px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:var(--fl-ui-control,13px);font-weight:780;border-radius:7px 7px 0 0}',
     '.flRibbonTab .flRibbonIcon{width:13px;height:13px}',
     '.flRibbonTab:hover{background:var(--panel);color:var(--text)}',
     '.flRibbonTab.active{color:var(--accent);background:var(--panel);border-bottom-color:var(--accent)}',
-    '.flRibbonTrailHost{min-width:0;display:flex;justify-content:flex-end}.flRibbonTrailHost .contextTrail{display:block;max-width:280px;font-size:8px}',
+    '.flRibbonTrailHost{min-width:0;display:flex;justify-content:flex-end}.flRibbonTrailHost .contextTrail{display:block;max-width:280px;font-size:var(--fl-ui-control,13px)}',
     '.flRibbonPanels{min-height:40px;overflow:visible}',
     '.flRibbonPanel{display:none;align-items:center;gap:4px;min-height:40px;padding:3px 10px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}',
     '#flRibbonPanel-field.active{display:flex;align-items:center;flex-wrap:nowrap;align-content:center;overflow-x:auto;overflow-y:hidden;row-gap:0;min-height:40px;padding:4px 10px;gap:6px}',
@@ -238,7 +240,7 @@ function flRibbonCss(){
     '#flRibbonPanel-field .flRibbonActions{gap:2px;align-items:center}',
     '#flRibbonPanel-field .flRibbonAction{flex-direction:row;gap:5px;min-width:0;max-width:none;min-height:31px;padding:5px 8px;white-space:nowrap}',
     '#flRibbonPanel-field .flRibbonIcon{width:14px;height:14px}',
-    '#flRibbonPanel-field .flRibbonLabel{font-size:10px;max-width:none;white-space:nowrap}',
+    '#flRibbonPanel-field .flRibbonLabel{font-size:var(--fl-ui-control,13px);max-width:none;white-space:nowrap}',
     '#flRibbonPanel-field .flRibbonTimeGroup{min-width:290px;max-width:none;flex:1 1 380px}',
     '#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{min-width:0;flex:1 1 300px;grid-template-columns:auto auto auto minmax(70px,1fr) auto auto}',
     '#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport input[type="range"]{min-width:65px}',
@@ -246,14 +248,14 @@ function flRibbonCss(){
     // turn Field actions into labeled-on-hover icons; Camera shortcuts stay
     // visible down to tablet widths, then live in the Camera subbar.
     '@media(max-width:1460px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}#flRibbonPanel-field .flRibbonGroup{padding-right:4px}#flRibbonPanel-field .flRibbonActions{gap:1px}#flRibbonPanel-field .flRibbonTimeGroup{min-width:210px;flex:1 1 240px}#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{min-width:0;flex:1 1 210px;gap:3px;grid-template-columns:auto auto auto minmax(42px,1fr) auto auto}#flFieldContextTabs .flFieldContextTab{padding:5px 7px}}',
-    '@media(max-width:1200px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none!important}#flRibbonPanel-field .flRibbonTimeGroup{flex:0 0 472px}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets>summary{font-size:12px}}',
-    '@media(max-width:760px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none}#flRibbonPanel-field .flRibbonTimeGroup{min-width:300px;flex:0 0 auto}#flFieldContextTabs .flFieldContextTab{font-size:9px;padding:5px 5px}}',
+    '@media(max-width:1200px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none!important}#flRibbonPanel-field .flRibbonTimeGroup{flex:0 0 472px}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets>summary{font-size:var(--fl-ui-control,13px)}}',
+    '@media(max-width:760px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none}#flRibbonPanel-field .flRibbonTimeGroup{min-width:300px;flex:0 0 auto}#flFieldContextTabs .flFieldContextTab{font-size:var(--fl-ui-control,13px);padding:5px 5px}}',
     '#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction{min-width:43px!important;width:auto!important;max-width:none!important;padding:5px 7px!important;gap:4px}',
-    '#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonLabel{display:inline!important;font-size:10px;max-width:none}',
+    '#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonLabel{display:inline!important;font-size:var(--fl-ui-control,13px);max-width:none}',
     '#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonIcon{width:14px;height:14px}',
     '#flRibbonPanel-field .flRibbonTimeGroup{min-width:472px;flex:0 0 472px}',
     '#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{box-sizing:border-box;min-width:460px;width:460px;max-width:none;flex:0 0 460px;gap:5px;grid-template-columns:32px 106px 32px minmax(78px,1fr) max-content 66px}',
-    '#flRibbonPanel-field .fwTimeTransport .btn{box-sizing:border-box;white-space:nowrap;word-break:normal;overflow:visible;text-overflow:clip}#flRibbonPanel-field #fwTimePlay{min-width:106px!important;width:106px!important;max-width:none!important;padding:7px 8px!important;font-size:12px!important;text-align:center;justify-content:center;flex-shrink:0}',
+    '#flRibbonPanel-field .fwTimeTransport .btn{box-sizing:border-box;white-space:nowrap;word-break:normal;overflow:visible;text-overflow:clip}#flRibbonPanel-field #fwTimePlay{min-width:106px!important;width:106px!important;max-width:none!important;padding:7px 8px!important;font-size:var(--fl-ui-control,13px)!important;text-align:center;justify-content:center;flex-shrink:0}',
     // The legacy Field Workspace @media(max-width:900px) moved these
     // controls into grid row two. The Ribbon's fixed 6-column transport
     // gives row two a 28px first track, clipping the true measured clock.
@@ -264,7 +266,7 @@ function flRibbonCss(){
     // Full directional names are always in the Camera shelf; quick buttons
     // show distinct icons and retain bilingual aria-label/title below 1460px.
     '@media(max-width:1800px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}}',
-    '@media(max-width:1460px){#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonLabel{display:inline!important;font-size:10px!important}#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction{width:auto!important;min-width:59px!important;max-width:none!important;padding:4px 7px!important;gap:4px!important}}',
+    '@media(max-width:1460px){#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonLabel{display:inline!important;font-size:var(--fl-ui-control,13px)!important}#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction{width:auto!important;min-width:59px!important;max-width:none!important;padding:4px 7px!important;gap:4px!important}}',
     'body.flRibbonReady.appMode-field .fwWorkspaceBar{display:none!important}',
     'body.flRibbonReady.appMode-field .fwHeader{display:none!important}',
     // The Field 3D header already owns the only visible +Add view action. Keep
@@ -287,18 +289,18 @@ function flRibbonCss(){
     '.flRibbonTimeGroup{min-width:300px;max-width:100%;flex:0 0 auto}',
     '.flRibbonTimeGroup .flRibbonActions{align-items:center;display:flex;flex-wrap:nowrap;gap:6px;width:100%}',
     '.flRibbonTimeGroup .fwTimeTransport{margin:0;min-width:300px;flex:0 0 320px;width:320px;grid-template-columns:auto auto auto minmax(70px,1fr) auto auto;gap:5px}',
-    '.flRibbonTimeGroup .fwTimeTransport .btn{min-height:30px;padding:4px 7px;font-size:10px}',
+    '.flRibbonTimeGroup .fwTimeTransport .btn{min-height:30px;padding:4px 7px;font-size:var(--fl-ui-control,13px)}',
     '.flRibbonTimeGroup .fwTimeTransport input[type="range"]{min-width:110px}',
-    '.flRibbonTimeGroup .fwTimeReadout{font-size:10px}',
-    '.flRibbonTimeGroup .fwTimeTransport select{min-width:58px;height:30px;padding:4px 5px;font-size:10px}',
+    '.flRibbonTimeGroup .fwTimeReadout{font-size:var(--fl-ui-control,13px)}',
+    '.flRibbonTimeGroup .fwTimeTransport select{min-width:58px;height:30px;padding:4px 5px;font-size:var(--fl-ui-control,13px)}',
     '.flRibbonTimeGroup .flRibbonCacheField{display:grid;grid-template-columns:auto minmax(78px,auto);align-items:center;gap:4px;min-width:132px;margin:0!important}',
-    '.flRibbonTimeGroup .flRibbonCacheField label{font-size:10px!important;margin:0!important;color:var(--muted)}',
-    '.flRibbonTimeGroup .flRibbonCacheField select{height:30px!important;min-width:78px!important;padding:4px 6px!important;font-size:8px!important}',
-    '.flRibbonTimeGroup .flRibbonCacheReadout{font-size:10px;min-width:116px;white-space:nowrap;color:var(--muted)}',
+    '.flRibbonTimeGroup .flRibbonCacheField label{font-size:var(--fl-ui-control,13px)!important;margin:0!important;color:var(--muted)}',
+    '.flRibbonTimeGroup .flRibbonCacheField select{height:30px!important;min-width:78px!important;padding:4px 6px!important;font-size:var(--fl-ui-control,13px)!important}',
+    '.flRibbonTimeGroup .flRibbonCacheReadout{font-size:var(--fl-ui-control,13px);min-width:116px;white-space:nowrap;color:var(--muted)}',
 
     '.flFieldContextTabs{display:flex;align-items:center;gap:3px;margin:0 1px;padding:0;flex:0 0 auto}',
     '.flFieldContextTabs.flScopeHidden{display:none!important}',
-    '.flFieldContextTab{padding:6px 10px;min-height:31px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:10px;font-weight:750;color:var(--text)}',
+    '.flFieldContextTab{padding:6px 10px;min-height:31px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:var(--fl-ui-control,13px);font-weight:750;color:var(--text)}',
     '.flFieldContextTab.active{background:var(--accentSoft);color:var(--accent);border-color:var(--accent)}',
     '.flFieldContextShelf{display:flex;align-items:center;gap:5px;min-width:0;padding:4px 12px;border-top:1px solid var(--line);min-height:38px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}',
     'body:not(.appMode-field) .flFieldContextShelf{display:none!important}',
@@ -313,32 +315,32 @@ function flRibbonCss(){
     'body.appMode-field #flFieldContextShelf.flCameraToolsActive:not(.hidden) .flRibbonCameraTools .fvToolRow{display:flex!important;flex-wrap:wrap!important;max-width:100%;gap:4px}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) [data-fl-shelf-group="camera"]{order:-2}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) [data-fl-shelf-group="camera"] .flRibbonAction:not(.flScopeHidden){display:inline-flex!important;flex:0 0 auto!important;min-height:32px!important;min-width:32px!important;max-width:none!important;width:auto!important;height:auto!important;box-sizing:border-box;visibility:visible!important}',
-    'body.appMode-field #flFieldContextShelf:not(.hidden) #flRaPhotoHd:not(.flScopeHidden){display:inline-flex!important;flex:0 0 auto!important;min-height:34px!important;min-width:86px!important;width:auto!important;padding:5px 10px!important;border:1px solid var(--accent);background:var(--accentSoft);visibility:visible!important;white-space:nowrap}',
-    'body.appMode-field #flFieldContextShelf:not(.hidden) #flRaPhotoHd .flRibbonLabel{display:inline!important;visibility:visible!important;font-size:11px!important;white-space:nowrap}',
+    'body.appMode-field #flFieldContextShelf:not(.hidden) #flRaPhotoHd:not(.flScopeHidden),body.appMode-field #flFieldContextShelf:not(.hidden) #flRaFieldVideo:not(.flScopeHidden){display:inline-flex!important;flex:0 0 auto!important;min-height:34px!important;min-width:86px!important;width:auto!important;padding:5px 10px!important;border:1px solid var(--accent);background:var(--accentSoft);visibility:visible!important;white-space:nowrap}',
+    'body.appMode-field #flFieldContextShelf:not(.hidden) #flRaPhotoHd .flRibbonLabel,body.appMode-field #flFieldContextShelf:not(.hidden) #flRaFieldVideo .flRibbonLabel{display:inline!important;visibility:visible!important;font-size:var(--fl-ui-control,13px)!important;white-space:nowrap}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) .flRibbonCameraTools{order:-1}',
     '.flFieldContextShelf .flRibbonActions{gap:3px;align-items:center}',
     '.flFieldContextShelf .flRibbonAction{flex-direction:row;min-width:0;max-width:none;min-height:30px;padding:4px 8px;gap:4px}',
     '.flFieldContextShelf .flRibbonIcon{width:14px;height:14px}',
-    '.flFieldContextShelf .flRibbonLabel{font-size:10px;max-width:none;white-space:nowrap}',
+    '.flFieldContextShelf .flRibbonLabel{font-size:var(--fl-ui-control,13px);max-width:none;white-space:nowrap}',
     '#flFieldContextShelf .flRibbonCameraTools{display:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;max-width:none;flex:0 0 auto}',
     '#flFieldContextShelf.flCameraToolsActive .flRibbonCameraTools{display:flex}',
     '#flFieldContextShelf .flRibbonCameraTools .fvToolRow{flex-wrap:nowrap}',
-    '#flFieldContextShelf .flRibbonCameraTools .btn{font-size:9px;min-height:30px;padding:4px 7px}',
-    '#flFieldContextShelf .flRibbonCameraTools .fvNavPresets{display:block;position:relative;margin:0}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets>summary{padding:7px 10px;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets[open] .fvPresetRow{position:absolute;z-index:1200;top:calc(100% + 6px);left:0;min-width:380px;max-width:min(600px,calc(100vw - 30px));padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 15px 35px rgba(0,0,0,.4);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets .fvPresetRow .btn{font-size:11px;text-align:left;min-height:34px;padding:6px 10px}#flFieldContextShelf .flRibbonCameraTools [data-fv-view].active,#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction.active{background:var(--accentSoft)!important;border-color:var(--accent)!important;color:var(--text)!important}',
+    '#flFieldContextShelf .flRibbonCameraTools .btn{font-size:var(--fl-ui-control,13px);min-height:30px;padding:4px 7px}',
+    '#flFieldContextShelf .flRibbonCameraTools .fvNavPresets{display:block;position:relative;margin:0}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets>summary{padding:7px 10px;font-size:var(--fl-ui-control,13px);font-weight:800;white-space:nowrap;cursor:pointer}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets[open] .fvPresetRow{position:absolute;z-index:1200;top:calc(100% + 6px);left:0;min-width:380px;max-width:min(600px,calc(100vw - 30px));padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 15px 35px rgba(0,0,0,.4);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets .fvPresetRow .btn{font-size:var(--fl-ui-control,13px);text-align:left;min-height:34px;padding:6px 10px}#flFieldContextShelf .flRibbonCameraTools [data-fv-view].active,#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction.active{background:var(--accentSoft)!important;border-color:var(--accent)!important;color:var(--text)!important}',
     '#flFieldContextShelf .flRibbonProfileSamples{margin:0!important;display:flex;align-items:center;gap:6px;flex:0 0 auto}',
-    '#flFieldContextShelf .flRibbonProfileSamples label{font-size:10px!important;margin:0!important;color:var(--muted)}',
-    '#flFieldContextShelf .flRibbonProfileSamples input{width:66px;min-height:29px;padding:4px 6px;font-size:10px}',
-    '#flFieldContextShelf #fwClear3DProfile{font-size:10px;min-height:30px;padding:4px 8px;border-radius:8px}',
-    '#flFieldContextShelf #fw3DProfileStatus{margin:0;max-width:240px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '#flFieldContextShelf .flRibbonProfileSamples label{font-size:var(--fl-ui-control,13px)!important;margin:0!important;color:var(--muted)}',
+    '#flFieldContextShelf .flRibbonProfileSamples input{width:66px;min-height:29px;padding:4px 6px;font-size:var(--fl-ui-control,13px)}',
+    '#flFieldContextShelf #fwClear3DProfile{font-size:var(--fl-ui-control,13px);min-height:30px;padding:4px 8px;border-radius:8px}',
+    '#flFieldContextShelf #fw3DProfileStatus{margin:0;max-width:240px;font-size:var(--fl-ui-control,13px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.flRibbonCacheAdvanced{position:relative;flex:0 0 auto;align-self:center}',
-    '.flRibbonCacheAdvanced>summary{padding:7px 10px;border:1px solid var(--line);border-radius:9px;font-size:9px;cursor:pointer}',
+    '.flRibbonCacheAdvanced>summary{padding:7px 10px;border:1px solid var(--line);border-radius:9px;font-size:var(--fl-ui-control,13px);cursor:pointer}',
     '.flRibbonCacheAdvanced[open]{flex:0 0 auto;display:block;padding:0}',
     '.flRibbonCachePopover{display:none;position:fixed;z-index:950;top:var(--flCacheTop,147px);left:var(--flCacheLeft,340px);width:252px;max-width:calc(100vw - 24px);padding:13px;box-sizing:border-box;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 16px 38px rgba(0,0,0,.32)}',
     '#flRibbonCacheAdvanced[open] .flRibbonCachePopover{display:grid}',
     '.flRibbonCachePopover .flRibbonCacheField{display:grid;grid-template-columns:1fr;gap:5px;width:100%;min-width:0!important}',
-    '.flRibbonCachePopover .flRibbonCacheField label{font-size:11px!important;white-space:normal}',
-    '.flRibbonCachePopover .flRibbonCacheField select{width:100%;height:34px!important;min-width:0!important;font-size:11px!important}',
-    '.flRibbonCachePopover .flRibbonCacheReadout{display:block;min-width:0;white-space:normal;font-size:11px;line-height:1.4}',
+    '.flRibbonCachePopover .flRibbonCacheField label{font-size:var(--fl-ui-control,13px)!important;white-space:normal}',
+    '.flRibbonCachePopover .flRibbonCacheField select{width:100%;height:34px!important;min-width:0!important;font-size:var(--fl-ui-control,13px)!important}',
+    '.flRibbonCachePopover .flRibbonCacheReadout{display:block;min-width:0;white-space:normal;font-size:var(--fl-ui-control,13px);line-height:1.4}',
     '.flRibbonCacheAdvanced>summary{white-space:nowrap;list-style:none}',
     '.flRibbonCacheAdvanced>summary::-webkit-details-marker{display:none}',
     '.flRibbonFieldOptionsGroup{min-width:150px}',
@@ -346,17 +348,17 @@ function flRibbonCss(){
     '.flRibbonFieldOptionsGroup .fwSplitChooser{margin:0;display:flex;align-items:center;gap:5px}',
     '.flRibbonFieldOptionsGroup .fwSplitChooser.hidden{display:none!important}',
     '.flRibbonFieldOptionsGroup .fwSplitChooser label{font-size:7px!important}',
-    '.flRibbonFieldOptionsGroup .fwSplitChooser select{height:30px!important;min-width:112px!important;padding:4px 6px!important;font-size:8px!important}',
+    '.flRibbonFieldOptionsGroup .fwSplitChooser select{height:30px!important;min-width:112px!important;padding:4px 6px!important;font-size:var(--fl-ui-control,13px)!important}',
     '.flRibbonIcon{width:17px;height:17px;display:block;flex:none}',
-    '.flRibbonLabel{font-size:10px;font-weight:750;text-align:left;white-space:nowrap;max-width:none;line-height:1.15}',
+    '.flRibbonLabel{font-size:var(--fl-ui-control,13px);font-weight:750;text-align:left;white-space:nowrap;max-width:none;line-height:1.15}',
     '.flRibbonContextHost{border-top:1px solid var(--line);padding:3px 10px;background:var(--panel2);min-height:27px;display:flex;align-items:center;overflow-x:auto}',
     '.flRibbonContextHost.hidden{display:none!important}',
     '.flRibbonContextHost .globalContextBar{width:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;min-height:0!important}',
-    '.flRibbonContextHost .contextProject span,.flRibbonContextHost .contextCompact label{font-size:10px!important}',
-    '.flRibbonContextHost .contextProject b{font-size:9px!important}',
-    '.flRibbonContextHost select{padding:4px 7px!important;font-size:10px!important;min-height:29px!important}',
-    '.flRibbonContextHost .contextActions .btn{padding:4px 7px!important;font-size:10px!important;border-radius:7px!important}',
-    '@media(max-width:980px){.flRibbonTrailHost{display:none}.flRibbonAction{padding-inline:7px}.flRibbonLabel{font-size:10px}.flRibbonPanel{min-height:40px}.flRibbonPanels{min-height:40px}}',
+    '.flRibbonContextHost .contextProject span,.flRibbonContextHost .contextCompact label{font-size:var(--fl-ui-control,13px)!important}',
+    '.flRibbonContextHost .contextProject b{font-size:var(--fl-ui-control,13px)!important}',
+    '.flRibbonContextHost select{padding:4px 7px!important;font-size:var(--fl-ui-control,13px)!important;min-height:29px!important}',
+    '.flRibbonContextHost .contextActions .btn{padding:4px 7px!important;font-size:var(--fl-ui-control,13px)!important;border-radius:7px!important}',
+    '@media(max-width:980px){.flRibbonTrailHost{display:none}.flRibbonAction{padding-inline:7px}.flRibbonLabel{font-size:var(--fl-ui-control,13px)}.flRibbonPanel{min-height:40px}.flRibbonPanels{min-height:40px}}',
     
 // Field commands may not paint on top of the transport or context tabs:
 // each group has intrinsic width and wraps to a new measured ribbon row.
@@ -367,7 +369,7 @@ function flRibbonCss(){
 '#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{box-sizing:border-box!important;flex:0 1 460px!important;width:min(460px,calc(100vw - 35px))!important;min-width:0!important;max-width:100%!important;grid-template-columns:32px 106px 32px minmax(55px,1fr) max-content 66px!important}',
 '#flRibbonPanel-field .flRibbonCacheAdvanced{flex:0 0 auto!important;min-width:max-content!important}',
 '#flRibbonPanel-field #flFieldContextTabs{flex:0 0 auto;white-space:nowrap}',
-'@media(max-width:600px){#flRibbonPanel-field .flRibbonTimeGroup{min-width:0!important;width:100%!important}#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{width:100%!important;grid-template-columns:28px 94px 28px minmax(40px,1fr) max-content 60px!important}#flRibbonPanel-field #fwTimePlay{width:94px!important;min-width:94px!important;font-size:10px!important}}',
+'@media(max-width:600px){#flRibbonPanel-field .flRibbonTimeGroup{min-width:0!important;width:100%!important}#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{width:100%!important;grid-template-columns:28px 94px 28px minmax(40px,1fr) max-content 60px!important}#flRibbonPanel-field #fwTimePlay{width:94px!important;min-width:94px!important;font-size:var(--fl-ui-control,13px)!important}}',
     '@media(max-width:640px){.flRibbonContextHost{display:none}.flRibbonAction{padding-inline:6px}.flRibbonIcon{width:15px;height:15px}.flRibbonTab{padding-inline:7px}}'
   ].join('');
 }
@@ -423,14 +425,7 @@ function flRibbonField(fn,tabKey){
 // automatically or changes original CFD values, clocks, cameras or overlays.
 function flRibbonOpenScientificFrames(targetId){
   flRibbonField(()=>{
-    const panel=document.getElementById('fvAnimationPanel'),
-      control=document.getElementById(targetId);
-    if(!panel||!control)return false;
-    panel.open=true;
-    panel.scrollIntoView?.({block:'nearest'});
-    control.scrollIntoView?.({block:'nearest'});
-    control.focus?.();
-    return true
+    return window.FoamLensAnimationExport?.openDialog?.(targetId)===true
   },'export')
 }
 function flRibbonToggleCheck(id){
@@ -487,7 +482,7 @@ function flRibbonUpdateFieldScope(){
   for(const key of ['camera','inspect','compare'])shelf?.querySelector('[data-fl-shelf-group="'+key+'"]')?.classList.toggle('flSubbarActive',scope[key]);
   const ids=['flRaProbe','flRaProfileLine','flRaSlice','flRaVectors','flRaStreamlines',
     'flRaCompare3D','flRaCompareAddView','flRaCompareConfig','flRaSwapAB','flRaCopyAToB','flRaCompareDifference',
-    'flRaLinkCameras','flRaResyncCameras','flRaVisualSync','flRaFitAll','flRaResetCamera','flRaPhotoHd',
+    'flRaLinkCameras','flRaResyncCameras','flRaVisualSync','flRaFitAll','flRaResetCamera','flRaPhotoHd','flRaFieldVideo',
     'flRaCameraIso','flRaCameraFront','flRaCameraBack','flRaCameraLeft','flRaCameraRight','flRaCameraTop','flRaCameraBottom',
     'flRaQuickIso','flRaQuickFront','flRaQuickBack','flRaQuickLeft','flRaQuickRight','flRaQuickTop','flRaQuickBottom'];
   for(const id of ids)document.getElementById(id)?.classList.toggle('flScopeHidden',!show3D);
@@ -716,6 +711,7 @@ function flRibbonInstall(){
   flRibbonBind('flRaResyncCameras',()=>flRibbonField(()=>flRibbonClick('fcResyncCameras'),'field'));
   flRibbonBind('flRaVisualSync',()=>flRibbonField(()=>flRibbonToggleCheck('fcSyncVisuals'),'field'));
   flRibbonBind('flRaPhotoHd',()=>window.FoamLensMultiPanelExport?.openPhoto?.('A'));
+  flRibbonBind('flRaFieldVideo',()=>window.FoamLensAnimationExport?.openDialog?.());
   flRibbonBind('flRaFitAll',()=>flRibbonField(()=>flRibbonClick('fcFitAll'),'field'));
   flRibbonBind('flRaResetCamera',()=>flRibbonField(()=>flRibbonClick('fvResetCamera'),'field'));
   for(const [id,preset] of [['flRaQuickIso','iso'],['flRaQuickFront','front'],['flRaQuickBack','back'],['flRaQuickLeft','left'],['flRaQuickRight','right'],['flRaQuickTop','top'],['flRaQuickBottom','bottom']])flRibbonBind(id,()=>flRibbonField(()=>document.querySelector('[data-fv-view="'+preset+'"]')?.click(),'field'));
@@ -744,7 +740,7 @@ function flRibbonInstall(){
   flRibbonBind('flRaExportMulti',()=>window.FoamLensMultiPanelExport?.open?.());
   flRibbonBind('flRaExportFrames',()=>flRibbonOpenScientificFrames('fvVideoFrames'));
   flRibbonBind('flRaVerifyFrames',()=>window.FoamLensMultiPanelExport?.openScientificVerifier?.());
-  flRibbonBind('flRaExportVideo',()=>flRibbonField(()=>{const panel=document.getElementById('fvAnimationPanel');if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}else flRibbonClick('fvVideoExport')},'export'));
+  flRibbonBind('flRaExportVideo',()=>flRibbonOpenScientificFrames('fvVideoStart'));
 
   flRibbonBind('flRaSidebar',()=>flRibbonClick('sidebarToggle'));
   flRibbonBind('flRaViewFit',()=>{if(document.body.classList.contains('appMode-field'))flRibbonField(()=>flRibbonClick('fvFitCamera'),'view');else flRibbonClick('zoomFit')});

@@ -374,6 +374,9 @@ test('video summary separates physical sampling, actual last sample and requeste
  nodes.fvVideoStep.value='0';api.vaUpdateVideoSummary();assert.match(nodes.fvVideoSummary.textContent,/Invalid/);
  nodes.fvVideoStep.value='1';nodes.fvVideoFormat.value='mp4';api.vaUpdateVideoSummary();
  assert.match(nodes.fvVideoSummary.textContent,/unavailable/);
+ nodes.fvAnimationPanel={dataset:{vaMode:'png'}};api.vaUpdateVideoSummary();
+ assert.match(nodes.fvVideoSummary.textContent,/3 samples · 0 → 20 s · one original PNG per selected time/);
+ assert.doesNotMatch(nodes.fvVideoSummary.textContent,/unavailable|fps|AVI/);
 });
 
 test('AVI byte budget includes odd JPEG padding and index entries before staging a large file',()=>{

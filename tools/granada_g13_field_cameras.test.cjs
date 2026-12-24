@@ -81,7 +81,7 @@ test('original camera presets labelled, sourced and wrapped WITHOUT new toolbar 
 test('original v15 moves seven camera handlers OUT of main Ribbon into Field shelf',()=>{
  const ribbon=fs.readFileSync(path.join(root,'v15-ribbon-ui.js'),'utf8');
  assert(ribbon.includes("const targets={inspect:'flRaProbe',compare:'flRaCompare3D',camera:'flRaLinkCameras'}"));
- assert(ribbon.includes('groups[key]=group;shelf.appendChild(group)'));
+ assert(ribbon.includes('groups[key]=group;group.dataset.flShelfGroup=key;shelf.appendChild(group)'));
  const css=fixture({open:true}).style();
  assert(css.includes(':is(#flRibbonPanel-field,#flFieldContextShelf) .flRibbonGroup:has(#flRaCameraIso)'));
  assert(css.includes(':is(#flRibbonPanel-field,#flFieldContextShelf) :is(#flRaCameraIso'));
@@ -122,5 +122,6 @@ test('real v15 ribbon binds all seven to original source renderer handlers',()=>
  assert(ribbon.includes("flRibbonRevealCameraTools"));
  assert(ribbon.includes("flFieldContextShelf"));
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/Program.cs'),'utf8');
- assert(host.includes('Directory.GetFiles(AppRoot, "v*-*.js")'));
+ assert(host.includes('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()'));
+ assert(!host.includes('Directory.GetFiles(AppRoot, "v*-*.js")'),'Mutable per-user extension scripts must never execute');
 });

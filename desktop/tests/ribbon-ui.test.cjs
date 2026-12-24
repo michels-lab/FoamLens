@@ -135,7 +135,7 @@ assert(source.includes('body.flRibbonReady .main{padding-top:calc(var(--flChrome
   'Main workspace must start below global chrome');
 assert(source.includes('.flRibbon{position:fixed;left:0;right:0;top:var(--flChromeTop,58px);width:100%'),
   'Global Ribbon must never shrink with sidebar width');
-assert(source.includes('.flRibbonLabel{font-size:10px')&&source.includes('.flFieldContextTab{padding:6px 10px'),
+assert(source.includes('.flRibbonLabel{font-size:var(--fl-ui-control,13px)')&&source.includes('.flFieldContextTab{padding:6px 10px'),
   'Ribbon buttons must have one consistent typography model');
 for(const id of ['flRaQuickIso','flRaQuickFront','flRaQuickBack','flRaQuickLeft','flRaQuickRight','flRaQuickTop','flRaQuickBottom'])
   assert(source.includes(id),'Direct camera shortcut must remain visible: '+id);

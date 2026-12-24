@@ -206,6 +206,7 @@ assert(multipanel.includes('await meCapturePhoto(view'));assert(multipanel.inclu
 }
 
 assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
+assert(ribbon.includes('#flRaFieldVideo:not(.flScopeHidden)')&&ribbon.includes('#flRaFieldVideo .flRibbonLabel'),'Video command shares the permanently reachable compact media shelf');
 assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compare.includes('min-width:82px!important'),'Per-view photo must not collapse under compact toolbar layout');
 
 {

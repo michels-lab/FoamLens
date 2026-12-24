@@ -149,7 +149,7 @@ function update(){
  if(!s.installed)return;
  if(!active()){unlock();return}
  const r=inspect(),title=$('flG6Heading'),summary=$('flG6Sources'),note=$('flG6Note'),dimensions=$('flG6Dimensions'),last=$('flG6Last');
- if(title)title.textContent=ui('Scientific export · real sources','Exportación científica · fuentes reales');
+ if(title)title.textContent=ui('Export details · source readiness','Exportación · detalles de fuentes');
  if(summary)summary.textContent=ui('Workspace: ','Espacio: ')+r.mode+
   ' · '+ui('finite plot series: ','series con puntos finitos: ')+r.plotSeries+
   ' · '+ui('3D sources: ','fuentes 3D: ')+r.fieldViews+
@@ -194,20 +194,22 @@ function install(){
  'body.flRibbonReady #flRibbonPanel-export.active{display:flex;flex-wrap:wrap;align-items:stretch;row-gap:5px;overflow:visible;padding-bottom:8px}',
  'body.flRibbonReady #flRibbonPanel-export.active>.flRibbonGroup{flex:1 1 auto;min-width:0}',
  'body.flRibbonReady #flRibbonPanel-export.active .flRibbonActions{flex-wrap:wrap;row-gap:4px}',
- '#flG6Dock{width:100%;flex:1 1 100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.65fr);gap:12px;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;color:var(--text)}',
- '#flG6Heading{font-size:12px;font-weight:840;margin:0 0 5px}',
- '#flG6Sources,#flG6Note,#flG6Dimensions,#flG6Last{font-size:11px;line-height:1.5;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}',
+ '#flG6Dock{width:100%;flex:1 1 100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 10px;color:var(--text)}#flG6Heading{cursor:pointer}#flG6Dock[open] .flG6Details{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.65fr);gap:10px;max-height:26vh;overflow:auto}',
+ '#flG6Heading{font-size:var(--fl-ui-control,13px);font-weight:700;margin:0 0 5px}',
+ '#flG6Sources,#flG6Note,#flG6Dimensions,#flG6Last{font-size:var(--fl-ui-secondary,12px);line-height:1.5;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}',
  '#flG6States{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}',
- '.flG6State{padding:6px 8px;min-width:0;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}',
+ '.flG6State{padding:6px 8px;min-width:0;font-size:var(--fl-ui-secondary,12px);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}',
  '#flRibbonPanel-export .flRibbonAction:disabled{opacity:.46;cursor:not-allowed}',
  '#flRibbonPanel-export .flRibbonAction:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
- '@media(max-width:1050px){#flG6Dock{grid-template-columns:1fr}}',
+ '@media(max-width:1050px){#flG6Dock[open] .flG6Details{grid-template-columns:1fr}}',
  '@media(max-width:470px){#flG6Dock{padding:7px}#flG6States{grid-template-columns:1fr}}'
  ].join('\n');
  document.head.appendChild(style);
- const dock=document.createElement('section');dock.id='flG6Dock';dock.setAttribute('aria-label','Real source export readiness');
+ const dock=document.createElement('details');dock.id='flG6Dock';dock.setAttribute('aria-label','Real source export readiness');
+ const heading=document.createElement('summary');heading.id='flG6Heading';dock.appendChild(heading);
+ const details=document.createElement('div');details.className='flG6Details';
  const left=document.createElement('div'),right=document.createElement('div');right.id='flG6States';
- for(const id of ['flG6Heading','flG6Sources','flG6Note','flG6Dimensions','flG6Last']){
+ for(const id of ['flG6Sources','flG6Note','flG6Dimensions','flG6Last']){
   const element=document.createElement(id==='flG6Heading'?'h3':'p');element.id=id;
   if(id==='flG6Sources'||id==='flG6Last')element.setAttribute('role','status');left.appendChild(element)
  }
@@ -218,7 +220,7 @@ function install(){
  change.addEventListener('click',()=>{if(!change.hidden&&typeof flRibbonOpenScientificFrames==='function')
    flRibbonOpenScientificFrames('fvVideoFormat')});
  right.appendChild(change);
- dock.appendChild(left);dock.appendChild(right);ribbon.appendChild(dock);
+ details.appendChild(left);details.appendChild(right);dock.appendChild(details);ribbon.appendChild(dock);
  // Original Ribbon flRibbonBind() calls stopPropagation(), so document click
  // listeners cannot reliably audit an export request. Register a capturing
  // handler on the ORIGINAL native button before its bubble listener runs.

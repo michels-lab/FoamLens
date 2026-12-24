@@ -2040,9 +2040,9 @@ internal sealed class FoamLensForm : Form
                       if(!wasActive)tab.click();
                       return valid
                     })(),
-                    typographyUniform:['flRaQuickIso','flRaQuickTop','flRaFieldWorkspace'].every(id=>{
+                    typographyUniform:['flRaQuickIso','flRaQuickTop','flRaFieldWorkspace','flRaPhotoHd','flRaFieldVideo'].every(id=>{
                       const label=document.querySelector('#'+id+' .flRibbonLabel');
-                      return !!label&&getComputedStyle(label).fontSize==='10px'
+                      return !!label&&getComputedStyle(label).fontSize==='13px'
                     })
                   };
                   if(toggle){toggle.click();const after=rect(bar),product=rect(document.querySelector('.flGlobalIdentity')),
@@ -3259,6 +3259,26 @@ internal sealed class FoamLensForm : Form
 
                         const videoApi=window.FoamLensAnimationExport;
                         if(typeof videoApi?.exportVideo!=='function'||typeof videoApi?.getPhase!=='function')throw Error('Scientific video runtime unavailable');
+                        // Reproduce the owner's invisible inspector failure using the real Field button.
+                        const fieldVideo=document.getElementById('flRaFieldVideo');
+                        const videoDialog=document.getElementById('fvAnimationPanel');
+                        if(!fieldVideo||fieldVideo.getBoundingClientRect().width<20||!videoDialog)
+                          throw Error('Direct 3D animation action is not reachable');
+                        fieldVideo.click();
+                        if(!videoDialog.matches(':modal')||document.activeElement?.id!=='fvVideoStart'||videoApi.isExporting())
+                          throw Error('Direct Field video did not open its visible configuration without recording');
+                        const visibleControl=id=>!!document.getElementById(id)?.getBoundingClientRect().width;
+                        if(videoDialog.dataset.vaMode!=='video'||!visibleControl('fvVideoFormat')||visibleControl('fvVideoFrames')||visibleControl('fvSequenceDpi'))
+                          throw Error('Direct video dialog exposes unrelated PNG options');
+                        if(!videoApi.openDialog('fvVideoFrames')||videoDialog.dataset.vaMode!=='png'||!visibleControl('fvVideoFrames')||visibleControl('fvVideoFormat')||visibleControl('fvVideoExport')||document.activeElement?.id!=='fvVideoFrames')
+                          throw Error('Original PNG entry did not expose independent format controls');
+                        if(!videoApi.openDialog('fvVideoStart')||videoDialog.dataset.vaMode!=='video'||document.activeElement?.id!=='fvVideoStart')
+                          throw Error('Cannot return to original video configuration');
+                        const vr=videoDialog.getBoundingClientRect();
+                        if(vr.width<250||vr.left<0||vr.right>innerWidth+1||vr.top<0||vr.bottom>innerHeight+1)
+                          throw Error('Animation dialog clips outside the native viewport');
+                        const controlSizes=['fvVideoStart','fvVideoFps','fvVideoExport'].map(id=>getComputedStyle(document.getElementById(id)).fontSize);
+                        if(new Set(controlSizes).size!==1)throw Error('Animation control typography diverged: '+controlSizes.join(','));
                         videoApi.refresh();
                         const videoControls=['fvVideoStart','fvVideoEnd','fvVideoStep','fvVideoFps','fvVideoResolution','fvVideoFormat'].map(id=>document.getElementById(id));
                         if(videoControls.some(x=>!x))throw Error('Video controls unavailable');
@@ -3336,11 +3356,12 @@ internal sealed class FoamLensForm : Form
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
                           const pending=videoApi.exportVideo({download:false});
                           const started=videoApi.isExporting();
+                          const controlsLocked=videoControls.every(x=>x.disabled)&&document.getElementById('fvVideoClose').disabled;
                           const until=performance.now()+12000;
                           if(!isAvi)while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
                           const recording=isAvi?started:videoApi.getPhase()==='recording',requested=videoApi.cancel();
                           const cancelled=await pending;
-                          const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
+                          const clean=controlsLocked&&videoControls.every(x=>!x.disabled)&&!document.getElementById('fvVideoClose').disabled&&recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
                             !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!clean)throw Error('Actual recording cancellation or source restoration failed');
                           nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};
@@ -3438,7 +3459,7 @@ internal sealed class FoamLensForm : Form
                             sourceSamples:diskOutput.provenance.frames.length,valid:true};
 
 
-                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]})}
+                        }finally{videoControls.forEach((x,i)=>{x.value=videoOriginal[i]});document.getElementById('fvVideoClose')?.click()}
                         const nativeVideoValid=nativeVideoEvidence?.valid===true;
 
 

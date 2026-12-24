@@ -1,6 +1,6 @@
-# FoamLens Desktop v1.8.37
+# FoamLens Desktop v1.8.38
 
-**FoamLens Desktop v1.8.37 with frontend v51** is a candidate for direct structured cuboid wall layers and the corrected Windows installer. Latest public stable: [v1.8.36](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.36), exact source [64688ea](https://github.com/michels-lab/FoamLens/commit/64688ea856870984895f3c807777bc108a15eb29), 15/15 exact-main workflows succeeded.
+**FoamLens Desktop v1.8.38 with frontend v51** is the candidate for direct 3D Animation / Video, separate video/PNG controls, render/save locks, unified typography, compact diagnostics and source-classified scientific CSV/JSON. Latest public stable: [v1.8.37](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.37), [exact source](https://github.com/michels-lab/FoamLens/commit/78da4ee7e5f9054f9b594e9175d9e0284822b4b8), [publisher](https://github.com/michels-lab/FoamLens/actions/runs/51244558425) and [independent release audit](https://github.com/michels-lab/FoamLens/actions/runs/51246317319) SUCCESS. Candidate not published.
 
 
 **FoamLens Desktop v1.8.34 with frontend v51** is the [prior latest officially verified stable](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.34), source tag/commit `2740d03ac70ea883e14460d48e2db5ee5a217531`, with actual QuickCup, Setup/Portable, G5 [49344749781](https://github.com/michels-lab/FoamLens/actions/runs/49344749781) SUCCESS, G23 profile [49344749693](https://github.com/michels-lab/FoamLens/actions/runs/49344749693) SUCCESS, and G37 B13 six-cycle [49344749758](https://github.com/michels-lab/FoamLens/actions/runs/49344749758) SUCCESS. It contains durable original HD photo, video and PNG user choices from #486, but not the later #488 source-integrity fix.
