@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 629,
-  "classified_files_total": 625,
-  "docs_content_inspected": 175,
+  "tracked_files_total": 630,
+  "classified_files_total": 626,
+  "docs_content_inspected": 176,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 168,
+    "document": 169,
     "index": 7,
     "license": 1,
     "source": 172,
@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "d190dde1efbceeb387c2826fdd38b189cabe6477e079b8b88692cfed21282284",
-  "evidence_fingerprint": "f77a29fe1a3afb11014eed900e77547f2e059096784af8eb315cedf0ba53011a",
+  "inventory_fingerprint": "77c8d024f3d9c519bff5b64026a09cb829c1d7ed675483646a32bb28dad51597",
+  "evidence_fingerprint": "0ce3d0e9c6421b135ffe95bda3d268c299a9fadefa57f5b6952256d5f98cd6ec",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -917,7 +917,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "576003b2237fdfc7341ccff03af9f2a3b3fe4159"
+      "blob": "cd98d5a5129c4dcc6334747b1830e15663c246a6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-solidification-analysis.js",
@@ -2058,7 +2058,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "47719e6bae6ec056bf7662ea5d3274a44207358a"
+      "blob": "f5c17605acd0516d5014ab47b5175a8b4d035b8e"
     },
     {
       "path": "desktop/tests/review-case-binding.test.cjs",
@@ -2717,6 +2717,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "7b09e3ef1a9469584dbc70ef5b21bf7c50f2f075"
+    },
+    {
+      "path": "docs/GRANADA_EXPORT_SOURCE_CLASSIFICATION_2026-12-22.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "025417c515413d730e98f90516f08adae6755cf1"
     },
     {
       "path": "docs/GRANADA_FIGURE_PRINT_DENSITY_2026-12-08.md",
@@ -4408,11 +4415,11 @@
   ],
   "findings": [
     {
-      "id": "2c79f0dc396cc3b1",
+      "id": "560a637a4472cf27",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/scientific-case-health.spec.cjs",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/reproducible-export.test.cjs, desktop/tests/scientific-case-health.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
