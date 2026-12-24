@@ -392,10 +392,10 @@ test('actual native Ribbon helper opens each original tool, focuses it and never
   videoStart={focus(){calls.push('video-focus')},click(){throw Error('Do not start video encode')}},
   document={getElementById:id=>({fvAnimationPanel:panel,fvVideoFrames:frame,fvVideoStart:videoStart})[id]||null},
   state={exporting:false},pending=new Set();
- const vb=video.indexOf('function vaOpenDialog('),ve=video.indexOf('function vaInstallUi(',vb);
+ const vb=video.indexOf('function vaDialogBusy('),ve=video.indexOf('function vaInstallUi(',vb);
  assert(vb>=0&&ve>vb,'Original exporter must own the modal');
- const api=new Function('document','vaInstallUi','vaRefreshTimeSelectors','vaState','vaPendingVideoDownloads',video.slice(vb,ve)+';return {openDialog:vaOpenDialog,closeDialog:vaCloseDialog}')(
-  document,()=>true,()=>calls.push('refresh'),state,pending);
+ const api=new Function('document','window','vaInstallUi','vaRefreshTimeSelectors','vaState','vaPendingVideoDownloads',video.slice(vb,ve)+';return {openDialog:vaOpenDialog,closeDialog:vaCloseDialog}')(
+  document,{},()=>true,()=>calls.push('refresh'),state,pending);
  const navigate=new Function('flRibbonField','window',ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
   (callback,tab)=>{calls.push('tab:'+tab);return callback()},{FoamLensAnimationExport:api});
  navigate('fvVideoFrames');assert.equal(panel.open,true);assert.equal(panel.dataset.vaMode,'png');
