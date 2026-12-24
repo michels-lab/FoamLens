@@ -387,7 +387,7 @@ test('actual native Ribbon helper opens each original tool, focuses it and never
  const begin=ribbon.indexOf('function flRibbonOpenScientificFrames(');
  const end=ribbon.indexOf('function flRibbonToggleCheck(',begin);
  assert(begin>=0&&end>begin,'Missing original live Ribbon navigation owner');
- const calls=[],panel={open:false,showModal(){this.open=true;calls.push('modal')},close(){this.open=false;calls.push('close')}},
+ const calls=[],panel={open:false,dataset:{},showModal(){this.open=true;calls.push('modal')},close(){this.open=false;calls.push('close')}},
   frame={focus(){calls.push('frame-focus')},click(){throw Error('Do not start PNG encode')}},
   videoStart={focus(){calls.push('video-focus')},click(){throw Error('Do not start video encode')}},
   document={getElementById:id=>({fvAnimationPanel:panel,fvVideoFrames:frame,fvVideoStart:videoStart})[id]||null},
@@ -398,12 +398,12 @@ test('actual native Ribbon helper opens each original tool, focuses it and never
   document,()=>true,()=>calls.push('refresh'),state,pending);
  const navigate=new Function('flRibbonField','window',ribbon.slice(begin,end)+';return flRibbonOpenScientificFrames;')(
   (callback,tab)=>{calls.push('tab:'+tab);return callback()},{FoamLensAnimationExport:api});
- navigate('fvVideoFrames');assert.equal(panel.open,true);
+ navigate('fvVideoFrames');assert.equal(panel.open,true);assert.equal(panel.dataset.vaMode,'png');
  assert.deepEqual(calls,['tab:export','refresh','modal','frame-focus']);
  assert.equal(api.closeDialog(),true);calls.length=0;
- navigate('fvVideoStart');assert.equal(panel.open,true);
+ navigate('fvVideoStart');assert.equal(panel.open,true);assert.equal(panel.dataset.vaMode,'video');
  assert.deepEqual(calls,['tab:export','refresh','modal','video-focus']);
- state.exporting=true;assert.equal(api.closeDialog(),false);
+ state.exporting=true;assert.equal(api.closeDialog(),false);assert.equal(api.openDialog('fvVideoFrames'),false);assert.equal(panel.dataset.vaMode,'video');
  state.exporting=false;pending.add('blob:pending');assert.equal(api.closeDialog(),false);
  pending.clear();assert.equal(api.closeDialog(),true);calls.length=0;
  navigate('nonexistent-action');assert.equal(panel.open,false);

@@ -3267,6 +3267,13 @@ internal sealed class FoamLensForm : Form
                         fieldVideo.click();
                         if(!videoDialog.matches(':modal')||document.activeElement?.id!=='fvVideoStart'||videoApi.isExporting())
                           throw Error('Direct Field video did not open its visible configuration without recording');
+                        const visibleControl=id=>!!document.getElementById(id)?.getBoundingClientRect().width;
+                        if(videoDialog.dataset.vaMode!=='video'||!visibleControl('fvVideoFormat')||visibleControl('fvVideoFrames')||visibleControl('fvSequenceDpi'))
+                          throw Error('Direct video dialog exposes unrelated PNG options');
+                        if(!videoApi.openDialog('fvVideoFrames')||videoDialog.dataset.vaMode!=='png'||!visibleControl('fvVideoFrames')||visibleControl('fvVideoFormat')||visibleControl('fvVideoExport')||document.activeElement?.id!=='fvVideoFrames')
+                          throw Error('Original PNG entry did not expose independent format controls');
+                        if(!videoApi.openDialog('fvVideoStart')||videoDialog.dataset.vaMode!=='video'||document.activeElement?.id!=='fvVideoStart')
+                          throw Error('Cannot return to original video configuration');
                         const vr=videoDialog.getBoundingClientRect();
                         if(vr.width<250||vr.left<0||vr.right>innerWidth+1||vr.top<0||vr.bottom>innerHeight+1)
                           throw Error('Animation dialog clips outside the native viewport');
@@ -3349,11 +3356,12 @@ internal sealed class FoamLensForm : Form
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
                           const pending=videoApi.exportVideo({download:false});
                           const started=videoApi.isExporting();
+                          const controlsLocked=videoControls.every(x=>x.disabled)&&document.getElementById('fvVideoClose').disabled;
                           const until=performance.now()+12000;
                           if(!isAvi)while(videoApi.isExporting()&&videoApi.getPhase()!=='recording'&&performance.now()<until)await new Promise(r=>setTimeout(r,10));
                           const recording=isAvi?started:videoApi.getPhase()==='recording',requested=videoApi.cancel();
                           const cancelled=await pending;
-                          const clean=recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
+                          const clean=controlsLocked&&videoControls.every(x=>!x.disabled)&&!document.getElementById('fvVideoClose').disabled&&recording&&requested&&cancelled===null&&videoApi.getLastProvenance()===null&&videoApi.getPhase()==='idle'&&
                             !videoApi.isExporting()&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!clean)throw Error('Actual recording cancellation or source restoration failed');
                           nativeVideoEvidence={...decoded,bytes:output.blob.size,container:receipt.media.container,header:receipt.media.header,sourceSamples:receipt.frames.length,encodedFrameCount:receipt.media.encodedFrameCount,encodedFrameCountBasis:receipt.media.encodedFrameCountBasis,sourceSampleMappingVerified:receipt.media.sourceSampleMappingVerified,observedDwellMs:receipt.frames.map(f=>f.observedDwellMs),cancelled:true,restored:true,valid:true};

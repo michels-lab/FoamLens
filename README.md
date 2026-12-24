@@ -2,7 +2,7 @@
 
 **FoamLens Desktop v1.8.37** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.37) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/78da4ee7e5f9054f9b594e9175d9e0284822b4b8) · [publicador Windows](https://github.com/michels-lab/FoamLens/actions/runs/51244558425) · [auditoría independiente](https://github.com/michels-lab/FoamLens/actions/runs/51246317319). [Bitácora](docs/GIT_AUDIT_LOG.md).
 
-**FoamLens Desktop v1.8.38** for Windows · candidato: botón Exportar video junto a Foto HD, diálogo visible y controles de tamaño coherente. Pendiente de QA Windows y publicación; no incluido en v1.8.37.
+**FoamLens Desktop v1.8.38** for Windows · candidato: botón Exportar video junto a Foto HD, diálogo separado de secuencia PNG, bloqueo de configuración durante exportación, controles de tamaño coherente y procedencia CSV/JSON de curvas derivadas. Pendiente de QA Windows y publicación; no incluido en v1.8.37.
 
 **Grabación de simulaciones (v1.8.36–v1.8.37) · [#490](https://github.com/michels-lab/FoamLens/pull/490)**. En Vista 3D abre Exportar → Video. Elige el intervalo físico, el paso y los FPS. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción. El tiempo anotado es el de la simulación.
 

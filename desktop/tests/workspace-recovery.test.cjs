@@ -751,21 +751,20 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
   const storage=setup({[prefsKey]:{status:'current',token:'video-'+format,value:saved}},{});
   const byId=new Map(),events=[];
   const make=id=>{
-   const node={id,listeners:[],addEventListener(type,fn){this.listeners.push({type,fn})}};
+   const node={id,listeners:[],dataset:{},style:{},attributes:{},setAttribute(k,v){this.attributes[k]=v},addEventListener(type,fn){this.listeners.push({type,fn})}};
    if(id)byId.set(id,node);
    return node
   };
-  const doc={getElementById:id=>byId.get(id)||null,createElement:()=>make(null),addEventListener:type=>events.push(type)};
-  const status=make('fvStatus');
-  status.insertAdjacentElement=(position,box)=>{
-   assert.equal(position,'beforebegin');byId.set(box.id,box);
+  const doc={getElementById:id=>byId.get(id)||null,createElement:tag=>Object.assign(make(null),{tagName:tag.toUpperCase()}),addEventListener:type=>events.push(type),head:{appendChild(style){assert.equal(style.tagName,'STYLE')}},body:{appendChild(box){
+   assert.equal(box.tagName,'DIALOG');assert.equal(box.attributes['aria-labelledby'],'fvVideoDialogTitle');assert.equal(box.dataset.vaMode,'video');byId.set(box.id,box);
    for(const [,id] of box.innerHTML.matchAll(/\bid="([^"]+)"/g))make(id);
    for(const [,id] of box.innerHTML.matchAll(/<input id="([^"]+)" type="checkbox"/g))byId.get(id).type='checkbox';
    for(const [,id,html] of box.innerHTML.matchAll(/<select id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)){
     const node=byId.get(id);node.options=Array.from(html.matchAll(/<option([^>]*)>([^<]*)<\/option>/g),m=>({value:m[1].match(/value="([^"]+)"/)?.[1]||m[2]}));
     node.value=node.options[0]?.value;
    }
-  };
+  }}};
+  make('fvStatus');
   let refreshes=0;
   const refresh=()=>{
    refreshes++;

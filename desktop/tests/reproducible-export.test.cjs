@@ -352,7 +352,7 @@ test('visible source bundle retains each original case, region, variable and ind
   assert(lines.includes('"source_index","sample_index","x","physical_time_s","value"'));
   assert(lines.includes('# generatedBy=FoamLens test'));
   assert(lines.includes('# schemaVersion=1'));
-  assert(lines.includes('# alignment=none; original independent source samples; no interpolation'));
+  assert(lines.includes('# alignment=none; independent as-presented samples; no additional interpolation during export'));
   assert(lines.includes('"0","1","1.25","1.25","310"'));
   assert(lines.includes('"1","0","20","20","0.3"'));
   assert(lines.includes('"2","1","2","20","0.1"'));
@@ -399,9 +399,9 @@ test('untrusted case metadata cannot inject CSV rows or spreadsheet formulas',()
     sourcePath:'C:\\test\n+SUM(1,2)',t:[0],y:[2],field:{canonical:'T',unit:'K'}
   }]);
   const lines=payloadApi.rxVisibleCsv(p).split('\n');
-  assert.strictEqual(lines.length,8,'five provenance rows, one manifest, one header and one observation are eight rows');
+  assert.strictEqual(lines.length,9,'six provenance rows, one manifest, one header and one observation are nine rows');
   assert(!lines.some(line=>/^[=@+]/.test(line)));
-  const manifest=JSON.parse(lines[5].slice('# source[0]='.length));
+  const manifest=JSON.parse(lines.find(l=>l.startsWith('# source[0]=')).slice('# source[0]='.length));
   assert.strictEqual(manifest.dataset.caseName,'measured\n=HYPERLINK("https://invalid.example")');
 });
 test('multi-source selector uses actual rendered visibility and never silently falls back to hidden data',()=>{
@@ -423,9 +423,36 @@ test('visible group buttons wire the original downloader with bilingual status, 
   for(const id of ['rxExportVisibleJson','rxExportVisibleCsv','rxVisibleExportInfo'])assert(js.includes(id));
   assert(js.includes("document.getElementById('rxExportVisibleJson').onclick=()=>rxDownloadVisible('json')"));
   assert(js.includes("document.getElementById('rxExportVisibleCsv').onclick=()=>rxDownloadVisible('csv')"));
-  assert(js.includes('independent original samples; no interpolation or time alignment'));
+  assert(js.includes('per-curve samples with provenance; no additional interpolation during export'));
   assert(js.includes("format==='csv'?rxVisibleCsv(p):JSON.stringify(p,null,2)"));
 });
+
+
+test('derived series never export as native in selected JSON or visible CSV, and export alignment is not source provenance',()=>{
+  const sources=[
+    {id:1,datasetType:'timeseries',sourceKind:'native',derived:true,t:[0,1],y:[0,5]},
+    {id:2,datasetType:'timeseries',derivedKind:'difference',t:[0,1],y:[-1,2]},
+    {id:3,datasetType:'timeseries',sourceKind:'derived',t:[0,1],y:[1,3]},
+    {id:4,datasetType:'timeseries',sourceKind:'native',sourcePath:'case/0/T',t:[0,1],y:[300,310]}
+  ];
+  for(const s of sources.slice(0,3)){
+    const p=payloadApi.rxPayload(s);
+    assert.strictEqual(p.dataset.provenance.sourceKind,'derived');
+    assert.strictEqual(p.dataset.provenance.derived,true);
+    assert.deepStrictEqual(p.points.map(x=>x.value),s.y);
+    const csv=payloadApi.rxCsv(p);
+    assert.strictEqual(JSON.parse(csv.split('\n').find(l=>l.startsWith('# provenance=')).slice(13)).sourceKind,'derived');
+  }
+  assert.strictEqual(payloadApi.rxPayload(sources[0]).dataset.provenance.reportedSourceKind,'native');
+  assert.strictEqual(payloadApi.rxPayload(sources[3]).dataset.provenance.sourceKind,'native');
+  const bundle=payloadApi.rxVisiblePayload(sources);
+  assert.strictEqual(bundle.sourceSemantics,'as-presented-source-series; per-series provenance may include derived or interpolated values; no new alignment during export');
+  assert.deepStrictEqual(bundle.datasets.map(x=>x.dataset.provenance.sourceKind),['derived','derived','derived','native']);
+  const csv=payloadApi.rxVisibleCsv(bundle);
+  assert(csv.includes('# sourceSemantics='+bundle.sourceSemantics));
+  assert(csv.includes('"0","0","0","0","0"'));
+});
+console.log('Source transformation classifications and original exported values PASS');
 
 delete global.flBuildIdentity;
 delete global.datasetTypeOf;

@@ -598,7 +598,8 @@ let sqAuditInProgress=false;
 // Original source exporter owns busy state. Keep Ribbon and source-panel UI
 // coherent for asynchronous encoding, verification, cancellation and failure.
 function sqRefreshOriginalExportReadiness(){
- if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.()
+ if(typeof vaRefreshExportRibbon==='function')vaRefreshExportRibbon();
+ else if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.()
 }
 async function sqExportFrames(options={}){
  if(vaState.exporting||sqAuditInProgress)return null;
@@ -781,13 +782,13 @@ function sqInstall(){
  const video=document.getElementById('fvVideoExport');
  if(!video){requestAnimationFrame(sqInstall);return}
  const button=document.createElement('button');
- button.id='fvVideoFrames';button.type='button';button.className='btn soft';
+ button.id='fvVideoFrames';button.type='button';button.className='btn primary vaPngOnly';
  button.textContent=vaUi('Export verified PNG frames ZIP','Exportar secuencia PNG verificada (ZIP)');
  button.setAttribute('data-fl-en','Export verified PNG frames ZIP');
  button.setAttribute('data-fl-es','Exportar secuencia PNG verificada (ZIP)');
  button.addEventListener('click',()=>void sqExportFrames());
  video.insertAdjacentElement('afterend',button);
- const print=document.createElement('label');print.className='smallnote';
+ const print=document.createElement('label');print.className='smallnote vaPngOnly';
  const printTitle=document.createElement('span');
  printTitle.setAttribute('data-fl-en','PNG print density (metadata only)');
  printTitle.setAttribute('data-fl-es','Densidad de impresión PNG (solo metadatos)');
@@ -802,7 +803,7 @@ function sqInstall(){
   option.textContent=vaUi(labelEn,labelEs);select.appendChild(option)
  }
  print.appendChild(select);button.insertAdjacentElement('afterend',print);
- const modeLabel=document.createElement('label');modeLabel.className='smallnote';
+ const modeLabel=document.createElement('label');modeLabel.className='smallnote vaPngOnly';
  const modeTitle=document.createElement('span');
  modeTitle.setAttribute('data-fl-en','PNG sequence delivery');
  modeTitle.setAttribute('data-fl-es','Entrega de secuencia PNG');
@@ -819,7 +820,7 @@ function sqInstall(){
  }
  modeLabel.appendChild(mode);print.insertAdjacentElement('afterend',modeLabel);
  const verify=document.createElement('button');verify.id='fvSequenceVerify';
- verify.type='button';verify.className='btn soft';
+ verify.type='button';verify.className='btn soft vaPngOnly';
  verify.setAttribute('data-fl-en','Verify downloaded scientific PNG ZIP / parts');
  verify.setAttribute('data-fl-es','Verificar ZIP científico PNG / partes descargadas');
  verify.textContent=vaUi('Verify downloaded scientific PNG ZIP / parts','Verificar ZIP científico PNG / partes descargadas');
@@ -851,7 +852,7 @@ function sqInstall(){
   finally{sqAuditInProgress=false;verify.disabled=false;button.disabled=false;
    sqRefreshOriginalExportReadiness()}
  });
- const hint=document.createElement('div');hint.className='smallnote';
+ const hint=document.createElement('div');hint.className='smallnote vaPngOnly';
  const hintEn='One real PNG per selected physical time. Downloaded single ZIPs can be re-verified individually; long sequences require selecting ALL matching SHA-256-linked ZIP parts. A cancelled run may leave complete individual parts but an INCOMPLETE overall sequence.';
  const hintEs='Un PNG real por tiempo físico. Puedes volver a verificar cada ZIP único descargado; para secuencias extensas selecciona TODAS las partes ZIP encadenadas por SHA-256. Al cancelar pueden quedar partes íntegras, pero la secuencia total estará INCOMPLETA.';
  hint.setAttribute('data-fl-en',hintEn);hint.setAttribute('data-fl-es',hintEs);

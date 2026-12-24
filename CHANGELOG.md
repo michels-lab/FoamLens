@@ -1,6 +1,8 @@
 ## Desktop v1.8.38 — Direct 3D animation and consistent controls (2026-12-23)
 
 - Open Animation / Video beside HD Photo in the Field ribbon; the same accessible dialog serves Export and verified PNG sequences, without hidden inspector navigation.
+- Separate video settings from lossless PNG sequence settings, lock the selected physical range and presentation controls during rendering/native save, and restore them after completion or cancellation.
+- CSV/JSON exports preserve original, derived and comparison curve lineage, operands and physical metadata (#494).
 - Retain original physical times, independent view descriptors, controlled resolution/FPS/format, scientific annotations, cancellation, codec-independent AVI and Windows verified save.
 - Unified control text sizes, camera/probe selectors and collapsed diagnostic detail preserve the scientific viewport.
 - Native rendered regression for the direct Field dialog and original real-source video encoding/save. Candidate until exact Windows and release gates pass.
