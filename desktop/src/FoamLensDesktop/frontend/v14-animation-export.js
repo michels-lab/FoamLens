@@ -79,6 +79,9 @@ function vaValidateTimeSelectors(times,key,start,end){
   }
 }
 function vaRefreshTimeSelectors(){
+  // A frame-load callback may refresh the UI during export. Never rebuild
+  // locked selectors: the transaction independently verifies the live catalog.
+  if(vaState.exporting||vaPendingVideoDownloads.size)return;
   const times=vaTimes(),key=vaTimeSourceKey(),start=document.getElementById('fvVideoStart'),end=document.getElementById('fvVideoEnd');if(!start||!end)return;
   try{if(times.length)vaFreezeTimeCatalog(times)}catch(e){
    for(const selector of [start,end]){selector.innerHTML='';selector.dataset.videoSourceKey='';selector.selectedIndex=-1}
@@ -813,7 +816,7 @@ async function vaExport(options={}){
   if(!capability.available){vaSetStatus(capability.message,true);return null}
   let {backend,fallbackReason}=capability;
    const annotations=vaSelectedAnnotations(),frozenTimeline=vaFreezeTimeCatalog(times);
-  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null,jpegFrames=[];vaState.exporting=true;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.controlSnapshot=vaControlSnapshot();vaState.lastExportProvenance=null;vaRefreshExportRibbon();if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
+  const button=document.getElementById('fvVideoExport'),reportButton=document.getElementById('fvVideoProvenance'),cancelButton=document.getElementById('fvVideoCancel'),originalTime=vaDescriptorList().find(d=>d.key==='primary')?.time;let recording=null,plan=null,composite=null,result=null,jpegFrames=[];vaState.exporting=true;vaState.saveOutcome=null;vaState.phase='preparing';vaState.cancelRequested=false;vaState.timeCatalog=frozenTimeline;vaState.controlSnapshot=vaControlSnapshot();vaState.lastExportProvenance=null;vaRefreshExportRibbon();if(button)button.disabled=true;if(reportButton)reportButton.disabled=true;if(cancelButton)cancelButton.disabled=false;try{
     if(typeof fvStopPlayback==='function')fvStopPlayback();if(typeof fcStopAllIndependentPlayback==='function')fcStopAllIndependentPlayback();plan=vaCurrentSourcePlan();if(!plan.some(d=>d.key==='primary'))throw Error(vaUi('Load a valid primary 3D field first.','Carga primero un campo 3D principal válido.'));const ranges=await vaPreload(start,end,step,times,plan);vaCheckSession(plan);vaRequireAnnotations(annotations);vaApplyRanges(ranges);await vaLoadPlannedTime(times[start],plan);
     composite=document.createElement('canvas');const initial=vaDescriptorList();if(!initial.length)throw new Error(vaUi('No visible 3D viewport is available to record.','No hay un viewport 3D visible para grabar.'));vaFrameEvidence(times[start],initial.find(d=>d.key==='primary'),window.FoamLensRegionScene?.state?.(),document.getElementById('fvRegion')?.value||'');await vaDrawComposite(composite,width,height,initial,vaTimeSupports(initial,times[start],plan),plan,annotations,()=>{vaRequireAnnotations(annotations);vaCheckSession(plan)});vaRequireAnnotations(annotations);vaCheckSession(plan);
     let capture=null,recorder=null,stopped=null,chunks=[];
@@ -886,6 +889,7 @@ async function vaExport(options={}){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=videoFileName;
       const hostSave=typeof window!=='undefined'&&!!window.chrome?.webview;
       if(hostSave){vaState.saveOutcome='pending';vaPendingVideoDownloads.add(url)}
+      vaSetStatus(hostSave?vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'):vaUi('Video encoded; browser download requested.','Video codificado; descarga solicitada al navegador.'));
       let clicked=false;
       try{document.body.appendChild(a);a.click();clicked=true}
       finally{
@@ -897,7 +901,7 @@ async function vaExport(options={}){
       if(!hostSave)setTimeout(()=>URL.revokeObjectURL(url),600000)
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
-    vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+(ext==='avi'?vaUi('indexed AVI frames','fotogramas AVI indexados'):vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)'))))
+    if(options?.download===false||vaState.saveOutcome==null||vaState.saveOutcome==='pending')vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaState.saveOutcome==='pending'?vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'):vaUi('Video encoded; browser download requested.','Video codificado; descarga solicitada al navegador.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+(ext==='avi'?vaUi('indexed AVI frames','fotogramas AVI indexados'):vaUi('MP4 samples (not a 1:1 source mapping)','muestras MP4 (sin correspondencia 1:1 de origen)'))))
   }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{vaReleaseRecordingSession(recording);jpegFrames.length=0;if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;vaState.controlSnapshot=null;if(button)button.disabled=vaPendingVideoDownloads.size>0;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
   return result
 }
@@ -1040,12 +1044,15 @@ function vaUpdateVideoSummary(){
  }catch(error){summary.textContent=String(error?.message||error)}
 }
 // One source-owned dialog for both the Field toolbar and the Export ribbon.
+function vaDialogBusy(){
+  return vaState.exporting||vaPendingVideoDownloads.size>0||!!window.FoamLensScientificFrames?.isBusy?.()
+}
 function vaOpenDialog(targetId='fvVideoStart'){
   if(!vaInstallUi())return false;
   const panel=document.getElementById('fvAnimationPanel'),target=document.getElementById(targetId);
   if(!panel||!target)return false;
   const mode=targetId==='fvVideoFrames'||targetId.startsWith('fvSequence')?'png':'video';
-  if(panel.open&&panel.dataset.vaMode!==mode&&(vaState.exporting||vaPendingVideoDownloads.size))return false;
+  if(panel.open&&panel.dataset.vaMode!==mode&&vaDialogBusy())return false;
   panel.dataset.vaMode=mode;
   if(!vaState.exporting)vaRefreshTimeSelectors();
   if(!panel.open)panel.showModal()
@@ -1053,7 +1060,7 @@ function vaOpenDialog(targetId='fvVideoStart'){
   return true
 }
 function vaCloseDialog(){
-  if(vaState.exporting||vaPendingVideoDownloads.size)return false;
+  if(vaDialogBusy())return false;
   document.getElementById('fvAnimationPanel')?.close();
   return true
 }
@@ -1063,9 +1070,9 @@ function vaInstallUi(){
   const style=document.createElement('style');style.textContent='#fvAnimationPanel::backdrop{background:rgba(0,0,0,.45)}#fvAnimationPanel .vaDialogHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}#fvAnimationPanel h2{font-size:18px;margin:0}#fvAnimationPanel :is(select,input,button,label,.smallnote,.extStatus){font-size:var(--fl-ui-control,13px)}#fvAnimationPanel .fvTimelineActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#fvAnimationPanel #fvVideoStatus{position:sticky;bottom:0;background:var(--panel);padding:8px 0;overflow-wrap:anywhere}#fvAnimationPanel[data-va-mode=video] .vaPngOnly,#fvAnimationPanel[data-va-mode=png] .vaVideoOnly{display:none!important}#fvAnimationPanel .vaPngOnly select{width:100%;max-width:100%}#fvAnimationPanel .vaPngOnly{max-width:100%;min-width:0}';
   document.head.appendChild(style);
   box.innerHTML='<header class="vaDialogHead"><h2 id="fvVideoDialogTitle"><span class="vaVideoOnly" data-fl-en="Animation / Video" data-fl-es="Animación / Video">Animation / Video</span><span class="vaPngOnly" data-fl-en="PNG sequence" data-fl-es="Secuencia PNG">PNG sequence</span></h2><button class="btn" id="fvVideoClose" type="button" data-fl-en="Close" data-fl-es="Cerrar">Close</button></header><div class="extSectionBody">'+
-  '<div class="row2"><div class="field"><label data-fl-en="Start time" data-fl-es="Tiempo inicial">Start time</label><select id="fvVideoStart"></select></div><div class="field"><label data-fl-en="End time" data-fl-es="Tiempo final">End time</label><select id="fvVideoEnd"></select></div></div>'+
-  '<div class="row2"><div class="field"><label data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" step="1" value="1"></div><div class="field vaVideoOnly"><label>FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
-  '<div class="row2"><div class="field"><label data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field vaVideoOnly"><label data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4/WebM, AVI fallback" data-fl-es="Auto · MP4/WebM, AVI alternativo">Auto · MP4/WebM, AVI fallback</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="avi">AVI (MJPEG)</option></select></div></div>'+
+  '<div class="row2"><div class="field"><label for="fvVideoStart" data-fl-en="Start time" data-fl-es="Tiempo inicial">Start time</label><select id="fvVideoStart"></select></div><div class="field"><label for="fvVideoEnd" data-fl-en="End time" data-fl-es="Tiempo final">End time</label><select id="fvVideoEnd"></select></div></div>'+
+  '<div class="row2"><div class="field"><label for="fvVideoStep" data-fl-en="Frame step" data-fl-es="Paso de frames">Frame step</label><input id="fvVideoStep" type="number" min="1" step="1" value="1"></div><div class="field vaVideoOnly"><label for="fvVideoFps">FPS</label><select id="fvVideoFps"><option>24</option><option selected>30</option><option>60</option></select></div></div>'+
+  '<div class="row2"><div class="field"><label for="fvVideoResolution" data-fl-en="Resolution" data-fl-es="Resolución">Resolution</label><select id="fvVideoResolution"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="2560x1440">1440p</option><option value="3840x2160">4K</option></select></div><div class="field vaVideoOnly"><label for="fvVideoFormat" data-fl-en="Format" data-fl-es="Formato">Format</label><select id="fvVideoFormat"><option value="auto" data-fl-en="Auto · MP4/WebM, AVI fallback" data-fl-es="Auto · MP4/WebM, AVI alternativo">Auto · MP4/WebM, AVI fallback</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="avi">AVI (MJPEG)</option></select></div></div>'+
   '<div class="smallnote" role="status" aria-live="polite" id="fvVideoSummary" style="overflow-wrap:anywhere"></div>'+
   '<fieldset class="field" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend><span class="vaVideoOnly" data-fl-en="Scientific video annotations" data-fl-es="Anotaciones científicas de video">Scientific video annotations</span><span class="vaPngOnly" data-fl-en="Scientific PNG annotations" data-fl-es="Anotaciones científicas PNG">Scientific PNG annotations</span></legend><label style="display:flex;gap:8px"><input id="fvVideoScale" type="checkbox" checked><span data-fl-en="Measured color scales" data-fl-es="Escalas de color medidas">Measured color scales</span></label><label style="display:flex;gap:8px"><input id="fvVideoTime" type="checkbox" checked><span data-fl-en="Original simulation time" data-fl-es="Tiempo original de simulación">Original simulation time</span></label><label style="display:flex;gap:8px"><input id="fvVideoAxes" type="checkbox"><span data-fl-en="Physical XYZ axes" data-fl-es="Ejes físicos XYZ">Physical XYZ axes</span></label></fieldset>'+
   '<div class="smallnote vaVideoOnly" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+

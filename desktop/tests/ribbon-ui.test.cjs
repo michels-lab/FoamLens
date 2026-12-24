@@ -304,3 +304,17 @@ const scopeStart=source.indexOf('function flRibbonFieldShelfState('),scopeEnd=so
 const scopeFn=new Function(source.slice(scopeStart,scopeEnd)+';return flRibbonFieldShelfState')();
 for(const selected of [null,'camera','inspect','compare']){const a=scopeFn(true,selected);assert.equal(a.hidden,false);assert.equal(a.camera,true);assert.equal(a.inspect,selected==='inspect');assert.equal(a.compare,selected==='compare');assert.deepStrictEqual(scopeFn(false,selected),{hidden:true,camera:false,inspect:false,compare:false})}
 assert(source.includes("group.dataset.flShelfGroup=key"));assert(source.includes("state.layout!=='plot'"));assert(source.includes("flRibbonActionHtml('flRaPhotoHd','image','HD Photo','Foto HD')"));assert(source.includes("openPhoto?.('A')"));assert(source.includes("overflow:visible!important;max-height:none!important;height:auto!important"));
+
+{
+ const begin=source.indexOf('function flRibbonIcon('),end=source.indexOf('function flRibbonSelectTab(');
+ const {html,css}=new Function(source.slice(begin,end)+';return {html:flRibbonBuild(),css:flRibbonCss()}')();
+ const field=html.slice(html.indexOf('id="flRibbonPanel-field"'),html.indexOf('id="flRibbonPanel-analysis"'));
+ const capture=field.slice(field.indexOf(' flRibbonCaptureGroup'),field.indexOf('data-ri-en="Capture"'));
+ for(const id of ['flRaFieldVideo','flRaPhotoHd']){
+  assert(capture.includes('id="'+id+'"'),'Capture action must live in the primary Field group: '+id);
+  assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'Do not duplicate native actions');
+ }
+ assert(css.includes('.flRibbonCaptureGroup .flRibbonLabel{display:inline!important'));
+ assert(!css.includes('font-size:7px!important'));
+ console.log('Capture ribbon ownership and readable typography PASS');
+}

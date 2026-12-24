@@ -293,3 +293,31 @@ test('invalid video stream fails closed without starting a recorder',()=>{
  assert.match(video,/sourceFrameRequested\}\);frame\+\+/);
  assert.match(video,/sourceSampleMappingVerified:backend\.kind==='avi'/);
 });
+
+test('in-flight frame refresh never rebuilds the locked physical time selectors',()=>{
+ const start=video.indexOf('function vaRefreshTimeSelectors(){'),end=video.indexOf('function vaDescriptorList()',start);
+ let touches=0;
+ const make=(state,pending)=>new Function('vaState','vaPendingVideoDownloads','vaTimes',
+  video.slice(start,end)+';return vaRefreshTimeSelectors')(state,pending,()=>{touches++;throw Error('idle refresh')});
+ assert.doesNotThrow(make({exporting:true},new Set()));
+ assert.doesNotThrow(make({exporting:false},new Set(['native-save'])));
+ assert.equal(touches,0);
+ assert.throws(make({exporting:false},new Set()),/idle refresh/);
+});
+test('shared PNG dialog cannot close or switch to video during native frame export',()=>{
+ const start=video.indexOf('function vaDialogBusy(){'),end=video.indexOf('function vaInstallUi()',start);
+ const panel={open:true,dataset:{vaMode:'png'},close(){this.open=false}};
+ let focused=0,refreshed=0,pngBusy=true;
+ const api=new Function('window','document','vaState','vaPendingVideoDownloads','vaInstallUi','vaRefreshTimeSelectors',
+ video.slice(start,end)+';return {vaOpenDialog,vaCloseDialog}')(
+ {FoamLensScientificFrames:{isBusy:()=>pngBusy}},
+ {getElementById:id=>id==='fvAnimationPanel'?panel:{focus:()=>focused++}},
+ {exporting:false},new Set(),()=>true,()=>refreshed++);
+ assert.equal(api.vaOpenDialog(),false);
+ assert.equal(api.vaCloseDialog(),false);
+ assert.equal(panel.dataset.vaMode,'png');assert.equal(focused,0);assert.equal(refreshed,0);
+ pngBusy=false;
+ assert.equal(api.vaOpenDialog(),true);assert.equal(panel.dataset.vaMode,'video');
+ assert.equal(focused,1);assert.equal(refreshed,1);
+ assert.equal(api.vaCloseDialog(),true);assert.equal(panel.open,false);
+});

@@ -3262,8 +3262,13 @@ internal sealed class FoamLensForm : Form
                         // Reproduce the owner's invisible inspector failure using the real Field button.
                         const fieldVideo=document.getElementById('flRaFieldVideo');
                         const videoDialog=document.getElementById('fvAnimationPanel');
-                        if(!fieldVideo||fieldVideo.getBoundingClientRect().width<20||!videoDialog)
-                          throw Error('Direct 3D animation action is not reachable');
+                        const captureGroup=fieldVideo?.closest('.flRibbonCaptureGroup');
+                        const captureBounds=fieldVideo?.getBoundingClientRect();
+                        const captureLabel=fieldVideo?.querySelector('.flRibbonLabel');
+                        if(!captureGroup||!captureGroup.closest('#flRibbonPanel-field')||
+                           !captureBounds||captureBounds.width<20||captureBounds.left<0||captureBounds.right>innerWidth+1||
+                           !captureLabel||captureLabel.getBoundingClientRect().width<20||!videoDialog)
+                          throw Error('Direct 3D animation action is not reachable in the primary Field ribbon');
                         fieldVideo.click();
                         if(!videoDialog.matches(':modal')||document.activeElement?.id!=='fvVideoStart'||videoApi.isExporting())
                           throw Error('Direct Field video did not open its visible configuration without recording');
