@@ -23,12 +23,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "77c8d024f3d9c519bff5b64026a09cb829c1d7ed675483646a32bb28dad51597",
-  "evidence_fingerprint": "0ce3d0e9c6421b135ffe95bda3d268c299a9fadefa57f5b6952256d5f98cd6ec",
+  "finding_total": 2,
+  "inventory_fingerprint": "b9bb8583e42361ecc668138c9ddbc5b9b3e5b9f691ffe247a4aa8cd9de881f7b",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -644,7 +643,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "c6d8e569b152f86fcb415b3aff4c300b397551e6"
+      "blob": "4dd13a2cace2f04f0664ccb58a0d3b1527fe6a96"
     },
     {
       "path": "LICENSE",
@@ -665,7 +664,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "11cab922b30f55adea2b9d28bd6e74a3c1be66d2"
+      "blob": "43a36f93898c89d2bb484560a52b0a958d493301"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -679,7 +678,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3df9181e9ddb89c2eaf7df03c06f6f5be9d7f14d"
+      "blob": "d058b8df3981509a2fe427122b0bd59e98ecd7c5"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -728,7 +727,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "7c006f4ed80e7ed1fe5b2b2886b46b742698badb"
+      "blob": "2d558e1078d0f75812a9ec6f0e061af8c980585a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -798,7 +797,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a594485c32bc0d9699d285d8af1987a4f1967051"
+      "blob": "0df5ba2d2d23ecddc00d73b0aaba4a6f21fc53b6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -959,7 +958,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cdac2fbf90ce39508f38ef67fb18e11e0bee6b26"
+      "blob": "f18dbeefbbcb0f86f9be7aef3b4066a1ac165e27"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1064,7 +1063,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "576bba7ee18ab3a9f1c6be61269e3e4b88a918a3"
+      "blob": "18d36875540cda4da9756658f9342cde40ced52b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js",
@@ -1190,7 +1189,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "186cbadc8a85d60484faa68d3026f7b7faee65fd"
+      "blob": "407d40b7e566e09eeef621210a5b24da237aed76"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-granada-global-ux.js",
@@ -1316,7 +1315,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "eb14e83bbc82b4579d50d8e5e638e5f97941c86c"
+      "blob": "2d481e1948ff5ec21b6e2afb236f26382cfd5eff"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v33-granada-wide-play-cascade-guard.js",
@@ -1337,7 +1336,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "408a94d9d80b1f36b87f6bdba4d203bd8e8e6d6e"
+      "blob": "0382690dca460ae479570771c2d77211a28e6d27"
     },
     {
       "path": "desktop/tests/actionable-diagnostics.test.cjs",
@@ -1358,7 +1357,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "73c3fa73054ad3f2316754e86ad244bb72f2dbc4"
+      "blob": "6c8bf9b7e4d214b48f2357cf08dc4c280ccc92fc"
     },
     {
       "path": "desktop/tests/animation-scientific-annotations.test.cjs",
@@ -1792,7 +1791,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7b4c0ab7540b036691930d6d68bae98a62fb72cf"
+      "blob": "4c36d54a9b265cb08de64d10648170920d0d20f4"
     },
     {
       "path": "desktop/tests/granada-177-global-ux.spec.cjs",
@@ -1890,7 +1889,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "662cdad013fba36d89ef76c8a8dfbed3d5d23b1b"
+      "blob": "d36b4841fb90bab0bb131de984f74c73710c51de"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2072,7 +2071,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a00d0c95cfe4765a2efe31d9f67d8c738ace229b"
+      "blob": "fd3ce344d2202ef57d02d39f3cf46e695275f2ac"
     },
     {
       "path": "desktop/tests/scientific-case-health-loader.spec.cjs",
@@ -2317,7 +2316,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6cbf17ae438564d26aa7fc4aa7d41d73ed8bc825"
+      "blob": "18f6de44c4fc9be95bb03d08ca99e7c7f218bd68"
     },
     {
       "path": "desktop/tests/workspace-ux.test.cjs",
@@ -2436,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b8faf619dafbf8809bd9d5e638bf7acb517cf677"
+      "blob": "5c27c5a47da14fb4a1dce24de06bb7faa6587524"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3773,7 +3772,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b8b0af2fafbad8f7b1ac9a178624d677e38c5143"
+      "blob": "f9097f89bc16fb99bc432ef872c84ae36004a521"
     },
     {
       "path": "tools/granada_g15_updater_harness/Program.cs",
@@ -4414,15 +4413,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "560a637a4472cf27",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v13-reproducible-export.js, desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js, desktop/tests/reproducible-export.test.cjs, desktop/tests/scientific-case-health.spec.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
