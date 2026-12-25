@@ -205,8 +205,16 @@ for(const token of ['cameraInitiallyVisible:permanentCamera()','cameraPersistsAf
 assert(multipanel.includes('await meCapturePhoto(view'));assert(multipanel.includes('capturePhoto:meCapturePhoto'));assert(!native.includes('checks.cameraCloses='));
 }
 
-assert(ribbon.includes('#flRaPhotoHd:not(.flScopeHidden)')&&ribbon.includes('min-width:86px!important'),'Photo command must retain text-sized reachability at compact widths');
-assert(ribbon.includes('#flRaFieldVideo:not(.flScopeHidden)')&&ribbon.includes('#flRaFieldVideo .flRibbonLabel'),'Video command shares the permanently reachable compact media shelf');
+// Test the actual primary group ownership and both shared compact rules; the IDs
+// are intentionally no longer children of the Camera shelf.
+const captureStart=ribbon.indexOf("flRibbonGroup('Capture','Captura',[");
+const captureEnd=ribbon.indexOf("flRibbonGroup('Views'",captureStart);
+assert(captureStart>=0&&captureEnd>captureStart);
+const captureMarkup=ribbon.slice(captureStart,captureEnd);
+for(const id of ['flRaPhotoHd','flRaFieldVideo'])assert(captureMarkup.includes("flRibbonActionHtml('"+id+"'"));
+assert(ribbon.includes('.flRibbonCaptureGroup .flRibbonAction:not(.flScopeHidden){visibility:visible!important;display:inline-flex!important')&&ribbon.includes('min-width:86px!important'),'Capture commands must retain visibility and text-sized reachability at compact widths');
+assert(ribbon.includes('.flRibbonCaptureGroup .flRibbonLabel{display:inline!important;visibility:visible!important'),'Both original capture labels must remain visible');
+assert(ribbon.includes(':not(.flRibbonCaptureGroup) .flRibbonLabel{display:none}'),'Permanent Capture commands must be excluded from icon-only responsive rules');
 assert(compare.includes('button.fcPhotoHd{display:inline-flex!important')&&compare.includes('min-width:82px!important'),'Per-view photo must not collapse under compact toolbar layout');
 
 {

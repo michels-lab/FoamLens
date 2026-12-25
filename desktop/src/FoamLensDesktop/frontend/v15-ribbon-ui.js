@@ -249,7 +249,7 @@ function flRibbonCss(){
     // Keep all controls accessible within the main row. Under laptop widths,
     // turn Field actions into labeled-on-hover icons; Camera shortcuts stay
     // visible down to tablet widths, then live in the Camera subbar.
-    '@media(max-width:1460px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}#flRibbonPanel-field .flRibbonGroup{padding-right:4px}#flRibbonPanel-field .flRibbonActions{gap:1px}#flRibbonPanel-field .flRibbonTimeGroup{min-width:210px;flex:1 1 240px}#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{min-width:0;flex:1 1 210px;gap:3px;grid-template-columns:auto auto auto minmax(42px,1fr) auto auto}#flFieldContextTabs .flFieldContextTab{padding:5px 7px}}',
+    '@media(max-width:1460px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonCaptureGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonCaptureGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}#flRibbonPanel-field .flRibbonGroup{padding-right:4px}#flRibbonPanel-field .flRibbonActions{gap:1px}#flRibbonPanel-field .flRibbonTimeGroup{min-width:210px;flex:1 1 240px}#flRibbonPanel-field .flRibbonTimeGroup .fwTimeTransport{min-width:0;flex:1 1 210px;gap:3px;grid-template-columns:auto auto auto minmax(42px,1fr) auto auto}#flFieldContextTabs .flFieldContextTab{padding:5px 7px}}',
     '@media(max-width:1200px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none!important}#flRibbonPanel-field .flRibbonTimeGroup{flex:0 0 472px}#flFieldContextShelf .flRibbonCameraTools .fvNavPresets>summary{font-size:var(--fl-ui-control,13px)}}',
     '@media(max-width:760px){#flRibbonPanel-field .flRibbonQuickCameraGroup{display:none}#flRibbonPanel-field .flRibbonTimeGroup{min-width:300px;flex:0 0 auto}#flFieldContextTabs .flFieldContextTab{font-size:var(--fl-ui-control,13px);padding:5px 5px}}',
     '#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction{min-width:43px!important;width:auto!important;max-width:none!important;padding:5px 7px!important;gap:4px}',
@@ -267,7 +267,7 @@ function flRibbonCss(){
     // Keep 7 semantic camera controls without crushing playback on laptops.
     // Full directional names are always in the Camera shelf; quick buttons
     // show distinct icons and retain bilingual aria-label/title below 1460px.
-    '@media(max-width:1800px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}}',
+    '@media(max-width:1800px){#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup):not(.flRibbonCaptureGroup) .flRibbonLabel{display:none}#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonQuickCameraGroup):not(.flRibbonCaptureGroup) .flRibbonAction{width:29px;min-width:29px;max-width:29px;padding:4px;justify-content:center}}',
     '@media(max-width:1460px){#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonLabel{display:inline!important;font-size:var(--fl-ui-control,13px)!important}#flRibbonPanel-field .flRibbonQuickCameraGroup .flRibbonAction{width:auto!important;min-width:59px!important;max-width:none!important;padding:4px 7px!important;gap:4px!important}}',
     'body.flRibbonReady.appMode-field .fwWorkspaceBar{display:none!important}',
     'body.flRibbonReady.appMode-field .fwHeader{display:none!important}',
@@ -317,7 +317,7 @@ function flRibbonCss(){
     'body.appMode-field #flFieldContextShelf.flCameraToolsActive:not(.hidden) .flRibbonCameraTools .fvToolRow{display:flex!important;flex-wrap:wrap!important;max-width:100%;gap:4px}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) [data-fl-shelf-group="camera"]{order:-2}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) [data-fl-shelf-group="camera"] .flRibbonAction:not(.flScopeHidden){display:inline-flex!important;flex:0 0 auto!important;min-height:32px!important;min-width:32px!important;max-width:none!important;width:auto!important;height:auto!important;box-sizing:border-box;visibility:visible!important}',
-    '#flRibbonPanel-field .flRibbonCaptureGroup .flRibbonAction:not(.flScopeHidden){display:inline-flex!important;flex:0 0 auto!important;min-height:34px!important;width:auto!important;min-width:86px!important;max-width:none!important;padding:5px 10px!important;border:1px solid var(--accent);background:var(--accentSoft);white-space:nowrap}',
+    'body.appMode-field #flRibbonPanel-field.active .flRibbonCaptureGroup .flRibbonAction:not(.flScopeHidden){visibility:visible!important;display:inline-flex!important;flex:0 0 auto!important;min-height:34px!important;width:auto!important;min-width:86px!important;max-width:none!important;padding:5px 10px!important;border:1px solid var(--accent);background:var(--accentSoft);white-space:nowrap}',
     '#flRibbonPanel-field .flRibbonCaptureGroup .flRibbonLabel{display:inline!important;visibility:visible!important;font-size:var(--fl-ui-control,13px)!important;white-space:nowrap}',
     'body.appMode-field #flFieldContextShelf:not(.hidden) .flRibbonCameraTools{order:-1}',
     '.flFieldContextShelf .flRibbonActions{gap:3px;align-items:center}',
@@ -559,7 +559,7 @@ function flRibbonApplyLanguage(){
   const es=document.getElementById('language')?.value==='es';
   document.querySelectorAll('#flRibbon [data-ri-en]').forEach(el=>{
     const value=es?el.dataset.riEs:el.dataset.riEn;if(!value)return;
-    if(el.classList.contains('flRibbonAction')){const label=el.querySelector('.flRibbonLabel');if(label)label.textContent=value;el.title=value}
+    if(el.classList.contains('flRibbonAction')){const label=el.querySelector('.flRibbonLabel');if(label)label.textContent=value;const direction=flRibbonCameraDirection(el.id),accessible=direction?direction[es?1:0]:value;el.title=accessible;el.setAttribute('aria-label',accessible)}
     else if(el.classList.contains('flRibbonTab')){const label=el.querySelector('span');if(label)label.textContent=value}
     else el.textContent=value;
   });

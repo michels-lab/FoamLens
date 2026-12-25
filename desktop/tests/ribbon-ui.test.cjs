@@ -189,9 +189,9 @@ const compactCssStart=source.indexOf('function flRibbonCss()');
 const compactCssEnd=source.indexOf('function flRibbonSelectTab(',compactCssStart);
 assert(compactCssStart>0&&compactCssEnd>compactCssStart,'Ribbon CSS generator is missing');
 const compactCss=new Function(source.slice(compactCssStart,compactCssEnd)+';return flRibbonCss()')();
-assert(compactCss.includes('@media(max-width:1460px)')&&compactCss.includes('#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonLabel{display:none}'),
+assert(compactCss.includes('@media(max-width:1460px)')&&compactCss.includes('#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonCaptureGroup) .flRibbonLabel{display:none}'),
   'Laptop Field mode must collapse verbose labels to semantic icon controls');
-assert(compactCss.includes('#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup) .flRibbonAction{width:29px'),
+assert(compactCss.includes('#flRibbonPanel-field .flRibbonGroup:not(.flRibbonTimeGroup):not(.flRibbonCaptureGroup) .flRibbonAction{width:29px'),
   'Field icon controls need bounded button widths in a one-row Ribbon');
 assert(compactCss.includes('@media(max-width:760px)')&&compactCss.includes('.flRibbonQuickCameraGroup{display:none}'),
   'On compact viewports, duplicate quick cameras must yield to the Camera subbar');
@@ -317,4 +317,18 @@ assert(source.includes("group.dataset.flShelfGroup=key"));assert(source.includes
  assert(css.includes('.flRibbonCaptureGroup .flRibbonLabel{display:inline!important'));
  assert(!css.includes('font-size:7px!important'));
  console.log('Capture ribbon ownership and readable typography PASS');
+}
+
+{
+ const start=source.indexOf('function flRibbonApplyLanguage()'),end=source.indexOf('function flRibbonSyncStates()',start);
+ const dirStart=source.indexOf('function flRibbonCameraDirection('),dirEnd=source.indexOf('function flRibbonActionHtml(',dirStart);
+ const make=(id,en,es)=>{const label={textContent:''};return {id,dataset:{riEn:en,riEs:es},label,classList:{contains:c=>c==='flRibbonAction'},querySelector:()=>label,setAttribute(k,v){this[k]=v}}};
+ const capture=make('flRaFieldVideo','Export video','Exportar video'),camera=make('flRaQuickFront','Front','Frontal');
+ const language={value:'es'};
+ const apply=new Function('document','flRibbonClarifyDifferenceLabels',source.slice(dirStart,dirEnd)+source.slice(start,end)+';return flRibbonApplyLanguage')(
+ {getElementById:()=>language,querySelectorAll:()=>[capture,camera]},()=>{});
+ apply();assert.equal(capture.label.textContent,'Exportar video');assert.equal(capture['aria-label'],'Exportar video');
+ assert.equal(camera.label.textContent,'Frontal');assert.equal(camera.title,'Frontal · desde +Z');assert.equal(camera['aria-label'],camera.title);
+ language.value='en';apply();assert.equal(capture['aria-label'],'Export video');assert.equal(camera['aria-label'],'Front · view from +Z');
+ console.log('Bilingual capture and physical camera accessible names PASS');
 }

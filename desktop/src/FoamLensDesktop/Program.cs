@@ -1902,7 +1902,14 @@ internal sealed class FoamLensForm : Form
                   const bounds=ribbon?.getBoundingClientRect();
                   const geometry=el=>{if(!el)return null;const b=el.getBoundingClientRect(),css=getComputedStyle(el);return {id:el.id,classes:el.className,width:b.width,height:b.height,left:b.left,top:b.top,display:css.display,visibility:css.visibility,opacity:css.opacity,parent:el.parentElement?.className||''}};
                   const visible=el=>!!el&&el.getBoundingClientRect().width>=20&&el.getBoundingClientRect().height>=20&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility!=='hidden';
-                  const permanentCamera=()=>!!shelf&&!shelf.classList.contains('hidden')&&shelf.classList.contains('flCameraToolsActive')&&visible(document.getElementById('flRaCameraIso'))&&visible(document.getElementById('flRaPhotoHd'));
+                  const permanentCapture=()=>['flRaPhotoHd','flRaFieldVideo'].every(id=>{
+                    const action=document.getElementById(id),label=action?.querySelector('.flRibbonLabel');
+                    const r=action?.getBoundingClientRect();
+                    return !!action&&!!r&&r.left>=0&&r.right<=innerWidth+1&&
+                      !!action.closest('#flRibbonPanel-field .flRibbonCaptureGroup')&&visible(action)&&
+                      !!label&&label.getBoundingClientRect().width>=20&&getComputedStyle(label).visibility==='visible'
+                  });
+                  const permanentCamera=()=>!!shelf&&!shelf.classList.contains('hidden')&&shelf.classList.contains('flCameraToolsActive')&&visible(document.getElementById('flRaCameraIso'))&&permanentCapture();
                   const checks={
                     fieldActive:document.body.classList.contains('appMode-field'),
                     nonOverlappingRows:(()=>{
@@ -1917,6 +1924,7 @@ internal sealed class FoamLensForm : Form
                     })(),
                     noClippedPrimaryRow:!!ribbon&&ribbon.scrollWidth<=ribbon.clientWidth+8,
                     cameraInitiallyVisible:permanentCamera(),
+                    captureInitiallyVisible:permanentCapture(),
                     contextualInitiallyClosed:!!shelf&&!shelf.querySelector('[data-fl-shelf-group="inspect"].flSubbarActive,[data-fl-shelf-group="compare"].flSubbarActive'),
                     primaryPhotoVisible:visible(document.querySelector('[data-fc-toolbar="A"] [data-fc-photo="A"]')),
                     caseSelectorsIndependent:!!caseHost&&caseHost.contains(a)&&caseHost.contains(b)&&a!==b,
@@ -3265,10 +3273,21 @@ internal sealed class FoamLensForm : Form
                         const captureGroup=fieldVideo?.closest('.flRibbonCaptureGroup');
                         const captureBounds=fieldVideo?.getBoundingClientRect();
                         const captureLabel=fieldVideo?.querySelector('.flRibbonLabel');
-                        if(!captureGroup||!captureGroup.closest('#flRibbonPanel-field')||
-                           !captureBounds||captureBounds.width<20||captureBounds.left<0||captureBounds.right>innerWidth+1||
-                           !captureLabel||captureLabel.getBoundingClientRect().width<20||!videoDialog)
-                          throw Error('Direct 3D animation action is not reachable in the primary Field ribbon');
+                        // A loaded scientific workspace must expose a genuinely
+                        // clickable action, not just a DOM rectangle behind an overlay.
+                        const hitCapture=button=>{
+                          const r=button?.getBoundingClientRect(),label=button?.querySelector('.flRibbonLabel');
+                          if(!r||r.width<20||r.height<20||r.left<0||r.right>innerWidth+1||
+                             r.top<0||r.bottom>innerHeight+1||!label||label.getBoundingClientRect().width<20||
+                             getComputedStyle(button).visibility!=='visible'||getComputedStyle(label).visibility!=='visible')return false;
+                          const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+                          return !!hit&&button.contains(hit)
+                        };
+                        if(!document.body.classList.contains('hasWorkspaceData')||
+                           !captureGroup||!captureGroup.closest('#flRibbonPanel-field')||
+                           !captureBounds||!captureLabel||!videoDialog||
+                           !hitCapture(fieldVideo)||!hitCapture(document.getElementById('flRaPhotoHd')))
+                          throw Error('Direct 3D capture actions are not visibly clickable in the primary Field ribbon');
                         fieldVideo.click();
                         if(!videoDialog.matches(':modal')||document.activeElement?.id!=='fvVideoStart'||videoApi.isExporting())
                           throw Error('Direct Field video did not open its visible configuration without recording');
