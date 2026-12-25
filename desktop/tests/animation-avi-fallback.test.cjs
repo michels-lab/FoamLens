@@ -271,7 +271,7 @@ function videoSession({format='auto',fault='',hook=()=>{}}={}){
  const selector=i=>({value:String(i),dataset:{},selectedOptions:[{dataset:{physicalTime:String(clock[i])}}]});
  const nodes={fvVideoStart:selector(0),fvVideoEnd:selector(2),fvVideoFps:{value:'24'},fvVideoResolution:{value:'256x144'},
   fvVideoFormat:{value:format},fvVideoStep:{value:'1'},fvVideoTime:{checked:true},fvVideoScale:{checked:false},
-  fvVideoAxes:{checked:false},fvRegion:{value:'solid'},fvVideoExport:{disabled:false}};
+  fvVideoAxes:{checked:false},fvRegion:{value:'solid'},fvVideoExport:{disabled:false},fvVideoStatus:{textContent:'',classList:{toggle(){}}}};
  const hit=event=>hook(event,{nodes,api,clock});
  class Canvas{
   constructor(){this.width=64;this.height=64}
@@ -294,7 +294,7 @@ function videoSession({format='auto',fault='',hook=()=>{}}={}){
  }
  nodes.source=new Canvas();
  const document={getElementById:id=>nodes[id],body:{appendChild(){}},
-  createElement:tag=>tag==='canvas'?new Canvas():{click(){downloads.push(this.download)},remove(){}}};
+  createElement:tag=>tag==='canvas'?new Canvas():{click(){downloads.push(this.download);hit('native-save')},remove(){}}};
  const window={chrome:{webview:{}},FoamLensRegionScene:{state:()=>scene},
   FoamLensFieldView:{getVideoDescriptor:()=>({key:'primary',canvasId:'source',caseName:'Synthetic',
    fieldName:'T',time:clock[current],range:{valid:true,min:300,max:900}})}};
@@ -386,4 +386,17 @@ test('AVI byte budget includes odd JPEG padding and index entries before staging
  assert.equal(api.vaAviNextLength(0xffffffde,7),0xfffffffe);
  assert.equal(api.vaAviNextLength(0xffffffde,9),null);
  assert.throws(()=>api.vaAviNextLength(224,NaN),/size/);
+});
+
+test('immediate native save receipts cannot be overwritten by a stale encoding message',async()=>{
+ for(const outcome of ['completed','cancelled','interrupted']){
+  const s=videoSession({fault:'absent',hook:(event,{api})=>{
+   if(event==='native-save')assert.equal(api.vaReportDownloadOutcome(outcome,'blob:fixture'),true)
+  }});
+  assert.ok(await s.api.vaExport());
+  assert.equal(s.api.vaState.saveOutcome,outcome);
+  assert.match(s.nodes.fvVideoStatus.textContent,outcome==='completed'?/saved successfully/:new RegExp(outcome));
+  assert.doesNotMatch(s.nodes.fvVideoStatus.textContent,/confirm the Save/);
+  assert.equal(s.nodes.fvVideoExport.disabled,false);
+ }
 });

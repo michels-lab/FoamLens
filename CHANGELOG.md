@@ -1,3 +1,10 @@
+## Desktop v1.8.39 — First-class scientific 3D capture and export continuity (2026-12-24)
+
+- Primary Field ribbon owns the original HD Photo and Export video commands, with readable text at compact widths and one shared visibility/scope contract; no duplicate exporter or hidden camera navigation.
+- Uniform control typography and bilingual accessible action names, including physical camera orientation.
+- Immutable selected physical times throughout encoding/native save, shared PNG/video dialog lock and accurate immediate native save outcomes.
+- Strict original source and native WebView2 geometry, hit-testing, render/codec/save evidence. Candidate until exact Windows and release gates pass. Experimental arbitrary CAD unchanged.
+
 ## Desktop v1.8.38 — Direct 3D animation and consistent controls (2026-12-23)
 
 - Open Animation / Video beside HD Photo in the Field ribbon; the same accessible dialog serves Export and verified PNG sequences, without hidden inspector navigation.

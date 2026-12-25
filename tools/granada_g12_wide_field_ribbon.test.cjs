@@ -86,5 +86,13 @@ test('original product still owns physical Field IDs and module injector, no fak
  const ribbon=fs.readFileSync(path.join(root,'v15-ribbon-ui.js'),'utf8'),
    host=fs.readFileSync(path.join(__dirname,'../desktop/src/FoamLensDesktop/Program.cs'),'utf8');
  for(const id of ['flRibbonPanel-field','flRibbonTimeGroup','fwTimeTransport','fwTimePlay','fwTimeReadout','flFieldContextShelf'])assert(ribbon.includes(id),id);
- assert(host.includes('Directory.GetFiles(AppRoot, "v*-*.js")'));
+ assert(host.includes('TrustedEmbeddedFrontendExtensions.ReadFromRunningAssembly()'),
+  'Native loader must inject the authoritative embedded extensions');
+ assert(!host.includes('Directory.GetFiles(AppRoot, "v*-*.js")'),
+  'Do not revive untrusted mutable AppRoot extensions merely to satisfy an old test');
+});
+
+test('laptop playback uses the same control font token as the primary Ribbon',()=>{
+ assert(source.includes('font-size:var(--fl-ui-control,13px)!important'));
+ assert(!source.includes('font-size:11px!important'));
 });
