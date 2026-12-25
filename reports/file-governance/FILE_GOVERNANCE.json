@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "b9bb8583e42361ecc668138c9ddbc5b9b3e5b9f691ffe247a4aa8cd9de881f7b",
+  "inventory_fingerprint": "e2875a2cfcd43bb427922638a82c885af06e3293f2e23df33c15c750ec6c949a",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -622,7 +622,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "6a3436359e558790d72c6341e8254f760fe9465f"
+      "blob": "9e008a5274403c64ef2efcd0f5a5c465b3731e86"
     },
     {
       "path": ".michelslab/project.yml",
@@ -643,7 +643,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "4dd13a2cace2f04f0664ccb58a0d3b1527fe6a96"
+      "blob": "ab204da1bc494f20251ffa4f9cc584f919a0df77"
     },
     {
       "path": "LICENSE",
@@ -664,7 +664,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "43a36f93898c89d2bb484560a52b0a958d493301"
+      "blob": "ecc4863d44c2616a72f2cd1df2a9dceabf54961f"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -678,7 +678,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "d058b8df3981509a2fe427122b0bd59e98ecd7c5"
+      "blob": "88de841ca68df4179dcb19a2aef0c755a552c2be"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -727,7 +727,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "2d558e1078d0f75812a9ec6f0e061af8c980585a"
+      "blob": "3b98db51570ab55c5da0a19a6fcb5ba3a70ea49a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -797,7 +797,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0df5ba2d2d23ecddc00d73b0aaba4a6f21fc53b6"
+      "blob": "bd3793e553343e1123b31f4cbefb8f4c86791cb0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -958,7 +958,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f18dbeefbbcb0f86f9be7aef3b4066a1ac165e27"
+      "blob": "8a4546a55523e9cdf723946a2fa9f3bb963d4628"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1063,7 +1063,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "18d36875540cda4da9756658f9342cde40ced52b"
+      "blob": "3c385168ba3b883d870273856938491e6fa037ec"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js",
@@ -1308,7 +1308,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d8b56a59383a8784d634327e4f8cc6387cba613c"
+      "blob": "af455d242da76ada04bc4bb038283dc0d960e7e8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v32-granada-field-cameras.js",
@@ -1357,14 +1357,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6c8bf9b7e4d214b48f2357cf08dc4c280ccc92fc"
+      "blob": "308ee0e1450367e5028e5d036fc077fbc07d35f1"
     },
     {
       "path": "desktop/tests/animation-scientific-annotations.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d5729477504441c46e5becd209b7d2e25fa16baf"
+      "blob": "922b5df78733e4c438405846f8a45fd1d7b5d635"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -1791,7 +1791,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4c36d54a9b265cb08de64d10648170920d0d20f4"
+      "blob": "82f436bb10e96a3111bf5e6adcbbdaeb039e9c28"
     },
     {
       "path": "desktop/tests/granada-177-global-ux.spec.cjs",
@@ -1889,7 +1889,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d36b4841fb90bab0bb131de984f74c73710c51de"
+      "blob": "584e3cfb36d5bc7441af8a13505172474542bf37"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -2071,7 +2071,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fd3ce344d2202ef57d02d39f3cf46e695275f2ac"
+      "blob": "e8002abf09949ec1c0781f88a318dd6925a792cf"
     },
     {
       "path": "desktop/tests/scientific-case-health-loader.spec.cjs",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "5c27c5a47da14fb4a1dce24de06bb7faa6587524"
+      "blob": "d3824ef1aa724aa522463fe394b58307a358ea04"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3296,7 +3296,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1fa2e5f080fd37ea8f578f86cf4dc64bd6a2970e"
+      "blob": "527cabcf0de7d78957e98b668cb911d0736cabf8"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -3765,7 +3765,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "38f979a3ca7494232b0bc45a8b6ebcc22cedfd6a"
+      "blob": "23a3e4f27fdd66af66d13c700b6bb118070f00bb"
     },
     {
       "path": "tools/granada_g13_field_cameras.test.cjs",
