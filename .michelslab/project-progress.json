@@ -11,7 +11,7 @@
   "total_milestones": 15,
   "phase": "v1.8.40 stable published and independently audited; Granada #155 scalable local log/CSV parser in draft PR #500; exact Windows QuickCup/native WebView2 integration pending.",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/500",
-  "source_head_sha": "130886b1b534ab55d51a37e391838cb677024ff9",
+  "source_head_sha": "6f9b0ce5825317258253486ef572a77ebf874f7c",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -162,7 +162,7 @@
     }
   ],
   "next_step": "Complete exact PR #500 Windows QuickCup and native WebView2 gates; review current PR diff/CI and merge only when all exact-head required workflows pass. Continue independent CAD/meshing strategy without weakening strict Foundation 13/14 quality gates.",
-  "limitations": "2026-12-29: v1.8.40 stable published from 07c766a0e2fe20fdad724d2a92687c66fdddc08b. Windows publisher 52493975943 SUCCESS and independent actual published binary audit 52495671050 SUCCESS. Authenticode unsigned/optional; owner post-release review pending. Granada #155 PR #500 removes arbitrary 4 MiB solver-log and 4 MiB/10000-sample postrun CSV ceilings using single-pass line/row scanning. Dedicated Ubuntu/Windows source and postrun tests passed; Windows QuickCup/native WebView2 integrated checks pending. No milestone added: 8/15 unchanged. CAD strict snappy #386/#496 remains separate and untouched.",
+  "limitations": "2026-12-29: v1.8.40 stable published from 07c766a0e2fe20fdad724d2a92687c66fdddc08b. Windows publisher 52493975943 SUCCESS and independent actual published binary audit 52495671050 SUCCESS. Authenticode unsigned/optional; owner post-release review pending. Granada #155 PR #500 removes arbitrary 4 MiB solver-log and 4 MiB/10000-sample postrun CSV ceilings using single-pass line/row scanning. The independent 12 MiB checkMesh report guard is preserved. Dedicated Ubuntu/Windows source and postrun tests passed; Windows QuickCup/native WebView2 integrated checks pending. No milestone added: 8/15 unchanged. CAD strict snappy #386/#496 remains separate and untouched.",
   "last_granada": {
     "as_of": "2026-12-29",
     "progress_before": 53,
@@ -170,10 +170,10 @@
     "verified": 8,
     "total": 15,
     "source_pr": "https://github.com/michels-lab/FoamLens/pull/500",
-    "source_sha": "130886b1b534ab55d51a37e391838cb677024ff9",
+    "source_sha": "6f9b0ce5825317258253486ef572a77ebf874f7c",
     "source_base": "5fe4ca4441ede4a96486d98e6f5618419fba9967",
     "feature": "Scalable local Scientific Case Health runtime-log and native postrun CSV parsing without fixed 4 MiB/10000-sample ceilings; source-backed strict sample/time checks retained.",
-    "validation": "Scientific Case Health exact PR workflow 52531302712 SUCCESS on Ubuntu/Windows; native postrun CSV 52531302733 SUCCESS on Ubuntu/Windows; repository ownership regression 52531302721 SUCCESS on Ubuntu/Windows. Full Windows QuickCup/native WebView2 integrated run pending at checkpoint.",
+    "validation": "Dedicated Scientific Case Health, native postrun CSV, ownership, QuickCup B13, checkMesh/multipanel and native Windows WebView2 checks passed on the prior exact docs-inclusive SHA 08051cb1b534ab55d51a37e391838cb677024ff9. Final source-only follow-up restores the independent 12 MiB checkMesh report limit while leaving solver-log/postrun ceilings removed; exact-head CI rerunning.",
     "release": "v1.8.40 stable published from 07c766a0e2fe20fdad724d2a92687c66fdddc08b; publisher 52493975943 SUCCESS; independent downloaded Setup/Portable PE and SHA-256 audit 52495671050 SUCCESS.",
     "owner_acceptance": false,
     "master_sync": {
