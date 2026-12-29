@@ -2342,6 +2342,7 @@ internal sealed class FoamLensForm : Form
                         throw Error('Native AVI header/source frame validation failed');
                       return {ok:true,size:output.blob.size,mime:output.type,mode:'avi',reason,frames:5};
                     };
+                    const {vaOfflineEncoderAvailable,vaOfflineEncoder,vaVerifyDecodedVideo,vaRequirePlaybackDuration}=window.__foamLensSmokeOffline;
                     if(!vaOfflineEncoderAvailable()){
                       window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable');return
                     }
@@ -4102,6 +4103,7 @@ window.__foamLensB13NumericBridge={
             extension += Environment.NewLine + """
 // The exporter is private inside the frontend IIFE. Bind only in --smoke-test.
 window.__foamLensSmokeFinalizeAvi=vaFinalizeAviVideo;
+window.__foamLensSmokeOffline={vaOfflineEncoderAvailable,vaOfflineEncoder,vaVerifyDecodedVideo,vaRequirePlaybackDuration};
 window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
   const files=(refs||[]).map(ref=>new FoamLensNativeFile(ref));
   if(!files.length)throw new Error('Smoke OpenFOAM folder contains no files.');

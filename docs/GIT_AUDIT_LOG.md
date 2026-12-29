@@ -6710,3 +6710,8 @@ Field UI PR #128 CI regression triage and main reconciliation
 - Observed on `95549bc`: `node desktop/tests/workspace-recovery.test.cjs` fails with `ReferenceError: vaHideVideoDialog is not defined`. Cause: the harness evaluates `vaInstallUi` without the new background-job functions and its fake `body.appendChild` accepts only the `DIALOG`, not the new `fvVideoJob` aside. The earlier local 87/87 line above did not reproduce for this file.
 - Change: inject stubs for the four job functions and register the aside ids. No product code changed.
 - Local Linux, Node 22: 110/111 `desktop/tests/*.test.cjs` pass; `openfoam-integration.test.cjs` needs a case-folder argument and was not run. Hosted CI, Windows and OpenFOAM not verified. Master task claims not readable from this session. No version bump or release.
+
+#### CLAUDE-2026-12-29 — PR #498 native video smoke bridge (--smoke-test only)
+- Observed on `95549bc` and `5b6b8c9`: Windows WebView2 smoke fails with `ReferenceError: vaOfflineEncoderAvailable is not defined`. Likely cause: the smoke script calls frontend IIFE-private functions; the smoke bridge only exposed the AVI finalizer.
+- Change: expose the four fixed-clock encoder functions inside the existing `if (_smokeTest)` bridge and read them in the smoke script. Regular sessions unchanged.
+- Not verified locally on Windows; hosted rerun is the gate. Note: this smoke still accepts AVI fallback after an offline encoder error, so check the reported mode.
