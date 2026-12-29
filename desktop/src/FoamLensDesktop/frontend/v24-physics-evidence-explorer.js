@@ -597,7 +597,8 @@ async function peRun(){
       [fmt(x.timeS),x.statistic,fmt(x.value),x.nCells??'Unknown',x.selectedVolumeM3==null?'—':fmt(x.selectedVolumeM3),x.volumeFraction==null?'—':fmt(x.volumeFraction),x.sources.join(', ')||'Source paths unavailable']
       .map(y=>'<td>'+peEsc(y)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+ (report.rows.length>100?'<p class="smallnote">Preview: first 100 of '+report.rows.length+' rows; JSON/CSV includes all original rows.</p>':'')+
     (report.excluded.length?'<div class="smallnote">Unavailable times: '+peEsc(report.excluded.slice(0,30).map(x=>x.time+': '+x.reason).join('; ')+(report.excluded.length>30?' … full exclusions in export':''))+'</div>':'')+
-    peDictionaryHtml(report.configurationEvidence)+\n    '<div class="smallnote"><b>Observations:</b> '+peEsc(report.observations.join(' '))+
+    peDictionaryHtml(report.configurationEvidence)+
+    '<div class="smallnote"><b>Observations:</b> '+peEsc(report.observations.join(' '))+
     ' <b>Interpretation:</b> not provided; scientific interpretation requires independent physical evidence.</div>';
   peChart(report);peEl('peExport').disabled=false;peEl('peExportCsv').disabled=false
 }
