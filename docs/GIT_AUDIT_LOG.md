@@ -22,6 +22,16 @@ Exact PR head `e2b6979f2a83d911305250f3024b30fcb89b7f3f` (implementation `79ce42
 - Owner post-release visual/physical review remains pending and is not a pre-release gate.
 - Master progress synchronization completed through [Michel's Software Standards PR #317](https://github.com/michels-lab/Michel-Software-Standards/pull/317), merged as `568e02fd6bdf30ba0c609072d9dfc98194c704ec`; exact receipt validation [52532275908](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/52532275908) SUCCESS. Master row remains 8/15 and points to this child evidence.
 
+## 2026-12-29 — Premium GitHub presentation pilot (README only)
+
+Read-only presentation audit found that the previous README mixed the product introduction with duplicated release history and contradictory stable-version statements. GitHub's authoritative latest-release endpoint confirms **v1.8.40**, published 2026-12-29, with Windows Setup, Portable, and matching SHA-256 sidecars. The new landing page puts the current download actions, product capabilities, edition guidance, documentation, audit trail, and proprietary license near the top; detailed history remains in `CHANGELOG.md`.
+
+- Proposed on isolated branch: `docs/premium-readme-pilot`.
+- Scope: `README.md` and this audit entry only; no source code, workflow, release, product behavior, repository metadata, or Git history rewrite.
+- Presentation validation: README links and release asset names/URLs checked against the repository docs index and GitHub latest-release metadata. No build or functional test was needed or run for this documentation-only change.
+- Visual asset decision: no hero image added because no approved, current product screenshot/hero asset was verified during this pass.
+- Status: PR review required; no change to `main` or release artifacts until merge approval.
+
 ## 2026-12-24 — Capture convergence and official v1.8.39 preparation
 
 **8/15 (53%) unchanged.** #497 previous HEAD `45db6cb93f45df6518431b0a41723e5ec7febe87`: 14/16 workflows PASS; Windows stopped in multipanel performance on the obsolete per-ID Camera-shelf CSS assertion, while native WebView2 compact Field showed the capture button inherited hidden launch-shell visibility. Root ownership: the dedicated primary Capture group now owns the same scoped visibility and text-width contract for both original commands and is excluded directly from compact icon-only rules. Native smoke verifies both actions in all camera/context states and real loaded workspace hit-testing. Shared language change now updates visible labels, tooltips and accessible names while preserving physical XYZ orientation. Local Ribbon, full multipanel/performance, G6 25 groups, 95 Node video/PNG/G12 tests PASS; version-consistency full tree still requires hosted checkout. Explicit owner release order: candidate 1.8.39 (only published after exact QA), stable remains 1.8.38. No CAD or original scientific data changed. Prior failed [Windows](https://github.com/michels-lab/FoamLens/actions/runs/51655771784) and [native runtime](https://github.com/michels-lab/FoamLens/actions/runs/51655771754) retained. Master prior checkpoint receipt verified at ec098e3eb11c0677c716b726e8abe5d0786c019e; new receipt follows. No owner review required before publication.
