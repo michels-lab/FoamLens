@@ -17,6 +17,7 @@ function verify(s,w){
   has(s,/FoamLens-Setup-v\$OldVersion\.exe/,'real old installer required');
   has(s,/FoamLens-Setup-v\$NewVersion\.exe/,'real new installer required');
   has(s,/\[version\]\$NewVersion -gt \[version\]\$OldVersion/,'strict increasing versions required');
+  has(s,/\[Parameter\(Mandatory\)\]\[string\]\$NewVersion/,'new version must be explicitly supplied from exact current main');
   has(s,/Install\s+\$oldSetup[\s\S]*Install\s+\$newSetup/,'old installed must be upgraded in-place to new installed');
   has(s,/Probe 'write' \$oldFront/,'real old version must write Chromium state');
   has(s,/Probe 'verify' \$newFront/,'new original frontend must read unchanged browser state');
@@ -32,6 +33,10 @@ function verify(s,w){
   assert.doesNotMatch(s,/rm\s+-r(f)?\s+.*WebView2/i,'no browser storage directory deletion');
   has(w,/ref: v1\.8\.9/,'must checkout original public old release');
   has(w,/ref: main/,'must checkout real original main');
+  has(w,/\$currentVersion\s*=\s*\(\[string\]\$b\.Project\.PropertyGroup\.Version\)\.Trim\(\)/,'must read the actual current main product version');
+  has(w,/\[version\]\$currentVersion -gt \[version\]\$oldVersion/,'current main version must be newer than the pinned old release');
+  has(w,/-NewVersion \$env:G29_CURRENT_VERSION/,'must pass the exact current main version to the real upgrade probe');
+  assert.doesNotMatch(w,/1\.8\.10/,'do not freeze the upgrade target at obsolete v1.8.10');
   has(w,/ref: c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf/,'must use exact previously green G24 browser probe');
   has(w,/\$main -ne \$remote/,'pin current real main without pretending previous SHA');
   has(w,/\$oldId\.Line -cne \$newId\.Line/,'verify both original Inno AppIds match before upgrading');
