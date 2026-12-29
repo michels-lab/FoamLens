@@ -32,3 +32,10 @@
 - Original source Player/G16 [PR #264](https://github.com/michels-lab/FoamLens/pull/264) and [6 installed/portable original B13 starts](https://github.com/michels-lab/FoamLens/actions/runs/40570675609) PASS. The G24 WebView2 runner **builds exact CURRENT main source at execution**, and must still separately prove real LocalStorage and IndexedDB cross-process survival, original Inno Setup/install/reinstall/uninstall and user-data preservation. Main SHA drift from audit-only metadata may block this strict workflow; a false infrastructure red is not a simulated PASS.
 - Browser profile path in a disposable GitHub Windows runner ONLY; never delete a real user's browser profile or credentials. Sanitized evidence metadata only; no actual localStorage/IndexedDB content, CFD files or signatures shipped.
 - If successful: integrate this **QA-only** workflow/test with exact-head acceptance. Never interpret same-version reinstall as cross-version authenticated upgrade, physical DPI or signed release; public stable remains v1.8.10.
+
+
+## 2026-12-29 — official current-main run PASS
+
+[Run 52545776401](https://github.com/michels-lab/FoamLens/actions/runs/52545776401) completed SUCCESS with the product source `bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6`, version 1.8.40. The sanitized report confirms real LocalStorage and IndexedDB persistence, same-origin frontend relocation, different-origin isolation, Developer-profile isolation, 2 real Inno installs, 1 uninstall, 3 Portable starts and 2 Installed starts. The final product-source/installer identity guard passed despite later report-only file-steward commits.
+
+Explicit non-claims remain: `crossVersionUpgradeVerified=false` (covered separately by G29), `physicalDpiOwnerAcceptance=false`, `finalReleaseReady=false`. This is disposable CI-profile evidence, not owner sign-off or certification of real user data/physical DPI. See [combined closeout](GRANADA_2026-12-29_STORAGE_RECOVERY_CLOSEOUT.md).
