@@ -329,22 +329,25 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
    {name:'fvModels',section:'system',region:'metal',sourcePath:'case/system/metal/fvModels',size:256},
    {name:'fvOptions',section:'system',region:'metal',sourcePath:'case/system/fvOptions',size:512},
    {name:'fvSchemes',section:'system',region:'',sourcePath:'case/system/fvSchemes',size:128},
+   {name:'fvOptions',section:'system',region:'metal',sourcePath:'case/system/metal/sub/fvOptions',size:64},
    {name:'fvModels',section:'system',region:'mold',sourcePath:'case/system/mold/fvModels',size:256}
   ]},
   physicalMetadataEntries:[
    {fileName:'fvModels',section:'system',region:'metal',sourcePath:'case/system/metal/fvModels',path:'models.porous.type',key:'type',rawValue:'explicitPorositySource'},
    {fileName:'fvModels',section:'system',region:'metal',sourcePath:'case/system/metal/fvModels',path:'models.porous.coeffs.d',key:'d',rawValue:'[0 2 -1 0 0 0 0] (1e8 1e8 1e8)'},
    {fileName:'fvOptions',section:'system',region:'metal',sourcePath:'case/system/fvOptions',path:'heatSource.type',key:'type',rawValue:'scalarSemiImplicitSource'},
-   {fileName:'fvSchemes',section:'system',region:'',sourcePath:'case/system/fvSchemes',path:'ddtSchemes.default',key:'default',rawValue:'Euler'}
+   {fileName:'fvSchemes',section:'system',region:'',sourcePath:'case/system/fvSchemes',path:'ddtSchemes.default',key:'default',rawValue:'Euler'},
+   {fileName:'fvOptions',section:'system',region:'metal/sub',sourcePath:'case/system/metal/sub/fvOptions',path:'heatSource.coeffs.Q',key:'Q',rawValue:'[1 1 -3 0 0 0 0] 1000'}
   ],
   physicalMetadataErrors:[]
  };
  const e=dictionary(c,'metal');
- const all=dictionary(c,'');assert.equal(all.region,'all');assert.equal(all.files.length,4,'All-region view should retain global and both material-region dictionaries');
- assert.equal(e.status,'sourced');assert.deepStrictEqual(e.summary,{discovered:3,parsed:3,entries:4,unreadable:0});
+ const all=dictionary(c,'');assert.equal(all.region,'all');assert.equal(all.files.length,5,'All-region view should retain global and both material-region dictionaries');
+ assert.equal(e.status,'sourced');assert.deepStrictEqual(e.summary,{discovered:4,parsed:4,entries:5,unreadable:0});
  assert(!e.files.some(x=>x.sourcePath.includes('/mold/')),'A selected metal report must not leak mold-specific dictionaries');
  assert(e.files.some(x=>x.entries.some(v=>v.path==='models.porous.type'&&v.rawValue==='explicitPorositySource')));
  assert(e.files.some(x=>x.fileName==='fvSchemes'&&x.entries[0].rawValue==='Euler'),'Global scheme source remains visible');
+ assert(e.files.some(x=>x.sourcePath==='case/system/metal/sub/fvOptions'&&x.region==='metal'&&x.entries[0].rawValue==='[1 1 -3 0 0 0 0] 1000'),'Nested dictionary scope must follow discovered material region, not raw path depth');
  assert(e.limitations.some(x=>x.includes('#include')));assert.equal(e.interpretation.status,'not-provided');
  const oversized=dictionary({discoveryModel:{dictionaries:[{name:'fvModels',sourcePath:'case/system/fvModels',size:8*1024*1024+1}]},physicalMetadataEntries:[]},'');
  assert.equal(oversized.files[0].status,'not-parsed-size-limit');
