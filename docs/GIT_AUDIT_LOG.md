@@ -1,3 +1,11 @@
+## 2026-12-29 — Granada #156 source-backed solver dictionary evidence
+
+Original #156 Phase/Momentum explorer is already on main via [PR #169](https://github.com/michels-lab/FoamLens/pull/169), merge `e53a5a1ba7333a0b266d4852092b465ffc1b9f77`; prior docs incorrectly described it as unmerged.
+
+New isolated [PR #501](https://github.com/michels-lab/FoamLens/pull/501), branch `granada/156-dictionary-provenance-20261229`, implementation SHA `a15008b898a0af8d5a6e717258a41146d7920e31`: reuses local dictionary inventory/metadata entries for fvModels, fvOptions, fvSchemes and fvSolution; reports exact source path, region, dictionary path/key/value/dimensions and explicit unreadable/size-limit states; binds this evidence into JSON export and invalidates on metadata change. No second parser, no case mutation, no automatic physical interpretation. #include/macro expansion and runtime activation remain unverified.
+
+Branch-push Phase/Momentum workflow [52536926971](https://github.com/michels-lab/FoamLens/actions/runs/52536926971) SUCCESS on Ubuntu/Windows. PR-triggered exact-head checks [52537147365](https://github.com/michels-lab/FoamLens/actions/runs/52537147365), [52537147020](https://github.com/michels-lab/FoamLens/actions/runs/52537147020), [52537146986](https://github.com/michels-lab/FoamLens/actions/runs/52537146986) and [52537146964](https://github.com/michels-lab/FoamLens/actions/runs/52537146964) were in progress at this log update; do not infer their result. #156 remains open and no acceptance milestone or release is claimed.
+
 ## 2026-12-29 — Granada #155 scalable Scientific Case Health; v1.8.40 release reconciled
 
 **Progress remains 8/15 (53%).** Stable [v1.8.40](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.40) is now published from exact source [07c766a0](https://github.com/michels-lab/FoamLens/commit/07c766a0e2fe20fdad724d2a92687c66fdddc08b). Original Windows publisher [52493975943](https://github.com/michels-lab/FoamLens/actions/runs/52493975943) succeeded; independent public Setup/Portable PE and SHA-256 audit [52495671050](https://github.com/michels-lab/FoamLens/actions/runs/52495671050) succeeded. README release metadata corrected; Authenticode remains unsigned/optional.
