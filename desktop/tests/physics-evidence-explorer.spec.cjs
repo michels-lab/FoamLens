@@ -340,6 +340,7 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
   physicalMetadataErrors:[]
  };
  const e=dictionary(c,'metal');
+ const all=dictionary(c,'');assert.equal(all.region,'all');assert.equal(all.files.length,4,'All-region view should retain global and both material-region dictionaries');
  assert.equal(e.status,'sourced');assert.deepStrictEqual(e.summary,{discovered:3,parsed:3,entries:4,unreadable:0});
  assert(!e.files.some(x=>x.sourcePath.includes('/mold/')),'A selected metal report must not leak mold-specific dictionaries');
  assert(e.files.some(x=>x.entries.some(v=>v.path==='models.porous.type'&&v.rawValue==='explicitPorositySource')));
