@@ -9,7 +9,7 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable published; #155/#156 source merges integrated; Premium README merged; exact-main Windows build 154-step SUCCESS and G5 36/36 captured; current-main G24/G29 storage gates running; no new release.",
+  "phase": "v1.8.40 stable; #155/#156 source merges and Premium README integrated; exact-main Windows build 154-step SUCCESS; G24 native WebView2 and G29 v1.8.39→v1.8.40 storage proofs both SUCCESS. No new release: G29 report explicitly keeps releaseReady=false and user-settings schema migration unproven.",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/501",
   "source_head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
   "latest_verified_stable": "v1.8.40",
@@ -161,7 +161,7 @@
       ]
     }
   ],
-  "next_step": "Complete current-main G24 native WebView2 persistence and G29 v1.8.39→v1.8.40 installed-to-installed migration. If both pass, re-evaluate final stable release readiness. Keep historical progress at 8/15 (53%); do not claim #156 include/macro expansion or runtime activation, and keep owner visual/physical review post-release.",
+  "next_step": "Resolve G29 unbundled-residue rejection and user-settings schema migration proof if required; verify G15 updater integrity and G19 release URL/SHA binding for a future v1.8.41. Do not claim #156 runtime activation. Owner visual review remains post-release.",
   "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.",
   "last_granada": {
     "as_of": "2026-12-29",
@@ -171,16 +171,14 @@
     "total": 15,
     "source_prs_merged": [
       {
-        "pr": "https://github.com/michels-lab/FoamLens/pull/500",
-        "head_sha": "8c1aa25b1f346d9467b3596f0827c7df043c3e62",
-        "merge_sha": "e070ca415b7d48b64bb3dc4ee16b486358fc744a",
-        "feature": "Scalable local Scientific Case Health runtime-log and native postrun CSV parsing; independent 12 MiB checkMesh report guard preserved."
+        "pr": 500,
+        "merge": "e070ca415b7d48b64bb3dc4ee16b486358fc744a",
+        "feature": "scalable Scientific Case Health log/CSV parsing"
       },
       {
-        "pr": "https://github.com/michels-lab/FoamLens/pull/501",
-        "head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
-        "merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
-        "feature": "Phase/Momentum dictionary provenance evidence explorer; include/macro expansion and runtime activation remain unverified."
+        "pr": 501,
+        "merge": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+        "feature": "Phase/Momentum dictionary provenance"
       }
     ],
     "docs_and_ci_prs_merged": [
@@ -216,12 +214,53 @@
       "dpi_125_200_certified": false
     },
     "current_main_storage_gates": {
-      "main_sha_at_trigger": "f404e555a580ae480048f016fcd1b141ec6c1998",
-      "main_after_file_steward": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
-      "g24_run": 52545776401,
-      "g29_run": 52545776309,
-      "status": "queued_or_running_at_snapshot",
-      "source_tree_guard": "report-only drift allowed; product source/installer drift fails"
+      "source_commit": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+      "product_tree_sha": "9e911309776c66dc0a6a08a8d598c68ee5543def",
+      "main_head_at_end": "fc1581f0c3a700f3e78dee7e590d0524e5563415",
+      "product_tree_unchanged": true,
+      "report_only_drift_allowed": true,
+      "g24": {
+        "run": 52545776401,
+        "result": "SUCCESS",
+        "artifact_id": 18155307544,
+        "real_local_storage_preserved": true,
+        "real_indexeddb_transaction_preserved": true,
+        "real_inno_installs": 2,
+        "real_inno_uninstalls": 1,
+        "portable_starts": 3,
+        "installed_starts": 2,
+        "relocation_preserved": true,
+        "different_origin_isolation": true,
+        "developer_user_data_isolation": true,
+        "cleaned_only_test_keys": true,
+        "final_release_ready": false,
+        "physical_dpi_owner_acceptance": false,
+        "authenticode_signature_verified": false
+      },
+      "g29": {
+        "run": 52545776309,
+        "result": "SUCCESS",
+        "artifact_id": 18154278686,
+        "old_version": "1.8.39",
+        "new_version": "1.8.40",
+        "old_sha": "3067083e7df6d167f1e40eea3a2acc23888d6a0a",
+        "new_sha": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+        "actual_installed_to_installed_upgrade": true,
+        "real_indexeddb_preserved": true,
+        "real_local_storage_preserved": true,
+        "new_portable_after_uninstall_verified": true,
+        "synthetic_browser_keys_cleaned": true,
+        "origin_isolation_verified": true,
+        "tampered_token_rejected": true,
+        "preserved_unrelated_file_sha256": true,
+        "developer_profile_isolation_verified": true,
+        "independent_browser_process_readback": true,
+        "official_installed_and_portable_rejected_unbundled_residue": false,
+        "user_settings_schema_migration_proven": false,
+        "physical_dpi_and_real_user_data_proven": false,
+        "authenticode_signed": false,
+        "release_ready": false
+      }
     },
     "legacy_branches": {
       "g24": {
@@ -238,8 +277,45 @@
     },
     "latest_stable": "v1.8.40",
     "new_release": null,
-    "owner_acceptance": "post-release review pending",
-    "progress": "8/15 (53%) unchanged"
+    "owner_acceptance": "post-release visual/physical review pending",
+    "progress": "8/15 (53%) unchanged",
+    "source_pr": "https://github.com/michels-lab/FoamLens/pull/501",
+    "source_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
+    "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+    "docs_ci_prs_merged": [
+      {
+        "pr": 499,
+        "merge": "a1286da9db0b6730143c4a861faa23bdf08cacd5",
+        "feature": "Premium README"
+      },
+      {
+        "pr": 502,
+        "merge": "f404e555a580ae480048f016fcd1b141ec6c1998",
+        "feature": "current-main G24/G29 workflow triggers and product-tree guard"
+      },
+      {
+        "pr": 503,
+        "merge": "fc1581f0c3a700f3e78dee7e590d0524e5563415",
+        "feature": "progress/audit receipt for source and CI merges"
+      }
+    ],
+    "windows_build": {
+      "run": 52541265798,
+      "result": "SUCCESS",
+      "steps": 154,
+      "failed": 0,
+      "publish": "skipped"
+    },
+    "g5": {
+      "artifact_id": 18153981583,
+      "matrix_pictures": 36,
+      "coverage_surfaces": 9,
+      "installed_artifact_hash": "verified",
+      "portable_artifact_hash": "verified",
+      "human_approved": false,
+      "dpi_125_200_certified": false
+    },
+    "release_ready": false
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -288,5 +364,19 @@
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
   "source_base": "c1576a7fdfffa746533711649269fb2dbb70537f",
-  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40"
+  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+  "source_report": "https://github.com/michels-lab/FoamLens/blob/fc1581f0c3a700f3e78dee7e590d0524e5563415/.michelslab/project-progress.json",
+  "latest_public_release": "v1.8.40",
+  "next_audit": "Resolve G29 unbundled-residue rejection and user-settings schema migration proof if required; verify G15 updater integrity and G19 release URL/SHA binding for a future v1.8.41. Do not claim #156 runtime activation. Owner visual review remains post-release.",
+  "pending": "G24/G29 current-main storage proofs passed. Remaining: G29 unbundled-residue rejection and user-settings schema migration are not proven; verify G15 updater integrity and G19 exact release URL/SHA binding. #156 include/macro expansion/runtime activation remains unverified. Post-release owner visual review pending; CAD drafts #386/#496 remain separate.",
+  "evidence": [
+    "https://github.com/michels-lab/FoamLens/pull/500",
+    "https://github.com/michels-lab/FoamLens/pull/501",
+    "https://github.com/michels-lab/FoamLens/pull/499",
+    "https://github.com/michels-lab/FoamLens/pull/502",
+    "https://github.com/michels-lab/FoamLens/actions/runs/52541265798",
+    "https://github.com/michels-lab/FoamLens/actions/runs/52545776401",
+    "https://github.com/michels-lab/FoamLens/actions/runs/52545776309",
+    "https://github.com/michels-lab/FoamLens/issues/238"
+  ]
 }

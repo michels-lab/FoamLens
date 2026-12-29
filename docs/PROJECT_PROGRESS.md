@@ -1,5 +1,14 @@
 ## 2026-12-29 — Granada: FoamLens source, presentation and storage-gate convergence
 
+## 2026-12-29 — Granada: current-main G24/G29 storage proofs passed
+
+- **G24 native WebView2 persistence:** [run 52545776401](https://github.com/michels-lab/FoamLens/actions/runs/52545776401) SUCCESS; sanitized evidence artifact `18155307544`. Real original FoamLens WebView2 localStorage and IndexedDB survived Portable relocation/restart, official Inno install/reinstall/uninstall, isolation and cleanup. Tested product commit `bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6`; product tree `9e911309776c66dc0a6a08a8d598c68ee5543def`.
+- **G29 cross-version migration:** [run 52545776309](https://github.com/michels-lab/FoamLens/actions/runs/52545776309) SUCCESS; sanitized evidence artifact `18154278686`. Real installed `v1.8.39 → v1.8.40` preserved localStorage and IndexedDB, verified Portable-after-uninstall, token-tamper rejection, unrelated-file SHA and cleanup.
+- Both gates accepted only report/documentation drift: live main advanced to `fc1581f0c3a700f3e78dee7e590d0524e5563415`, while the product tree remained identical.
+- **Not a release signoff:** G29 explicitly leaves `releaseReady=false`, `userSettingsSchemaMigrationProven=false`, `physicalDpiAndRealUserDataProven=false`, and unbundled-residue rejection unproven. G24 also leaves `finalReleaseReady=false` and physical DPI/owner acceptance false. G5 remains 36/36 captured, not visually approved. Official stable remains `v1.8.40`; no new release.
+- Progress remains **8/15 (53%)**. #156 include/macro expansion/runtime activation remains unverified; CAD drafts #386/#496 remain separate.
+
+
 - **Source merges:** [PR #500](https://github.com/michels-lab/FoamLens/pull/500) → `e070ca415b7d48b64bb3dc4ee16b486358fc744a` (scalable Scientific Case Health log/CSV parsing); [PR #501](https://github.com/michels-lab/FoamLens/pull/501) → `b292e5afa1d9dbb30e1ca4b613c4f2522958eb40` (Phase/Momentum dictionary provenance). #156 include/macro expansion and runtime activation remain unverified.
 - **Presentation:** [PR #499](https://github.com/michels-lab/FoamLens/pull/499) merged as `a1286da9db0b6730143c4a861faa23bdf08cacd5`; Premium README, relative documentation links and official v1.8.40 download assets were checked.
 - **Exact-main Windows build:** [run 52541265798](https://github.com/michels-lab/FoamLens/actions/runs/52541265798) SUCCESS, 154 steps, zero failed. It includes Setup/Portable install and smoke, native WebView2/workspace persistence tests and real QuickCup B13 checks. The publisher job was skipped; no release was made.
