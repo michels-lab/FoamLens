@@ -12,7 +12,7 @@
 ### Current release/documentation reconciliation
 - README now points to v1.8.40 stable and its exact source, Windows publisher and independent binary audit. Setup/Portable assets and SHA-256 sidecars exist; release notes disclose unsigned executables and SmartScreen implications.
 - Owner post-release visual/physical review remains pending and is not a pre-release gate.
-- Master progress synchronization must preserve 8/15 and cite this local report/PR evidence; no central write is claimed in this child commit.
+- Master progress synchronization completed through [Michel's Software Standards PR #317](https://github.com/michels-lab/Michel-Software-Standards/pull/317), merged as `568e02fd6bdf30ba0c609072d9dfc98194c704ec`; exact receipt validation [52532275908](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/52532275908) SUCCESS. Master row remains 8/15 and points to this child evidence.
 
 ## 2026-12-24 — Capture convergence and official v1.8.39 preparation
 
