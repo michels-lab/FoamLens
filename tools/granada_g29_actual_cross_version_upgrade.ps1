@@ -145,6 +145,7 @@ try {
  New-Item -ItemType Directory -Path (Split-Path -Parent $reportFile) -Force | Out-Null
  @{
     schema='foamlens/g29-real-cross-version-windows-webview2/1'
+    oldOriginalVersion=$OldVersion
     oldOriginalRef='v'+$OldVersion
     oldOriginalSha=$OldSha
     newOriginalVersion=$NewVersion

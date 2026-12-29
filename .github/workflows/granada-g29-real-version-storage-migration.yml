@@ -128,7 +128,7 @@ jobs:
           if($LASTEXITCODE -ne 0 -or -not(Test-Path g29-probe/FoamLensG24StorageProbe.dll)){throw 'Reviewed genuine browser probe did not compile'}
       - name: Verify old Installed to new Installed to new Portable genuinely preserve Chromium state
         run: |
-          & ./qa/tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'old/artifacts/g29-publish/FoamLens.exe' -NewExe 'current/artifacts/g29-publish/FoamLens.exe' -OldInstaller 'old/desktop/artifacts/FoamLens-Setup-v1.8.9.exe' -NewInstaller "current/desktop/artifacts/FoamLens-Setup-v$env:G29_CURRENT_VERSION.exe" -ProbeDll 'g29-probe/FoamLensG24StorageProbe.dll' -OldVersion $env:G29_OLD_VERSION -NewVersion $env:G29_CURRENT_VERSION -OldSha $env:G29_OLD_SHA -MainSha $env:G29_MAIN_SHA -WorkDir 'g29-native/work' -Report 'g29-evidence/report.json'
+          & ./qa/tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'old/artifacts/g29-publish/FoamLens.exe' -NewExe 'current/artifacts/g29-publish/FoamLens.exe' -OldInstaller 'old/desktop/artifacts/FoamLens-Setup-v1.8.9.exe' -NewInstaller "current/desktop/artifacts/FoamLens-Setup-v$env:G29_CURRENT_VERSION.exe" -ProbeDll 'g29-probe/FoamLensG24StorageProbe.dll' -OldVersion $env:G29_OLD_VERSION -NewVersion $env:G29_CURRENT_VERSION -OldSha $env:G29_OLD_SHA -MainSha $env:G29_MAIN_SHA -WorkDir 'g29-native/work' -Report 'g29-evidence/report.json' -VerifyTrustedResidue
           if(-not(Test-Path 'g29-evidence/report.json')){throw 'No genuine cross-version browser data evidence'}
       - name: Reject late main drift and pretend-success reports
         run: |
@@ -139,6 +139,7 @@ jobs:
           if($r.oldOriginalSha -ne $env:G29_OLD_SHA -or $r.newOriginalSha -ne $env:G29_MAIN_SHA -or $r.oldOriginalVersion -ne $env:G29_OLD_VERSION -or $r.newOriginalVersion -ne $env:G29_CURRENT_VERSION -or
              $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realIndexedDbPreserved -ne $true -or
              $r.realLocalStoragePreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or
+   $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or
              $r.releaseReady -ne $false -or $r.userSettingsSchemaMigrationProven -ne $false){
             throw 'G29 evidence values do not prove browser upgrade without false release claim'
           }

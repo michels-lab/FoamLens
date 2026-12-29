@@ -28,6 +28,7 @@ function verify(s,w){
   has(s,/originIsolationVerified=\$true/,'real origin isolation required');
   has(s,/developerProfileIsolationVerified=\$true/,'separate Developer profile required');
   has(s,/userSettingsSchemaMigrationProven=\$false/,'browser preservation is not full real settings migration');
+  has(s,/oldOriginalVersion=\$OldVersion/,'sanitized report must bind the exact old source version');
   has(s,/releaseReady=\$false/,'never claim release readiness from browser test');
   assert.doesNotMatch(s,/Remove-Item\s+(-LiteralPath\s+)?\$profile\b/i,'must not delete browser profiles');
   assert.doesNotMatch(s,/rm\s+-r(f)?\s+.*WebView2/i,'no browser storage directory deletion');
@@ -43,6 +44,8 @@ function verify(s,w){
   has(w,/\$oldId\.Line -cne \$newId\.Line/,'verify both original Inno AppIds match before upgrading');
   has(w,/dotnet publish desktop\/src\/FoamLensDesktop\/FoamLensDesktop\.csproj/,'must compile actual product executable');
   has(w,/genuine-cross-version-upgrade:/,'Windows CI must execute real migration');
+  has(w,/-VerifyTrustedResidue/,'native upgrade must exercise the unbundled residue negative test in Installed and Portable');
+  has(w,/\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true/,'native report must require residue rejection');
   has(w,/\$r\.realIndexedDbPreserved -ne \$true/,'native report must be validated');
   assert.doesNotMatch(w,/continue-on-error:\s*true/i,'no optional/ignored real acceptance');
 }
@@ -61,6 +64,9 @@ test('negative: no browser profile removal allowed',()=>{
 });
 test('negative: cannot lose exact main identity',()=>{
  assert.throws(()=>verify(script,workflow.replace('$main -ne $remote','$main -eq $remote')),/pin current real main/);
+});
+test('negative: cannot omit the unbundled residue negative test',()=>{
+ assert.throws(()=>verify(script,workflow.replace(' -VerifyTrustedResidue','')),/residue negative/);
 });
 test('negative: do not count browser persistence as full user settings migration',()=>{
  assert.throws(()=>verify(script.replace('userSettingsSchemaMigrationProven=$false','userSettingsSchemaMigrationProven=$true'),workflow),/settings migration/);
