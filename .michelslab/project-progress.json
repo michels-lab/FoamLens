@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable published; #155/#156 source merges integrated; Premium README merged; exact-main Windows build 154-step SUCCESS and G5 36/36 captured; current-main G24/G29 storage gates running; no new release.",
+  "phase": "v1.8.40 stable; #500/#501 source merges integrated; #499 Premium README and #502 current-main G24/G29 harness merged; exact-main Windows build 154/154; G5 36/36; G24/G29 storage/recovery gates PASS; no new release; owner acceptance pending; 8/15 unchanged.",
   "source_pr": "https://github.com/michels-lab/FoamLens/pull/501",
-  "source_head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
+  "source_head_sha": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,8 +161,8 @@
       ]
     }
   ],
-  "next_step": "Complete current-main G24 native WebView2 persistence and G29 v1.8.39→v1.8.40 installed-to-installed migration. If both pass, re-evaluate final stable release readiness. Keep historical progress at 8/15 (53%); do not claim #156 include/macro expansion or runtime activation, and keep owner visual/physical review post-release.",
-  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.",
+  "next_step": "P0 cleanup/recovery/upgrade evidence is complete. Next: owner acceptance on real B14/C14 cases, remaining #155/#156 scientific acceptance, and strict CAD Foundation 13/14 octree resolution. Re-evaluate stable release readiness only with explicit owner authorization; do not publish a new release in this operation.",
+  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing; 12 MiB checkMesh guard preserved); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary source provenance; include/macro expansion and runtime activation remain unverified). Premium README #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5; current-main G24/G29 harness #502 merged as f404e555a580ae480048f016fcd1b141ec6c1998. Exact-main Windows build 52541265798 passed 154/154; G5 artifact 18153981583 captured 36/36 across 9 surfaces and verified Setup/Portable hashes, but human_approved=false and DPI certification=false. Official G24 52545776401 and G29 v1.8.39→1.8.40 52545776309 both passed against product source SHA bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6; G24 confirms real LocalStorage/IndexedDB persistence, install/uninstall, frontend relocation, origin and Developer isolation; G29 confirms actual Installed→Installed upgrade, Portable after uninstall, LocalStorage/IndexedDB continuity, origin/Developer isolation, tampered-token rejection and unrelated-file SHA preservation. G24 crossVersionUpgradeVerified=false; G29 userSettingsSchemaMigrationProven=false and physicalDpiAndRealUserDataProven=false; Authenticode signing remains unavailable. No new release; v1.8.40 remains latest. Owner physical/visual review remains pending post-release. Historical progress 8/15 (53%) unchanged. #155/#156/#238 remain open; CAD drafts #386/#496 untouched.",
   "last_granada": {
     "as_of": "2026-12-29",
     "progress_before": 53,
@@ -217,11 +217,47 @@
     },
     "current_main_storage_gates": {
       "main_sha_at_trigger": "f404e555a580ae480048f016fcd1b141ec6c1998",
-      "main_after_file_steward": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+      "main_product_sha": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+      "main_after_latest_file_steward": "fc1581f0c3a700f3e78dee7e590d0524e5563415",
       "g24_run": 52545776401,
       "g29_run": 52545776309,
-      "status": "queued_or_running_at_snapshot",
-      "source_tree_guard": "report-only drift allowed; product source/installer drift fails"
+      "status": "PASS",
+      "source_tree_guard": "PASS; report-only file-steward/documentation drift allowed; product source/installer drift fails",
+      "g24": {
+        "result": "SUCCESS",
+        "originalProductMainSha": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+        "originalAppVersion": "1.8.40",
+        "realLocalStoragePreserved": true,
+        "realIndexedDbTransactionPreserved": true,
+        "sameOriginPhysicalFrontendRelocationPreserved": true,
+        "differentOriginIsolationProven": true,
+        "developerUserDataIsolationProven": true,
+        "realInnoInstalls": 2,
+        "realInnoUninstalls": 1,
+        "genuineAppNativePortableStarts": 3,
+        "genuineAppNativeInstalledStarts": 2,
+        "physicalDpiOwnerAcceptance": false,
+        "crossVersionUpgradeVerified": false,
+        "finalReleaseReady": false
+      },
+      "g29": {
+        "result": "SUCCESS",
+        "oldOriginalRef": "v1.8.39",
+        "oldOriginalSha": "3067083e7df6d167f1e40eea3a2acc23888d6a0a",
+        "newOriginalSha": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+        "newOriginalVersion": "1.8.40",
+        "actualInstalledToInstalledUpgrade": true,
+        "newPortableAfterUninstallVerified": true,
+        "realLocalStoragePreserved": true,
+        "realIndexedDbPreserved": true,
+        "originIsolationVerified": true,
+        "developerProfileIsolationVerified": true,
+        "preservedUnrelatedFileSha256": true,
+        "userSettingsSchemaMigrationProven": false,
+        "physicalDpiAndRealUserDataProven": false,
+        "officialInstalledAndPortableRejectedUnbundledResidue": false,
+        "releaseReady": false
+      }
     },
     "legacy_branches": {
       "g24": {
@@ -238,7 +274,7 @@
     },
     "latest_stable": "v1.8.40",
     "new_release": null,
-    "owner_acceptance": "post-release review pending",
+    "owner_acceptance": "post-release visual/physical review and real-case scientific acceptance pending",
     "progress": "8/15 (53%) unchanged"
   },
   "roadmap_v2": {
@@ -288,5 +324,6 @@
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
   "source_base": "c1576a7fdfffa746533711649269fb2dbb70537f",
-  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40"
+  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+  "docs_head_sha": "fc1581f0c3a700f3e78dee7e590d0524e5563415"
 }
