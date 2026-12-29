@@ -190,7 +190,9 @@ function audit(manifest,options={}){
     limitations:[
       'Capture evidence is not visual approval or proof of an operable control.',
       'Two CSS viewports do not certify Windows high-DPI 125–200%.',
-      'Missing Time Series, A–D, Analysis, Review and Live screenshots stay explicitly unverified.',
+      missing.length
+        ? 'Missing required screenshot surfaces: '+missing.join(', ')+'.'
+        : 'All required screenshot surfaces have native captures; visual review and control operability remain unverified.',
       'No scientific validity or read-only import is asserted by this report.'
     ]
   };
