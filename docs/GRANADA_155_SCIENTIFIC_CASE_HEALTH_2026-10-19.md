@@ -63,3 +63,10 @@ node desktop/tests/scientific-case-health-loader.spec.cjs
 ```
 
 Dedicated `.github/workflows/granada-scientific-case-health.yml` runs this suite in **Ubuntu and Windows** for the exact candidate commit. Status must be verified from Actions, not presumed from commit presence.
+
+
+## 2026-12-29 — post-merge scalability and storage closeout
+
+PR [#500](https://github.com/michels-lab/FoamLens/pull/500) is merged as `e070ca415b7d48b64bb3dc4ee16b486358fc744a`. Solver-log and native postrun CSV parsers no longer impose the arbitrary fixed byte/sample ceilings; the independent 12 MiB `checkMesh` report guard remains. Exact-main Windows build [52541265798](https://github.com/michels-lab/FoamLens/actions/runs/52541265798) passed 154/154, including packaged workspace-metadata self-test and installed profile-removal/corruption/previous-generation recovery. Official G24 [52545776401](https://github.com/michels-lab/FoamLens/actions/runs/52545776401) and G29 [52545776309](https://github.com/michels-lab/FoamLens/actions/runs/52545776309) both passed.
+
+#155 remains OPEN for owner real-case acceptance and broader end-to-end scientific review. No release or milestone increment is claimed; see [combined closeout](GRANADA_2026-12-29_STORAGE_RECOVERY_CLOSEOUT.md).
