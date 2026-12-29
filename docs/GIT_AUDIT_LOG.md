@@ -6770,3 +6770,13 @@ Field UI PR #128 CI regression triage and main reconciliation
 #### CLAUDE-2026-12-29 — PR #498 native smoke keeps View 2 across the background step
 - `build` on `3ac8d09`: video steps pass; View 2 assertions then fail with `view2Enabled:false`. Cause (from source): the smoke enables View 2 with untrusted events, so `fwEnter` drops it after the Data -> Field round trip. Trusted user clicks keep it.
 - Change (smoke script only): call `FoamLensFieldWorkspace.requestCompare()` before leaving Field. Hosted rerun is the gate.
+
+
+### 2026-12-29 — Granada G24/G29 current-main lifecycle and official upgrade proof
+
+- Read the current master standards and FoamLens AGENTS.md; physical/visual owner review is post-release, not a blocker for an otherwise fully validated stable release. No owner acceptance is claimed.
+- Added the G29 exact-current-main and official-public-binary upgrade proof as [PR #508](https://github.com/michels-lab/FoamLens/pull/508), merged to main as `28b5c1871294aa4fdf2a72a18264d6484626c748`. The exact-head PR G29 upgrade passed 21/21 at [52630769591](https://github.com/michels-lab/FoamLens/actions/runs/52630769591); public v1.8.10→v1.8.40 Setup/Portable upgrade passed 18/18 at [52630769566](https://github.com/michels-lab/FoamLens/actions/runs/52630769566). The post-merge main G29 rerun [52631584082](https://github.com/michels-lab/FoamLens/actions/runs/52631584082) passed 21/21.
+- Added the G24 current-main pull-request trigger as [PR #506](https://github.com/michels-lab/FoamLens/pull/506), merged as `11a7f4d04982a84115bdbb70351d92d5766461a8`. PR-head G24 current-main native lifecycle passed 18/18 at [52628706593](https://github.com/michels-lab/FoamLens/actions/runs/52628706593). Its integrated QuickCup B13/checkMesh/multipanel and WebView2 coexistence run [52628706589](https://github.com/michels-lab/FoamLens/actions/runs/52628706589) passed all jobs.
+- After PR #506 merged, current-main G24 [52638216527](https://github.com/michels-lab/FoamLens/actions/runs/52638216527) and G29 [52638216585](https://github.com/michels-lab/FoamLens/actions/runs/52638216585) were re-triggered on exact main `11a7f4d04982a84115bdbb70351d92d5766461a8`; at this documentation checkpoint their native Windows jobs were still running. Do not call them PASS until completed.
+- Closed issue #252 after official public binary evidence; retained #238 OPEN. No product source, release asset, OpenFOAM case, mesh or quality threshold changed. Latest stable remains v1.8.40; no new release.
+- Known red science gate remains PR #496: original octree strict checkMesh cases fail with concave cells. PR #386 remains draft/non-mergeable and requires a separate native CAD/WSL convergence strategy. No thresholds relaxed.

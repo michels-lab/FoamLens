@@ -74,3 +74,11 @@ Any future provider tokens, signing keys, private fixture tokens or service cred
 ## 2026-10-15 — Private case structural catalog candidate
 - Stores relative case filenames/sizes/modification ticks and directory identities exclusively in %LOCALAPPDATA%/FoamLens/Desktop/ScientificCache/case-inventory-v1; research filenames are private local metadata and are not uploaded or included in exported performance reports.
 - SHA-256 protects checkpoint integrity, while each use compares against a newly enumerated current inventory. Never use this structural cache to claim content-level identity or reuse scientific measurements: NativeTemporalCache independently verifies full raw source SHA-256. Can disable with FOAMLENS_DISABLE_CASE_CATALOG=1. Source directories remain read-only.
+
+## 2026-12-29 — Granada G24/G29 lifecycle gates
+
+- G24 now runs against the original current-main product tree on relevant pull requests as well as main; QA branch changes are not compiled into the product. Exact PR-head run 52628706593 passed native Windows WebView2 persistence and Ubuntu/Windows source guards. PR #506 is merged as 11a7f4d04982a84115bdbb70351d92d5766461a8.
+- G29 validates actual cross-version storage continuity from original v1.8.9 to exact current main and, separately, official public v1.8.10 to v1.8.40 Setup/Portable. PR #508 is merged as 28b5c1871294aa4fdf2a72a18264d6484626c748; exact-head PR and post-merge G29 runs passed. The official public binary run independently verifies pinned SHA-256, sidecars and byte sizes before real native install/upgrade/portable tests.
+- Current-main reruns 52638216527 (G24) and 52638216585 (G29) were in progress at this audit snapshot; retain as pending until GitHub reports completed success.
+- These gates do not prove complete semantic user-settings schema migration, physical owner DPI, real personal data, scientific CFD correctness or Authenticode signing. The official v1.8.40 release is explicitly unsigned; Authenticode is optional for direct GitHub distribution. Owner physical/visual review is post-release and not a pre-release gate under current master standards.
+- No app source, installer, release assets, user data, OpenFOAM case or mesh-quality threshold changed.
