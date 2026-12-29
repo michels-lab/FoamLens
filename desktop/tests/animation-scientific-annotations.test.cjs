@@ -237,63 +237,11 @@ test('source options and native PNG/image checks remain separate',()=>{
 
 // RED against prior production: no source-gated frame request existed; the
 // MediaRecorder auto-sampled a stale composite during slow OpenFOAM loads.
-const frameCaptureStart=video.indexOf('function vaCreateFrameCapture(');
-const frameCaptureEnd=video.indexOf('function vaFrameHoldMs(',frameCaptureStart);
-assert(frameCaptureStart>0&&frameCaptureEnd>frameCaptureStart,'Original video frame-capture owner missing');
-const createFrameCapture=new Function(video.slice(frameCaptureStart,frameCaptureEnd)+';return vaCreateFrameCapture')();
-
-test('native manual capture requests exactly the painted source frames, not timer duplicates',()=>{
- const rates=[],requests=[],stops=[],track={kind:'video',readyState:'live',
-   requestFrame(){requests.push('painted')},stop(){stops.push('manual')}};
- const canvas={captureStream(rate){
-  rates.push(rate);return{getVideoTracks:()=>[track],getTracks:()=>[track]}
- }};
- const capture=createFrameCapture(canvas,30);
- assert.equal(capture.mode,'source-frame-request');
- assert.deepEqual(rates,[0],'Zero-rate stream must prevent timer captures during slow CFD loads');
- assert.equal(capture.requestedFrames(),0);
- assert.equal(capture.requestFrame(),true);assert.equal(capture.requestFrame(),true);
- assert.equal(capture.requestedFrames(),2);assert.equal(requests.length,2);
- assert.deepEqual(stops,[]);
- track.readyState='ended';
- assert.throws(()=>capture.requestFrame(),/track ended/);
- assert.equal(capture.requestedFrames(),2,'Failed request must never be counted');
+test('production encoder cannot use real-time browser screen capture',()=>{
+ assert.doesNotMatch(video,/new MediaRecorder|\.captureStream\(|\.requestFrame\(/);
+ assert.match(video,/playbackTimestampUs:playback.timestamp/);
+ assert.match(video,/sourceSampleMappingVerified:true/);
 });
-test('unsupported source-frame request fails over once and closes its probe track',()=>{
- const rates=[],stopped=[],stale={kind:'video',readyState:'live',stop(){stopped.push('zero-rate')}};
- const running={kind:'video',readyState:'live',stop(){stopped.push('timed')}};
- const canvas={captureStream(rate){
-  rates.push(rate);const track=rate===0?stale:running;
-  return{getVideoTracks:()=>[track],getTracks:()=>[track]}
- }};
- const capture=createFrameCapture(canvas,24);
- assert.equal(capture.mode,'timed-canvas-fallback');
- assert.deepEqual(rates,[0,24]);assert.deepEqual(stopped,['zero-rate']);
- assert.equal(capture.requestFrame(),false);
- assert.equal(capture.requestedFrames(),0);
-});
-test('zero-rate unsupported exception falls back to timed capture without fake manual receipts',()=>{
- const rates=[],track={kind:'video',readyState:'live',stop(){}};
- const capture=createFrameCapture({captureStream(rate){
-  rates.push(rate);if(rate===0)throw Error('not supported');
-  return{getTracks:()=>[track],getVideoTracks:()=>[track]}
- }},60);
- assert.deepEqual(rates,[0,60]);
- assert.equal(capture.mode,'timed-canvas-fallback');
- assert.equal(capture.requestedFrames(),0);
-});
-test('invalid video stream fails closed without starting a recorder',()=>{
- assert.throws(()=>createFrameCapture({},30),/canvas capture unavailable/);
- assert.throws(()=>createFrameCapture({captureStream(){return null}},30),/Video capture stream unavailable/);
- const live={kind:'video',readyState:'live',stop(){}};
- const timed=createFrameCapture({captureStream:rate=>rate?{getTracks:()=>[live]}:null},30);
- live.readyState='ended';
- assert.throws(()=>timed.requestFrame(),/track ended/);
- assert.equal(timed.requestedFrames(),0);
- assert.match(video,/sourceFrameRequested\}\);frame\+\+/);
- assert.match(video,/sourceSampleMappingVerified:backend\.kind==='avi'/);
-});
-
 test('in-flight frame refresh never rebuilds the locked physical time selectors',()=>{
  const start=video.indexOf('function vaRefreshTimeSelectors(){'),end=video.indexOf('function vaDescriptorList()',start);
  let touches=0;
@@ -320,4 +268,22 @@ test('shared PNG dialog cannot close or switch to video during native frame expo
  assert.equal(api.vaOpenDialog(),true);assert.equal(panel.dataset.vaMode,'video');
  assert.equal(focused,1);assert.equal(refreshed,1);
  assert.equal(api.vaCloseDialog(),true);assert.equal(panel.open,false);
+});
+
+test('global background job preserves original source hold, status, cancel and safe dialog reentry',()=>{
+ const a=video.indexOf('function vaRefreshVideoJob(){'),b=video.indexOf('function vaPrimaryGroup()',a);
+ const panel={open:true,dataset:{vaMode:'video'},close(){this.open=false}};
+ const state={exporting:true,backgrounded:false,cancelRequested:false,statusText:'Rendering 102/201',statusError:false,lockedField:null};
+ const job={hidden:true},jobStatus={textContent:'',classList:{toggle(){}}};
+ const nodes={fvAnimationPanel:panel,fieldSurface:{inert:false},fvVideoJob:job,fvVideoJobStatus:jobStatus,fvVideoJobCancel:{},fvVideoJobDismiss:{},fvVideoBackground:{}};
+ const api=new Function('document','vaState','vaPendingVideoDownloads',video.slice(a,b)+';return {vaHideVideoDialog,vaRefreshVideoJob,vaDismissVideoJob,vaUnlockFieldForBackground}')({getElementById:id=>nodes[id]},state,new Set());
+ assert(api.vaHideVideoDialog());assert.equal(panel.open,false);assert.equal(job.hidden,false);
+ assert.equal(nodes.fieldSurface.inert,true);assert.equal(jobStatus.textContent,'Rendering 102/201');
+ assert.equal(nodes.fvVideoJobCancel.disabled,false);assert.equal(api.vaDismissVideoJob(),false);
+ state.cancelRequested=true;state.statusText='Cancelling';api.vaRefreshVideoJob();
+ assert.equal(nodes.fvVideoJobCancel.disabled,true);assert.equal(jobStatus.textContent,'Cancelling');
+ state.exporting=false;api.vaUnlockFieldForBackground();api.vaRefreshVideoJob();
+ assert.equal(nodes.fieldSurface.inert,false);assert(api.vaDismissVideoJob());assert(job.hidden);
+ panel.open=true;panel.dataset.vaMode='png';state.exporting=true;assert.equal(api.vaHideVideoDialog(),false);
+ assert.equal(panel.open,true);
 });

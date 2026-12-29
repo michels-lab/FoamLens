@@ -185,7 +185,7 @@ async function mePhotoDrawAxes(canvas,markup){
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
  }finally{URL.revokeObjectURL(url)}
 }
-function mePhotoSource(view){
+function mePhotoSource(view,exportViewportSizes=null){
  const key=mePhotoKey(view),primary=key==='primary',diff=key==='difference';
  if(!key||typeof fvState==='undefined'||typeof fcState==='undefined')throw Error(meUi('3D view unavailable','Vista 3D no disponible'));
  const state=primary?fvState:diff||key==='view2'?fcState:fcExtraViews.find(x=>'view'+x.id===key);
@@ -223,14 +223,15 @@ function mePhotoSource(view){
  else if(diff){requireOwner(fvState,'fv');requireOwner(fcState,'fc')}
  else requireOwner(state,key==='view2'?'fc':'fcExtra'+state.id);
  const src=document.getElementById(descriptor.canvasId),gl=(diff?state.differenceRenderer:state.renderer)?.gl,rect=src?.getBoundingClientRect();
- if(!gl||!rect||rect.width<=0||rect.height<=0||gl.isContextLost?.())throw Error(meUi('Open the selected 3D viewport first','Abre primero la vista 3D seleccionada'));
+ const frozen=exportViewportSizes?.[key],aspect=frozen?frozen.width/frozen.height:rect?.width/rect?.height;
+ if(!gl||!Number.isFinite(aspect)||aspect<=0||gl.isContextLost?.())throw Error(meUi('Open the selected 3D viewport first','Abre primero la vista 3D seleccionada'));
  const vp=gl.getParameter(gl.MAX_VIEWPORT_DIMS),rb=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),tx=gl.getParameter(gl.MAX_TEXTURE_SIZE);
  const limits={width:Math.min(vp[0],rb,tx),height:Math.min(vp[1],rb,tx)};
  const draw=(width,height)=>{
   if(primary){(fvRender.__fcBase||fvRender)({width,height});return src}
   return window.FoamLensFieldCompare.renderAtSize(key,width,height)
  };
- return {key,state,descriptor,src,gl,aspect:rect.width/rect.height,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
+ return {key,state,descriptor,src,gl,aspect,limits,render:draw,restore:draw,create:()=>document.createElement('canvas')}
 }
 let mePhotoView=null,mePhotoBusy=false,mePhotoPreviewSeq=0,mePhotoPreviewUrl=null;
 function mePhotoStatus(message,error=false){const el=document.getElementById('mePhotoStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
@@ -749,19 +750,19 @@ function mePlotAvailable(){
  if(!c||!wrap||!c.width||!c.height||!c.getClientRects().length||getComputedStyle(wrap).display==='none'||wrap.classList.contains('hidden'))return false;
  return typeof visibleCurrentSeries==='function'&&visibleCurrentSeries().length>0
 }
-function meVisibleSource(descriptor){
+function meVisibleSource(descriptor,exportViewportSizes=null){
  const c=document.getElementById(descriptor.canvasId),r=c?.getBoundingClientRect();
- return !!r&&r.width>0&&r.height>0&&!c.closest('.fvViewport')?.classList.contains('hidden')
+ return !!c&&(!!exportViewportSizes?.[descriptor.key]||!!r&&r.width>0&&r.height>0)&&!c.closest('.fvViewport')?.classList.contains('hidden')
 }
-function meSources(){
+function meSources(exportViewportSizes=null){
  const out=[];
  try{
   const p=window.FoamLensFieldView?.getVideoDescriptor?.();
-  if(p&&meVisibleSource(p))out.push({...p,identity:meFieldIdentityForKey(p.key),type:'3d',title:(p.caseName||meUi('Primary','Principal'))+' · '+(p.fieldName||'—'),defaultSelected:true})
+  if(p&&meVisibleSource(p,exportViewportSizes))out.push({...p,identity:meFieldIdentityForKey(p.key),type:'3d',title:(p.caseName||meUi('Primary','Principal'))+' · '+(p.fieldName||'—'),defaultSelected:true})
  }catch{}
  try{
   for(const d of window.FoamLensFieldCompare?.getVideoDescriptors?.()||[]){
-   if(!meVisibleSource(d))continue;
+   if(!meVisibleSource(d,exportViewportSizes))continue;
    out.push({...d,identity:meFieldIdentityForKey(d.key),type:d.key==='difference'?'difference':'3d',title:d.key==='difference'?meUi('3D Difference','Diferencia 3D'):(d.caseName||d.key)+' · '+(d.fieldName||'—'),defaultSelected:true})
   }
  }catch{}
@@ -859,23 +860,23 @@ function meFigureControlIds(key,state){
   secondary=[prefix==='fcView2'?'fcVector':prefix+'Vector',...suffixes.map(x=>prefix+x)];
  return key==='difference'?[...primary,...secondary]:secondary
 }
-function meFreezeFigureSource(source){
- const actual=meSources().find(s=>s.key===source.key);
+function meFreezeFigureSource(source,exportViewportSizes=null){
+ const actual=meSources(exportViewportSizes).find(s=>s.key===source.key);
  if(!meSameSource(source,actual))throw Error(meUi('Selected figure source changed; refresh panels','Cambió la fuente de la figura; actualiza los paneles'));
  if(source.type==='plot'){
   const series=visibleCurrentSeries();
   return {signature:JSON.stringify({identity:actual.identity,styles:series.map(s=>[s.color,s.lineWidth,s.dash,s.name,s.visible]),values:series.map(s=>[mePlotValueFingerprint(s.t),mePlotValueFingerprint(s.y)])}),refs:series.flatMap(s=>[s.t,s.y])}
  }
  const view=source.key==='primary'?'A':source.key==='view2'?'B':source.key==='difference'?'Δ':String(source.key).replace(/^view/,'');
- const n=mePhotoSource(view),primary=n.key==='primary',difference=n.key==='difference',state=n.state;
+ const n=mePhotoSource(view,exportViewportSizes),primary=n.key==='primary',difference=n.key==='difference',state=n.state;
  // Freeze only the selected view. Difference explicitly owns A + B.
  const ids=meFigureControlIds(n.key,state),
   controls=ids.map(id=>{const el=document.getElementById(id);return[id,el?.value,el?.checked]});
  return meFigureSnapshot(primary?state.camera:fcCameraFor(state,state.mesh),n.aspect,primary?null:fcVisualFor(state,n.key==='view2'||difference?'fcView2':'fcExtra'+state.id),difference?null:primary?fvRegionScene:fcPhysicalFor(state),state,controls)
 }
-function meFreezeFigureSources(sources){
- const snapshots=sources.map(meFreezeFigureSource);
- return ()=>{for(let i=0;i<sources.length;i++)if(!meSameFigureSnapshot(snapshots[i],meFreezeFigureSource(sources[i])))throw Error(meUi('Figure source or visual settings changed; retry export','Cambió la fuente o configuración visual de la figura; reintenta la exportación'))}
+function meFreezeFigureSources(sources,exportViewportSizes=null){
+ const snapshots=sources.map(s=>meFreezeFigureSource(s,exportViewportSizes));
+ return ()=>{for(let i=0;i<sources.length;i++)if(!meSameFigureSnapshot(snapshots[i],meFreezeFigureSource(sources[i],exportViewportSizes)))throw Error(meUi('Figure source or visual settings changed; retry export','Cambió la fuente o configuración visual de la figura; reintenta la exportación'))}
 }
 /* FOAMLENS_MULTIPANEL_CONTRACT_END */
 function mePaletteStops(name){

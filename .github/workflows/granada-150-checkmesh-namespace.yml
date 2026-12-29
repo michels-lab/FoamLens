@@ -123,6 +123,9 @@ jobs:
             }
             throw "Native checkMesh/multipanel smoke failed: $($app.ExitCode)"
           }
+          # Print which video path ran: the smoke also passes through AVI fallback.
+          $log=Join-Path $env:LOCALAPPDATA 'FoamLens/Desktop/foamlens-desktop.log'
+          if (Test-Path $log) { Select-String -Path $log -Pattern 'video runtime smoke passed' | Select-Object -Last 1 | ForEach-Object { Write-Host $_.Line } }
           Write-Host 'Native smoke completed. Real OpenFOAM multi-region case and installed visual acceptance are separate.'
       - name: Retain native evidence, never distribute unsigned executables
         if: ${{ always() }}

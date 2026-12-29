@@ -7,9 +7,9 @@ const path=require('node:path');
 const cp=require('node:child_process');
 const source=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-animation-export.js'),'utf8');
 assert.doesNotThrow(()=>new Function(source),'The actual shipped 3D video source must parse');
-const begin=source.indexOf('function vaVideoBackend(format){'),end=source.indexOf('function vaRecordingResult(',begin);
+const begin=source.indexOf('function vaVideoBackend(format){'),end=source.indexOf('async function vaVerifyMediaContainer(',begin);
 assert(begin>=0&&end>begin,'Real built-in codec fallback, not a copied standalone fake, must exist');
-const api=new Function('vaMime','vaUi',
+const api=new Function('vaOfflineEncoderAvailable','vaUi',
  source.slice(begin,end)+';return {vaVideoBackend,vaJpegVideoFrame,vaAviMjpegBlob,vaFinalizeAviVideo,vaVerifyAviContainer,vaAviUint32,vaAviNextLength}')(
  ()=>null,(en)=>en);
 // A deterministic, independently encoded baseline JPEG (64 x 64 synthetic
@@ -26,10 +26,10 @@ test('automatic video mode works without any browser MediaRecorder or captureStr
  assert.throws(()=>api.vaVideoBackend('made-up'),/Unknown video format/);
 });
 test('codec support remains preferred for auto, and explicit formats stay strict',()=>{
- const real=new Function('vaMime','vaUi',source.slice(begin,end)+';return vaVideoBackend')(
-  format=>format==='avi'?null:'video/mp4;codecs=avc1',s=>s);
- assert.equal(real('auto').kind,'recorder');
- assert.equal(real('mp4').mime,'video/mp4;codecs=avc1');
+ const real=new Function('vaOfflineEncoderAvailable','vaUi',source.slice(begin,end)+';return vaVideoBackend')(
+  ()=>true,s=>s);
+ assert.equal(real('auto').kind,'offline');
+ assert.equal(real('mp4').mime,'video/mp4');
 });
 test('source JPEG frame verifies actual JPEG bytes before it enters a video',async()=>{
  const result=await api.vaJpegVideoFrame(canvas());
@@ -44,9 +44,9 @@ test('original export uses source-bound JPEG frames and records actual codec pro
  const start=source.indexOf('async function vaExport(options={}){'),end=source.indexOf('const vaExportPreferencesKey=',start);
  const loop=source.slice(start,end);
  for(const snippet of ['vaLoadPlannedTime(times[i],plan)','vaDrawComposite(composite','vaJpegVideoFrame(composite',
-  'vaFinalizeAviVideo(','vaCheckSession(plan)','vaReleaseRecordingSession(recording)',
+  'vaFinalizeAviVideo(','vaCheckSession(plan)','recording?.close()',
   "if(format==='auto'||backend.kind==='avi')",
-  "fallbackReason='recorder-finalize-or-decode-failed'"])
+  "fallbackReason='offline-finalize-or-decode-failed'"])
   assert(loop.includes(snippet),'Missing full-source recording contract: '+snippet);
  assert(loop.indexOf('vaJpegVideoFrame(composite')<loop.indexOf('await vaFinalizeAviVideo('),
   'Source JPEG staging must finish before video finalization');
@@ -94,18 +94,11 @@ test('canonical AVI finalizer rejects incomplete source times and late invalidat
  await assert.rejects(()=>api.vaFinalizeAviVideo(frames,64,64,30,3,check),/frame count changed/);
  await assert.rejects(()=>api.vaFinalizeAviVideo(frames,64,64,30,2,()=>{throw Error('source invalidated')}),/source invalidated/);
 });
-test('Auto retains scientific source JPEGs despite recorder support and recovers after failed encoder completion',()=>{
- const start=source.indexOf('async function vaExport(options={}){'),end=source.indexOf('const vaExportPreferencesKey=',start);
- const run=source.slice(start,end);
- assert.match(run,/if\(format==='auto'\|\|backend.kind==='avi'\)/);
- assert.match(run,/await vaStopAndWait\(recorder,stopped\);vaRequireAnnotations\(annotations\);vaCheckSession\(plan\)/);
- assert.match(run,/catch\(error\)\{\s*if\(format!=='auto'\)throw error;\s*\/\/ Codec support can disappear/s);
- assert.match(run,/vaReleaseRecordingSession\(recording\);recording=null;capture=null;recorder=null;stopped=null;/);
- assert.match(run,/backend=\{kind:'avi',mime:'video\/x-msvideo'\};fallbackReason='recorder-finalize-or-decode-failed'/);
- assert.match(run,/await vaFinalizeAviVideo\(/);
- assert.match(run,/if\(backend.kind==='avi'\)\{\s*if\(aviLength===null\)throw vaAviLimitError\(\);\s*\(\{type,ext,blob,media,decoded,encoded\}/);
+test('Auto retains source JPEGs and uses only the fixed-clock encoder',()=>{
+ const run=source.slice(source.indexOf('async function vaExport(options={}){'),source.indexOf('const vaExportPreferencesKey='));
+ for(const snippet of ["if(format==='auto'||backend.kind==='avi')","await encoder.add(composite,frame)","await encoder.finish(total)","vaRequirePlaybackDuration(decoded.durationSeconds,total,fps)","await vaFinalizeAviVideo(","recording?.close()"])assert(run.includes(snippet),snippet);
+ assert.doesNotMatch(run,/new MediaRecorder|captureStream|vaFrameHoldMs/);
 });
-
 test('actual AVI video decodes with ffprobe/ffmpeg where installed',async(t)=>{
  const p=cp.spawnSync('ffprobe',['-version'],{encoding:'utf8'});
  if(p.error||p.status!==0){t.skip('ffprobe unavailable on this runner; container structure covered above');return}
@@ -146,13 +139,13 @@ test('AVI format persists across frontend, document-created storage bridge and n
  assert(native.includes('Native video AVI preference did not persist'),'Must exercise actual native CAS restore');
  assert(native.includes('"\\"format\\":\\"flv\\""'),'Unknown formats must have a native negative fixture');
 });
-test('native original OpenFOAM Windows smoke includes actual JPEG AVI and missing MediaRecorder',()=>{
+test('native original OpenFOAM Windows smoke includes actual JPEG AVI and missing VideoEncoder',()=>{
  const host=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/Program.cs'),'utf8');
  for(const marker of [
   'const decodeAviVideo=async blob=>',
   "videoControls[5].value='avi'",
   'await decodeAviVideo(aviOutput.blob)',
-  "Object.defineProperty(window,'MediaRecorder'",
+  "Object.defineProperty(window,'VideoEncoder'",
   "videoControls[5].value='auto'",
   'await decodeAviVideo(noCodecOutput.blob)',
   "noCodecOutput.provenance?.media?.container!=='avi'"
@@ -217,7 +210,7 @@ test('native Windows WebView2 owns safe Save Video path and verifies real downlo
   'FoamLens actual WebView2 video download passed',
   "window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable')",
   'const output=await vaFinalizeAviVideo(frames,160,90,12,5)',
-  "window.__foamLensVideoSmokeResult=await nativeAviFallback('recorder-runtime-failed')"
+  "window.__foamLensVideoSmokeResult=await nativeAviFallback('offline-runtime-failed')"
  ])assert(host.includes(token),'Original native download integration missing: '+token);
  assert(host.includes('Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\\.(?:avi|mp4|webm)$"'),'A downloaded file name must not escape the output path');
  assert(!host.includes("{ok:false,reason:'MediaRecorder unavailable'}"),
@@ -242,17 +235,6 @@ test('AVI verification derives frame count from the bytes and rejects corrupt or
  const changed=Buffer.from(b);changed[second+8+jpegBytes.length-8]^=1;
  await assert.rejects(api.vaVerifyAviContainer(new Blob([changed]),3,frames),/source|JPEG/);
  assert.equal((await api.vaVerifyAviContainer(file,3)).sourceSampleMappingVerified,false);
-});
-
-test('timed capture rejects empty, dead, audio-only and ambiguous streams, disposing all acquired tracks',()=>{
- const start=source.indexOf('function vaCreateFrameCapture('),end=source.indexOf('function vaFrameHoldMs(',start);
- const capture=new Function(source.slice(start,end)+';return vaCreateFrameCapture')();
- for(const kinds of [[],['audio'],['ended'],['video','video']]){
-  const stopped=[];
-  const tracks=kinds.map(kind=>({kind:kind==='ended'?'video':kind,readyState:kind==='ended'?'ended':'live',stop(){stopped.push(kind)}}));
-  assert.throws(()=>capture({captureStream(rate){return rate===0?null:{getTracks:()=>tracks}}},24),/capture stream/);
-  assert.deepEqual(stopped,kinds.filter(kind=>kind!=='ended'));
- }
 });
 
 // FFmpeg color sources, synthetic red / green / blue, 256 x 144.
@@ -286,20 +268,30 @@ function videoSession({format='auto',fault='',hook=()=>{}}={}){
    return {getTracks:()=>[track],getVideoTracks:()=>[track]}
   }
  }
- class Recorder{
-  static isTypeSupported(){return true}
-  constructor(){this.state='inactive';this.mimeType='video/mp4'}
-  start(){if(fault==='start')throw Error('start failed');this.state='recording'}
-  stop(){this.state='inactive';hit('stop');this.onerror({error:Error('stop failed')})}
+ class FakeVideoFrame{
+  constructor(canvas,clock){Object.assign(this,clock)}close(){}
+ }
+ class Encoder{
+  static async isConfigSupported(){return {supported:true}}
+  constructor({output,error}){this.output=output;this.error=error;this.encodeQueueSize=0}
+  configure(){if(fault==='start')throw Error('start failed')}
+  encode(frame){
+   if(fault==='capture'&&current===1)throw Error('stream lost');
+   requested.push(clock[current]);
+   const payload=new Uint8Array([1,2,3]);
+   this.output({timestamp:frame.timestamp,duration:frame.duration,type:'key',byteLength:payload.length,copyTo(x){x.set(payload)}},{decoderConfig:{description:Uint8Array.of(1,2,3)}});
+  }
+  async flush(){hit('stop');if(fault==='stop')throw Error('stop failed')}
+  close(){released.push('encoder')}
  }
  nodes.source=new Canvas();
  const document={getElementById:id=>nodes[id],body:{appendChild(){}},
   createElement:tag=>tag==='canvas'?new Canvas():{click(){downloads.push(this.download);hit('native-save')},remove(){}}};
  const window={chrome:{webview:{}},FoamLensRegionScene:{state:()=>scene},
-  FoamLensFieldView:{getVideoDescriptor:()=>({key:'primary',canvasId:'source',caseName:'Synthetic',
+  FoamLensFieldView:{renderAtSize:()=>nodes.source,getVideoDescriptor:()=>({key:'primary',canvasId:'source',caseName:'Synthetic',
    fieldName:'T',time:clock[current],range:{valid:true,min:300,max:900}})}};
  const deps={window,document,console:{error:e=>errors.push(e.message),warn(){}},HTMLCanvasElement:Canvas,
-  MediaRecorder:fault==='absent'?undefined:Recorder,
+  VideoEncoder:fault==='absent'?undefined:Encoder,VideoFrame:FakeVideoFrame,
   fvCurrentFieldGroup:()=>({times:clock}),fvLoadFrame:async i=>{loads.push(i);current=i},
   fvRegionScene:scene,meFieldIdentityForKey:()=>({caseId:3,region:'solid',association:'cell'}),
   mePhotoLegendText(){},URL:{createObjectURL:()=>'blob:fixture',revokeObjectURL(){}}};
@@ -309,8 +301,8 @@ function videoSession({format='auto',fault='',hook=()=>{}}={}){
  return {api,nodes,loads,requested,released,downloads,errors,get staged(){return staged}}
 }
 test('production Auto delivers one indexed frame per time after missing, startup, mid-stream and stop failures',async()=>{
- for(const [fault,reason,requests] of [['absent','codec-unavailable',[]],['start','recorder-start-failed',[]],
-   ['capture','source-capture-ended',[0]],['stop','recorder-finalize-or-decode-failed',[0,.125,20]]]){
+ for(const [fault,reason,requests] of [['absent','codec-unavailable',[]],['start','offline-codec-unavailable',[]],
+   ['capture','offline-encode-failed',[0]],['stop','offline-finalize-or-decode-failed',[0,.125,20]]]){
   const session=videoSession({fault});
   const result=await session.api.vaExport();
   assert.ok(result,session.errors.join(' '));
@@ -320,10 +312,10 @@ test('production Auto delivers one indexed frame per time after missing, startup
   assert.equal(p.media.encodedFrameCount,3);
   assert.deepEqual(p.frames.map(f=>f.physicalTime),[0,.125,20]);
   assert.deepEqual(p.frames.map(f=>f.views[0].sourceTime),[0,.125,20]);
-  assert.deepEqual(p.frames.map(f=>f.sourceFrameRequested),[0,.125,20].map(t=>requests.includes(t)));
+  assert.deepEqual(p.frames.map(f=>f.playbackTimestampUs),[0,41667,83333]);
   assert(p.frames.every(f=>f.observedDwellMs===null));
   assert.deepEqual(session.requested,requests);
-  assert.deepEqual(session.released,fault==='absent'?[]:['track']);
+  assert.deepEqual(session.released,fault==='absent'?[]:['encoder']);
   assert.deepEqual(session.loads,[0,1,2,0,0,1,2,1],'No re-scan or replay after a late codec failure');
   assert.equal(session.staged,3);assert.equal(session.api.vaState.phase,'idle');
   assert.deepEqual(session.downloads,['Synthetic_T_0-20s.avi']);
@@ -358,7 +350,7 @@ test('a codec failure never swallows cancel, changed clocks, changed annotations
   assert.equal(await s.api.vaExport(),null);
   assert.match(s.errors[0],pattern);assert.equal(s.api.vaState.lastExportProvenance,null);
   assert.equal(s.api.vaState.exporting,false);assert.deepEqual(s.downloads,[]);
-  assert.equal(s.loads.at(-1),1);assert.deepEqual(s.released,['track']);
+  assert.equal(s.loads.at(-1),1);assert.deepEqual(s.released,['encoder']);
  }
  const strict=videoSession({format:'mp4',fault:'capture'});
  assert.equal(await strict.api.vaExport(),null);assert.deepEqual(strict.downloads,[]);
@@ -398,5 +390,83 @@ test('immediate native save receipts cannot be overwritten by a stale encoding m
   assert.match(s.nodes.fvVideoStatus.textContent,outcome==='completed'?/saved successfully/:new RegExp(outcome));
   assert.doesNotMatch(s.nodes.fvVideoStatus.textContent,/confirm the Save/);
   assert.equal(s.nodes.fvVideoExport.disabled,false);
+ }
+});
+
+// Direct regression for the owner's 201-sample/30 FPS case. The source
+// samples here are synthetic; no private CFD video is checked into Git.
+const fixedClock=new Function(source.slice(source.indexOf('function vaOfflineClock('),source.indexOf('async function vaExport(options={})'))+';return {vaOfflineClock,vaOfflineMp4,vaOfflineWebm,vaRequirePlaybackDuration,vaOfflineEncoder}')();
+test('201 source samples are independent of irregular render delays; exact timestamp and duration',()=>{
+ const clocks=Array.from({length:201},(_,i)=>fixedClock.vaOfflineClock(i,30));
+ assert.equal(clocks[0].timestamp,0);
+ assert.equal(clocks.at(-1).timestamp,6666667);
+ assert.equal(clocks.reduce((sum,c)=>sum+c.duration,0),6700000);
+ for(const fps of [24,30,60]){
+  const times=Array.from({length:201},(_,i)=>fixedClock.vaOfflineClock(i,fps));
+  assert.equal(times.reduce((sum,c)=>sum+c.duration,0),Math.round(201e6/fps));
+  times.slice(1).forEach((x,i)=>assert.equal(times[i].timestamp+times[i].duration,x.timestamp));
+ }
+ assert.doesNotThrow(()=>fixedClock.vaRequirePlaybackDuration(6.7,201,30));
+ assert.throws(()=>fixedClock.vaRequirePlaybackDuration(148.7003,201,30),/duration/);
+ assert.throws(()=>fixedClock.vaRequirePlaybackDuration(202/30,201,30),/duration/);
+ const field=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-field-view.js'),'utf8');
+ assert.match(field,/if\(!options.scientificExport&&window.FoamLensPerformance/);
+ assert.match(source,/await fvLoadFrame\(index,\{scientificExport:true\}\)/);
+});
+test('production MP4 and WebM muxers preserve 201 real compressed synthetic frames at exactly 30 FPS',async t=>{
+ if(cp.spawnSync('ffprobe',['-version']).status!==0||cp.spawnSync('ffmpeg',['-version']).status!==0){t.skip('FFmpeg unavailable; native decoder checks remain required');return}
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'foamlens-fixed-clock-'));
+ const run=(command,args)=>{const p=cp.spawnSync(command,args,{maxBuffer:20*1024*1024});assert.equal(p.status,0,String(p.stderr));return p.stdout};
+ try{
+  for(const [ext,codec] of [['mp4','libx264'],['webm','libvpx']]){
+   const original=path.join(dir,'input.'+ext),target=path.join(dir,'output.'+ext);
+   run('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=256x144:rate=30','-frames:v','201','-c:v',codec,...(ext==='mp4'?['-profile:v','baseline','-bf','0']:['-lag-in-frames','0']),'-g','60','-y',original]);
+   const packets=JSON.parse(run('ffprobe',['-v','error','-select_streams','v:0','-show_packets','-show_entries','packet=pos,size,flags','-of','json',original])).packets;
+   let bytes=fs.readFileSync(original),samples;
+   // IVF has exact VP8 packet byte boundaries independent of EBML block headers.
+   if(ext==='webm'){
+    const ivf=path.join(dir,'input.ivf');run('ffmpeg',['-v','error','-i',original,'-c:v','copy','-f','ivf','-y',ivf]);const raw=fs.readFileSync(ivf);samples=[];
+    for(let pos=32;pos<raw.length;){const n=raw.readUInt32LE(pos);const data=raw.subarray(pos+12,pos+12+n);samples.push({data,type:(data[0]&1)?'delta':'key'});pos+=12+n}
+   }else samples=packets.map(x=>({data:bytes.subarray(Number(x.pos),Number(x.pos)+Number(x.size)),type:x.flags.includes('K')?'key':'delta'}));
+   assert.equal(samples.length,201);
+   let blob;
+   if(ext==='mp4'){const pos=bytes.indexOf('avcC');assert(pos>4);const description=bytes.subarray(pos+4,pos-4+bytes.readUInt32BE(pos-4));blob=fixedClock.vaOfflineMp4(samples,description,256,144,30)}
+   else blob=fixedClock.vaOfflineWebm(samples,256,144,30);
+   fs.writeFileSync(target,Buffer.from(await blob.arrayBuffer()));
+   const probe=JSON.parse(run('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_streams','-show_format','-show_packets','-show_entries','stream=width,height,nb_read_frames,r_frame_rate:format=duration:packet=pts_time','-of','json',target]));
+   assert.deepEqual([probe.streams[0].width,probe.streams[0].height,probe.streams[0].nb_read_frames],[256,144,'201']);
+   fixedClock.vaRequirePlaybackDuration(Number(probe.format.duration),201,30);
+   for(let i=0;i<201;i++)assert(Math.abs(Number(probe.packets[i].pts_time)-i/30)<.000002);
+   const decoded=uri=>run('ffmpeg',['-v','error','-xerror','-i',uri,'-f','framemd5','-']).toString().split('\n').filter(x=>/^\d/.test(x)).map(x=>x.split(',').at(-1).trim());
+   assert.deepEqual(decoded(target),decoded(original),'Every decoded sample must retain the original content and order');
+  }
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+});
+
+test('fixed-clock encoder rejects missing, duplicate and reordered output without leaking the encoder',async()=>{
+ const body=source.slice(source.indexOf('function vaOfflineClock('),source.indexOf('async function vaExport(options={})'));
+ for(const fault of ['missing','duplicate','wrong-clock','flush']){
+  let closes=0,frameCloses=0;
+  class Frame{constructor(_canvas,clock){Object.assign(this,clock)}close(){frameCloses++}}
+  class Encoder{
+   static async isConfigSupported(){return {supported:true}}
+   constructor({output}){this.output=output;this.encodeQueueSize=0}
+   configure(){}
+   encode(frame){
+    if(fault==='missing'||fault==='flush')return;
+    const item={timestamp:frame.timestamp+(fault==='wrong-clock'?1:0),duration:frame.duration,type:'key',byteLength:3,copyTo(d){d.set([1,2,3])}};
+    this.output(item,{decoderConfig:{description:new DataView(Uint8Array.of(1,2,3).buffer)}});
+    if(fault==='duplicate')this.output(item,{});
+   }
+   async flush(){if(fault==='flush')throw Error('flush failed')}
+   close(){closes++}
+  }
+  const create=new Function('VideoEncoder','VideoFrame',body+';return vaOfflineEncoder')(Encoder,Frame);
+  const e=await create('mp4',256,144,30);
+  try{
+   if(fault==='duplicate'||fault==='wrong-clock')await assert.rejects(()=>e.add({},0),/duplicated or out of order/);
+   else{await e.add({},0);await assert.rejects(()=>e.finish(1),/sample count|flush failed/)}
+  }finally{e.close();e.close()}
+  assert.equal(closes,1);assert.equal(frameCloses,1);
  }
 });

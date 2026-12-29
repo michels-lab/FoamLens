@@ -135,13 +135,28 @@ test('runtime smoke exercises version-derived 3D multi-view and video primitives
     "fieldCanvasPosition",
     "rangeModes",
     "cameraPresetCount",
-    "MediaRecorder",
-    "captureStream",
+    "vaOfflineEncoder('auto',160,90,12)",
+    "await encoder.add(canvas,i)",
+    "await encoder.finish(5)",
+    "vaRequirePlaybackDuration(decoded.durationSeconds,5,12)",
+    "Native fixed-clock video frame count mismatch",
+    "nativeAviFallback",
     "window.__foamLensVideoSmokeResult=null",
-    "videoSmokeDeadline.Elapsed < TimeSpan.FromSeconds(8)",
+    "videoSmokeDeadline.Elapsed < TimeSpan.FromSeconds(45)",
     "window.__foamLensVideoSmokeResult",
     "FoamLens WebView2 video runtime smoke passed"
   ]) assert(program.includes(token),'Missing version-derived runtime-smoke token '+token);
+});
+
+test('real scientific export must complete while minimized before restoring the window',()=>{
+  for(const token of [
+    "window.__foamLensBackgroundVideoStage='go'",
+    'WindowState = FormWindowState.Minimized',
+    'Scientific video test window was not minimized',
+    'Native minimized scientific video did not finish',
+    'Native scientific video completed while Windows was minimized.'
+  ])assert(program.includes(token),'Missing actual background export gate '+token);
+  assert(!program.includes('canvas.captureStream('),'Native smoke must not exercise retired wall-clock recording');
 });
 
 test('packaged runtime drives View 2 case, legend and Probe through public UI/runtime APIs',()=>{

@@ -59,7 +59,7 @@ function make(){
  class HTMLCanvasElement{}
  HTMLCanvasElement.prototype.captureStream=function(){};
  HTMLCanvasElement.prototype.toBlob=function(){};
- const sandbox={window,document,MutationObserver,HTMLCanvasElement,MediaRecorder:class{static isTypeSupported(){return true}},
+ const sandbox={window,document,MutationObserver,HTMLCanvasElement,VideoEncoder:class{static isConfigSupported(){return Promise.resolve({supported:true})}},VideoFrame:class{},MediaRecorder:class{static isTypeSupported(){return true}},
   currentDataView:'timeseries',
   visibleCurrentSeries:()=>state.series,
   fvCurrentFieldGroup:()=>({times:state.times}),
@@ -200,7 +200,7 @@ test('video additionally requires physical timeline, runtime encoder and not alr
  m.state.times=[];m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  m.state.times=[0];m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,false,'steady physical time zero is valid');
  m.state.busy=true;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
- m.state.busy=false;m.sandbox.MediaRecorder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
+ m.state.busy=false;m.sandbox.VideoEncoder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  assert.equal(m.native.flRaExportMulti.disabled,false,'still-image export independent of encoder');
 });
 test('Export Ribbon refuses duplicate physical source samples instead of silently deduplicating',()=>{
@@ -239,7 +239,7 @@ test('codec-free Auto and explicit AVI stay reachable through the original Expor
  const m=make();changeMode(m,'field');setField(m);
  const format=m.document.getElementById('fvVideoFormat');
  m.sandbox.HTMLCanvasElement.prototype.toBlob=function(){};
- m.sandbox.MediaRecorder=undefined;
+ m.sandbox.VideoEncoder=undefined;
  delete m.sandbox.HTMLCanvasElement.prototype.captureStream;
  for(const choice of ['auto','avi']){
   format.value=choice;m.api.refresh();
@@ -266,8 +266,10 @@ test('an advertised codec without captureStream uses AVI only for Auto',()=>{
  const m=make();changeMode(m,'field');setField(m);
  const format=m.document.getElementById('fvVideoFormat');
  m.sandbox.HTMLCanvasElement.prototype.toBlob=function(){};
- assert.equal(m.api.inspect().videoBackend,'recorder');
+ assert.equal(m.api.inspect().videoBackend,'offline');
  delete m.sandbox.HTMLCanvasElement.prototype.captureStream;
+ assert.equal(m.api.inspect().videoBackend,'offline');
+ m.sandbox.VideoEncoder=undefined;
  assert.equal(m.api.inspect().videoBackend,'avi');
  format.value='mp4';m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,true);
  format.value='avi';m.api.refresh();assert.equal(m.native.flRaExportVideo.disabled,false);
@@ -279,7 +281,7 @@ test('video codec follows original selected MP4/WebM format rather than generic 
  const format=m.document.getElementById('fvVideoFormat');
  m.sandbox.MediaRecorder=class{static isTypeSupported(mime){return mime.startsWith('video/webm')}};
  format.value='mp4';m.api.refresh();
- assert.equal(m.native.flRaExportVideo.disabled,true,'selected unsupported MP4 must fail closed');
+ assert.equal(m.native.flRaExportVideo.disabled,false,'explicit format is probed with its actual dimensions at start');
  format.value='webm';m.api.refresh();
  assert.equal(m.native.flRaExportVideo.disabled,false,'supported WebM is allowed');
 });
@@ -314,7 +316,7 @@ test('scientific PNG sequence is ready without MediaRecorder, but not with corru
  const m=make();changeMode(m,'field');setField(m);
  assert.equal(m.native.flRaExportFrames.disabled,false);
  assert.equal(m.native.flRaVerifyFrames.disabled,false);
- m.sandbox.MediaRecorder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();
+ m.sandbox.VideoEncoder=undefined;delete m.sandbox.HTMLCanvasElement.prototype.toBlob;m.api.refresh();
  assert.equal(m.native.flRaExportVideo.disabled,true);
  assert.equal(m.native.flRaExportFrames.disabled,false,
   'PNG/ZIP source path must not inherit video codec requirements');

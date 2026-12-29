@@ -3,16 +3,16 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-29",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.39 candidate: #497 native visibility and compact capture ownership repaired; full hosted rerun pending; stable v1.8.38. 8/15 unchanged.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/492",
-  "source_head_sha": "78da4ee7e5f9054f9b594e9175d9e0284822b4b8",
-  "latest_verified_stable": "v1.8.38",
+  "phase": "v1.8.40 fixed-clock export and background job; source regression 87/87, Windows + integration QA pending. Stable v1.8.39; 8/15 unchanged.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/498",
+  "source_head_sha": "e72a625d99798090780cbf149663f643cbfbec00",
+  "latest_verified_stable": "v1.8.39",
   "release_hold": false,
   "owner_physical_acceptance": false,
   "milestones": [
@@ -312,5 +312,13 @@
         "4.3 strict refined snappy remains diagnostic-only"
       ]
     }
+  },
+  "fixed_clock_video": {
+    "base_sha": "6ecbece522467464a4d76e3eace865d66cf583e6",
+    "branch": "granada/fixed-clock-background-video-20261229",
+    "source_tests": "87/87",
+    "native_minimized_gate": "pending",
+    "release": "not published",
+    "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   }
 }

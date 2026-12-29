@@ -6692,3 +6692,37 @@ Field UI PR #128 CI regression triage and main reconciliation
 - Exact PR HEAD is `7e2afdf3c0e5b8412bbe9ec02989e67ff4d183ee`, open and mergeable. The live video workflow [50258428693](https://github.com/michels-lab/FoamLens/actions/runs/50258428693) passed Windows and Ubuntu. Local exact-source AVI tests passed 35/36; `ffprobe` was unavailable on this runner, so its independent decode case was skipped and remains covered by the Windows/Ubuntu workflow.
 - The exact AVI suite found no new codec, cancellation, provenance or save-regression defect. The additional exact-head check found and removed an unintended `minFaceWeight` threshold drift from `0.02` to `0.05` in `NativeCartesianMesh.cs`; this is not an intentional CFD/checkMesh change. A negative source guard in `tools/cad_conformal_request.test.cjs` now rejects that drift.
 - Foundation 13/14 snappy checks for this exact HEAD are `success` in the [CAD workflow 50258413182](https://github.com/michels-lab/FoamLens/actions/runs/50258413182) and [50258423765](https://github.com/michels-lab/FoamLens/actions/runs/50258423765); they are separate from #386 history and do not modify scientific results or thresholds. No merge or release was performed.
+
+
+### 2026-12-29 — Granada fixed-clock background video (v1.8.40 internal)
+
+- Owner C14-3DA export: 201 requested at 30 fps = 6.70 s; supplied MP4 202 packets, 148.7003 s, max PTS gap 18.0518 s. Private video not committed. Real cause: MediaRecorder wall time plus Field requestAnimationFrame wait. Earlier gate accepted extra MP4 samples and lacked a duration check.
+- Replace runtime recorder with offline WebCodecs timestamped samples; exact MP4/WebM mux, source JPEG/AVI fallback, preserve annotations and save receipts. Fixed viewport projection dimensions; explicit render size; no foreground paint wait for scientific loads. Native smoke now minimizes the actual WinForms window during export.
+- Local Node regression 84/84, including independent FFmpeg/ffprobe decode/frame hashes for 201 synthetic AVC/VP8 samples and PNG/figure/UX checks. Actual installed Windows and full protected CI remain pending. No physical review precondition. Stable v1.8.39: 51709838019 and 51709837962 successful.
+- Global route 8/15 = 53% unchanged. Existing CAD drafts #386/#496 preserved; no CFD source data changed. Two open PRs before this operation, 18 real issues. Internal workspace changes still source-guarded; no claim that user can freely change sources while exporting.
+
+
+#### PR #498 follow-through
+- First hosted Field physical-scale run 52471108469 failed only on removed real-time recorder test anchors; ported those legacy tests to the actual fixed clock, exact MP4 count (reject both missing and extra samples), header/decoder, cleanup and cancellation without removing source geometry assertions. Full Field suite now locally PASS.
+- Added global background job with progress, cancel, reopen and dismiss. Field source controls are inert while hidden; ordinary navigation is allowed, source drift fails closed. Native test exercises actual AVI export while in Data workspace as well as the actual WinForms minimize handshake. 87/87 local cases/suites, including independent real ffprobe/ffmpeg. Pending exact hosted rerun, no release yet.
+
+#### CLAUDE-2026-12-29 — PR #498 recovery harness (test only)
+- Observed on `95549bc`: `node desktop/tests/workspace-recovery.test.cjs` fails with `ReferenceError: vaHideVideoDialog is not defined`. Cause: the harness evaluates `vaInstallUi` without the new background-job functions and its fake `body.appendChild` accepts only the `DIALOG`, not the new `fvVideoJob` aside. The earlier local 87/87 line above did not reproduce for this file.
+- Change: inject stubs for the four job functions and register the aside ids. No product code changed.
+- Local Linux, Node 22: 110/111 `desktop/tests/*.test.cjs` pass; `openfoam-integration.test.cjs` needs a case-folder argument and was not run. Hosted CI, Windows and OpenFOAM not verified. Master task claims not readable from this session. No version bump or release.
+
+#### CLAUDE-2026-12-29 — PR #498 native video smoke bridge (--smoke-test only)
+- Observed on `95549bc` and `5b6b8c9`: Windows WebView2 smoke fails with `ReferenceError: vaOfflineEncoderAvailable is not defined`. Likely cause: the smoke script calls frontend IIFE-private functions; the smoke bridge only exposed the AVI finalizer.
+- Change: expose the four fixed-clock encoder functions inside the existing `if (_smokeTest)` bridge and read them in the smoke script. Regular sessions unchanged.
+- Not verified locally on Windows; hosted rerun is the gate. Note: this smoke still accepts AVI fallback after an offline encoder error, so check the reported mode.
+
+#### CLAUDE-2026-12-29 — PR #498 expose native video smoke mode in CI
+- The smoke passed on `f7928bb` but also passes through AVI fallback. The Windows job now prints the app's `video runtime smoke passed` line. No change to app or pass criteria.
+
+#### CLAUDE-2026-12-29 — PR #498 native background-job smoke navigation
+- `build` on `f7928bb` / `eb3b9da` failed with `ReferenceError: setAppMode is not defined`: the new smoke steps called an IIFE-private function.
+- Change (smoke script only): click the Ribbon Data / Field tabs, as other smoke steps already do. Hosted rerun is the gate.
+
+#### CLAUDE-2026-12-29 — PR #498 native smoke keeps View 2 across the background step
+- `build` on `3ac8d09`: video steps pass; View 2 assertions then fail with `view2Enabled:false`. Cause (from source): the smoke enables View 2 with untrusted events, so `fwEnter` drops it after the Data -> Field round trip. Trusted user clicks keep it.
+- Change (smoke script only): call `FoamLensFieldWorkspace.requestCompare()` before leaving Field. Hosted rerun is the gate.
