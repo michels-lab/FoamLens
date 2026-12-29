@@ -158,8 +158,6 @@ jobs:
           if(-not $oldId -or -not $newId -or $oldId.Line -cne $newId.Line){throw 'Official Inno upgrade identity differs between versions'}
           "G29_OLD_SHA=$old" | Out-File $env:GITHUB_ENV -Append
           "G29_MAIN_SHA=$main" | Out-File $env:GITHUB_ENV -Append
-          "G29_OLD_VERSION=$oldVersion" | Out-File $env:GITHUB_ENV -Append
-          "G29_CURRENT_VERSION=$currentVersion" | Out-File $env:GITHUB_ENV -Append
           node --test qa/tools/granada_g29_upgrade_guards.test.cjs
           if($LASTEXITCODE -ne 0){throw 'Cross-version adversarial source guards failed'}
       - name: Build both ORIGINAL product binary versions and native official Inno installers
