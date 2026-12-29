@@ -1,3 +1,11 @@
+## 2026-12-29 — official public v1.8.40 binary upgrade gate
+
+The current-main source-built G29 proof is green (run 52628134506), and the current-main G24 lifecycle is green (run 52628706593). This PR additionally updates the official-binary upgrade workflow from the historical v1.8.10 → v1.8.25 pair to the actual public v1.8.10 → v1.8.40 release pair.
+
+v1.8.40 release integrity artifact [18134156946](https://github.com/michels-lab/FoamLens/actions/runs/52495671050) supplies the public asset SHA-256 and byte lengths: Setup 69,226,269 bytes / `97b6b12782537de4bde0425e6c6963a5981ed6928f2338305e2966b73d550719`; Portable 74,918,160 bytes / `32605526a2f0a16babd84e2ea328319b8c349cc95842b0f05f0d23ce0b0234c6`. Source tag `v1.8.40` resolves to `07c766a0e2fe20fdad724d2a92687c66fdddc08b`. The workflow downloads the actual public Setup/Portable files, independently checks sidecars, pinned SHA and byte sizes, then runs the real native in-place upgrade and unbundled-residue negative test.
+
+Release v1.8.40 is explicitly unsigned; the test requires `officialAuthenticodeSigned=false` and does not convert that into a release failure. It still requires `releaseReady=false` because this workflow is evidence only, not a release authorization.
+
 ## 2026-12-29 — Granada G29 exact-main cross-version storage proof
 
 - [PR #507](https://github.com/michels-lab/FoamLens/pull/507) draft branch is superseded by this clean-main candidate; the earlier branch diverged from main after PR #502 and is not the merge target.
