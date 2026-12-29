@@ -81,3 +81,12 @@ test('real asynchronous IndexedDB proof arrives over secure nonce-bound WebView2
  assert(!code.includes('JsonDocument.Parse(output)'),'Unresolved JS Promise may serialize to null in WebView2');
  assert(!code.includes('var output = await _view.CoreWebView2.ExecuteScriptAsync(script)'),'Do not treat promises as synchronous browser results');
 });
+
+
+test('G24 runs on current main and tolerates only report-only drift',()=>{
+  assert.match(workflow,/branches:\s*\n\s*- main/);
+  assert.match(workflow,/git -C product fetch --no-tags origin main/);
+  assert.match(workflow,/git -C product diff --quiet \$sha \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/);
+  assert.match(workflow,/git diff --quiet \$env:G24_MAIN_SHA \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/);
+  assert.doesNotMatch(workflow,/ls-remote origin refs\/heads\/main/);
+});
