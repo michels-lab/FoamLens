@@ -1,6 +1,6 @@
 # Operación Granada #156 — Phase / Momentum Evidence Explorer
 
-**State:** candidate implementation on branch `feat/granada-156-physics-evidence-explorer-20261019`. NOT published or merged. The public v1.8.10 installer is unchanged.
+**State:** the original Phase/Momentum Evidence Explorer implementation was merged by PR [#169](https://github.com/michels-lab/FoamLens/pull/169) as `e53a5a1ba7333a0b266d4852092b465ffc1b9f77`; it is present on current `main`. It remains partial and is not a release-specific acceptance or CFD physics certificate. Latest public stable remains v1.8.40.
 
 ## Existing scientific capabilities audited and intentionally preserved
 
@@ -46,3 +46,13 @@ Regressions:
 **Still open for #156:** complete dictionary provenance and material-specific model interpretation from fvModels/fvOptions/fvSchemes, explicit sign/dimensions-aware derived-field verification report on arbitrary tensor/vector sources, physical volume-weighted region statistics, robust large-mesh performance, full source case + installed Setup/Portable/WebView2 acceptance. Original Phase/Momentum full feature set remains in its existing screens, not all subsumed by this one exploratory panel.
 
 **Boundary:** Granada is a conflict-free candidate, not an authorization to merge, distribute or version-bump. No user-case data is uploaded.
+
+
+## 2026-12-29 follow-up — source-backed solver dictionary evidence (PR #501)
+
+- Independent branch `granada/156-dictionary-provenance-20261229`, implementation commit `79ce42c6050a8b2d9068c5fa7cc3afa25e3cc91f`, PR head `e2b6979f2a83d911305250f3024b30fcb89b7f3f`, draft [PR #501](https://github.com/michels-lab/FoamLens/pull/501).
+- Reuses existing local dictionary inventory and parsed `physicalMetadataEntries` for `fvModels`, `fvOptions`, `fvSchemes` and `fvSolution`. Reports exact file/region/path/key/raw value/dimensions and explicit missing, read-error and >8 MiB parser-limit states. Global and selected-region dictionaries are kept distinct; no case files are written. Before JSON export, it replays the imported File snapshots and compares the extracted evidence; on-disk edits require re-import because browser File objects are snapshots. Nested dictionary paths are mapped through the discovered material-region identity rather than raw folder depth.
+- Evidence is included in the auditable JSON report and export is invalidated if dictionary metadata changes. Numeric CSV remains the measured sample table.
+- Explicit limitations: no `#include`/macro expansion, no proof that a dictionary model was active at runtime, and no inferred force dominance, causality or physical validity. This is source-observation evidence only.
+- Exact PR head `e2b6979f2a83d911305250f3024b30fcb89b7f3f` (implementation `79ce42c6050a8b2d9068c5fa7cc3afa25e3cc91f`): Phase/Momentum branch-push [52538429314](https://github.com/michels-lab/FoamLens/actions/runs/52538429314) and PR-triggered [52538436148](https://github.com/michels-lab/FoamLens/actions/runs/52538436148) PASS on Ubuntu/Windows; ownership [52538435973](https://github.com/michels-lab/FoamLens/actions/runs/52538435973) PASS on both OS. Broader [Granada 52538435924](https://github.com/michels-lab/FoamLens/actions/runs/52538435924) has QuickCup B13 and checkMesh/multipanel PASS while native Windows WebView2 remains in progress. Full Windows build [52538435966](https://github.com/michels-lab/FoamLens/actions/runs/52538435966) remains in the original QuickCup fixture. Merged #155 post-merge main Windows build [52536218067](https://github.com/michels-lab/FoamLens/actions/runs/52536218067) PASS 154/154 including Setup/Portable install, shortcut/uninstall and visual smoke; optional Authenticode gate skipped (no signing secret).
+- #156 remains open. Outstanding: dictionary include/macro expansion, model activation/runtime binding, complete dimensional/sign-aware derived-field verification, remaining volume-weighted and mixed-geometry validation, and broader original-case acceptance. No release or new milestone claimed.
