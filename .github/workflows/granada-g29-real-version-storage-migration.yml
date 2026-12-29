@@ -139,7 +139,7 @@ jobs:
           if($r.oldOriginalSha -ne $env:G29_OLD_SHA -or $r.newOriginalSha -ne $env:G29_MAIN_SHA -or $r.oldOriginalVersion -ne $env:G29_OLD_VERSION -or $r.newOriginalVersion -ne $env:G29_CURRENT_VERSION -or
              $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realIndexedDbPreserved -ne $true -or
              $r.realLocalStoragePreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or
-   $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or
+             $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or
              $r.releaseReady -ne $false -or $r.userSettingsSchemaMigrationProven -ne $false){
             throw 'G29 evidence values do not prove browser upgrade without false release claim'
           }

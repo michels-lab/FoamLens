@@ -46,6 +46,7 @@ function verify(s,w){
   has(w,/genuine-cross-version-upgrade:/,'Windows CI must execute real migration');
   has(w,/-VerifyTrustedResidue/,'native upgrade must exercise the unbundled residue negative test in Installed and Portable');
   has(w,/\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true/,'native report must require residue rejection');
+  has(w,/\n {13}\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true -or/,'residue validator must stay inside the YAML PowerShell block');
   has(w,/\$r\.realIndexedDbPreserved -ne \$true/,'native report must be validated');
   assert.doesNotMatch(w,/continue-on-error:\s*true/i,'no optional/ignored real acceptance');
 }
