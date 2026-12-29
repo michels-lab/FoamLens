@@ -2,7 +2,14 @@ name: G24 original FoamLens real WebView2 data persistence across install (no re
 on:
   push:
     branches:
-      - test/granada-g24-real-webview2-storage-persistence-20261023
+      - main
+    paths:
+      - '.github/workflows/granada-g24-real-webview2-persistence.yml'
+      - 'tools/granada_g24_*'
+      - 'tools/granada_g24_webview2_storage_probe/**'
+      - 'desktop/src/FoamLensDesktop/**'
+      - 'desktop/installer/**'
+      - 'tools/generate_windows_icon.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,9 +76,15 @@ jobs:
       - name: Refuse unmerged source and pin exact live original product SHA
         run: |
           $sha=(git -C product rev-parse HEAD).Trim()
-          $actual=((git -C product ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
-          if($sha -ne $actual){throw 'G24 original main product SHA already moved'}
+          git -C product fetch --no-tags origin main
+          if($LASTEXITCODE -ne 0){throw 'G24 could not fetch current original main'}
+          $remote=(git -C product rev-parse FETCH_HEAD).Trim()
+          git -C product diff --quiet $sha $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py
+          if($LASTEXITCODE -ne 0){throw 'G24 product source is not current main; report-only drift is allowed, product drift is not'}
           "G24_MAIN_SHA=$sha" | Out-File $env:GITHUB_ENV -Append
+          "G24_MAIN_HEAD_AT_START=$remote" | Out-File $env:GITHUB_ENV -Append
+          $productTree=(git -C product rev-parse ($sha + ':desktop/src/FoamLensDesktop')).Trim()
+          "G24_PRODUCT_TREE_SHA=$productTree" | Out-File $env:GITHUB_ENV -Append
           node --test qa/tools/granada_g24_storage_persistence.test.cjs
           if($LASTEXITCODE -ne 0){throw 'G24 original front-end storage contracts failed'}
       - name: Build exact-main original WinForms icon, bundled frontend and real Portable
@@ -120,8 +133,17 @@ jobs:
         working-directory: product
         run: |
           $sha=(git rev-parse HEAD).Trim()
-          $remote=((git ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
-          if($sha -ne $env:G24_MAIN_SHA -or $remote -ne $sha){throw 'Official main product changed during browser persistence QA'}
+          if($sha -ne $env:G24_MAIN_SHA){throw 'G24 checked-out product commit changed during QA'}
+          git fetch --no-tags origin main
+          if($LASTEXITCODE -ne 0){throw 'G24 could not fetch live main at final verification'}
+          $remote=(git rev-parse FETCH_HEAD).Trim()
+          git diff --quiet $env:G24_MAIN_SHA $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py
+          if($LASTEXITCODE -ne 0){throw 'Official product source changed during browser persistence QA'}
+          $testedSha=$env:G24_MAIN_SHA
+          $tree=(git rev-parse ($testedSha + ':desktop/src/FoamLensDesktop')).Trim()
+          $remoteTree=(git rev-parse ($remote + ':desktop/src/FoamLensDesktop')).Trim()
+          if($tree -ne $remoteTree){throw 'G24 product tree changed during browser persistence QA'}
+          Write-Host "G24 source identity testedCommit=$sha liveMainHead=$remote productTree=$tree"
           foreach($f in @('desktop/src/FoamLensDesktop/Program.cs','desktop/src/FoamLensDesktop/FoamLensDesktop.csproj','desktop/installer/FoamLens.iss')){
             if((git hash-object $f).Trim() -ne (git rev-parse ("HEAD:"+$f)).Trim()){throw 'Official original FoamLens product source changed'}
           }

@@ -30,10 +30,13 @@ function verify(s,w){
   has(s,/releaseReady=\$false/,'never claim release readiness from browser test');
   assert.doesNotMatch(s,/Remove-Item\s+(-LiteralPath\s+)?\$profile\b/i,'must not delete browser profiles');
   assert.doesNotMatch(s,/rm\s+-r(f)?\s+.*WebView2/i,'no browser storage directory deletion');
-  has(w,/ref: v1\.8\.9/,'must checkout original public old release');
+  has(w,/ref: v1\.8\.39/,'must checkout previous public stable release');
   has(w,/ref: main/,'must checkout real original main');
   has(w,/ref: c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf/,'must use exact previously green G24 browser probe');
-  has(w,/\$main -ne \$remote/,'pin current real main without pretending previous SHA');
+  has(w,/git -C current diff --quiet \$main \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/,'pin current main product tree while allowing report-only drift');
+  has(w,/git -C current diff --quiet \$env:G29_MAIN_SHA \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/,'refuse product source drift during native QA');
+  has(s,/\$OldVersion='1\.8\.39'/,'bind old version to previous stable');
+  has(s,/\$NewVersion='1\.8\.40'/,'bind current main version');
   has(w,/\$oldId\.Line -cne \$newId\.Line/,'verify both original Inno AppIds match before upgrading');
   has(w,/dotnet publish desktop\/src\/FoamLensDesktop\/FoamLensDesktop\.csproj/,'must compile actual product executable');
   has(w,/genuine-cross-version-upgrade:/,'Windows CI must execute real migration');
@@ -54,7 +57,7 @@ test('negative: no browser profile removal allowed',()=>{
  assert.throws(()=>verify(script+"\nRemove-Item $profile -Recurse -Force\n",workflow),/must not delete browser profiles/);
 });
 test('negative: cannot lose exact main identity',()=>{
- assert.throws(()=>verify(script,workflow.replace('$main -ne $remote','$main -eq $remote')),/pin current real main/);
+ assert.throws(()=>verify(script,workflow.replace('git -C current diff --quiet $main $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py','Write-Host skipped')),/pin current main product tree/);
 });
 test('negative: do not count browser persistence as full user settings migration',()=>{
  assert.throws(()=>verify(script.replace('userSettingsSchemaMigrationProven=$false','userSettingsSchemaMigrationProven=$true'),workflow),/settings migration/);
