@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "a1acf4d71d90ab500c75b9f87113bd0ea143428e1a64b5e55dd4dd3e0f074696",
+  "inventory_fingerprint": "4fc50f1497380afc62255865d9639b5ad15d4ce513b4599e522d75fc1d3ea8e7",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -622,7 +622,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "751735b569bd9cf78348a15dc5fa2ccc7bc327fb"
+      "blob": "1a0512a126f289ec63a630d56d9c246443fa4574"
     },
     {
       "path": ".michelslab/project.yml",
@@ -664,7 +664,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "92df8b83446d12fa78ae11df3f73d17cd6eb285e"
+      "blob": "3da38123e4d669cf4304f2e22b7fe5f105561d69"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -1224,7 +1224,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4e1fe5e9d1168758c53e00e5da958ff0028fe87b"
+      "blob": "23d53c40e9cad13363b7b44ec9c3096f82295d1d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -1868,7 +1868,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "06bd579216d6fcfbcf5ae01e3e8ebaf6151415ee"
+      "blob": "c795b613e83dbc3eccaa209eab7f09fc8579fa00"
     },
     {
       "path": "desktop/tests/mesh-quality-audit.test.cjs",
@@ -2085,7 +2085,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7d669d1e52e535c376893cf98e07e4bcd358c1cb"
+      "blob": "c5596c337ed9609e6f98b5ac8f3549c3382d797a"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b55be97e766902d85846452edfa44420a6287a8b"
+      "blob": "e79e9cb203137f2782f0c06e6576502885d38fc7"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3296,7 +3296,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "eaa5de61197e3ed27479a23da76ea13c3f709719"
+      "blob": "86914159dbf75d6c6c9f6a9e44aed5c96b78358a"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
