@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "74207600ba93e93f7f6c2f9a64348db235c67d7223b214aea7e0da42789e3948",
-  "evidence_fingerprint": "fcdbbce02a89ca5e5482ad57b044eefd4a88caa01c0deda469b20bde5bdadffc",
+  "inventory_fingerprint": "5a5e5f5b6ecd58669e5f1c4735ddf7578345687386e864b2083d24e36dea1a7e",
+  "evidence_fingerprint": "5d233a4dd95634701bac9b121a08acc10526653c55d5349fa5d6f0277a42e7a2",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -343,7 +343,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "4a3736d00295421584ebfa7b8a973fb30fdb672c"
+      "blob": "cf74fc0ce0a24f83ee26ed940ed5b74c6048615b"
     },
     {
       "path": ".github/workflows/granada-g25-external-navigation-guard.yml",
@@ -3885,7 +3885,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2aee957f15ae05f2e9543a5a78da964023599e3f"
+      "blob": "00c49e5581f32bc85a8730241344cf6c9c39e0bc"
     },
     {
       "path": "tools/granada_g24_webview2_storage_probe/FoamLensG24StorageProbe.csproj",
@@ -4415,11 +4415,11 @@
   ],
   "findings": [
     {
-      "id": "139d0cbad7c8266f",
+      "id": "392db4abc5c6bd64",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "7 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs, tools/granada_official_windows_upgrade.test.cjs, tools/granada_visual_review.cjs",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g24_storage_persistence.test.cjs, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
