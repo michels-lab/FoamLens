@@ -120,7 +120,9 @@ assert.equal(api.pairs({t:[0,0],y:[0,1]}),null);
 assert.deepEqual(api.states,['verified','warning','error','insufficient-information','not-analyzed','not-applicable']);
 assert.equal(api.runtime('End\n').completion,'unknown','End alone is not a recognized OpenFOAM run');
 assert.equal(api.runtime('Time = 1\nTime = .5\n').nondecreasingTime,false);
-assert.throws(()=>api.runtime('x'.repeat(4*1024*1024+1)),/limit/);
+const largeRuntime=api.runtime('x'.repeat(4*1024*1024+1)+'\nTime = 1\nEnd\n');
+assert.equal(largeRuntime.completion,'explicit-end-reported','large solver logs are scanned without an arbitrary byte ceiling');
+assert.equal(largeRuntime.timeLast,1);
 assert.ok(!source.includes('QuickCup'),'no thesis-specific case names in general software');
 for(const token of ["chEl('chExport').disabled=false","chSourceLogRows(c)","maPureCheckMesh","chRuntime(data.text","reportBindingsVerifiedToCase:false",
     "overall:'not-certified'","not-analyzed","insufficient-information","timeDirectories",

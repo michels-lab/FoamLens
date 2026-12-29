@@ -47,16 +47,15 @@ function chRuntimeLine(raw){
 function chRuntime(text='',name=''){
  const sourceFile=String(name||'').slice(0,150);
  if(typeof text!=='string')return{recognized:false,completion:'unknown',fatal:false,events:[],sourceFile};
- if(text.length>4*1024*1024)throw Error('Solver log exceeds 4 MiB local audit limit');
- const lines=text.split(/\r?\n/),events=[],segments=[],ranks=new Set();
+ const events=[],segments=[],ranks=new Set();
  let recognized=false,hasEnd=false,hasRankEnd=false,fatal=false,nondecreasingTime=true,observedTimes=0,timeStart=null,segmentCount=0,eventsOmitted=0,segment=null;
  function add(kind,line,i,rank){if(events.length===35){events.shift();eventsOmitted++}events.push({kind,line:i+1,rank,text:line.slice(0,230)})}
  function begin(i,reason){
   if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
   segment={index:++segmentCount,startLine:i+1,reason,lastLine:i+1,timeStart:null,timeLast:null,observedTimes:0,progressLines:0,rankProgressLines:0,lastProgressLine:0,endLine:null,rankEnds:0,fatalEvents:0,nondecreasingTime:true};
  }
- for(let i=0;i<lines.length;i++){
-  const parsed=chRuntimeLine(lines[i]),{line,rank}=parsed,global=rank===null||rank===0;
+ function processLine(raw,i){
+  const parsed=chRuntimeLine(raw),{line,rank}=parsed,global=rank===null||rank===0;
   const startup=/^(?:Exec\s*:|Create\s+time\b)/i.test(line);
   const time=/^Time\s*=\s*([+\deE.-]+)\s*$/.exec(line);
   const t=time?chNumber(time[1]):NaN;
@@ -64,14 +63,10 @@ function chRuntime(text='',name=''){
   const ended=/^End\s*$/i.test(line);
   const fatalLine=/\bFOAM\s+FATAL\s+(?:IO\s+)?ERROR\b|^(?:Floating\s+point\s+exception|Segmentation\s+fault)\b/i.test(line);
   const abortLine=/\bFOAM\s+aborting\b|\b(?:received|caught|terminated by)\s+(?:signal\s+)?SIG(?:SEGV|FPE)\b/i.test(line)||/^SIG(?:SEGV|FPE)\b/.test(line);
-  if(!(startup||progress||ended||fatalLine||abortLine))continue;
+  if(!(startup||progress||ended||fatalLine||abortLine))return;
   if(rank!==null)ranks.add(rank);
   if(startup||progress||fatalLine||abortLine)recognized=true;
   if(!segment)begin(i,'first-evidence');
-  // New explicit invocation after actual progress/end/fatal starts a new
-  // segment. A global progress line after End likewise cannot belong to
-  // the previous completed segment. Nonzero-rank chatter does not create
-  // a new global clock, but late work invalidates the terminal marker.
   else if(global&&startup&&(segment.progressLines||segment.rankProgressLines||segment.endLine!==null||segment.fatalEvents))begin(i,'explicit-restart');
   else if(global&&progress&&segment.endLine!==null)begin(i,'progress-after-end');
   segment.lastLine=i+1;
@@ -86,6 +81,18 @@ function chRuntime(text='',name=''){
    else{hasRankEnd=true;segment.rankEnds++;add('rank-end',line,i,rank)}
   }
   if(fatalLine||abortLine){fatal=true;segment.fatalEvents++;add(fatalLine?'fatal':'abort',line,i,rank)}
+ }
+ // Scan the original string once. Avoid split() allocating a second array
+ // proportional to every line in a potentially very large solver log.
+ let offset=0,lineNumber=0;
+ while(offset<=text.length){
+  const newline=text.indexOf('\n',offset);
+  const end=newline<0?text.length:newline;
+  let raw=text.slice(offset,end);
+  if(raw.endsWith('\r'))raw=raw.slice(0,-1);
+  processLine(raw,lineNumber++);
+  if(newline<0)break;
+  offset=newline+1;
  }
  if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
  function status(q){return q.fatalEvents?'failed':!q.progressLines||q.endLine===null||q.endLine<q.lastProgressLine?'not-demonstrated':'explicit-end-reported'}
@@ -119,28 +126,43 @@ function chCsvCells(line){
   finish();return cells
 }
 function chPostRunCsv(text='',sourceFile=''){
-  if(typeof text!=='string'||text.length>4*1024*1024)
-    throw Error('Native postrun CSV exceeds 4 MiB local-only limit');
-  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/);
-  while(lines.length&&lines.at(-1).trim()==='')lines.pop();
-  if(lines.length<3||lines.length>10001)
-    throw Error('Native postrun requires 2–10000 actual physical samples');
-  const header=chCsvCells(lines[0]);
-  if(header.length<2||header.length>80||
+  if(typeof text!=='string')throw Error('Native postrun CSV must be readable text');
+  // Parse by row offsets instead of split() so large histories do not create
+  // a second array containing every source line.
+  const start=text.charCodeAt(0)===0xFEFF?1:0;
+  const headerEnd=text.indexOf('\n',start);
+  const headerStop=headerEnd<0?text.length:headerEnd;
+  let headerLine=text.slice(start,headerStop);
+  if(headerLine.endsWith('\r'))headerLine=headerLine.slice(0,-1);
+  const header=chCsvCells(headerLine);
+  if(header.length<2||
      header.some(h=>!/^[A-Za-z_][A-Za-z0-9_.:\/%-]{0,119}$/.test(h))||
      new Set(header).size!==header.length||!header.includes('time_s'))
     throw Error('Require unique source numeric column names and explicit time_s header');
   const columnValues=header.map(()=>({min:Infinity,max:-Infinity,first:null,last:null}));
   const valuesByColumn=header.map(()=>[]);
-  let firstTime=null,lastTime=null,minGap=Infinity,maxGap=0;const savedTimes=[];
-  for(let row=1;row<lines.length;row++){
-    const cells=chCsvCells(lines[row]);
+  const timeIndex=header.indexOf('time_s'),savedTimes=[];
+  let firstTime=null,lastTime=null,minGap=Infinity,maxGap=0,samples=0;
+  let rowStart=headerEnd<0?text.length:headerEnd+1;
+  while(rowStart<text.length){
+    const newline=text.indexOf('\n',rowStart);
+    const rowEnd=newline<0?text.length:newline;
+    let rowText=text.slice(rowStart,rowEnd);
+    if(rowText.endsWith('\r'))rowText=rowText.slice(0,-1);
+    if(rowText.trim()===''){
+      // Trailing blank lines are harmless, but an empty row before later
+      // samples is malformed and must not silently alter the time series.
+      const remainder=newline<0?'':text.slice(newline+1);
+      if(remainder.trim()!=='')throw Error('Incomplete or mismatched source CSV row '+(samples+2));
+      break;
+    }
+    const cells=chCsvCells(rowText);
     if(cells.length!==header.length)
-      throw Error('Incomplete or mismatched source CSV row '+(row+1));
+      throw Error('Incomplete or mismatched source CSV row '+(samples+2));
     const values=cells.map(chNumber);
     if(values.some(n=>!Number.isFinite(n)))
-      throw Error('Missing/nonfinite/nondecimal source sample at row '+(row+1));
-    const time=values[header.indexOf('time_s')];
+      throw Error('Missing/nonfinite/nondecimal source sample at row '+(samples+2));
+    const time=values[timeIndex];
     if(lastTime!==null){
       if(!(time>lastTime))throw Error('Original saved physical times must be strictly increasing');
       const gap=time-lastTime;
@@ -152,13 +174,17 @@ function chPostRunCsv(text='',sourceFile=''){
     for(let col=0;col<values.length;col++){
       const value=values[col],record=columnValues[col];
       valuesByColumn[col].push(value);
-      if(row===1)record.first=value;
+      if(samples===0)record.first=value;
       record.last=value;record.min=Math.min(record.min,value);record.max=Math.max(record.max,value)
     }
+    samples++;
+    if(newline<0)break;
+    rowStart=newline+1;
   }
+  if(samples<2)throw Error('Native postrun requires at least 2 actual physical samples');
   const result={schema:'foamlens/native-postrun-csv-evidence/1',
     sourceFile:String(sourceFile||'').slice(0,180),
-    samples:lines.length-1,savedTimes_s:savedTimes,
+    samples,savedTimes_s:savedTimes,
     firstTime_s:firstTime,lastTime_s:lastTime,
     minSavedInterval_s:minGap,maxSavedInterval_s:maxGap,
     headers:header.slice(),
@@ -166,11 +192,9 @@ function chPostRunCsv(text='',sourceFile=''){
     originalSamplesRevalidated:false,
     physicalModelValidated:false,originalCaseBindingVerified:false,
     note:'Imported numeric reductions only; timestamps are saved outputs, not solver deltaT. No source-frame, contact, latent heat, Courant, or experimental verification.'};
-  // Full saved columns are used by the local workbench; do not expand every value in the summary JSON.
   Object.defineProperty(result,'valuesByColumn',{value:valuesByColumn,enumerable:false});
   return result
 }
-
 // Source CSV timestamps and imported OpenFOAM time directories must never be
 // treated as equivalent solely because they round to a broad decimal window.
 // A relative machine-precision guard prevents one saved frame from matching
@@ -688,7 +712,9 @@ function chExport(){
 }
 async function chReadFile(input,maxBytes){
   const f=input.files?.[0];if(!f)return null;
-  if(f.size>maxBytes)throw Error('File exceeds local audit size limit.');
+  // Solver logs and native postrun histories have no arbitrary byte ceiling.
+  // The checkMesh report retains its independent 12 MiB safety boundary.
+  if(Number.isFinite(maxBytes)&&f.size>maxBytes)throw Error('File exceeds local audit size limit.');
   return{file:f.name,text:await f.text()}
 }
 function chInstall(){
@@ -715,7 +741,7 @@ function chInstall(){
   chEl('chRefresh').onclick=chRefresh;chEl('chAudit').onclick=chRun;chEl('chExport').onclick=chExport;
   chEl('chCase').addEventListener('change',()=>{chResetReports();
     chInvalidate(chUi('Case changed. Optional reports cleared to prevent cross-case misattribution.','Cambió el caso. Se quitaron los reportes para evitar atribución cruzada.'))});
-  for(const [id,key,bytes] of [['chRuntimeFile','runtime',4*1024*1024],['chMeshFile','mesh',12*1024*1024],['chPostrunFile','postrun',4*1024*1024]]){
+  for(const [id,key,bytes] of [['chRuntimeFile','runtime',Number.POSITIVE_INFINITY],['chMeshFile','mesh',12*1024*1024],['chPostrunFile','postrun',Number.POSITIVE_INFINITY]]){
     chEl(id).addEventListener('change',()=>chLoadReport(id,key,bytes))
   }
   panel.addEventListener('toggle',()=>{if(panel.open)chRefresh()});

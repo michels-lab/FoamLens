@@ -66,10 +66,20 @@ test('non-OpenFOAM numeric labels and incomplete original samples must fail clos
   for(const csv of bad)assert.throws(()=>api.csv(csv,'bad.csv'),Error,
     'Unverified source CSV must not result in valid physical timeline: '+csv.slice(0,45));
 });
-test('the source parser never truncates an over-limit native time history',()=>{
+test('the source parser preserves more than 10000 physical samples without truncation',()=>{
   const rows=['time_s,T'];
   for(let i=0;i<10001;i++)rows.push((i/10)+','+(1500-i/10));
-  assert.throws(()=>api.csv(rows.join('\n'),'oversized.csv'),/10000/);
+  const data=api.csv(rows.join('\n'),'large-history.csv');
+  assert.equal(data.samples,10001);
+  assert.equal(data.savedTimes_s.length,10001);
+  assert.equal(data.valuesByColumn[1].length,10001);
+  assert.equal(data.columns[1].last,500);
+});
+test('the source parser accepts a multi-megabyte native CSV without an arbitrary byte ceiling',()=>{
+  const csv='time_s,T\n0,1500\n0.1,1400'+' '.repeat(4*1024*1024+1);
+  const data=api.csv(csv,'multi-megabyte.csv');
+  assert.equal(data.samples,2);
+  assert.equal(data.columns[1].max,1500);
 });
 test('scientific health records a manually attributed reduction only as a warning',()=>{
   const selected={id:12,name:'Imported case',config:{},discoveryModel:{
@@ -155,7 +165,7 @@ test('finite CSV values cannot yield an infinite saved interval in a JSON eviden
 test('real panel and export preserve source identity and case invalidation',()=>{
   for(const token of ["id=\"chPostrunFile\"",
     "for(const [id,key,bytes] of [['chRuntimeFile'",
-    "['chPostrunFile','postrun',4*1024*1024]",
+    "['chPostrunFile','postrun',Number.POSITIVE_INFINITY]",
     "postrun:chPostrun","r.postrunEvidence=chPostrun",
     "chPostrun===chBound.postrun",
     "chPostrun=null",

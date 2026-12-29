@@ -1,8 +1,8 @@
 # FoamLens
 
-**FoamLens Desktop v1.8.39** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.39) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/3067083e7df6d167f1e40eea3a2acc23888d6a0a) · [Windows](https://github.com/michels-lab/FoamLens/actions/runs/51709838019) · [auditoría independiente](https://github.com/michels-lab/FoamLens/actions/runs/51709837962). [Bitácora](docs/GIT_AUDIT_LOG.md).
+**FoamLens Desktop v1.8.40** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.40) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/07c766a0e2fe20fdad724d2a92687c66fdddc08b) · [Windows Setup/Portable](https://github.com/michels-lab/FoamLens/actions/runs/52493975943) · [auditoría independiente de binarios y SHA-256](https://github.com/michels-lab/FoamLens/actions/runs/52495671050). Instaladores sin Authenticode; la release incluye ambos sidecars SHA-256. [Bitácora](docs/GIT_AUDIT_LOG.md).
 
-**FoamLens Desktop v1.8.40** for Windows · desarrollo interno: codificación por muestra con reloj fijo, renderizado desacoplado de la presentación, prueba real minimizada y validación de duración/conteo. No publicado hasta completar los gates.
+**v1.8.40** incorpora codificación científica con reloj fijo por muestra, renderizado desacoplado de la presentación, exportación en segundo plano con progreso/cancelación y validación del conteo/duración decodificados. No cambia datos de simulación, mallas ni umbrales OpenFOAM.
 
 **Grabación de simulaciones (desde v1.8.38)**. En Vista 3D abre **Exportar video** junto a **Foto HD**; también está disponible en la pestaña Exportar. Elige el intervalo físico, paso, FPS, resolución y formato. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción, no el tiempo físico anotado.
 
