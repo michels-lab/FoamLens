@@ -38,3 +38,11 @@ G29 is an independent native QA experiment and does not modify G24's branch, the
 | Repeated original native application starts and real in-place installer upgrade | No owner physical DPI 125–200%, 36 screenshot acceptance or final release gate |
 
 **Status:** candidate implementation; independent Windows job needs terminal exact-head pass before this can be marked verified. If the native test fails, keep the gate **BLOCKED**; do not relax the proof or publish a release. Release blocker [#238](https://github.com/michels-lab/FoamLens/issues/238) stays open. CI link: [G29 workflow](https://github.com/michels-lab/FoamLens/actions/workflows/granada-g29-real-version-storage-migration.yml).
+
+
+## 2026-12-29 exact-main current-version upgrade rerun
+
+- Old public source: `v1.8.9`; current original main: `a1286da9db0b6730143c4a861faa23bdf08cacd5`, product version `1.8.40`.
+- This QA branch makes the target version dynamic from the current main `FoamLensDesktop.csproj`; the script now requires `-NewVersion` explicitly. It must not retain the obsolete fixed `1.8.10` target.
+- Scope: disposable hosted Windows runner, original v1.8.9 Setup upgraded in place to the exact current-main Setup, then current Portable verification. Browser data only; no user profile, solver case or release.
+- No report/result is claimed yet. The G29 workflow will run after its branch trigger is updated in the next commit; acceptance requires exact old/current SHA identity, real localStorage + IndexedDB continuity, origin/Developer isolation and the final no-drift check.
