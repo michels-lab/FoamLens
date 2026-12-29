@@ -179,7 +179,8 @@ function peAccumulator(config,descriptor,stats){
       'Physical times correspond to actual source field files. Unavailable times are reported, never interpolated or fabricated.',
       'A liquid/mushy/solid classification reflects the user-configured liquid fraction thresholds, not independently verified phase thermodynamics.',
       'Magnitude or component of mapped momentum fields is a sourced measurement, not proof that Darcy, buoyancy or pressure-gradient term is dominant.',
-      'No causal, metallurgical recalescence or global momentum-balance conclusion follows automatically from this report.',\n      'Solver dictionary entries are source observations only; includes/macros and runtime activation are not independently resolved.'
+      'No causal, metallurgical recalescence or global momentum-balance conclusion follows automatically from this report.',
+      'Solver dictionary entries are source observations only; includes/macros and runtime activation are not independently resolved.'
     ],
     interpretation:{status:'not-provided',userText:'',noAutomaticPhysicsInference:true},
     noExtrapolation:true,noCaseMutation:true,sourceBacked:true,
