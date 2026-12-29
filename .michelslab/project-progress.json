@@ -236,11 +236,13 @@
       "g29_post_merge_main_run": 52631584082,
       "g29_post_merge_main_status": "SUCCESS",
       "g24_post_merge_main_run": 52638216527,
-      "g24_post_merge_main_status": "in_progress_at_snapshot",
+      "g24_post_merge_main_status": "SUCCESS",
       "g29_latest_main_run": 52638216585,
-      "g29_latest_main_status": "in_progress_at_snapshot",
+      "g29_latest_main_status": "SUCCESS",
       "product_source_sha": "eb1706903441d171a6f64bfced495f54593be32b",
-      "source_tree_guard": "report-only drift allowed; product source/installer drift fails"
+      "source_tree_guard": "report-only drift allowed; product source/installer drift fails",
+      "g24_post_merge_main_steps": 18,
+      "g29_latest_main_steps": 21
     },
     "legacy_branches": {
       "g24": {
