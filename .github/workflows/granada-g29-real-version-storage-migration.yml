@@ -90,7 +90,8 @@ jobs:
           $probe=(git -C probe rev-parse HEAD).Trim()
           if($probe -ne 'c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf' -or $old -eq $main){throw 'Not original distinct stable revisions or immutable G24 QA'}
           "G29_MAIN_HEAD_AT_START=$remote" | Out-File $env:GITHUB_ENV -Append
-          "G29_PRODUCT_TREE_SHA=$(git -C current rev-parse "$main:desktop/src/FoamLensDesktop")" | Out-File $env:GITHUB_ENV -Append
+          $productTree=(git -C current rev-parse ($main + ':desktop/src/FoamLensDesktop')).Trim()
+          "G29_PRODUCT_TREE_SHA=$productTree" | Out-File $env:GITHUB_ENV -Append
           [xml]$a=Get-Content old/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           [xml]$b=Get-Content current/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           if(([string]$a.Project.PropertyGroup.Version).Trim() -cne '1.8.39' -or ([string]$b.Project.PropertyGroup.Version).Trim() -cne '1.8.40'){throw 'FoamLens version source drift'}
@@ -147,8 +148,9 @@ jobs:
           $remote=(git -C current rev-parse FETCH_HEAD).Trim()
           git -C current diff --quiet $env:G29_MAIN_SHA $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py
           if($LASTEXITCODE -ne 0){throw 'Official original product source changed during cross-version proof'}
-          $tree=(git -C current rev-parse "$env:G29_MAIN_SHA:desktop/src/FoamLensDesktop").Trim()
-          $remoteTree=(git -C current rev-parse "$remote:desktop/src/FoamLensDesktop").Trim()
+          $testedSha=$env:G29_MAIN_SHA
+          $tree=(git -C current rev-parse ($testedSha + ':desktop/src/FoamLensDesktop')).Trim()
+          $remoteTree=(git -C current rev-parse ($remote + ':desktop/src/FoamLensDesktop')).Trim()
           if($tree -ne $remoteTree){throw 'G29 product tree changed during cross-version proof'}
           Write-Host "G29 source identity testedCommit=$local liveMainHead=$remote productTree=$tree"
           $r=Get-Content g29-evidence/report.json -Raw | ConvertFrom-Json
