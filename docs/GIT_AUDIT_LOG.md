@@ -6705,3 +6705,8 @@ Field UI PR #128 CI regression triage and main reconciliation
 #### PR #498 follow-through
 - First hosted Field physical-scale run 52471108469 failed only on removed real-time recorder test anchors; ported those legacy tests to the actual fixed clock, exact MP4 count (reject both missing and extra samples), header/decoder, cleanup and cancellation without removing source geometry assertions. Full Field suite now locally PASS.
 - Added global background job with progress, cancel, reopen and dismiss. Field source controls are inert while hidden; ordinary navigation is allowed, source drift fails closed. Native test exercises actual AVI export while in Data workspace as well as the actual WinForms minimize handshake. 87/87 local cases/suites, including independent real ffprobe/ffmpeg. Pending exact hosted rerun, no release yet.
+
+#### CLAUDE-2026-12-29 — PR #498 recovery harness (test only)
+- Observed on `95549bc`: `node desktop/tests/workspace-recovery.test.cjs` fails with `ReferenceError: vaHideVideoDialog is not defined`. Cause: the harness evaluates `vaInstallUi` without the new background-job functions and its fake `body.appendChild` accepts only the `DIALOG`, not the new `fvVideoJob` aside. The earlier local 87/87 line above did not reproduce for this file.
+- Change: inject stubs for the four job functions and register the aside ids. No product code changed.
+- Local Linux, Node 22: 110/111 `desktop/tests/*.test.cjs` pass; `openfoam-integration.test.cjs` needs a case-folder argument and was not run. Hosted CI, Windows and OpenFOAM not verified. Master task claims not readable from this session. No version bump or release.

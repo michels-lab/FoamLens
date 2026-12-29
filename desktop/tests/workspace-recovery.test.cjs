@@ -756,6 +756,7 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
    return node
   };
   const doc={getElementById:id=>byId.get(id)||null,createElement:tag=>Object.assign(make(null),{tagName:tag.toUpperCase()}),addEventListener:type=>events.push(type),head:{appendChild(style){assert.equal(style.tagName,'STYLE')}},body:{appendChild(box){
+   if(box.tagName==='ASIDE'){byId.set(box.id,box);for(const [,id] of box.innerHTML.matchAll(/\bid="([^"]+)"/g))make(id);return}
    assert.equal(box.tagName,'DIALOG');assert.equal(box.attributes['aria-labelledby'],'fvVideoDialogTitle');assert.equal(box.dataset.vaMode,'video');byId.set(box.id,box);
    for(const [,id] of box.innerHTML.matchAll(/\bid="([^"]+)"/g))make(id);
    for(const [,id] of box.innerHTML.matchAll(/<input id="([^"]+)" type="checkbox"/g))byId.get(id).type='checkbox';
@@ -775,8 +776,8 @@ verifiedBackupRoundtrip().catch(e=>{console.error(e);process.exitCode=1});
    }
   };
   const mountEnd=video.indexOf('function vaInstall(){',end);assert(mountEnd>end);
-  const mount=new Function('document','localStorage','vaRefreshTimeSelectors','vaExport','vaRequestCancel','vaDownloadProvenance',
-   video.slice(begin,mountEnd)+';return vaInstallUi')(doc,storage.win.localStorage,refresh,()=>{},()=>{},()=>{});
+  const mount=new Function('document','localStorage','vaRefreshTimeSelectors','vaExport','vaRequestCancel','vaDownloadProvenance','vaHideVideoDialog','vaDismissVideoJob','vaRefreshVideoJob','vaOpenDialog',
+   video.slice(begin,mountEnd)+';return vaInstallUi')(doc,storage.win.localStorage,refresh,()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{});
   assert.equal(mount(),false);make('fieldViewControls');
   assert.equal(mount(),true);assert.equal(mount(),true);
   assert.equal(refreshes,1);assert.equal(storage.outgoing.length,0);
