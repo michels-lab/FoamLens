@@ -17,6 +17,7 @@ function verify(s,w){
   has(s,/FoamLens-Setup-v\$OldVersion\.exe/,'real old installer required');
   has(s,/FoamLens-Setup-v\$NewVersion\.exe/,'real new installer required');
   has(s,/\[version\]\$NewVersion -gt \[version\]\$OldVersion/,'strict increasing versions required');
+  has(s,/\[Parameter\(Mandatory\)\]\[string\]\$NewVersion/,'new version must be explicitly supplied from exact current main');
   has(s,/Install\s+\$oldSetup[\s\S]*Install\s+\$newSetup/,'old installed must be upgraded in-place to new installed');
   has(s,/Probe 'write' \$oldFront/,'real old version must write Chromium state');
   has(s,/Probe 'verify' \$newFront/,'new original frontend must read unchanged browser state');
@@ -27,19 +28,26 @@ function verify(s,w){
   has(s,/originIsolationVerified=\$true/,'real origin isolation required');
   has(s,/developerProfileIsolationVerified=\$true/,'separate Developer profile required');
   has(s,/userSettingsSchemaMigrationProven=\$false/,'browser preservation is not full real settings migration');
+  has(s,/oldOriginalVersion=\$OldVersion/,'sanitized report must bind the exact old source version');
   has(s,/releaseReady=\$false/,'never claim release readiness from browser test');
   assert.doesNotMatch(s,/Remove-Item\s+(-LiteralPath\s+)?\$profile\b/i,'must not delete browser profiles');
   assert.doesNotMatch(s,/rm\s+-r(f)?\s+.*WebView2/i,'no browser storage directory deletion');
-  has(w,/ref: v1\.8\.39/,'must checkout previous public stable release');
+  has(w,/ref: v1\.8\.9/,'must checkout original public old release');
   has(w,/ref: main/,'must checkout real original main');
+  has(w,/push:\s*branches:\s*- main/,'must run when QA lands on main');
+  has(w,/pull_request:\s*branches:\s*- main/,'must run exact-main QA before merge');
+  has(w,/\$currentVersion\s*=\s*\(\[string\]\$b\.Project\.PropertyGroup\.Version\)\.Trim\(\)/,'must read the actual current main product version');
+  has(w,/\[version\]\$currentVersion -le \[version\]\$oldVersion/,'current main version must be newer than the pinned old release');
+  has(w,/-NewVersion \$env:G29_CURRENT_VERSION/,'must pass the exact current main version to the real upgrade probe');
+  assert.doesNotMatch(w,/1\.8\.10/,'do not freeze the upgrade target at obsolete v1.8.10');
   has(w,/ref: c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf/,'must use exact previously green G24 browser probe');
-  has(w,/git -C current diff --quiet \$main \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/,'pin current main product tree while allowing report-only drift');
-  has(w,/git -C current diff --quiet \$env:G29_MAIN_SHA \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/,'refuse product source drift during native QA');
-  has(s,/\$OldVersion='1\.8\.39'/,'bind old version to previous stable');
-  has(s,/\$NewVersion='1\.8\.40'/,'bind current main version');
+  has(w,/\$main -ne \$remote/,'pin current real main without pretending previous SHA');
   has(w,/\$oldId\.Line -cne \$newId\.Line/,'verify both original Inno AppIds match before upgrading');
   has(w,/dotnet publish desktop\/src\/FoamLensDesktop\/FoamLensDesktop\.csproj/,'must compile actual product executable');
   has(w,/genuine-cross-version-upgrade:/,'Windows CI must execute real migration');
+  has(w,/-VerifyTrustedResidue/,'native upgrade must exercise the unbundled residue negative test in Installed and Portable');
+  has(w,/\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true/,'native report must require residue rejection');
+  has(w,/\n {13}\$r\.officialInstalledAndPortableRejectedUnbundledResidue -ne \$true -or/,'residue validator must stay inside the YAML PowerShell block');
   has(w,/\$r\.realIndexedDbPreserved -ne \$true/,'native report must be validated');
   assert.doesNotMatch(w,/continue-on-error:\s*true/i,'no optional/ignored real acceptance');
 }
@@ -57,7 +65,10 @@ test('negative: no browser profile removal allowed',()=>{
  assert.throws(()=>verify(script+"\nRemove-Item $profile -Recurse -Force\n",workflow),/must not delete browser profiles/);
 });
 test('negative: cannot lose exact main identity',()=>{
- assert.throws(()=>verify(script,workflow.replace('git -C current diff --quiet $main $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py','Write-Host skipped')),/pin current main product tree/);
+ assert.throws(()=>verify(script,workflow.replace('$main -ne $remote','$main -eq $remote')),/pin current real main/);
+});
+test('negative: cannot omit the unbundled residue negative test',()=>{
+ assert.throws(()=>verify(script,workflow.replace(' -VerifyTrustedResidue','')),/residue negative/);
 });
 test('negative: do not count browser persistence as full user settings migration',()=>{
  assert.throws(()=>verify(script.replace('userSettingsSchemaMigrationProven=$false','userSettingsSchemaMigrationProven=$true'),workflow),/settings migration/);

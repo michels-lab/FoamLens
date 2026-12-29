@@ -1,4 +1,4 @@
-# G29 QA ONLY: actual original Windows v1.8.39 -> exact-main v1.8.40 storage upgrade.
+# G29 QA ONLY: actual original Windows v1.8.9 -> exact current-main storage upgrade.
 # Never runs on a user's computer, touches real personal data or publishes binaries.
 param(
  [Parameter(Mandatory)][string]$OldExe,
@@ -10,8 +10,8 @@ param(
  [Parameter(Mandatory)][string]$MainSha,
  [Parameter(Mandatory)][string]$WorkDir,
  [Parameter(Mandatory)][string]$Report,
- [string]$OldVersion='1.8.39',
- [string]$NewVersion='1.8.40',
+ [string]$OldVersion='1.8.9',
+ [Parameter(Mandatory)][string]$NewVersion,
  [switch]$VerifyTrustedResidue
 )
 Set-StrictMode -Version Latest
@@ -86,11 +86,11 @@ New-Item -ItemType Directory -Path $base -Force | Out-Null
 try {
  [IO.File]::WriteAllText($sentinel, 'synthetic unrelated file; G29 '+$OldSha.Substring(0,10))
  $sentinelHash=(Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash
- # Make old original installed $OldVersion the producer, not a fake browser or synthetic frontend.
+ # Make old original installed v1.8.9 the producer, not a fake browser or synthetic frontend.
  Install $oldSetup "original $OldVersion install"
  $installed=$true
  $installedExe=Join-Path $installDir 'FoamLens.exe'
- Require ((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash) 'G29 actual v$OldVersion installed binary differs from its own Portable'
+ Require ((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash) 'G29 actual v1.8.9 installed binary differs from its own Portable'
  NativeSmoke $installedExe 'original old Installed first startup' $OldVersion
  Probe 'absent' $oldFront
  Probe 'write' $oldFront
@@ -145,6 +145,7 @@ try {
  New-Item -ItemType Directory -Path (Split-Path -Parent $reportFile) -Force | Out-Null
  @{
     schema='foamlens/g29-real-cross-version-windows-webview2/1'
+    oldOriginalVersion=$OldVersion
     oldOriginalRef='v'+$OldVersion
     oldOriginalSha=$OldSha
     newOriginalVersion=$NewVersion
