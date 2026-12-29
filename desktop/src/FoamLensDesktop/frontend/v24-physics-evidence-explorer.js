@@ -405,7 +405,7 @@ function peDictionaryEvidence(c,region=''){
       unreadable:files.filter(f=>f.status!=='parsed').length},
     limitations:[
       'Dictionary values are direct source observations only; they do not prove a model was active during every solver time or applied to the selected region.',
-      'OpenFOAM #include and macro expansion is not resolved by this evidence view.',
+      'OpenFOAM #include and macro expansion is not resolved by this evidence view.',\n      'Evidence is bound to the imported File snapshot; re-import the case to observe later on-disk dictionary edits.',
       'No force dominance, causality, constitutive behavior or physical validity is inferred from dictionary names or coefficients.'
     ],
     interpretation:{status:'not-provided',noAutomaticPhysicsInference:true}
@@ -572,9 +572,9 @@ async function peRun(){
   const volume=peDescriptors(c,region,'field',mapping).find(x=>x.name===cfg.volumeField),volumeCheck=checked.ok?peVolumeDescriptor(cfg,d,volume):checked;
   if(!volumeCheck.ok){peEl('peStatus').textContent=volumeCheck.reason;return}
   if(!checked.ok){peEl('peStatus').textContent=checked.reason;return}
-  const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel,initialMetadata=c.physicalMetadataEntries,initialMetadataErrors=c.physicalMetadataErrors;
+  const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel,initialMetadata=c.physicalMetadataEntries,initialMetadataErrors=c.physicalMetadataErrors,initialMetadataFiles=c.physicalMetadataFiles;
   let allTimes;try{allTimes=peWindow(d.times,cfg.from,cfg.to)}catch(e){peEl('peStatus').textContent=e.message;return}
-  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel&&c.physicalMetadataEntries===initialMetadata&&c.physicalMetadataErrors===initialMetadataErrors,
+  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel&&c.physicalMetadataEntries===initialMetadata&&c.physicalMetadataErrors===initialMetadataErrors&&c.physicalMetadataFiles===initialMetadataFiles,
     indexes={field:peSourceIndex(c,d),phase:alpha?peSourceIndex(c,alpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
   peEl('peCancel').disabled=false;
   const scan=await peScan(cfg,d,allTimes,time=>peRead(c,d,alpha,cfg,time,alive,indexes),peSelectedStats,alive,
@@ -585,7 +585,7 @@ async function peRun(){
   if(scan.cancelled||!alive()){peInvalidate('Source selection changed; analysis cancelled.');return}
   const report=scan.report;
   if(!report.ok){peEl('peStatus').textContent=report.reason;return}
-  peLast=report;peBound={case:c,inventory:c.volumeFieldInventory,model:c.discoveryModel,metadataEntries:c.physicalMetadataEntries,metadataErrors:c.physicalMetadataErrors,
+  peLast=report;peBound={case:c,inventory:c.volumeFieldInventory,model:c.discoveryModel,metadataEntries:c.physicalMetadataEntries,metadataErrors:c.physicalMetadataErrors,metadataFiles:c.physicalMetadataFiles,
     descriptor:d,mapping,fieldSet:allTimes,alpha:alpha||null,volume:volume||null,config:cfg,
     reportSignature:JSON.stringify(report),sourceDigest:scan.sourceDigest,report};
   const fmt=n=>Number(n).toLocaleString(undefined,{maximumSignificantDigits:7});
@@ -610,7 +610,7 @@ async function peExport(format='json'){
     region,component:peEl('peComponent')?.value,statistic:peEl('peStatistic')?.value,
     subset:peEl('peSubset')?.value,low:peEl('peLow')?.value,high:peEl('peHigh')?.value,from:peEl('peFrom')?.value,to:peEl('peTo')?.value,weighting:peEl('peWeighting')?.value,volumeField:peEl('peVolumeField')?.value,volumeOrderConfirmed:peEl('peVolumeConfirm')?.checked,dictionaryEvidence:peDictionaryEvidence(c,region)};
   if(c!==bound.case||c?.volumeFieldInventory!==bound.inventory||
-      c?.discoveryModel!==bound.model||c?.physicalMetadataEntries!==bound.metadataEntries||c?.physicalMetadataErrors!==bound.metadataErrors||JSON.stringify(current)!==JSON.stringify(bound.descriptor)||
+      c?.discoveryModel!==bound.model||c?.physicalMetadataEntries!==bound.metadataEntries||c?.physicalMetadataErrors!==bound.metadataErrors||c?.physicalMetadataFiles!==bound.metadataFiles||JSON.stringify(current)!==JSON.stringify(bound.descriptor)||
       JSON.stringify(mapping)!==JSON.stringify(bound.mapping)||
       JSON.stringify(config)!==JSON.stringify(bound.config)||
       JSON.stringify(peLast)!==bound.reportSignature){
@@ -624,6 +624,14 @@ async function peExport(format='json'){
     volume=peDescriptors(c,region,'field',mapping).find(x=>x.name===config.volumeField),
     indexes={field:peSourceIndex(c,current),phase:currentAlpha?peSourceIndex(c,currentAlpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
   if(config.weighting==='volume'&&JSON.stringify(volume||null)!==JSON.stringify(bound.volume)){peInvalidate('Original volume metadata changed; repeat analysis.');return}
+  if(typeof pmParseMetadataFiles!=='function'){peInvalidate('Fresh solver dictionary replay is unavailable; re-import the case before export.');return}
+  const dictionaryFiles=(c.physicalMetadataFiles||[]).filter(d=>PE_DICTIONARY_FILES.has(String(d.fileName||'').toLowerCase())&&(!region||!d.region||String(d.region)===String(region)));
+  const dictionaryReplay=await pmParseMetadataFiles(dictionaryFiles);
+  if(token!==peRequest||peBound!==bound)return;
+  const replayEvidence=peDictionaryEvidence({...c,physicalMetadataEntries:dictionaryReplay.entries,physicalMetadataErrors:dictionaryReplay.errors},region);
+  if(JSON.stringify(replayEvidence)!==JSON.stringify(bound.config.dictionaryEvidence)){
+    peInvalidate('Imported solver dictionary evidence changed or became unreadable; re-import and re-run before export.');return
+  }
   const check=await peReauditEvidence(bound,
     time=>peRead(c,current,currentAlpha,config,time,()=>token===peRequest&&peBound===bound,indexes),peSelectedStats,
     ()=>token===peRequest&&peBound===bound&&peSelectedCase()===c);
