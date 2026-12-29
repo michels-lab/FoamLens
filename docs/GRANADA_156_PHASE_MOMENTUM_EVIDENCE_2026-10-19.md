@@ -1,6 +1,6 @@
 # Operación Granada #156 — Phase / Momentum Evidence Explorer
 
-**State:** candidate implementation on branch `feat/granada-156-physics-evidence-explorer-20261019`. NOT published or merged. The public v1.8.10 installer is unchanged.
+**State:** the original Phase/Momentum Evidence Explorer implementation was merged by PR [#169](https://github.com/michels-lab/FoamLens/pull/169) as `e53a5a1ba7333a0b266d4852092b465ffc1b9f77`; it is present on current `main`. It remains partial and is not a release-specific acceptance or CFD physics certificate. Latest public stable remains v1.8.40.
 
 ## Existing scientific capabilities audited and intentionally preserved
 
@@ -46,3 +46,13 @@ Regressions:
 **Still open for #156:** complete dictionary provenance and material-specific model interpretation from fvModels/fvOptions/fvSchemes, explicit sign/dimensions-aware derived-field verification report on arbitrary tensor/vector sources, physical volume-weighted region statistics, robust large-mesh performance, full source case + installed Setup/Portable/WebView2 acceptance. Original Phase/Momentum full feature set remains in its existing screens, not all subsumed by this one exploratory panel.
 
 **Boundary:** Granada is a conflict-free candidate, not an authorization to merge, distribute or version-bump. No user-case data is uploaded.
+
+
+## 2026-12-29 follow-up — source-backed solver dictionary evidence (PR #501)
+
+- Independent branch `granada/156-dictionary-provenance-20261229`, source commit `a15008b898a0af8d5a6e717258a41146d7920e31`, draft [PR #501](https://github.com/michels-lab/FoamLens/pull/501).
+- Reuses existing local dictionary inventory and parsed `physicalMetadataEntries` for `fvModels`, `fvOptions`, `fvSchemes` and `fvSolution`. Reports exact file/region/path/key/raw value/dimensions and explicit missing, read-error and >8 MiB parser-limit states. Global and selected-region dictionaries are kept distinct; no case files are written.
+- Evidence is included in the auditable JSON report and export is invalidated if dictionary metadata changes. Numeric CSV remains the measured sample table.
+- Explicit limitations: no `#include`/macro expansion, no proof that a dictionary model was active at runtime, and no inferred force dominance, causality or physical validity. This is source-observation evidence only.
+- Branch push validation [52536926971](https://github.com/michels-lab/FoamLens/actions/runs/52536926971) SUCCESS on Ubuntu and Windows. PR-triggered exact-SHA workflows [52537147365](https://github.com/michels-lab/FoamLens/actions/runs/52537147365), [52537147020](https://github.com/michels-lab/FoamLens/actions/runs/52537147020), [52537146986](https://github.com/michels-lab/FoamLens/actions/runs/52537146986) and [52537146964](https://github.com/michels-lab/FoamLens/actions/runs/52537146964) were running at this documentation checkpoint; do not claim those as PASS until completed.
+- #156 remains open. Outstanding: dictionary include/macro expansion, model activation/runtime binding, complete dimensional/sign-aware derived-field verification, remaining volume-weighted and mixed-geometry validation, and broader original-case acceptance. No release or new milestone claimed.
