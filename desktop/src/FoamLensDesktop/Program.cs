@@ -3391,12 +3391,12 @@ internal sealed class FoamLensForm : Form
                           if(!videoApi.hideDialog()||!document.getElementById('fvAnimationPanel')||document.getElementById('fvAnimationPanel').open||
                              document.getElementById('fvVideoJob')?.hidden)
                             throw Error('Video job could not continue outside the modal dialog');
-                          setAppMode('data');
+                          document.getElementById('flRibbonTab-data').click();
                           const aviOutput=await aviPending;
                           if(document.getElementById('fvVideoJob')?.hidden||!document.getElementById('fvVideoJobStatus')?.textContent||
                              document.getElementById('fieldSurface')?.inert)
                             throw Error('Background video job status or field unlock failed');
-                          setAppMode('field');videoApi.openDialog();
+                          document.getElementById('flRibbonTab-field').click();videoApi.openDialog();
                           if(!aviOutput?.blob||!aviOutput?.provenance)throw Error('Native AVI export failed: '+document.getElementById('fvVideoStatus')?.textContent);
                           const aviDecoded=await decodeAviVideo(aviOutput.blob),avi=aviOutput.provenance;
                           const aviValid=avi.media.container==='avi'&&avi.media.encodedFrameCount===2&&

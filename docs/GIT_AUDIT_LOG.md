@@ -6718,3 +6718,7 @@ Field UI PR #128 CI regression triage and main reconciliation
 
 #### CLAUDE-2026-12-29 — PR #498 expose native video smoke mode in CI
 - The smoke passed on `f7928bb` but also passes through AVI fallback. The Windows job now prints the app's `video runtime smoke passed` line. No change to app or pass criteria.
+
+#### CLAUDE-2026-12-29 — PR #498 native background-job smoke navigation
+- `build` on `f7928bb` / `eb3b9da` failed with `ReferenceError: setAppMode is not defined`: the new smoke steps called an IIFE-private function.
+- Change (smoke script only): click the Ribbon Data / Field tabs, as other smoke steps already do. Hosted rerun is the gate.
