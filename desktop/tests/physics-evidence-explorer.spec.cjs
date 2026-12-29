@@ -355,6 +355,8 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert.equal(report.interpretation.status,'not-provided');
  assert(source.includes('c?.physicalMetadataEntries!==bound.metadataEntries')&&source.includes('c?.physicalMetadataErrors!==bound.metadataErrors'),'Changed dictionary metadata must invalidate a prior export');
  assert(source.includes('dictionaryEvidence:peDictionaryEvidence(c,region)'),'JSON report and export must bind current dictionary evidence');
+ assert(source.includes('const dictionaryReplay=await pmParseMetadataFiles(dictionaryFiles)')&&source.includes('JSON.stringify(replayEvidence)!==JSON.stringify(bound.config.dictionaryEvidence)'),'Export must replay and compare the imported dictionary snapshot');
+ assert(source.includes('re-import the case to observe later on-disk dictionary edits'),'Imported File snapshots must not be presented as live disk monitoring');
  assert(source.includes('peDictionaryHtml(report.configurationEvidence)')&&source.includes('peEsc(v)'),'Dictionary values must be escaped in the UI preview');
  console.log('Source-backed fvModels/fvOptions/fvSchemes evidence, region isolation, size/error states and no-physics-inference PASS');
 }
