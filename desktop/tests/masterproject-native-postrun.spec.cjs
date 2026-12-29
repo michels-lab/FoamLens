@@ -155,7 +155,7 @@ test('finite CSV values cannot yield an infinite saved interval in a JSON eviden
 test('real panel and export preserve source identity and case invalidation',()=>{
   for(const token of ["id=\"chPostrunFile\"",
     "for(const [id,key,bytes] of [['chRuntimeFile'",
-    "['chPostrunFile','postrun',4*1024*1024]",
+    "['chPostrunFile','postrun',Number.POSITIVE_INFINITY]",
     "postrun:chPostrun","r.postrunEvidence=chPostrun",
     "chPostrun===chBound.postrun",
     "chPostrun=null",
