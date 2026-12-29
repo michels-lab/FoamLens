@@ -1,5 +1,7 @@
 ## 2026-12-29 — official public v1.8.40 binary upgrade gate
 
+- The first official-binary v1.8.40 workflow run [52630509130](https://github.com/michels-lab/FoamLens/actions/runs/52630509130) stopped before downloads or installation because the newly added test used an invalid JavaScript regex for Windows path separators. Replaced those path/version checks with literal String.includes assertions; no product binaries were executed and no release result is inferred from that run.
+
 The current-main source-built G29 proof is green (run 52628134506), and the current-main G24 lifecycle is green (run 52628706593). This PR additionally updates the official-binary upgrade workflow from the historical v1.8.10 → v1.8.25 pair to the actual public v1.8.10 → v1.8.40 release pair.
 
 v1.8.40 release integrity artifact [18134156946](https://github.com/michels-lab/FoamLens/actions/runs/52495671050) supplies the public asset SHA-256 and byte lengths: Setup 69,226,269 bytes / `97b6b12782537de4bde0425e6c6963a5981ed6928f2338305e2966b73d550719`; Portable 74,918,160 bytes / `32605526a2f0a16babd84e2ea328319b8c349cc95842b0f05f0d23ce0b0234c6`. Source tag `v1.8.40` resolves to `07c766a0e2fe20fdad724d2a92687c66fdddc08b`. The workflow downloads the actual public Setup/Portable files, independently checks sidecars, pinned SHA and byte sizes, then runs the real native in-place upgrade and unbundled-residue negative test.
