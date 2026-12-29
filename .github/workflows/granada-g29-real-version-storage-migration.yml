@@ -1,6 +1,9 @@
-name: G29 original FoamLens v1.8.39 to v1.8.40 actual Windows storage upgrade (no release)
+name: G29 original FoamLens v1.8.9 to exact current-main version actual Windows storage upgrade (no release)
 on:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
     paths:
@@ -55,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: v1.8.39
+          ref: v1.8.9
           path: old
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -82,24 +85,21 @@ jobs:
         run: |
           $old=(git -C old rev-parse HEAD).Trim()
           $main=(git -C current rev-parse HEAD).Trim()
-          git -C current fetch --no-tags origin main
-          if($LASTEXITCODE -ne 0){throw 'G29 could not fetch current original main'}
-          $remote=(git -C current rev-parse FETCH_HEAD).Trim()
-          git -C current diff --quiet $main $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py
-          if($LASTEXITCODE -ne 0){throw 'G29 current main product source changed before QA'}
+          $remote=((git -C current ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
           $probe=(git -C probe rev-parse HEAD).Trim()
-          if($probe -ne 'c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf' -or $old -eq $main){throw 'Not original distinct stable revisions or immutable G24 QA'}
-          "G29_MAIN_HEAD_AT_START=$remote" | Out-File $env:GITHUB_ENV -Append
-          $productTree=(git -C current rev-parse ($main + ':desktop/src/FoamLensDesktop')).Trim()
-          "G29_PRODUCT_TREE_SHA=$productTree" | Out-File $env:GITHUB_ENV -Append
+          if($main -ne $remote -or $probe -ne 'c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf' -or $old -eq $main){throw 'Not original distinct stable revisions or immutable G24 QA'}
           [xml]$a=Get-Content old/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           [xml]$b=Get-Content current/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
-          if(([string]$a.Project.PropertyGroup.Version).Trim() -cne '1.8.39' -or ([string]$b.Project.PropertyGroup.Version).Trim() -cne '1.8.40'){throw 'FoamLens version source drift'}
+          $oldVersion=([string]$a.Project.PropertyGroup.Version).Trim()
+          $currentVersion=([string]$b.Project.PropertyGroup.Version).Trim()
+          if($oldVersion -cne '1.8.9' -or $currentVersion -notmatch '^\d+\.\d+\.\d+$' -or [version]$currentVersion -le [version]$oldVersion){throw 'FoamLens current-main version is not a newer valid release than the pinned old source'}
           $oldId=Select-String -Path old/desktop/installer/FoamLens.iss -Pattern '^AppId='
           $newId=Select-String -Path current/desktop/installer/FoamLens.iss -Pattern '^AppId='
           if(-not $oldId -or -not $newId -or $oldId.Line -cne $newId.Line){throw 'Official Inno upgrade identity differs between versions'}
           "G29_OLD_SHA=$old" | Out-File $env:GITHUB_ENV -Append
           "G29_MAIN_SHA=$main" | Out-File $env:GITHUB_ENV -Append
+          "G29_OLD_VERSION=$oldVersion" | Out-File $env:GITHUB_ENV -Append
+          "G29_CURRENT_VERSION=$currentVersion" | Out-File $env:GITHUB_ENV -Append
           node --test qa/tools/granada_g29_upgrade_guards.test.cjs
           if($LASTEXITCODE -ne 0){throw 'Cross-version adversarial source guards failed'}
       - name: Build both ORIGINAL product binary versions and native official Inno installers
@@ -110,7 +110,7 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Official Inno compiler missing'}
           $iscc=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
           if(-not(Test-Path $iscc)){throw 'Official native compiler missing'}
-          foreach($pair in @(@('old','1.8.39'),@('current','1.8.40'))){
+          foreach($pair in @(@('old',$env:G29_OLD_VERSION),@('current',$env:G29_CURRENT_VERSION))){
             $root=$pair[0];$version=$pair[1]
             Push-Location $root
             try {
@@ -137,26 +137,18 @@ jobs:
           if($LASTEXITCODE -ne 0 -or -not(Test-Path g29-probe/FoamLensG24StorageProbe.dll)){throw 'Reviewed genuine browser probe did not compile'}
       - name: Verify old Installed to new Installed to new Portable genuinely preserve Chromium state
         run: |
-          & ./qa/tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'old/artifacts/g29-publish/FoamLens.exe' -NewExe 'current/artifacts/g29-publish/FoamLens.exe' -OldInstaller 'old/desktop/artifacts/FoamLens-Setup-v1.8.39.exe' -NewInstaller 'current/desktop/artifacts/FoamLens-Setup-v1.8.40.exe' -ProbeDll 'g29-probe/FoamLensG24StorageProbe.dll' -OldSha $env:G29_OLD_SHA -MainSha $env:G29_MAIN_SHA -WorkDir 'g29-native/work' -Report 'g29-evidence/report.json'
+          & ./qa/tools/granada_g29_actual_cross_version_upgrade.ps1 -OldExe 'old/artifacts/g29-publish/FoamLens.exe' -NewExe 'current/artifacts/g29-publish/FoamLens.exe' -OldInstaller 'old/desktop/artifacts/FoamLens-Setup-v1.8.9.exe' -NewInstaller "current/desktop/artifacts/FoamLens-Setup-v$env:G29_CURRENT_VERSION.exe" -ProbeDll 'g29-probe/FoamLensG24StorageProbe.dll' -OldVersion $env:G29_OLD_VERSION -NewVersion $env:G29_CURRENT_VERSION -OldSha $env:G29_OLD_SHA -MainSha $env:G29_MAIN_SHA -WorkDir 'g29-native/work' -Report 'g29-evidence/report.json' -VerifyTrustedResidue
           if(-not(Test-Path 'g29-evidence/report.json')){throw 'No genuine cross-version browser data evidence'}
       - name: Reject late main drift and pretend-success reports
         run: |
           $local=(git -C current rev-parse HEAD).Trim()
-          if($local -ne $env:G29_MAIN_SHA){throw 'G29 checked-out current product commit changed during QA'}
-          git -C current fetch --no-tags origin main
-          if($LASTEXITCODE -ne 0){throw 'G29 could not fetch live main at final verification'}
-          $remote=(git -C current rev-parse FETCH_HEAD).Trim()
-          git -C current diff --quiet $env:G29_MAIN_SHA $remote -- desktop/src/FoamLensDesktop desktop/installer tools/generate_windows_icon.py
-          if($LASTEXITCODE -ne 0){throw 'Official original product source changed during cross-version proof'}
-          $testedSha=$env:G29_MAIN_SHA
-          $tree=(git -C current rev-parse ($testedSha + ':desktop/src/FoamLensDesktop')).Trim()
-          $remoteTree=(git -C current rev-parse ($remote + ':desktop/src/FoamLensDesktop')).Trim()
-          if($tree -ne $remoteTree){throw 'G29 product tree changed during cross-version proof'}
-          Write-Host "G29 source identity testedCommit=$local liveMainHead=$remote productTree=$tree"
+          $remote=((git -C current ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
+          if($local -ne $remote -or $local -ne $env:G29_MAIN_SHA){throw 'Official original main changed while cross-version proof ran'}
           $r=Get-Content g29-evidence/report.json -Raw | ConvertFrom-Json
-          if($r.oldOriginalSha -ne $env:G29_OLD_SHA -or $r.newOriginalSha -ne $env:G29_MAIN_SHA -or
+          if($r.oldOriginalSha -ne $env:G29_OLD_SHA -or $r.newOriginalSha -ne $env:G29_MAIN_SHA -or $r.oldOriginalVersion -ne $env:G29_OLD_VERSION -or $r.newOriginalVersion -ne $env:G29_CURRENT_VERSION -or
              $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realIndexedDbPreserved -ne $true -or
              $r.realLocalStoragePreserved -ne $true -or $r.syntheticBrowserKeysCleaned -ne $true -or
+             $r.officialInstalledAndPortableRejectedUnbundledResidue -ne $true -or
              $r.releaseReady -ne $false -or $r.userSettingsSchemaMigrationProven -ne $false){
             throw 'G29 evidence values do not prove browser upgrade without false release claim'
           }

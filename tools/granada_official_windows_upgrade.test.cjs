@@ -8,10 +8,21 @@ function verify(s,w){
  assert.match(s,/FoamLens-Setup-v\$OldVersion\.exe/);assert.match(s,/FoamLens-Setup-v\$NewVersion\.exe/);
  assert.match(s,/Install \$oldSetup[\s\S]*Install \$newSetup/);
  assert.match(s,/Probe 'verify' \$newFront/);
- assert.match(w,/ref: v1\.8\.10/);assert.match(w,/ref: v1\.8\.25/);
- assert.match(w,/768413b1f5ba7c6c77be0ddad98fbd741d210f48/);assert.match(w,/88f62018c7604577b86fe6075588e6d3fb4a8991/);
+ assert.match(w,/ref: v1\.8\.10/);assert.match(w,/ref: v1\.8\.40/);
+ assert.match(w,/768413b1f5ba7c6c77be0ddad98fbd741d210f48/);assert.match(w,/07c766a0e2fe20fdad724d2a92687c66fdddc08b/);
  assert.match(w,/\$actual -cne \$a.sha -or \$declared -cne \$a.sha/);
  assert.match(w,/realIndexedDbPreserved -ne \$true/);
+ assert.match(w,/newPortableAfterUninstallVerified -ne \$true/);
+ assert.match(w,/officialInstalledAndPortableRejectedUnbundledResidue -ne \$true/);
+ assert.match(w,/officialAuthenticodeSigned -ne \$false/);
+ assert.match(w,/bytes=69226269/);assert.match(w,/bytes=74918160/);
+ assert.match(w,/newOriginalSha -cne '07c766a0e2fe20fdad724d2a92687c66fdddc08b'/);
+  assert.ok(w.includes("-NewExe 'official-1.8.40/FoamLens.exe'"));
+  assert.ok(w.includes("-NewInstaller 'official-1.8.40/FoamLens-Setup-v1.8.40.exe'"));
+  assert.ok(w.includes("-NewVersion '1.8.40'"));
+  assert.ok(w.includes("$r.oldOriginalVersion -cne '1.8.10'"));
+  assert.ok(w.includes("$r.newOriginalVersion -cne '1.8.40'"));
+  assert.ok(w.includes('$r.releaseReady -ne $false'));
  assert.doesNotMatch(w,/continue-on-error:\s*true|gh release create|dotnet publish/i);
 }
 test('official binary upgrade evidence',()=>verify(script,workflow));
