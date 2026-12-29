@@ -405,7 +405,8 @@ function peDictionaryEvidence(c,region=''){
       unreadable:files.filter(f=>f.status!=='parsed').length},
     limitations:[
       'Dictionary values are direct source observations only; they do not prove a model was active during every solver time or applied to the selected region.',
-      'OpenFOAM #include and macro expansion is not resolved by this evidence view.',\n      'Evidence is bound to the imported File snapshot; re-import the case to observe later on-disk dictionary edits.',
+      'OpenFOAM #include and macro expansion is not resolved by this evidence view.',
+      'Evidence is bound to the imported File snapshot; re-import the case to observe later on-disk dictionary edits.',
       'No force dominance, causality, constitutive behavior or physical validity is inferred from dictionary names or coefficients.'
     ],
     interpretation:{status:'not-provided',noAutomaticPhysicsInference:true}
