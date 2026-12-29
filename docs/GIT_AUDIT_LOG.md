@@ -6715,3 +6715,6 @@ Field UI PR #128 CI regression triage and main reconciliation
 - Observed on `95549bc` and `5b6b8c9`: Windows WebView2 smoke fails with `ReferenceError: vaOfflineEncoderAvailable is not defined`. Likely cause: the smoke script calls frontend IIFE-private functions; the smoke bridge only exposed the AVI finalizer.
 - Change: expose the four fixed-clock encoder functions inside the existing `if (_smokeTest)` bridge and read them in the smoke script. Regular sessions unchanged.
 - Not verified locally on Windows; hosted rerun is the gate. Note: this smoke still accepts AVI fallback after an offline encoder error, so check the reported mode.
+
+#### CLAUDE-2026-12-29 — PR #498 expose native video smoke mode in CI
+- The smoke passed on `f7928bb` but also passes through AVI fallback. The Windows job now prints the app's `video runtime smoke passed` line. No change to app or pass criteria.
