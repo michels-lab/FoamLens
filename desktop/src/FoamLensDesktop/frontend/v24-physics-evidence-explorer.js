@@ -172,14 +172,14 @@ function peAccumulator(config,descriptor,stats){
     caseId:config.caseId,caseName:config.caseName||'',type:config.type,field:config.field,
     region:config.region,component:config.component,subset:config.subset,
     thresholds:config.subset==='whole'?null:{low:peFinite(config.low),high:peFinite(config.high)},
-    statistic:config.statistic,weighting:config.weighting==='volume'?'volume':'cell',volumeField:config.weighting==='volume'?config.volumeField:null,volumeOrderConfirmed:config.weighting==='volume'&&config.volumeOrderConfirmed===true,dimensions:config.statistic==='volume'?'[0 3 0 0 0 0 0]':config.statistic==='volumeFraction'||config.statistic==='count'?'[0 0 0 0 0 0 0]':descriptor.dimensions.length===1?descriptor.dimensions[0]:null,sourceDimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
+    statistic:config.statistic,weighting:config.weighting==='volume'?'volume':'cell',configurationEvidence:config.dictionaryEvidence||{status:'not-analyzed',files:[],summary:{discovered:0,parsed:0,entries:0,unreadable:0},interpretation:{status:'not-provided',noAutomaticPhysicsInference:true}},volumeField:config.weighting==='volume'?config.volumeField:null,volumeOrderConfirmed:config.weighting==='volume'&&config.volumeOrderConfirmed===true,dimensions:config.statistic==='volume'?'[0 3 0 0 0 0 0]':config.statistic==='volumeFraction'||config.statistic==='count'?'[0 0 0 0 0 0 0]':descriptor.dimensions.length===1?descriptor.dimensions[0]:null,sourceDimensions:descriptor.dimensions.length===1?descriptor.dimensions[0]:null,
     role:descriptor.role,physicalWindowS:{from:descriptor.times[0],to:descriptor.times.at(-1)},rows,excluded,
     observations:[
       config.weighting==='volume'?'Volume-weighted descriptive statistics use original positive cell volumes at exact field time; quantiles are inverse weighted empirical CDF. Cell ordering is user-confirmed, not independently certified.':'Results are unweighted descriptive statistics of the original available cell values, not physical volume-weighted averages.',
       'Physical times correspond to actual source field files. Unavailable times are reported, never interpolated or fabricated.',
       'A liquid/mushy/solid classification reflects the user-configured liquid fraction thresholds, not independently verified phase thermodynamics.',
       'Magnitude or component of mapped momentum fields is a sourced measurement, not proof that Darcy, buoyancy or pressure-gradient term is dominant.',
-      'No causal, metallurgical recalescence or global momentum-balance conclusion follows automatically from this report.'
+      'No causal, metallurgical recalescence or global momentum-balance conclusion follows automatically from this report.',\n      'Solver dictionary entries are source observations only; includes/macros and runtime activation are not independently resolved.'
     ],
     interpretation:{status:'not-provided',userText:'',noAutomaticPhysicsInference:true},
     noExtrapolation:true,noCaseMutation:true,sourceBacked:true,
@@ -373,6 +373,43 @@ async function peReauditEvidence(bound,read,stats,alive){
     return fail('Original numerical source evidence changed; repeat analysis before exporting.');
   return{ok:true,report:updated}
 }
+
+const PE_DICTIONARY_FILES=new Set(['fvmodels','fvoptions','fvschemes','fvsolution']);
+function peDictionaryEvidence(c,region=''){
+  const wanted=String(region||'');
+  const discovered=(c?.discoveryModel?.dictionaries||[]).filter(d=>
+    PE_DICTIONARY_FILES.has(String(d.name||d.fileName||'').toLowerCase())&&
+    (!wanted||!d.region||String(d.region)===wanted));
+  const entries=Array.isArray(c?.physicalMetadataEntries)?c.physicalMetadataEntries:[];
+  const errors=Array.isArray(c?.physicalMetadataErrors)?c.physicalMetadataErrors:[];
+  const files=discovered.map(d=>{
+    const name=String(d.name||d.fileName||''),sourcePath=String(d.sourcePath||'');
+    const found=entries.filter(e=>String(e.sourcePath||'')===sourcePath&&
+      String(e.fileName||'').toLowerCase()===name.toLowerCase()&&
+      (!wanted||!e.region||String(e.region)===wanted));
+    const error=errors.find(e=>String(e.sourcePath||'')===sourcePath);
+    const oversized=Number(d.size)>8*1024*1024;
+    const status=oversized?'not-parsed-size-limit':error?'parse-error':found.length?'parsed':'no-readable-entries';
+    return{fileName:name,section:String(d.section||''),region:String(d.region||''),sourcePath,
+      sizeBytes:Number.isFinite(Number(d.size))?Number(d.size):null,status,
+      entries:found.map(e=>({path:String(e.path||e.key||''),key:String(e.key||''),rawValue:String(e.rawValue??e.value??''),
+        dimensions:String(e.dimensions||''),sourcePath:String(e.sourcePath||'')})) ,
+      error:error?String(error.error||'dictionary read failed'):''
+    }
+  });
+  const parsed=files.filter(f=>f.status==='parsed').length;
+  return{schema:'foamlens/openfoam-dictionary-evidence/1',region:wanted||'all',
+    status:!files.length?'not-discovered':parsed===files.length?'sourced':'partial',
+    files,summary:{discovered:files.length,parsed,entries:files.reduce((n,f)=>n+f.entries.length,0),
+      unreadable:files.filter(f=>f.status!=='parsed').length},
+    limitations:[
+      'Dictionary values are direct source observations only; they do not prove a model was active during every solver time or applied to the selected region.',
+      'OpenFOAM #include and macro expansion is not resolved by this evidence view.',
+      'No force dominance, causality, constitutive behavior or physical validity is inferred from dictionary names or coefficients.'
+    ],
+    interpretation:{status:'not-provided',noAutomaticPhysicsInference:true}
+  }
+}
 /* FOAMLENS_PHYSICS_EXPLORER_CORE_END */
 function peUi(en,es){try{return typeof flUi==='function'?flUi(en,es):en}catch{return en}}
 function peEsc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -509,6 +546,18 @@ function peChart(r){
   ctx.fillText(x1.toPrecision(5)+' s',Math.max(xmin,xmax-85),height-9);
   ctx.fillText((r.statistic==='volume'?'m³':r.statistic==='volumeFraction'?'volume fraction':r.statistic)+' · exact source points',xmin+7,15)
 }
+
+function peDictionaryHtml(evidence){
+  const files=evidence?.files||[],rows=files.flatMap(f=>f.entries.length?f.entries.map(e=>({file:f,path:e.path,value:e.rawValue,dimensions:e.dimensions,status:f.status})):
+    [{file:f,path:'—',value:f.error||f.status,dimensions:'',status:f.status}]);
+  if(!files.length)return'<div class="smallnote"><b>Solver dictionary evidence:</b> No fvModels, fvOptions, fvSchemes or fvSolution source file was discovered for this case/region.</div>';
+  const shown=rows.slice(0,100);
+  return'<details class="smallnote" style="margin-top:8px"><summary><b>Solver dictionary evidence</b> · '+peEsc(evidence.summary.parsed)+' / '+peEsc(evidence.summary.discovered)+' files parsed · '+peEsc(evidence.summary.entries)+' entries</summary>'+
+    '<p>Direct source observations only. Includes/macros are not expanded; this does not prove runtime activation or physical dominance.</p>'+
+    '<div class="extTableWrap"><table class="extTable"><thead><tr><th>Source</th><th>Dictionary path</th><th>Observed value</th><th>Dimensions / status</th></tr></thead><tbody>'+
+    shown.map(r=>'<tr>'+[r.file.sourcePath,r.path,r.value,r.dimensions||r.status].map(v=>'<td>'+peEsc(v)+'</td>').join('')+'</tr>').join('')+
+    '</tbody></table></div>'+(rows.length>shown.length?'<p>Preview: first 100 entries; JSON export contains all entries.</p>':'')+'</details>'
+}
 async function peRun(){
   peInvalidate('Loading source OpenFOAM fields at exact written times…');
   const token=peRequest,{c,region,type,mapping}=peContext();
@@ -517,14 +566,14 @@ async function peRun(){
     alpha=peDescriptors(c,region,'field',mapping).find(x=>x.name===mapping.liquidFraction),
     cfg={caseId:c.id,caseName:c.name,type,field,region,component:peEl('peComponent').value,
       statistic:peEl('peStatistic').value,subset:peEl('peSubset').value,
-      low:peEl('peLow').value,high:peEl('peHigh').value,from:peEl('peFrom').value,to:peEl('peTo').value,weighting:peEl('peWeighting').value,volumeField:peEl('peVolumeField').value,volumeOrderConfirmed:peEl('peVolumeConfirm').checked};
+      low:peEl('peLow').value,high:peEl('peHigh').value,from:peEl('peFrom').value,to:peEl('peTo').value,weighting:peEl('peWeighting').value,volumeField:peEl('peVolumeField').value,volumeOrderConfirmed:peEl('peVolumeConfirm').checked,dictionaryEvidence:peDictionaryEvidence(c,region)};
   const checked=peValidate(cfg,d,alpha);
   const volume=peDescriptors(c,region,'field',mapping).find(x=>x.name===cfg.volumeField),volumeCheck=checked.ok?peVolumeDescriptor(cfg,d,volume):checked;
   if(!volumeCheck.ok){peEl('peStatus').textContent=volumeCheck.reason;return}
   if(!checked.ok){peEl('peStatus').textContent=checked.reason;return}
-  const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel;
+  const initialInventory=c.volumeFieldInventory,initialModel=c.discoveryModel,initialMetadata=c.physicalMetadataEntries,initialMetadataErrors=c.physicalMetadataErrors;
   let allTimes;try{allTimes=peWindow(d.times,cfg.from,cfg.to)}catch(e){peEl('peStatus').textContent=e.message;return}
-  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel,
+  const alive=()=>token===peRequest&&peSelectedCase()===c&&c.volumeFieldInventory===initialInventory&&c.discoveryModel===initialModel&&c.physicalMetadataEntries===initialMetadata&&c.physicalMetadataErrors===initialMetadataErrors,
     indexes={field:peSourceIndex(c,d),phase:alpha?peSourceIndex(c,alpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
   peEl('peCancel').disabled=false;
   const scan=await peScan(cfg,d,allTimes,time=>peRead(c,d,alpha,cfg,time,alive,indexes),peSelectedStats,alive,
@@ -535,7 +584,7 @@ async function peRun(){
   if(scan.cancelled||!alive()){peInvalidate('Source selection changed; analysis cancelled.');return}
   const report=scan.report;
   if(!report.ok){peEl('peStatus').textContent=report.reason;return}
-  peLast=report;peBound={case:c,inventory:c.volumeFieldInventory,model:c.discoveryModel,
+  peLast=report;peBound={case:c,inventory:c.volumeFieldInventory,model:c.discoveryModel,metadataEntries:c.physicalMetadataEntries,metadataErrors:c.physicalMetadataErrors,
     descriptor:d,mapping,fieldSet:allTimes,alpha:alpha||null,volume:volume||null,config:cfg,
     reportSignature:JSON.stringify(report),sourceDigest:scan.sourceDigest,report};
   const fmt=n=>Number(n).toLocaleString(undefined,{maximumSignificantDigits:7});
@@ -547,7 +596,7 @@ async function peRun(){
       [fmt(x.timeS),x.statistic,fmt(x.value),x.nCells??'Unknown',x.selectedVolumeM3==null?'—':fmt(x.selectedVolumeM3),x.volumeFraction==null?'—':fmt(x.volumeFraction),x.sources.join(', ')||'Source paths unavailable']
       .map(y=>'<td>'+peEsc(y)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+ (report.rows.length>100?'<p class="smallnote">Preview: first 100 of '+report.rows.length+' rows; JSON/CSV includes all original rows.</p>':'')+
     (report.excluded.length?'<div class="smallnote">Unavailable times: '+peEsc(report.excluded.slice(0,30).map(x=>x.time+': '+x.reason).join('; ')+(report.excluded.length>30?' … full exclusions in export':''))+'</div>':'')+
-    '<div class="smallnote"><b>Observations:</b> '+peEsc(report.observations.join(' '))+
+    peDictionaryHtml(report.configurationEvidence)+\n    '<div class="smallnote"><b>Observations:</b> '+peEsc(report.observations.join(' '))+
     ' <b>Interpretation:</b> not provided; scientific interpretation requires independent physical evidence.</div>';
   peChart(report);peEl('peExport').disabled=false;peEl('peExportCsv').disabled=false
 }
@@ -557,9 +606,9 @@ async function peExport(format='json'){
   const current=peDescriptors(c,region,type,mapping).find(x=>x.name===peLast.field);
   const config={caseId:c?.id,caseName:c?.name,type,field:peEl('peField')?.value,
     region,component:peEl('peComponent')?.value,statistic:peEl('peStatistic')?.value,
-    subset:peEl('peSubset')?.value,low:peEl('peLow')?.value,high:peEl('peHigh')?.value,from:peEl('peFrom')?.value,to:peEl('peTo')?.value,weighting:peEl('peWeighting')?.value,volumeField:peEl('peVolumeField')?.value,volumeOrderConfirmed:peEl('peVolumeConfirm')?.checked};
+    subset:peEl('peSubset')?.value,low:peEl('peLow')?.value,high:peEl('peHigh')?.value,from:peEl('peFrom')?.value,to:peEl('peTo')?.value,weighting:peEl('peWeighting')?.value,volumeField:peEl('peVolumeField')?.value,volumeOrderConfirmed:peEl('peVolumeConfirm')?.checked,dictionaryEvidence:peDictionaryEvidence(c,region)};
   if(c!==bound.case||c?.volumeFieldInventory!==bound.inventory||
-      c?.discoveryModel!==bound.model||JSON.stringify(current)!==JSON.stringify(bound.descriptor)||
+      c?.discoveryModel!==bound.model||c?.physicalMetadataEntries!==bound.metadataEntries||c?.physicalMetadataErrors!==bound.metadataErrors||JSON.stringify(current)!==JSON.stringify(bound.descriptor)||
       JSON.stringify(mapping)!==JSON.stringify(bound.mapping)||
       JSON.stringify(config)!==JSON.stringify(bound.config)||
       JSON.stringify(peLast)!==bound.reportSignature){
