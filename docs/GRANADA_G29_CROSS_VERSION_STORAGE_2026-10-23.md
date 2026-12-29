@@ -38,3 +38,10 @@ G29 is an independent native QA experiment and does not modify G24's branch, the
 | Repeated original native application starts and real in-place installer upgrade | No owner physical DPI 125–200%, 36 screenshot acceptance or final release gate |
 
 **Status:** candidate implementation; independent Windows job needs terminal exact-head pass before this can be marked verified. If the native test fails, keep the gate **BLOCKED**; do not relax the proof or publish a release. Release blocker [#238](https://github.com/michels-lab/FoamLens/issues/238) stays open. CI link: [G29 workflow](https://github.com/michels-lab/FoamLens/actions/workflows/granada-g29-real-version-storage-migration.yml).
+
+
+## 2026-12-29 — official current-main cross-version upgrade PASS
+
+[Run 52545776309](https://github.com/michels-lab/FoamLens/actions/runs/52545776309) completed SUCCESS. Original v1.8.39 source `3067083e7df6d167f1e40eea3a2acc23888d6a0a` upgraded to current-main v1.8.40 source `bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6`. The sanitized report confirms actual Installed→Installed upgrade, Portable verification after uninstall, LocalStorage/IndexedDB preservation, origin and Developer-profile isolation, tampered-token rejection and unrelated-file SHA-256 preservation.
+
+Explicit non-claims remain: `userSettingsSchemaMigrationProven=false`, `physicalDpiAndRealUserDataProven=false`, `officialInstalledAndPortableRejectedUnbundledResidue=false`, `releaseReady=false`, Authenticode signed=false. See [combined closeout](GRANADA_2026-12-29_STORAGE_RECOVERY_CLOSEOUT.md).
