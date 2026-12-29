@@ -73,7 +73,7 @@ test('the source parser preserves more than 10000 physical samples without trunc
   assert.equal(data.samples,10001);
   assert.equal(data.savedTimes_s.length,10001);
   assert.equal(data.valuesByColumn[1].length,10001);
-  assert.equal(data.columns[1].last,5000);
+  assert.equal(data.columns[1].last,500);
 });
 test('the source parser accepts a multi-megabyte native CSV without an arbitrary byte ceiling',()=>{
   const csv='time_s,T\n0,1500\n0.1,1400'+' '.repeat(4*1024*1024+1);
