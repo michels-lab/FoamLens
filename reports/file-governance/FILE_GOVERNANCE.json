@@ -23,11 +23,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "7f0bbb8d124b32472862a01f047080ea505f8558c11fecae67bba22412c842d6",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "c9beaf426102e03bac47ffb2620ff6b8c0a0a7765b39c23bf04e3c6442aa7e02",
+  "evidence_fingerprint": "fcb92276780e535ab344286a387c027e9c19a66d0e39224b8adb9798db4e304f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -342,7 +343,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "1a83232fff70dd1fac1b2a72b0e77b56d312cab6"
+      "blob": "4a3736d00295421584ebfa7b8a973fb30fdb672c"
     },
     {
       "path": ".github/workflows/granada-g25-external-navigation-guard.yml",
@@ -370,7 +371,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "a114f2aa781d19e94c6a6a78b5f358191cf37a01"
+      "blob": "29fff69c7a89619eee4e9a2da659cef59cb9ff48"
     },
     {
       "path": ".github/workflows/granada-g30-real-native-offline.yml",
@@ -664,7 +665,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3da38123e4d669cf4304f2e22b7fe5f105561d69"
+      "blob": "4089e5f64e8fe8995b38b0abece9af5db9e10f5d"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -2435,7 +2436,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "208d57532df0df6179c1385c598dc9fdb0c204ce"
+      "blob": "5c537e54ffb47cec1872cf2a54f705a63d0ca61e"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3884,7 +3885,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c4c915bcca7f42622abda85f275091bc2262cff3"
+      "blob": "2aee957f15ae05f2e9543a5a78da964023599e3f"
     },
     {
       "path": "tools/granada_g24_webview2_storage_probe/FoamLensG24StorageProbe.csproj",
@@ -3982,14 +3983,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "290c2ad78fe32df7797ce1fc7aa9e43bfe91ebc1"
+      "blob": "4270b9adf25973f43fa8552fa7a7e8ae3c05de71"
     },
     {
       "path": "tools/granada_g29_upgrade_guards.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8ccbd0740fcb138f8a15480d76d4835186767f96"
+      "blob": "3ccc4ae700718cc0a9347d438ed47d8586fa9bee"
     },
     {
       "path": "tools/granada_g30_browser_network_probe/FoamLensG30BrowserNetworkProbe.csproj",
@@ -4413,6 +4414,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "9aeea8a9818b781a",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, tools/granada_g24_storage_persistence.test.cjs, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
