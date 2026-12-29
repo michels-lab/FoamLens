@@ -383,11 +383,13 @@ function peDictionaryEvidence(c,region=''){
     (!wanted||!d.region||String(d.region)===wanted));
   const entries=Array.isArray(c?.physicalMetadataEntries)?c.physicalMetadataEntries:[];
   const errors=Array.isArray(c?.physicalMetadataErrors)?c.physicalMetadataErrors:[];
+  const discoveredRegion=new Map(discovered.map(d=>[String(d.sourcePath||''),String(d.region||'')]));
   const files=discovered.map(d=>{
     const name=String(d.name||d.fileName||''),sourcePath=String(d.sourcePath||'');
+    const fileRegion=discoveredRegion.get(sourcePath)||'';
     const found=entries.filter(e=>String(e.sourcePath||'')===sourcePath&&
       String(e.fileName||'').toLowerCase()===name.toLowerCase()&&
-      (!wanted||!e.region||String(e.region)===wanted));
+      (!wanted||!fileRegion||fileRegion===wanted));
     const error=errors.find(e=>String(e.sourcePath||'')===sourcePath);
     const oversized=Number(d.size)>8*1024*1024;
     const status=oversized?'not-parsed-size-limit':error?'parse-error':found.length?'parsed':'no-readable-entries';
@@ -626,7 +628,8 @@ async function peExport(format='json'){
     indexes={field:peSourceIndex(c,current),phase:currentAlpha?peSourceIndex(c,currentAlpha):null,volumeDescriptor:volume,volume:volume?peSourceIndex(c,volume):null,witness:pePartitionWitness(c,region)};
   if(config.weighting==='volume'&&JSON.stringify(volume||null)!==JSON.stringify(bound.volume)){peInvalidate('Original volume metadata changed; repeat analysis.');return}
   if(typeof pmParseMetadataFiles!=='function'){peInvalidate('Fresh solver dictionary replay is unavailable; re-import the case before export.');return}
-  const dictionaryFiles=(c.physicalMetadataFiles||[]).filter(d=>PE_DICTIONARY_FILES.has(String(d.fileName||'').toLowerCase())&&(!region||!d.region||String(d.region)===String(region)));
+  const dictionaryPaths=new Set((c.discoveryModel?.dictionaries||[]).filter(d=>PE_DICTIONARY_FILES.has(String(d.name||'').toLowerCase())).map(d=>String(d.sourcePath||'')));
+  const dictionaryFiles=(c.physicalMetadataFiles||[]).filter(d=>PE_DICTIONARY_FILES.has(String(d.fileName||'').toLowerCase())&&dictionaryPaths.has(String(d.sourcePath||'')));
   const dictionaryReplay=await pmParseMetadataFiles(dictionaryFiles);
   if(token!==peRequest||peBound!==bound)return;
   const replayEvidence=peDictionaryEvidence({...c,physicalMetadataEntries:dictionaryReplay.entries,physicalMetadataErrors:dictionaryReplay.errors},region);
