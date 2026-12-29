@@ -28,7 +28,7 @@ Tracked: 630; classified: 626; readable documents: 176; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: tools/granada_visual_review.cjs, tools/test_granada_visual_review.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 38798eb4133cefad)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 7 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs, tools/granada_official_windows_upgrade.test.cjs, tools/granada_visual_review.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 139d0cbad7c8266f)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
