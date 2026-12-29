@@ -34,7 +34,7 @@ function verify(s,w){
   has(w,/ref: v1\.8\.9/,'must checkout original public old release');
   has(w,/ref: main/,'must checkout real original main');
   has(w,/\$currentVersion\s*=\s*\(\[string\]\$b\.Project\.PropertyGroup\.Version\)\.Trim\(\)/,'must read the actual current main product version');
-  has(w,/\[version\]\$currentVersion -le \[version\]\$oldVersion/,'current main version must be newer than the pinned old release');
+  has(w,/\\[version\\]\$currentVersion -le \\[version\\]\$oldVersion/,'current main version must be newer than the pinned old release');
   has(w,/-NewVersion \$env:G29_CURRENT_VERSION/,'must pass the exact current main version to the real upgrade probe');
   assert.doesNotMatch(w,/1\.8\.10/,'do not freeze the upgrade target at obsolete v1.8.10');
   has(w,/ref: c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf/,'must use exact previously green G24 browser probe');
