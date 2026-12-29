@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 630; classified: 626; readable documents: 176; above read cap: 2; findings: 3.
+Tracked: 630; classified: 626; readable documents: 176; above read cap: 2; findings: 2.
 
 ## File roles
 
@@ -28,7 +28,6 @@ Tracked: 630; classified: 626; readable documents: 176; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 9 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-official-windows-upgrade.yml, tools/granada_g24_storage_persistence.test.cjs, tools/granada_g29_actual_cross_version_upgrade.ps1, tools/granada_g29_upgrade_guards.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 392db4abc5c6bd64)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
