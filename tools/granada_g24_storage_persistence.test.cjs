@@ -85,6 +85,7 @@ test('real asynchronous IndexedDB proof arrives over secure nonce-bound WebView2
 
 test('G24 runs on current main and tolerates only report-only drift',()=>{
   assert.match(workflow,/branches:\s*\n\s*- main/);
+  assert.match(workflow,/pull_request:\s*[\s\S]*?branches:\s*\n\s*- main/,'current-main native lifecycle must be runnable on a PR without merging product changes');
   assert.match(workflow,/git -C product fetch --no-tags origin main/);
   assert.match(workflow,/git -C product diff --quiet \$sha \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/);
   assert.match(workflow,/git diff --quiet \$env:G24_MAIN_SHA \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/);

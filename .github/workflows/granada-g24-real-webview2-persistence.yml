@@ -10,6 +10,16 @@ on:
       - 'desktop/src/FoamLensDesktop/**'
       - 'desktop/installer/**'
       - 'tools/generate_windows_icon.py'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/granada-g24-real-webview2-persistence.yml'
+      - 'tools/granada_g24_*'
+      - 'tools/granada_g24_webview2_storage_probe/**'
+      - 'desktop/src/FoamLensDesktop/**'
+      - 'desktop/installer/**'
+      - 'tools/generate_windows_icon.py'
   workflow_dispatch:
 permissions:
   contents: read
