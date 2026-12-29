@@ -56,13 +56,13 @@ function chRuntime(text='',name=''){
  }
  function processLine(raw,i){
   const parsed=chRuntimeLine(raw),{line,rank}=parsed,global=rank===null||rank===0;
-  const startup=/^(?:Exec\\s*:|Create\\s+time\\b)/i.test(line);
-  const time=/^Time\\s*=\\s*([+\\deE.-]+)\\s*$/.exec(line);
+  const startup=/^(?:Exec\s*:|Create\s+time\b)/i.test(line);
+  const time=/^Time\s*=\s*([+\deE.-]+)\s*$/.exec(line);
   const t=time?chNumber(time[1]):NaN;
-  const progress=Number.isFinite(t)||/^(?:Courant\\s+Number|Solving\\s+for\\s+|ExecutionTime\\s*=|Time\\s*step\\s*=)/i.test(line);
-  const ended=/^End\\s*$/i.test(line);
-  const fatalLine=/\\bFOAM\\s+FATAL\\s+(?:IO\\s+)?ERROR\\b|^(?:Floating\\s+point\\s+exception|Segmentation\\s+fault)\\b/i.test(line);
-  const abortLine=/\\bFOAM\\s+aborting\\b|\\b(?:received|caught|terminated by)\\s+(?:signal\\s+)?SIG(?:SEGV|FPE)\\b/i.test(line)||/^SIG(?:SEGV|FPE)\\b/.test(line);
+  const progress=Number.isFinite(t)||/^(?:Courant\s+Number|Solving\s+for\s+|ExecutionTime\s*=|Time\s*step\s*=)/i.test(line);
+  const ended=/^End\s*$/i.test(line);
+  const fatalLine=/\bFOAM\s+FATAL\s+(?:IO\s+)?ERROR\b|^(?:Floating\s+point\s+exception|Segmentation\s+fault)\b/i.test(line);
+  const abortLine=/\bFOAM\s+aborting\b|\b(?:received|caught|terminated by)\s+(?:signal\s+)?SIG(?:SEGV|FPE)\b/i.test(line)||/^SIG(?:SEGV|FPE)\b/.test(line);
   if(!(startup||progress||ended||fatalLine||abortLine))return;
   if(rank!==null)ranks.add(rank);
   if(startup||progress||fatalLine||abortLine)recognized=true;
@@ -136,7 +136,7 @@ function chPostRunCsv(text='',sourceFile=''){
   if(headerLine.endsWith('\r'))headerLine=headerLine.slice(0,-1);
   const header=chCsvCells(headerLine);
   if(header.length<2||
-     header.some(h=>!/^[A-Za-z_][A-Za-z0-9_.:\\/%-]{0,119}$/.test(h))||
+     header.some(h=>!/^[A-Za-z_][A-Za-z0-9_.:\/%-]{0,119}$/.test(h))||
      new Set(header).size!==header.length||!header.includes('time_s'))
     throw Error('Require unique source numeric column names and explicit time_s header');
   const columnValues=header.map(()=>({min:Infinity,max:-Infinity,first:null,last:null}));
