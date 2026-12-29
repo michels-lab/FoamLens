@@ -2342,34 +2342,21 @@ internal sealed class FoamLensForm : Form
                         throw Error('Native AVI header/source frame validation failed');
                       return {ok:true,size:output.blob.size,mime:output.type,mode:'avi',reason,frames:5};
                     };
-                    const candidates=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-                    const mime=typeof MediaRecorder==='undefined'?'':candidates.find(x=>{
-                      try{return MediaRecorder.isTypeSupported(x)}catch{return false}})||'';
-                    if(!mime||typeof HTMLCanvasElement.prototype.captureStream!=='function'){
+                    if(!vaOfflineEncoderAvailable()){
                       window.__foamLensVideoSmokeResult=await nativeAviFallback('browser-codec-unavailable');return
                     }
-                    let stream=null,recorder=null;
+                    let encoder=null;
                     try{
-                      stream=canvas.captureStream(12);
-                      recorder=new MediaRecorder(stream,{mimeType:mime});
-                      const chunks=[];
-                      const stopped=new Promise((resolve,reject)=>{
-                        recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
-                        recorder.onstop=resolve;
-                        recorder.onerror=e=>reject(e.error||new Error('MediaRecorder runtime smoke error'));
-                      });
-                      stopped.catch(()=>{});
-                      recorder.start(50);
-                      for(let i=0;i<5;i++){paint(i);await new Promise(r=>setTimeout(r,90))}
-                      recorder.stop();await stopped;
-                      const blob=new Blob(chunks,{type:recorder.mimeType||mime});
-                      if(!blob.size)throw Error('Native recorder produced no actual bytes');
-                      window.__foamLensVideoSmokeResult={ok:true,size:blob.size,mime:blob.type,mode:'recorder',chunks:chunks.length};
+                      encoder=await vaOfflineEncoder('auto',160,90,12);
+                      for(let i=0;i<5;i++){paint(i);await new Promise(r=>setTimeout(r,i*30));await encoder.add(canvas,i)}
+                      const output=await encoder.finish(5);
+                      const decoded=await vaVerifyDecodedVideo(output.blob,160,90);
+                      vaRequirePlaybackDuration(decoded.durationSeconds,5,12);
+                      if(output.encoded.encodedFrameCount!==5)throw Error('Native fixed-clock video frame count mismatch');
+                      window.__foamLensVideoSmokeResult={ok:true,size:output.blob.size,mime:output.type,mode:'offline',frames:5,duration:decoded.durationSeconds};
                     }catch(error){
-                      window.__foamLensVideoSmokeResult=await nativeAviFallback('recorder-runtime-failed');
-                    }finally{
-                      for(const track of stream?.getTracks?.()||[])try{track.stop()}catch{}
-                    }
+                      window.__foamLensVideoSmokeResult=await nativeAviFallback('offline-runtime-failed');
+                    }finally{encoder?.close()}
                   }catch(e){
                     window.__foamLensVideoSmokeResult={ok:false,reason:String(e?.stack||e)};
                   }
@@ -2378,7 +2365,7 @@ internal sealed class FoamLensForm : Form
 
             string videoRuntimeJson = "null";
             var videoSmokeDeadline = Stopwatch.StartNew();
-            while (videoSmokeDeadline.Elapsed < TimeSpan.FromSeconds(8))
+            while (videoSmokeDeadline.Elapsed < TimeSpan.FromSeconds(45))
             {
                 await Task.Delay(100);
                 videoRuntimeJson = await _web.CoreWebView2.ExecuteScriptAsync(
@@ -3041,7 +3028,7 @@ internal sealed class FoamLensForm : Form
                 // produce a visible marker inside the secondary viewport.
                 await _web.CoreWebView2.ExecuteScriptAsync(
                     """
-                    window.__foamLensSecondaryVisualSmokeResult=null;
+                    window.__foamLensSecondaryVisualSmokeResult=null;window.__foamLensBackgroundVideoStage=null;
                     (async()=>{
                       try{
                         const api=window.FoamLensFieldCompare;
@@ -3368,15 +3355,22 @@ internal sealed class FoamLensForm : Form
                           if(count<2)throw Error('Native scientific video test requires two real field times');
                           videoControls[0].value='0';videoControls[1].value='1';videoControls[2].value='1';
                           videoControls[3].value='24';videoControls[4].value='1280x720';videoControls[5].value='auto';
+                          // Host handshakes with the real minimized WinForms window.
+                          window.__foamLensBackgroundVideoStage='ready';
+                          while(window.__foamLensBackgroundVideoStage==='ready')await new Promise(r=>setTimeout(r,25));
                           const output=await videoApi.exportVideo({download:false});
+                          window.__foamLensBackgroundVideoStage='done';
+                          while(window.__foamLensBackgroundVideoStage==='done')await new Promise(r=>setTimeout(r,25));
                           if(!output?.blob||!output?.provenance)throw Error('Native scientific video export failed: '+document.getElementById('fvVideoStatus')?.textContent);
                           const receipt=output.provenance,isAvi=receipt.media.container==='avi';
                           const decoded=isAvi?await decodeAviVideo(output.blob):await decodeScientificVideo(output.blob);
                           const correct=decoded.width===1280&&decoded.height===720&&decoded.varied>100&&receipt.frames.length===2&&
                             receipt.frames.every((f,i)=>f.frameIndex===i&&Number.isFinite(f.physicalTime)&&f.views.some(v=>v.key==='primary'&&v.sourceTime===f.physicalTime))&&
                             receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
-                            (isAvi?receipt.media.encodedFrameCount===2&&receipt.media.encodedFrameCountBasis==='avi-indexed-mjpeg-frames'&&decoded.indexedFrames===2:
-                            receipt.media.container==='mp4'?Number.isSafeInteger(receipt.media.encodedFrameCount)&&receipt.media.encodedFrameCount>=receipt.frames.length&&receipt.media.encodedFrameCountBasis==='mp4-video-sample-table':receipt.media.encodedFrameCount===null&&receipt.media.encodedFrameCountBasis==='not-measured-webm')&&receipt.media.sourceSampleMappingVerified===isAvi&&receipt.frames.every(f=>Number.isFinite(f.paintedAtElapsedMs)&&(isAvi?f.observedDwellMs===null:Number.isFinite(f.observedDwellMs)&&f.observedDwellMs>0))&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
+                            receipt.media.encodedFrameCount===receipt.frames.length&&receipt.media.sourceSampleMappingVerified===true&&
+                            Math.abs(receipt.media.playbackDurationSeconds-receipt.frames.length/24)<.000001&&
+                            (!isAvi?Math.abs(receipt.media.durationSeconds-receipt.frames.length/24)<.0011:decoded.indexedFrames===2)&&
+                            receipt.frames.every((f,i)=>Number.isFinite(f.paintedAtElapsedMs)&&f.observedDwellMs===null&&f.playbackTimestampUs===Math.round(i*1000000/24))&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
                           const pending=videoApi.exportVideo({download:false});
                           const started=videoApi.isExporting();
@@ -3404,18 +3398,18 @@ internal sealed class FoamLensForm : Form
                           nativeVideoEvidence.avi={...aviDecoded,bytes:aviOutput.blob.size,sourceSamples:avi.frames.length,valid:true};
                           // Reproduce the reported failure: a WebView2 instance
                           // without MediaRecorder must STILL export a playable video.
-                          const savedRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          const savedRecorder=Object.getOwnPropertyDescriptor(window,'VideoEncoder');
                           let noCodecOutput;
                           try{
-                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:undefined});
-                            if(typeof MediaRecorder!=='undefined')throw Error('Native codec-negative precondition not reached');
+                            Object.defineProperty(window,'VideoEncoder',{configurable:true,writable:true,value:undefined});
+                            if(typeof VideoEncoder!=='undefined')throw Error('Native codec-negative precondition not reached');
                             videoControls[5].value='auto';
                             const gate=window.FoamLensGranadaExport?.inspect();
                             if(gate?.videoBackend!=='avi'||!gate.readiness.video.ready)
                               throw Error('Original Ribbon blocked codec-free AVI: '+gate?.readiness?.video?.reason);
                             noCodecOutput=await videoApi.exportVideo({download:false});
                           }finally{
-                            if(savedRecorder)Object.defineProperty(window,'MediaRecorder',savedRecorder);
+                            if(savedRecorder)Object.defineProperty(window,'VideoEncoder',savedRecorder);
                             else delete window.MediaRecorder;
                           }
                           if(!noCodecOutput?.blob||noCodecOutput.provenance?.media?.container!=='avi')
@@ -3431,28 +3425,27 @@ internal sealed class FoamLensForm : Form
                           // after source frames have been painted. Exercise
                           // this distinct failure with the real OpenFOAM
                           // fixture and decode its resulting indexed AVI.
-                          const previousRecorder=Object.getOwnPropertyDescriptor(window,'MediaRecorder');
+                          const previousRecorder=Object.getOwnPropertyDescriptor(window,'VideoEncoder');
                           let failedRecorderOutput;
                           try{
-                            class FailingMediaRecorder{
-                              static isTypeSupported(mime){return String(mime).startsWith('video/mp4')}
-                              constructor(){this.state='inactive';this.mimeType='video/mp4'}
-                              start(){this.state='recording'}
-                              stop(){
-                                this.state='inactive';
-                                this.onerror?.({error:new Error('Synthetic post-start encoder failure')})
-                              }
+                            class FailingVideoEncoder{
+                              static async isConfigSupported(){return {supported:true}}
+                              constructor(){this.encodeQueueSize=0}
+                              configure(){}
+                              encode(){}
+                              async flush(){throw Error('Synthetic offline encoder failure')}
+                              close(){}
                             }
-                            Object.defineProperty(window,'MediaRecorder',{configurable:true,writable:true,value:FailingMediaRecorder});
+                            Object.defineProperty(window,'VideoEncoder',{configurable:true,writable:true,value:FailingVideoEncoder});
                             videoControls[5].value='auto';
                             failedRecorderOutput=await videoApi.exportVideo({download:false});
                           }finally{
-                            if(previousRecorder)Object.defineProperty(window,'MediaRecorder',previousRecorder);
+                            if(previousRecorder)Object.defineProperty(window,'VideoEncoder',previousRecorder);
                             else delete window.MediaRecorder;
                           }
                           if(!failedRecorderOutput?.blob||
                              failedRecorderOutput.provenance?.media?.container!=='avi'||
-                             failedRecorderOutput.provenance?.media?.fallbackReason!=='recorder-finalize-or-decode-failed')
+                             failedRecorderOutput.provenance?.media?.fallbackReason!=='offline-finalize-or-decode-failed')
                             throw Error('Native midstream-recorder AVI fallback failed: '+document.getElementById('fvVideoStatus')?.textContent);
                           const postStartDecoded=await decodeAviVideo(failedRecorderOutput.blob);
                           if(postStartDecoded.indexedFrames!==2||postStartDecoded.varied<=100||
@@ -3615,9 +3608,29 @@ internal sealed class FoamLensForm : Form
 
                 string secondaryVisualJson = "null";
                 var secondaryVisualDeadline = Stopwatch.StartNew();
+                var backgroundVideoMinimized = false;
+                var backgroundVideoCompleted = false;
+                try
+                {
                 while (secondaryVisualDeadline.Elapsed < TimeSpan.FromSeconds(120))
                 {
                     await Task.Delay(120);
+                    var videoStage = await _web.CoreWebView2.ExecuteScriptAsync("window.__foamLensBackgroundVideoStage");
+                    if (videoStage == "\"ready\"" && !backgroundVideoMinimized)
+                    {
+                        WindowState = FormWindowState.Minimized;
+                        backgroundVideoMinimized = true;
+                        await _web.CoreWebView2.ExecuteScriptAsync("window.__foamLensBackgroundVideoStage='go'");
+                    }
+                    if (videoStage == "\"done\"" && backgroundVideoMinimized)
+                    {
+                        if (WindowState != FormWindowState.Minimized)
+                            throw new InvalidOperationException("Scientific video test window was not minimized");
+                        WindowState = FormWindowState.Normal;
+                        Activate();
+                        backgroundVideoCompleted = true;
+                        await _web.CoreWebView2.ExecuteScriptAsync("window.__foamLensBackgroundVideoStage='restored'");
+                    }
                     secondaryVisualJson = await _web.CoreWebView2.ExecuteScriptAsync(
                         "window.__foamLensSecondaryVisualSmokeResult");
                     if (!string.Equals(secondaryVisualJson.Trim(), "null", StringComparison.OrdinalIgnoreCase) &&
@@ -3625,6 +3638,14 @@ internal sealed class FoamLensForm : Form
                         !string.Equals(secondaryVisualJson.Trim(), "{}", StringComparison.Ordinal))
                         break;
                 }
+                }
+                finally
+                {
+                    if (backgroundVideoMinimized && WindowState == FormWindowState.Minimized)
+                    { WindowState = FormWindowState.Normal; Activate(); }
+                }
+                if (!backgroundVideoCompleted) throw new InvalidOperationException($"Native minimized scientific video did not finish: {secondaryVisualJson}");
+                Log("Native scientific video completed while Windows was minimized.");
                 using (var secondaryVisual = JsonDocument.Parse(secondaryVisualJson))
                 {
                     var root = secondaryVisual.RootElement;

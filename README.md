@@ -1,8 +1,8 @@
 # FoamLens
 
-**FoamLens Desktop v1.8.38** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.38) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/977e1ee15944a4af44a841092ff46fe501697c23) · [Windows](https://github.com/michels-lab/FoamLens/actions/runs/51641472441) · [auditoría independiente](https://github.com/michels-lab/FoamLens/actions/runs/51641472508). [Bitácora](docs/GIT_AUDIT_LOG.md).
+**FoamLens Desktop v1.8.39** for Windows · [estable publicada](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.39) · [fuente exacta](https://github.com/michels-lab/FoamLens/commit/3067083e7df6d167f1e40eea3a2acc23888d6a0a) · [Windows](https://github.com/michels-lab/FoamLens/actions/runs/51709838019) · [auditoría independiente](https://github.com/michels-lab/FoamLens/actions/runs/51709837962). [Bitácora](docs/GIT_AUDIT_LOG.md).
 
-**FoamLens Desktop v1.8.39** for Windows · candidato de [#497](https://github.com/michels-lab/FoamLens/pull/497): capturas visibles en la barra principal de 3D, texto de controles consistente, exportación de video/PNG protege el intervalo físico, guardado confirmado por Windows, etiquetas bilingües accesibles. Pendiente de publicación automática tras QA exacto; no incluido en v1.8.38.
+**FoamLens Desktop v1.8.40** for Windows · desarrollo interno: codificación por muestra con reloj fijo, renderizado desacoplado de la presentación, prueba real minimizada y validación de duración/conteo. No publicado hasta completar los gates.
 
 **Grabación de simulaciones (desde v1.8.38)**. En Vista 3D abre **Exportar video** junto a **Foto HD**; también está disponible en la pestaña Exportar. Elige el intervalo físico, paso, FPS, resolución y formato. Si el paso omite el tiempo final, el resumen muestra el último instante que sí se incluirá. Los FPS cambian la velocidad de reproducción, no el tiempo físico anotado.
 

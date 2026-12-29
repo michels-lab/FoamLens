@@ -528,7 +528,7 @@ testFigureDriftCleanup().then(()=>console.log('Figure transaction real compositi
 
 
 async function testHDOriginalVectorFidelity(){
- const a=multipanel.indexOf('function mePhotoSource(view){'),
+ const a=multipanel.indexOf('function mePhotoSource(view,'),
    b=multipanel.indexOf('let mePhotoView=',a);
  assert(a>0&&b>a,'Original direct photo source owner missing');
  const gl={MAX_VIEWPORT_DIMS:1,MAX_RENDERBUFFER_SIZE:2,MAX_TEXTURE_SIZE:3,
@@ -560,6 +560,10 @@ async function testHDOriginalVectorFidelity(){
      {FoamLensFieldCompare:{getVideoDescriptors:()=>descriptors}},en=>en);
  assert.strictEqual(photo('3').src,canvas);
  assert.strictEqual(photo('B').src,canvas);
+ canvas.getBoundingClientRect=()=>({width:0,height:0});
+ assert.throws(()=>photo('B'),/Open the selected 3D viewport first/);
+ assert.equal(photo('B',{view2:{width:800,height:600}}).aspect,4/3);
+ canvas.getBoundingClientRect=()=>({width:800,height:600});
  C.vectorPending=true;assert.throws(()=>photo('3'),/Vector overlay is still loading/);
  C.vectorPending=false;
  B.vectorPending=true;assert.throws(()=>photo('B'),/Vector overlay is still loading/);
