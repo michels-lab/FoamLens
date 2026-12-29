@@ -195,6 +195,18 @@
         "head_sha": "e65944edde3f519df01c8695cf0b89f0a24f654c",
         "merge_sha": "f404e555a580ae480048f016fcd1b141ec6c1998",
         "effect": "G24/G29 current-main triggers and product-tree identity guards; G29 pair v1.8.39 to current-main v1.8.40."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/508",
+        "head_sha": "00d24760a7a1347acc6480df13fe7f8c0037d963",
+        "merge_sha": "28b5c1871294aa4fdf2a72a18264d6484626c748",
+        "effect": "G29 current-main v1.8.9→main and official public v1.8.10→v1.8.40 Setup/Portable upgrade gates, residue rejection and audit record."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/506",
+        "head_sha": "33c79862570c0a447c545417d4a6f7e18e238069",
+        "merge_sha": "11a7f4d04982a84115bdbb70351d92d5766461a8",
+        "effect": "G24 current-main real WebView2 lifecycle now runs on relevant pull requests."
       }
     ],
     "exact_main_windows_build": {
@@ -216,12 +228,21 @@
       "dpi_125_200_certified": false
     },
     "current_main_storage_gates": {
-      "main_sha_at_trigger": "f404e555a580ae480048f016fcd1b141ec6c1998",
-      "main_after_file_steward": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
-      "g24_run": 52545776401,
-      "g29_run": 52545776309,
-      "status": "queued_or_running_at_snapshot",
-      "source_tree_guard": "report-only drift allowed; product source/installer drift fails"
+      "main_sha_at_trigger": "11a7f4d04982a84115bdbb70351d92d5766461a8",
+      "g24_pr_head_run": 52628706593,
+      "g24_pr_head_status": "SUCCESS",
+      "g29_pr_head_run": 52630769591,
+      "g29_pr_head_status": "SUCCESS",
+      "g29_post_merge_main_run": 52631584082,
+      "g29_post_merge_main_status": "SUCCESS",
+      "g24_post_merge_main_run": 52638216527,
+      "g24_post_merge_main_status": "SUCCESS",
+      "g29_latest_main_run": 52638216585,
+      "g29_latest_main_status": "SUCCESS",
+      "product_source_sha": "eb1706903441d171a6f64bfced495f54593be32b",
+      "source_tree_guard": "report-only drift allowed; product source/installer drift fails",
+      "g24_post_merge_main_steps": 18,
+      "g29_latest_main_steps": 21
     },
     "legacy_branches": {
       "g24": {
