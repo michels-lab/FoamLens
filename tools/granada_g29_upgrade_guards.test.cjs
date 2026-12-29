@@ -40,7 +40,14 @@ function verify(s,w){
   has(w,/-NewVersion \$env:G29_CURRENT_VERSION/,'must pass the exact current main version to the real upgrade probe');
   assert.doesNotMatch(w,/1\.8\.10/,'do not freeze the upgrade target at obsolete v1.8.10');
   has(w,/ref: c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf/,'must use exact previously green G24 browser probe');
-  has(w,/\$main -ne \$remote/,'pin current real main without pretending previous SHA');
+  has(w,/git -C current fetch --no-tags origin main/,'read the live original main head');
+  has(w,/\$productTree -ne \$remoteProductTree/,'fail closed if original product source drifts');
+  has(w,/\$installerTree -ne \$remoteInstallerTree/,'fail closed if original installer source drifts');
+  has(w,/\$iconBlob -ne \$remoteIconBlob/,'fail closed if canonical icon source drifts');
+  has(w,/\$localProductTree -ne \$remoteProductTree/,'recheck product source after native upgrade');
+  has(w,/\$localInstallerTree -ne \$remoteInstallerTree/,'recheck installer source after native upgrade');
+  has(w,/\$localIconBlob -ne \$remoteIconBlob/,'recheck icon source after native upgrade');
+  assert.doesNotMatch(w,/if\(\$local -ne \$remote/,'report-only main drift must not invalidate unchanged product trees');
   has(w,/\$oldId\.Line -cne \$newId\.Line/,'verify both original Inno AppIds match before upgrading');
   has(w,/dotnet publish desktop\/src\/FoamLensDesktop\/FoamLensDesktop\.csproj/,'must compile actual product executable');
   has(w,/genuine-cross-version-upgrade:/,'Windows CI must execute real migration');
@@ -64,7 +71,7 @@ test('negative: no browser profile removal allowed',()=>{
  assert.throws(()=>verify(script+"\nRemove-Item $profile -Recurse -Force\n",workflow),/must not delete browser profiles/);
 });
 test('negative: cannot lose exact main identity',()=>{
- assert.throws(()=>verify(script,workflow.replace('$main -ne $remote','$main -eq $remote')),/pin current real main/);
+ assert.throws(()=>verify(script,workflow.replace('$productTree -ne $remoteProductTree','$productTree -eq $remoteProductTree')),/fail closed if original product source drifts/);
 });
 test('negative: cannot omit the unbundled residue negative test',()=>{
  assert.throws(()=>verify(script,workflow.replace(' -VerifyTrustedResidue','')),/residue negative/);

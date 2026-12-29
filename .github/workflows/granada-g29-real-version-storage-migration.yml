@@ -4,6 +4,16 @@ on:
     branches:
       - main
       - granada/foamlens-p0-g29-current-main-20261229
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/granada-g29-real-version-storage-migration.yml'
+      - 'tools/granada_g29_*'
+      - 'tools/granada_g24_webview2_storage_probe/**'
+      - 'desktop/src/FoamLensDesktop/**'
+      - 'desktop/installer/**'
+      - 'tools/generate_windows_icon.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -76,9 +86,18 @@ jobs:
         run: |
           $old=(git -C old rev-parse HEAD).Trim()
           $main=(git -C current rev-parse HEAD).Trim()
-          $remote=((git -C current ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
+          git -C current fetch --no-tags origin main
+          if($LASTEXITCODE -ne 0){throw 'G29 could not fetch live original main'}
+          $remote=(git -C current rev-parse FETCH_HEAD).Trim()
           $probe=(git -C probe rev-parse HEAD).Trim()
-          if($main -ne $remote -or $probe -ne 'c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf' -or $old -eq $main){throw 'Not original distinct stable revisions or immutable G24 QA'}
+          $productTree=(git -C current rev-parse "\${main}:desktop/src/FoamLensDesktop").Trim()
+          $installerTree=(git -C current rev-parse "\${main}:desktop/installer").Trim()
+          $iconBlob=(git -C current rev-parse "\${main}:tools/generate_windows_icon.py").Trim()
+          $remoteProductTree=(git -C current rev-parse "\${remote}:desktop/src/FoamLensDesktop").Trim()
+          $remoteInstallerTree=(git -C current rev-parse "\${remote}:desktop/installer").Trim()
+          $remoteIconBlob=(git -C current rev-parse "\${remote}:tools/generate_windows_icon.py").Trim()
+          if($productTree -ne $remoteProductTree -or $installerTree -ne $remoteInstallerTree -or $iconBlob -ne $remoteIconBlob -or
+             $probe -ne 'c0f3932a5221e5e4243942a2ecfb7023ba2ea9cf' -or $old -eq $main){throw 'Not original distinct stable revisions, immutable G24 QA, or unchanged current product/installer source'}
           [xml]$a=Get-Content old/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           [xml]$b=Get-Content current/desktop/src/FoamLensDesktop/FoamLensDesktop.csproj
           $oldVersion=([string]$a.Project.PropertyGroup.Version).Trim()
@@ -89,6 +108,10 @@ jobs:
           if(-not $oldId -or -not $newId -or $oldId.Line -cne $newId.Line){throw 'Official Inno upgrade identity differs between versions'}
           "G29_OLD_SHA=$old" | Out-File $env:GITHUB_ENV -Append
           "G29_MAIN_SHA=$main" | Out-File $env:GITHUB_ENV -Append
+          "G29_MAIN_HEAD_AT_START=$remote" | Out-File $env:GITHUB_ENV -Append
+          "G29_PRODUCT_TREE_SHA=$productTree" | Out-File $env:GITHUB_ENV -Append
+          "G29_INSTALLER_TREE_SHA=$installerTree" | Out-File $env:GITHUB_ENV -Append
+          "G29_ICON_BLOB_SHA=$iconBlob" | Out-File $env:GITHUB_ENV -Append
           "G29_OLD_VERSION=$oldVersion" | Out-File $env:GITHUB_ENV -Append
           "G29_CURRENT_VERSION=$currentVersion" | Out-File $env:GITHUB_ENV -Append
           node --test qa/tools/granada_g29_upgrade_guards.test.cjs
@@ -133,8 +156,19 @@ jobs:
       - name: Reject late main drift and pretend-success reports
         run: |
           $local=(git -C current rev-parse HEAD).Trim()
-          $remote=((git -C current ls-remote origin refs/heads/main).Trim() -split '\s+')[0]
-          if($local -ne $remote -or $local -ne $env:G29_MAIN_SHA){throw 'Official original main changed while cross-version proof ran'}
+          git -C current fetch --no-tags origin main
+          if($LASTEXITCODE -ne 0){throw 'G29 could not recheck live original main'}
+          $remote=(git -C current rev-parse FETCH_HEAD).Trim()
+          $localProductTree=(git -C current rev-parse "\${local}:desktop/src/FoamLensDesktop").Trim()
+          $localInstallerTree=(git -C current rev-parse "\${local}:desktop/installer").Trim()
+          $localIconBlob=(git -C current rev-parse "\${local}:tools/generate_windows_icon.py").Trim()
+          $remoteProductTree=(git -C current rev-parse "\${remote}:desktop/src/FoamLensDesktop").Trim()
+          $remoteInstallerTree=(git -C current rev-parse "\${remote}:desktop/installer").Trim()
+          $remoteIconBlob=(git -C current rev-parse "\${remote}:tools/generate_windows_icon.py").Trim()
+          if($local -ne $env:G29_MAIN_SHA -or $localProductTree -ne $remoteProductTree -or
+             $localInstallerTree -ne $remoteInstallerTree -or $localIconBlob -ne $remoteIconBlob){
+            throw 'Original main product, installer or icon source changed while cross-version proof ran'
+          }
           $r=Get-Content g29-evidence/report.json -Raw | ConvertFrom-Json
           if($r.oldOriginalSha -ne $env:G29_OLD_SHA -or $r.newOriginalSha -ne $env:G29_MAIN_SHA -or $r.oldOriginalVersion -ne $env:G29_OLD_VERSION -or $r.newOriginalVersion -ne $env:G29_CURRENT_VERSION -or
              $r.actualInstalledToInstalledUpgrade -ne $true -or $r.realIndexedDbPreserved -ne $true -or
