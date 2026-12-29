@@ -86,10 +86,10 @@ function chRuntime(text='',name=''){
  // proportional to every line in a potentially very large solver log.
  let offset=0,lineNumber=0;
  while(offset<=text.length){
-  const newline=text.indexOf('\\n',offset);
+  const newline=text.indexOf('\n',offset);
   const end=newline<0?text.length:newline;
   let raw=text.slice(offset,end);
-  if(raw.endsWith('\\r'))raw=raw.slice(0,-1);
+  if(raw.endsWith('\r'))raw=raw.slice(0,-1);
   processLine(raw,lineNumber++);
   if(newline<0)break;
   offset=newline+1;
@@ -130,10 +130,10 @@ function chPostRunCsv(text='',sourceFile=''){
   // Parse by row offsets instead of split() so large histories do not create
   // a second array containing every source line.
   const start=text.charCodeAt(0)===0xFEFF?1:0;
-  const headerEnd=text.indexOf('\\n',start);
+  const headerEnd=text.indexOf('\n',start);
   const headerStop=headerEnd<0?text.length:headerEnd;
   let headerLine=text.slice(start,headerStop);
-  if(headerLine.endsWith('\\r'))headerLine=headerLine.slice(0,-1);
+  if(headerLine.endsWith('\r'))headerLine=headerLine.slice(0,-1);
   const header=chCsvCells(headerLine);
   if(header.length<2||
      header.some(h=>!/^[A-Za-z_][A-Za-z0-9_.:\\/%-]{0,119}$/.test(h))||
@@ -145,10 +145,10 @@ function chPostRunCsv(text='',sourceFile=''){
   let firstTime=null,lastTime=null,minGap=Infinity,maxGap=0,samples=0;
   let rowStart=headerEnd<0?text.length:headerEnd+1;
   while(rowStart<text.length){
-    const newline=text.indexOf('\\n',rowStart);
+    const newline=text.indexOf('\n',rowStart);
     const rowEnd=newline<0?text.length:newline;
     let rowText=text.slice(rowStart,rowEnd);
-    if(rowText.endsWith('\\r'))rowText=rowText.slice(0,-1);
+    if(rowText.endsWith('\r'))rowText=rowText.slice(0,-1);
     if(rowText.trim()===''){
       // Trailing blank lines are harmless, but an empty row before later
       // samples is malformed and must not silently alter the time series.
