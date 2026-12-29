@@ -32,3 +32,11 @@
 - Original source Player/G16 [PR #264](https://github.com/michels-lab/FoamLens/pull/264) and [6 installed/portable original B13 starts](https://github.com/michels-lab/FoamLens/actions/runs/40570675609) PASS. The G24 WebView2 runner **builds exact CURRENT main source at execution**, and must still separately prove real LocalStorage and IndexedDB cross-process survival, original Inno Setup/install/reinstall/uninstall and user-data preservation. Main SHA drift from audit-only metadata may block this strict workflow; a false infrastructure red is not a simulated PASS.
 - Browser profile path in a disposable GitHub Windows runner ONLY; never delete a real user's browser profile or credentials. Sanitized evidence metadata only; no actual localStorage/IndexedDB content, CFD files or signatures shipped.
 - If successful: integrate this **QA-only** workflow/test with exact-head acceptance. Never interpret same-version reinstall as cross-version authenticated upgrade, physical DPI or signed release; public stable remains v1.8.10.
+
+
+## 2026-12-29 exact-main rerun request
+
+- QA branch: `test/granada-g24-real-webview2-storage-persistence-20261023` (harness files match current main; this branch only triggers the isolated workflow).
+- Product source pinned by the workflow at run start: `399c2a3a00da5c1e5b02d31671a41990ec9456ff` (current main; version 1.8.40).
+- Scope: disposable CI-only WebView2 profile; real installed/portable persistence, reinstall/uninstall and host-relocation checks. No user profile or CFD case data.
+- This section records a run request only. Result remains pending until the workflow artifact and exact-source report are inspected.
