@@ -3391,6 +3391,9 @@ internal sealed class FoamLensForm : Form
                           if(!videoApi.hideDialog()||!document.getElementById('fvAnimationPanel')||document.getElementById('fvAnimationPanel').open||
                              document.getElementById('fvVideoJob')?.hidden)
                             throw Error('Video job could not continue outside the modal dialog');
+                          // The smoke enabled View 2 by script; a user's click is trusted and
+                          // survives leaving Field, so record the same request here.
+                          window.FoamLensFieldWorkspace.requestCompare();
                           document.getElementById('flRibbonTab-data').click();
                           const aviOutput=await aviPending;
                           if(document.getElementById('fvVideoJob')?.hidden||!document.getElementById('fvVideoJobStatus')?.textContent||

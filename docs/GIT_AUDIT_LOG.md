@@ -6722,3 +6722,7 @@ Field UI PR #128 CI regression triage and main reconciliation
 #### CLAUDE-2026-12-29 — PR #498 native background-job smoke navigation
 - `build` on `f7928bb` / `eb3b9da` failed with `ReferenceError: setAppMode is not defined`: the new smoke steps called an IIFE-private function.
 - Change (smoke script only): click the Ribbon Data / Field tabs, as other smoke steps already do. Hosted rerun is the gate.
+
+#### CLAUDE-2026-12-29 — PR #498 native smoke keeps View 2 across the background step
+- `build` on `3ac8d09`: video steps pass; View 2 assertions then fail with `view2Enabled:false`. Cause (from source): the smoke enables View 2 with untrusted events, so `fwEnter` drops it after the Data -> Field round trip. Trusted user clicks keep it.
+- Change (smoke script only): call `FoamLensFieldWorkspace.requestCompare()` before leaving Field. Hosted rerun is the gate.
