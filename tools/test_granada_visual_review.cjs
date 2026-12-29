@@ -137,6 +137,8 @@ try{
     assert.equal(data.human_approved,false);
     assert.equal(data.captured_slots,36);assert.equal(data.required_slots,36);
     assert.equal(data.missing_surfaces.length,0);
+    assert(data.limitations.includes('All required screenshot surfaces have native captures; visual review and control operability remain unverified.'));
+    assert(!data.limitations.some(x=>x.startsWith('Missing required screenshot surfaces:')));
     assert.equal(data.artifact_checks.installed.state,'verified');
     assert.equal(data.artifact_checks.portable.state,'verified');
     assert.equal(audit(doc,{root,sha:commit}).status,'INVALID',
@@ -149,6 +151,8 @@ try{
     assert.equal(data.status,'INCOMPLETE');
     assert.deepEqual(data.missing_surfaces.filter(x=>['analysis','review','live','time-series'].includes(x)).sort(),['analysis','live','review','time-series']);
     assert.equal(data.coverage.find(x=>x.surface==='field').complete,true);
+    assert(data.limitations.includes('Missing required screenshot surfaces: '+data.missing_surfaces.join(', ')+'.'));
+    assert(!data.limitations.some(x=>x.includes('Missing Time Series, A–D, Analysis, Review and Live')));
   });
   test('a spoofed source commit or binary is not allowed to inherit screenshots',()=>{
     assert.equal(audit(doc,{...opts,sha:'0'.repeat(40)}).status,'INVALID');
