@@ -11,7 +11,7 @@ param(
  [Parameter(Mandatory)][string]$WorkDir,
  [Parameter(Mandatory)][string]$Report,
  [string]$OldVersion='1.8.9',
- [string]$NewVersion='1.8.10',
+ [Parameter(Mandatory)][string]$NewVersion,
  [switch]$VerifyTrustedResidue
 )
 Set-StrictMode -Version Latest
