@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable published and independently audited; Granada #155 scalable local log/CSV parser in draft PR #500; exact Windows QuickCup/native WebView2 integration pending.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/500",
-  "source_head_sha": "6f9b0ce5825317258253486ef572a77ebf874f7c",
+  "phase": "v1.8.40 stable published; #155/#156 source merges integrated; Premium README merged; exact-main Windows build 154-step SUCCESS and G5 36/36 captured; current-main G24/G29 storage gates running; no new release.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/501",
+  "source_head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,27 +161,85 @@
       ]
     }
   ],
-  "next_step": "Complete exact PR #500 Windows QuickCup and native WebView2 gates; review current PR diff/CI and merge only when all exact-head required workflows pass. Continue independent CAD/meshing strategy without weakening strict Foundation 13/14 quality gates.",
-  "limitations": "2026-12-29: v1.8.40 stable published from 07c766a0e2fe20fdad724d2a92687c66fdddc08b. Windows publisher 52493975943 SUCCESS and independent actual published binary audit 52495671050 SUCCESS. Authenticode unsigned/optional; owner post-release review pending. Granada #155 PR #500 removes arbitrary 4 MiB solver-log and 4 MiB/10000-sample postrun CSV ceilings using single-pass line/row scanning. The independent 12 MiB checkMesh report guard is preserved. Dedicated Ubuntu/Windows source and postrun tests passed; Windows QuickCup/native WebView2 integrated checks pending. No milestone added: 8/15 unchanged. CAD strict snappy #386/#496 remains separate and untouched.",
+  "next_step": "Complete current-main G24 native WebView2 persistence and G29 v1.8.39→v1.8.40 installed-to-installed migration. If both pass, re-evaluate final stable release readiness. Keep historical progress at 8/15 (53%); do not claim #156 include/macro expansion or runtime activation, and keep owner visual/physical review post-release.",
+  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.",
   "last_granada": {
     "as_of": "2026-12-29",
     "progress_before": 53,
     "progress_after": 53,
     "verified": 8,
     "total": 15,
-    "source_pr": "https://github.com/michels-lab/FoamLens/pull/500",
-    "source_sha": "6f9b0ce5825317258253486ef572a77ebf874f7c",
-    "source_base": "5fe4ca4441ede4a96486d98e6f5618419fba9967",
-    "feature": "Scalable local Scientific Case Health runtime-log and native postrun CSV parsing without fixed 4 MiB/10000-sample ceilings; source-backed strict sample/time checks retained.",
-    "validation": "Dedicated Scientific Case Health, native postrun CSV, ownership, QuickCup B13, checkMesh/multipanel and native Windows WebView2 checks passed on the prior exact docs-inclusive SHA 08051cb1b534ab55d51a37e391838cb677024ff9. Final source-only follow-up restores the independent 12 MiB checkMesh report limit while leaving solver-log/postrun ceilings removed; exact-head CI rerunning.",
-    "release": "v1.8.40 stable published from 07c766a0e2fe20fdad724d2a92687c66fdddc08b; publisher 52493975943 SUCCESS; independent downloaded Setup/Portable PE and SHA-256 audit 52495671050 SUCCESS.",
-    "owner_acceptance": false,
-    "master_sync": {
-      "repository": "michels-lab/Michel-Software-Standards",
-      "pull_request": "https://github.com/michels-lab/Michel-Software-Standards/pull/317",
-      "commit": "568e02fd6bdf30ba0c609072d9dfc98194c704ec",
-      "validation": "https://github.com/michels-lab/Michel-Software-Standards/actions/runs/52532275908"
-    }
+    "source_prs_merged": [
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/500",
+        "head_sha": "8c1aa25b1f346d9467b3596f0827c7df043c3e62",
+        "merge_sha": "e070ca415b7d48b64bb3dc4ee16b486358fc744a",
+        "feature": "Scalable local Scientific Case Health runtime-log and native postrun CSV parsing; independent 12 MiB checkMesh report guard preserved."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/501",
+        "head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
+        "merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+        "feature": "Phase/Momentum dictionary provenance evidence explorer; include/macro expansion and runtime activation remain unverified."
+      }
+    ],
+    "docs_and_ci_prs_merged": [
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/499",
+        "head_sha": "9e75011702a54daed91755ce9fd6c6ffd47d1e96",
+        "merge_sha": "a1286da9db0b6730143c4a861faa23bdf08cacd5",
+        "effect": "Premium README landing page; relative links and official v1.8.40 assets verified."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/502",
+        "head_sha": "e65944edde3f519df01c8695cf0b89f0a24f654c",
+        "merge_sha": "f404e555a580ae480048f016fcd1b141ec6c1998",
+        "effect": "G24/G29 current-main triggers and product-tree identity guards; G29 pair v1.8.39 to current-main v1.8.40."
+      }
+    ],
+    "exact_main_windows_build": {
+      "run": 52541265798,
+      "sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+      "result": "SUCCESS",
+      "steps": 154,
+      "failed_steps": 0,
+      "publish_job": "skipped"
+    },
+    "g5_matrix": {
+      "artifact_id": 18153981583,
+      "artifact": "FoamLens-Windows-v1.8.40.zip",
+      "matrix_pictures": 36,
+      "coverage_surfaces": 9,
+      "installed_artifact_hash": "verified",
+      "portable_artifact_hash": "verified",
+      "human_approved": false,
+      "dpi_125_200_certified": false
+    },
+    "current_main_storage_gates": {
+      "main_sha_at_trigger": "f404e555a580ae480048f016fcd1b141ec6c1998",
+      "main_after_file_steward": "bd6ebbf4e98eaaf318feeb24a5e0054b63c9d3c6",
+      "g24_run": 52545776401,
+      "g29_run": 52545776309,
+      "status": "queued_or_running_at_snapshot",
+      "source_tree_guard": "report-only drift allowed; product source/installer drift fails"
+    },
+    "legacy_branches": {
+      "g24": {
+        "sha": "6952d0c35dd53fef54a8112e5cf7d6d93cd67fe4",
+        "behind_main": 1096,
+        "accepted_as_current_main_evidence": false
+      },
+      "g29": {
+        "sha": "0a5214f1c49c4c7e17ca6c27b8b6ee06677d8be2",
+        "ahead": 7,
+        "behind_main": 2,
+        "integrated": false
+      }
+    },
+    "latest_stable": "v1.8.40",
+    "new_release": null,
+    "owner_acceptance": "post-release review pending",
+    "progress": "8/15 (53%) unchanged"
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -228,5 +286,7 @@
     "native_minimized_gate": "pending",
     "release": "not published",
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
-  }
+  },
+  "source_base": "c1576a7fdfffa746533711649269fb2dbb70537f",
+  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40"
 }
