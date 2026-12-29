@@ -712,8 +712,9 @@ function chExport(){
 }
 async function chReadFile(input,maxBytes){
   const f=input.files?.[0];if(!f)return null;
-  // Scientific logs and time histories have no fixed size/sample ceiling.
-  // The parsers scan rows incrementally and retain only the arrays required by the workbench.
+  // Solver logs and native postrun histories have no arbitrary byte ceiling.
+  // The checkMesh report retains its independent 12 MiB safety boundary.
+  if(Number.isFinite(maxBytes)&&f.size>maxBytes)throw Error('File exceeds local audit size limit.');
   return{file:f.name,text:await f.text()}
 }
 function chInstall(){
@@ -740,7 +741,7 @@ function chInstall(){
   chEl('chRefresh').onclick=chRefresh;chEl('chAudit').onclick=chRun;chEl('chExport').onclick=chExport;
   chEl('chCase').addEventListener('change',()=>{chResetReports();
     chInvalidate(chUi('Case changed. Optional reports cleared to prevent cross-case misattribution.','Cambió el caso. Se quitaron los reportes para evitar atribución cruzada.'))});
-  for(const [id,key,bytes] of [['chRuntimeFile','runtime',Number.POSITIVE_INFINITY],['chMeshFile','mesh',Number.POSITIVE_INFINITY],['chPostrunFile','postrun',Number.POSITIVE_INFINITY]]){
+  for(const [id,key,bytes] of [['chRuntimeFile','runtime',Number.POSITIVE_INFINITY],['chMeshFile','mesh',12*1024*1024],['chPostrunFile','postrun',Number.POSITIVE_INFINITY]]){
     chEl(id).addEventListener('change',()=>chLoadReport(id,key,bytes))
   }
   panel.addEventListener('toggle',()=>{if(panel.open)chRefresh()});
