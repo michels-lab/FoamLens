@@ -1,3 +1,13 @@
+## 2026-12-29 — Granada: FoamLens source, presentation and storage-gate convergence
+
+- **Source merges:** [PR #500](https://github.com/michels-lab/FoamLens/pull/500) → `e070ca415b7d48b64bb3dc4ee16b486358fc744a` (scalable Scientific Case Health log/CSV parsing); [PR #501](https://github.com/michels-lab/FoamLens/pull/501) → `b292e5afa1d9dbb30e1ca4b613c4f2522958eb40` (Phase/Momentum dictionary provenance). #156 include/macro expansion and runtime activation remain unverified.
+- **Presentation:** [PR #499](https://github.com/michels-lab/FoamLens/pull/499) merged as `a1286da9db0b6730143c4a861faa23bdf08cacd5`; Premium README, relative documentation links and official v1.8.40 download assets were checked.
+- **Exact-main Windows build:** [run 52541265798](https://github.com/michels-lab/FoamLens/actions/runs/52541265798) SUCCESS, 154 steps, zero failed. It includes Setup/Portable install and smoke, native WebView2/workspace persistence tests and real QuickCup B13 checks. The publisher job was skipped; no release was made.
+- **G5 capture:** artifact [18153981583](https://github.com/michels-lab/FoamLens/actions/runs/52541265798) contains 36/36 matrix pictures across nine surfaces; installed and portable artifact hashes are verified. Capture is not visual approval or DPI certification. Owner visual/physical review remains post-release.
+- **Storage gates:** [PR #502](https://github.com/michels-lab/FoamLens/pull/502) merged as `f404e555a580ae480048f016fcd1b141ec6c1998`. G24 and G29 now run on current main; [G24 run](https://github.com/michels-lab/FoamLens/actions/runs/52545776401) and [G29 run](https://github.com/michels-lab/FoamLens/actions/runs/52545776309) were queued/running at this checkpoint. G29 is bound to v1.8.39 → current-main v1.8.40. Product-tree checks allow report-only drift but fail on source/installer changes.
+- The old G24 branch is 1,096 commits behind and is not current-main evidence. A separate G29 branch remains unmerged and is not used as evidence. CAD drafts #386/#496 remain untouched.
+- Official stable remains **v1.8.40**; no new release. Progress remains **8/15 (53%)**. No scientific/CFD results, meshes, models or physical claims were changed.
+
 # FoamLens — Infrastructure & External Services Audit
 
 Last reviewed: **2026-10-06**
