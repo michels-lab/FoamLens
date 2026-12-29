@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "e2875a2cfcd43bb427922638a82c885af06e3293f2e23df33c15c750ec6c949a",
+  "inventory_fingerprint": "a1acf4d71d90ab500c75b9f87113bd0ea143428e1a64b5e55dd4dd3e0f074696",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -160,7 +160,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "0573e9c892ad92a20154a2e57a10975a037a0805"
+      "blob": "a73040839c43d6aa2000bd7e3de7a80c5698f917"
     },
     {
       "path": ".github/workflows/granada-153-solidification-front-3d.yml",
@@ -622,7 +622,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9e008a5274403c64ef2efcd0f5a5c465b3731e86"
+      "blob": "751735b569bd9cf78348a15dc5fa2ccc7bc327fb"
     },
     {
       "path": ".michelslab/project.yml",
@@ -643,7 +643,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ab204da1bc494f20251ffa4f9cc584f919a0df77"
+      "blob": "b7f99db17103f5687854a01680029fc3b08d6325"
     },
     {
       "path": "LICENSE",
@@ -664,7 +664,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "ecc4863d44c2616a72f2cd1df2a9dceabf54961f"
+      "blob": "92df8b83446d12fa78ae11df3f73d17cd6eb285e"
     },
     {
       "path": "desktop/LICENSE.txt",
@@ -678,7 +678,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "88de841ca68df4179dcb19a2aef0c755a552c2be"
+      "blob": "2ad409e8ffad5f1b94b340936459e231ece5cded"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -727,7 +727,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "3b98db51570ab55c5da0a19a6fcb5ba3a70ea49a"
+      "blob": "4de3d93ea19cb29a6952be4c42fd472a6ed407e2"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -797,7 +797,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bd3793e553343e1123b31f4cbefb8f4c86791cb0"
+      "blob": "cac0128ec18ba01723de8b47162e0202fb6eb408"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -958,7 +958,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8a4546a55523e9cdf723946a2fa9f3bb963d4628"
+      "blob": "3af4c729fc438d0a49b57b92afa8cf371457a7f7"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -993,7 +993,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76809eab1f0c1c4f94a516277aa3e71d6e77c78e"
+      "blob": "7648a9f4e14d8c32bc23769cf8127823ab2d32e2"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1070,7 +1070,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6086e66ef783b2e6a02362df9ae82e5a417a78a4"
+      "blob": "9f9023511678eef2c5576e85e648950844005329"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1357,14 +1357,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "308ee0e1450367e5028e5d036fc077fbc07d35f1"
+      "blob": "8dd2174c42c8717eb7c71adb720fb89f7b2c67c9"
     },
     {
       "path": "desktop/tests/animation-scientific-annotations.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "922b5df78733e4c438405846f8a45fd1d7b5d635"
+      "blob": "b3370ad3a01964b4fe04cbcc0e06ed36a2306008"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -1728,7 +1728,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ce9892daf73a1eee0e2ad36d8f06966f011098c6"
+      "blob": "7f80fe554385d92f8f07602d30490307135482b8"
     },
     {
       "path": "desktop/tests/findings-export.test.cjs",
@@ -1791,7 +1791,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "82f436bb10e96a3111bf5e6adcbbdaeb039e9c28"
+      "blob": "576288ebfd523a8eabd618f55cd3ecaae4c2c60f"
     },
     {
       "path": "desktop/tests/granada-177-global-ux.spec.cjs",
@@ -1889,7 +1889,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "584e3cfb36d5bc7441af8a13505172474542bf37"
+      "blob": "30524fab2e436be9a9531ca715774ff9a932a012"
     },
     {
       "path": "desktop/tests/multiregion-analysis.test.cjs",
@@ -1931,7 +1931,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f1d88018da42c42bb91bd382eefd27061fca185f"
+      "blob": "fe28d5aae84c0ab92a8001236739a6187089afd0"
     },
     {
       "path": "desktop/tests/numerical-performance.test.cjs",
@@ -2316,7 +2316,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "18f6de44c4fc9be95bb03d08ca99e7c7f218bd68"
+      "blob": "219f5a52b12d62f6d891a359528391c4ea9d0352"
     },
     {
       "path": "desktop/tests/workspace-ux.test.cjs",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d3824ef1aa724aa522463fe394b58307a358ea04"
+      "blob": "b55be97e766902d85846452edfa44420a6287a8b"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3296,7 +3296,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "527cabcf0de7d78957e98b668cb911d0736cabf8"
+      "blob": "eaa5de61197e3ed27479a23da76ea13c3f709719"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
