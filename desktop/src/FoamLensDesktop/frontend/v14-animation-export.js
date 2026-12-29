@@ -1,13 +1,15 @@
 /* FoamLens Desktop v1.4.3 — synchronized scientific 3D animation/video export. */
 
-const vaState={controlSnapshot:null,viewportSizes:null,saveOutcome:null,exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
+const vaState={controlSnapshot:null,viewportSizes:null,backgrounded:false,statusText:"",statusError:false,lockedField:null,saveOutcome:null,exporting:false,cancelRequested:false,ranges:null,lastExportProvenance:null,phase:'idle',timeCatalog:null};
 // Object URLs remain valid until the native host confirms disk-save outcome.
 const vaPendingVideoDownloads=new Set();
 function vaUi(en,es){try{return flUi(en,es)}catch{return en}}
 function vaEsc(v){try{return fvEsc(v)}catch{return String(v??'')}}
 function vaFmt(v){try{return fvFmt(v)}catch{return Number.isFinite(Number(v))?String(v):'—'}}
 function vaSetStatus(text,error=false){
-  const e=document.getElementById('fvVideoStatus');if(!e)return;e.textContent=String(text||'');e.classList.toggle('error',!!error)
+  vaState.statusText=String(text||'');vaState.statusError=!!error;
+  const e=document.getElementById('fvVideoStatus');if(e){e.textContent=vaState.statusText;e.classList.toggle('error',!!error)}
+  if(typeof vaRefreshVideoJob==='function')vaRefreshVideoJob()
 }
 // The actual video session controls Export Ribbon readiness, not stale DOM
 // attributes or an inferred encoder phase.
@@ -20,7 +22,35 @@ function vaRefreshExportRibbon(){
    const control=document.getElementById(id);if(control)control.disabled=locked
   }
  }
- if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.()
+ if(typeof window!=='undefined')window.FoamLensGranadaExport?.refresh?.();
+ if(typeof vaRefreshVideoJob==='function')vaRefreshVideoJob()
+}
+// The job itself remains source-owned when the dialog is not visible.
+function vaRefreshVideoJob(){
+ if(typeof document==='undefined')return;
+ const job=document.getElementById('fvVideoJob'),hide=document.getElementById('fvVideoBackground');
+ if(hide)hide.disabled=!vaState.exporting||vaState.cancelRequested;
+ if(!job)return;
+ job.hidden=!vaState.backgrounded;
+ const status=document.getElementById('fvVideoJobStatus');if(status){status.textContent=vaState.statusText;status.classList.toggle('error',vaState.statusError)}
+ const cancel=document.getElementById('fvVideoJobCancel');if(cancel)cancel.disabled=!vaState.exporting||vaState.cancelRequested;
+ const dismiss=document.getElementById('fvVideoJobDismiss');if(dismiss)dismiss.disabled=vaState.exporting||vaPendingVideoDownloads.size>0;
+}
+function vaLockFieldForBackground(){
+ const field=document.getElementById('fieldSurface');if(!field||vaState.lockedField)return;
+ vaState.lockedField={field,previous:field.inert===true};field.inert=true
+}
+function vaUnlockFieldForBackground(){
+ const lock=vaState.lockedField;if(lock){lock.field.inert=lock.previous;vaState.lockedField=null}
+}
+function vaHideVideoDialog(){
+ const panel=document.getElementById('fvAnimationPanel');
+ if(!panel?.open||panel.dataset.vaMode!=='video'||!vaState.exporting)return false;
+ vaState.backgrounded=true;vaLockFieldForBackground();panel.close();vaRefreshVideoJob();return true
+}
+function vaDismissVideoJob(){
+ if(vaState.exporting||vaPendingVideoDownloads.size)return false;
+ vaState.backgrounded=false;vaRefreshVideoJob();return true
 }
 function vaPrimaryGroup(){
   try{return typeof fvCurrentFieldGroup==='function'?fvCurrentFieldGroup():null}catch{return null}
@@ -158,7 +188,7 @@ function vaRequestCancel(){
   if(!vaState.exporting||vaState.cancelRequested)return false;
   vaState.cancelRequested=true;
   vaSetStatus(vaUi('Cancellation requested; finishing the current frame…','Cancelación solicitada; terminando el frame actual…'));
-  const cancel=document.getElementById('fvVideoCancel');if(cancel)cancel.disabled=true;
+  const cancel=document.getElementById('fvVideoCancel');if(cancel)cancel.disabled=true;if(typeof vaRefreshVideoJob==='function')vaRefreshVideoJob();
   return true
 }
 function vaAccumulateRanges(target,descriptors){
@@ -589,6 +619,12 @@ async function vaMp4VideoSampleEvidence(blob,guard=()=>{}){
   if(!count)throw Error('MP4 video contains no declared samples.');
   return {encodedFrameCount:count,encodedFrameCountBasis:'mp4-video-sample-table',videoTrackId:trackId,initialSampleCount:initial,fragmentSampleCount:fragmentSamples,videoFragments:fragments,sourceSampleMappingVerified:false}
 }
+async function vaVerifyMp4Exact(blob,count,guard=()=>{}){
+ if(!Number.isSafeInteger(count)||count<1)throw Error('Invalid scientific video source sample count');
+ const receipt=await vaMp4VideoSampleEvidence(blob,guard);
+ if(receipt.encodedFrameCount!==count)throw Error('MP4 sample table does not match exact source sample count');
+ return receipt
+}
 // Verify the real encoder output through the ordinary browser decoder before
 // offering a file. One decoded frame does not certify every encoded sample.
 async function vaVerifyDecodedVideo(blob,width,height,env={},timeoutMs=15000){
@@ -710,7 +746,7 @@ function vaOfflineClock(index,fps){
  if(!Number.isSafeInteger(end))throw Error('Video playback clock overflow');
  return {timestamp,duration:end-timestamp}
 }
-function vaOfflineBytes(value){return value instanceof Uint8Array?value:new Uint8Array(value)}
+function vaOfflineBytes(value){return ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):new Uint8Array(value)}
 function vaOfflineU32(...values){
  const bytes=new Uint8Array(values.length*4),v=new DataView(bytes.buffer);
  values.forEach((n,i)=>{if(!Number.isSafeInteger(n)||n<0||n>0xffffffff)throw Error('MP4 32-bit container limit');v.setUint32(i*4,n)});
@@ -874,7 +910,7 @@ async function vaExport(options={}){
      try{
       ({type,ext,blob,encoded}=await encoder.finish(total));guard();
       media=await vaVerifyMediaContainer(blob,ext);guard();vaState.phase='validating';
-      if(ext==='mp4'){const verified=await vaMp4VideoSampleEvidence(blob,guard);if(verified.encodedFrameCount!==total)throw Error('MP4 sample table mismatch')}
+      if(ext==='mp4')await vaVerifyMp4Exact(blob,total,guard);
       decoded=await vaVerifyDecodedVideo(blob,width,height);guard();vaRequirePlaybackDuration(decoded.durationSeconds,total,fps);
      }catch(error){guard();if(format!=='auto')throw error;encoder.close();encoder=null;recording=null;backend={kind:'avi',mime:'video/x-msvideo'};fallbackReason='offline-finalize-or-decode-failed'}
     }
@@ -903,7 +939,7 @@ async function vaExport(options={}){
     }
     vaState.lastExportProvenance=provenance;result={blob,provenance};if(reportButton)reportButton.disabled=false;
     if(options?.download===false||vaState.saveOutcome==null||vaState.saveOutcome==='pending')vaSetStatus((options?.download===false?vaUi('Video encoded','Video codificado'):vaState.saveOutcome==='pending'?vaUi('Video encoded; confirm the Save Video dialog.','Video codificado; confirma el cuadro Guardar video.'):vaUi('Video encoded; browser download requested.','Video codificado; descarga solicitada al navegador.'))+' · '+ext.toUpperCase()+' · '+frame+' '+vaUi('source samples','muestras de origen')+' · '+(encoded.encodedFrameCount===null?vaUi('encoded sample count unavailable','conteo de muestras codificadas no disponible'):encoded.encodedFrameCount+' '+(ext==='avi'?vaUi('indexed AVI frames','fotogramas AVI indexados'):vaUi('encoded source frames','fotogramas de origen codificados'))))
-  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{recording?.close();jpegFrames.length=0;if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex,{scientificExport:true})}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;vaState.controlSnapshot=null;vaState.viewportSizes=null;if(button)button.disabled=vaPendingVideoDownloads.size>0;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
+  }catch(e){console.error(e);vaSetStatus(String(e?.message||e),true)}finally{recording?.close();jpegFrames.length=0;if(composite){composite.width=1;composite.height=1}vaApplyRanges(null);try{if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex,{scientificExport:true})}}catch{}vaState.exporting=false;vaState.phase='idle';vaState.cancelRequested=false;vaState.timeCatalog=null;vaState.controlSnapshot=null;vaState.viewportSizes=null;vaUnlockFieldForBackground();if(button)button.disabled=vaPendingVideoDownloads.size>0;if(cancelButton)cancelButton.disabled=true;vaRefreshExportRibbon()}
   return result
 }
 
@@ -1053,10 +1089,11 @@ function vaOpenDialog(targetId='fvVideoStart'){
   const panel=document.getElementById('fvAnimationPanel'),target=document.getElementById(targetId);
   if(!panel||!target)return false;
   const mode=targetId==='fvVideoFrames'||targetId.startsWith('fvSequence')?'png':'video';
-  if(panel.open&&panel.dataset.vaMode!==mode&&vaDialogBusy())return false;
+  if(panel.dataset.vaMode!==mode&&vaDialogBusy())return false;
   panel.dataset.vaMode=mode;
   if(!vaState.exporting)vaRefreshTimeSelectors();
-  if(!panel.open)panel.showModal()
+  if(!panel.open)panel.showModal();
+  if(vaState.backgrounded){vaState.backgrounded=false;if(typeof vaRefreshVideoJob==='function')vaRefreshVideoJob()}
   target.focus?.();
   return true
 }
@@ -1077,12 +1114,17 @@ function vaInstallUi(){
   '<div class="smallnote" role="status" aria-live="polite" id="fvVideoSummary" style="overflow-wrap:anywhere"></div>'+
   '<fieldset class="field" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px"><legend><span class="vaVideoOnly" data-fl-en="Scientific video annotations" data-fl-es="Anotaciones científicas de video">Scientific video annotations</span><span class="vaPngOnly" data-fl-en="Scientific PNG annotations" data-fl-es="Anotaciones científicas PNG">Scientific PNG annotations</span></legend><label style="display:flex;gap:8px"><input id="fvVideoScale" type="checkbox" checked><span data-fl-en="Measured color scales" data-fl-es="Escalas de color medidas">Measured color scales</span></label><label style="display:flex;gap:8px"><input id="fvVideoTime" type="checkbox" checked><span data-fl-en="Original simulation time" data-fl-es="Tiempo original de simulación">Original simulation time</span></label><label style="display:flex;gap:8px"><input id="fvVideoAxes" type="checkbox"><span data-fl-en="Physical XYZ axes" data-fl-es="Ejes físicos XYZ">Physical XYZ axes</span></label></fieldset>'+
   '<div class="smallnote vaVideoOnly" data-fl-en="FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order." data-fl-es="FoamLens primero precarga los tiempos seleccionados y fija un rango de color global independiente para cada viewport visible. Todas las vistas 3D sincronizadas se componen en el mismo video. Se incluyen las vistas visibles con un frame válido, en el orden mostrado.">FoamLens first preloads the selected times and fixes an independent global color range for every visible viewport. All synchronized 3D views are composited into the same video. Visible views are included in video export when a valid source frame is available, in their displayed order.</div>'+
-  '<div class="smallnote vaVideoOnly" data-fl-en="AVI (MJPEG) records without a browser video codec; files may be much larger than MP4/WebM and are limited by the 4 GiB AVI format." data-fl-es="AVI (MJPEG) graba sin códec del navegador; los archivos pueden ser mucho mayores que MP4/WebM y el formato admite hasta 4 GiB.">AVI MJPEG fallback · up to 4 GiB</div><div class="fvTimelineActions"><button class="btn primary vaVideoOnly" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel export" data-fl-es="Cancelar exportación">Cancel export</button><button class="btn soft vaVideoOnly" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus" role="status" aria-live="polite"></div></div>';document.body.appendChild(box);document.getElementById('fvVideoClose').addEventListener('click',vaCloseDialog);box.addEventListener('cancel',e=>{e.preventDefault();vaCloseDialog()});try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance); for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaExportPreferencesRestore();vaExportPreferencesBind();
+  '<div class="smallnote vaVideoOnly" data-fl-en="AVI (MJPEG) records without a browser video codec; files may be much larger than MP4/WebM and are limited by the 4 GiB AVI format." data-fl-es="AVI (MJPEG) graba sin códec del navegador; los archivos pueden ser mucho mayores que MP4/WebM y el formato admite hasta 4 GiB.">AVI MJPEG fallback · up to 4 GiB</div><div class="fvTimelineActions"><button class="btn primary vaVideoOnly" id="fvVideoExport" type="button" data-fl-en="Export video" data-fl-es="Exportar video">Export video</button><button class="btn soft vaVideoOnly" id="fvVideoBackground" type="button" disabled data-fl-en="Continue in background" data-fl-es="Continuar en segundo plano">Continue in background</button><button class="btn soft" id="fvVideoCancel" type="button" disabled data-fl-en="Cancel export" data-fl-es="Cancelar exportación">Cancel export</button><button class="btn soft vaVideoOnly" id="fvVideoProvenance" type="button" disabled data-fl-en="Download frame provenance JSON" data-fl-es="Descargar procedencia de frames JSON">Download frame provenance JSON</button></div><div class="extStatus" id="fvVideoStatus" role="status" aria-live="polite"></div></div>';document.body.appendChild(box);document.getElementById('fvVideoClose').addEventListener('click',vaCloseDialog);box.addEventListener('cancel',e=>{e.preventDefault();vaCloseDialog()});try{flApplyBilingualText(box)}catch{}document.getElementById('fvVideoExport').addEventListener('click',vaExport);document.getElementById('fvVideoCancel').addEventListener('click',vaRequestCancel);document.getElementById('fvVideoBackground').addEventListener('click',vaHideVideoDialog);document.getElementById('fvVideoProvenance').addEventListener('click',vaDownloadProvenance); for(const id of ['fvCase','fvRegion','fvField','fvComponent'])document.getElementById(id)?.addEventListener('change',()=>setTimeout(vaRefreshTimeSelectors,0));vaExportPreferencesRestore();vaExportPreferencesBind();
   box.addEventListener('change',vaUpdateVideoSummary);
   document.getElementById('fvVideoStep').addEventListener('input',vaUpdateVideoSummary);
   document.addEventListener('foamlens-language-change',vaUpdateVideoSummary);
+  const job=document.createElement('aside');job.id='fvVideoJob';job.hidden=true;
+  job.style.cssText='position:fixed;right:16px;bottom:44px;z-index:1000;width:min(390px,calc(100vw - 32px));padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)';
+  job.innerHTML='<strong data-fl-en="Scientific video export" data-fl-es="Exportación de video científico">Scientific video export</strong><div id="fvVideoJobStatus" role="status" aria-live="polite" style="margin:8px 0;overflow-wrap:anywhere"></div><div style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn" id="fvVideoJobOpen" data-fl-en="Open job" data-fl-es="Abrir exportación">Open job</button><button class="btn soft" id="fvVideoJobCancel" data-fl-en="Cancel" data-fl-es="Cancelar">Cancel</button><button class="btn soft" id="fvVideoJobDismiss" data-fl-en="Dismiss" data-fl-es="Cerrar aviso">Dismiss</button></div>';
+  document.body.appendChild(job);document.getElementById('fvVideoJobOpen').onclick=()=>vaOpenDialog();document.getElementById('fvVideoJobCancel').onclick=vaRequestCancel;document.getElementById('fvVideoJobDismiss').onclick=vaDismissVideoJob;
+  try{flApplyBilingualText(job)}catch{}vaRefreshVideoJob();
   vaRefreshTimeSelectors();return true
 }
 function vaInstall(){if(vaInstallUi())return;const retry=()=>{if(vaInstallUi())return;requestAnimationFrame(retry)};requestAnimationFrame(retry)}
 vaInstall();
-window.FoamLensAnimationExport={openDialog:vaOpenDialog,exportVideo:vaExport,capability:vaVideoCapability,isSaving:()=>vaPendingVideoDownloads.size>0,getSaveOutcome:()=>vaState.saveOutcome,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,reportDownloadOutcome:vaReportDownloadOutcome,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};
+window.FoamLensAnimationExport={openDialog:vaOpenDialog,hideDialog:vaHideVideoDialog,exportVideo:vaExport,capability:vaVideoCapability,isSaving:()=>vaPendingVideoDownloads.size>0,getSaveOutcome:()=>vaState.saveOutcome,cancel:vaRequestCancel,downloadProvenance:vaDownloadProvenance,reportDownloadOutcome:vaReportDownloadOutcome,getLastProvenance:()=>vaState.lastExportProvenance,frameEvidence:vaFrameEvidence,refresh:vaRefreshTimeSelectors,descriptorList:vaDescriptorList,isExporting:()=>vaState.exporting,getPhase:()=>vaState.phase,restorePreferences:vaExportPreferencesRestore,bindPreferences:vaExportPreferencesBind,savePreferences:vaExportPreferencesSave};

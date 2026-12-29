@@ -1077,3 +1077,8 @@ En esta pasada sí avanzó la **geometría 3D visible**, no sólo otro diagnóst
 - Replace runtime recorder with offline WebCodecs timestamped samples; exact MP4/WebM mux, source JPEG/AVI fallback, preserve annotations and save receipts. Fixed viewport projection dimensions; explicit render size; no foreground paint wait for scientific loads. Native smoke now minimizes the actual WinForms window during export.
 - Local Node regression 84/84, including independent FFmpeg/ffprobe decode/frame hashes for 201 synthetic AVC/VP8 samples and PNG/figure/UX checks. Actual installed Windows and full protected CI remain pending. No physical review precondition. Stable v1.8.39: 51709838019 and 51709837962 successful.
 - Global route 8/15 = 53% unchanged. Existing CAD drafts #386/#496 preserved; no CFD source data changed. Two open PRs before this operation, 18 real issues. Internal workspace changes still source-guarded; no claim that user can freely change sources while exporting.
+
+
+#### PR #498 follow-through
+- First hosted Field physical-scale run 52471108469 failed only on removed real-time recorder test anchors; ported those legacy tests to the actual fixed clock, exact MP4 count (reject both missing and extra samples), header/decoder, cleanup and cancellation without removing source geometry assertions. Full Field suite now locally PASS.
+- Added global background job with progress, cancel, reopen and dismiss. Field source controls are inert while hidden; ordinary navigation is allowed, source drift fails closed. Native test exercises actual AVI export while in Data workspace as well as the actual WinForms minimize handshake. 87/87 local cases/suites, including independent real ffprobe/ffmpeg. Pending exact hosted rerun, no release yet.

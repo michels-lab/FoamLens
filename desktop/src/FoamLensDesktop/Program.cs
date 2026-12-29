@@ -3386,7 +3386,16 @@ internal sealed class FoamLensForm : Form
                           // Independently force the codec-free path in the exact
                           // installed/portable WebView2 using genuine 3D source frames.
                           videoControls[5].value='avi';
-                          const aviOutput=await videoApi.exportVideo({download:false});
+                          const aviPending=videoApi.exportVideo({download:false});
+                          if(!videoApi.hideDialog()||!document.getElementById('fvAnimationPanel')||document.getElementById('fvAnimationPanel').open||
+                             document.getElementById('fvVideoJob')?.hidden)
+                            throw Error('Video job could not continue outside the modal dialog');
+                          setAppMode('data');
+                          const aviOutput=await aviPending;
+                          if(document.getElementById('fvVideoJob')?.hidden||!document.getElementById('fvVideoJobStatus')?.textContent||
+                             document.getElementById('fieldSurface')?.inert)
+                            throw Error('Background video job status or field unlock failed');
+                          setAppMode('field');videoApi.openDialog();
                           if(!aviOutput?.blob||!aviOutput?.provenance)throw Error('Native AVI export failed: '+document.getElementById('fvVideoStatus')?.textContent);
                           const aviDecoded=await decodeAviVideo(aviOutput.blob),avi=aviOutput.provenance;
                           const aviValid=avi.media.container==='avi'&&avi.media.encodedFrameCount===2&&

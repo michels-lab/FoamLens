@@ -844,43 +844,29 @@ test('non-primary canvases are no longer globally forced absolute over the appli
 test('Field View exports synchronized multi-view animation with fixed scientific ranges',()=>{
   for(const token of [
     'Animation / Video','fvVideoStart','fvVideoEnd','fvVideoFps','fvVideoResolution','fvVideoFormat',
-    'captureStream','MediaRecorder','vaPreload','vaAccumulateRanges','vaApplyRanges',
+    'vaOfflineEncoder','vaOfflineClock','vaPreload','vaAccumulateRanges','vaApplyRanges',
     'All synchronized 3D views are composited into the same video'
   ])assert(animationSource.includes(token),'Missing animation-export token: '+token);
 });
 
 
-test('video format is verified against non-empty actual media and never guessed',()=>{
-  const a=animationSource.indexOf('function vaRecordingResult('),b=animationSource.indexOf('function vaDelay(',a);
-  assert(a>=0&&b>a);
-  const result=new Function(animationSource.slice(a,b)+';return vaRecordingResult')();
-  assert.deepStrictEqual(result({mimeType:'video/mp4;codecs=avc1'},[{size:12,type:'video/mp4'}],'mp4'),{type:'video/mp4;codecs=avc1',ext:'mp4'});
-  assert.deepStrictEqual(result({mimeType:''},[{size:12,type:'video/webm'}],'auto'),{type:'video/webm',ext:'webm'});
-  assert.throws(()=>result({mimeType:'video/webm'},[{size:12,type:'video/webm'}],'mp4'),/instead of requested/);
-  assert.throws(()=>result({mimeType:'video/mp4'},[{size:12,type:'video/webm'}],'auto'),/one supported media container/);
-  assert.throws(()=>result({mimeType:''},[{size:12,type:''}],'auto'),/one supported media container/);
-  assert.throws(()=>result({mimeType:'video/mp4'},[{size:0,type:'video/mp4'}],'mp4'),/no media data/);
-  // Run the actual production codec-selection function rather than relying
-  // on the removed inline preflight spelling. Explicit format strictness
-  // remains mandatory, while Auto must support the independent AVI backend.
-  const backendStart=animationSource.indexOf('function vaVideoBackend(format){'),
-    backendEnd=animationSource.indexOf('async function vaJpegVideoFrame(',backendStart);
-  assert(backendStart>=0&&backendEnd>backendStart,'Original codec selection is missing');
-  const build=new Function('vaMime','vaUi',animationSource.slice(backendStart,backendEnd)+';return vaVideoBackend');
-  const unavailable=build(()=>'',en=>en),supported=build(format=>format==='auto'?'video/webm;codecs=vp9':'video/mp4',en=>en);
-  assert.deepStrictEqual(unavailable('auto'),{kind:'avi',mime:'video/x-msvideo'});
-  assert.deepStrictEqual(unavailable('avi'),{kind:'avi',mime:'video/x-msvideo'});
-  assert.throws(()=>unavailable('mp4'),/unavailable/);
-  assert.throws(()=>unavailable('webm'),/unavailable/);
-  assert.throws(()=>unavailable('wrong'),/Unknown video format/);
-  assert.deepStrictEqual(supported('auto'),{kind:'recorder',mime:'video/webm;codecs=vp9'});
-  assert.deepStrictEqual(supported('mp4'),{kind:'recorder',mime:'video/mp4'});
-  assert(animationSource.includes("encodedFrameCountBasis:'not-measured-webm'"));
-  assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
+test('video format is selected by fixed-clock codec capability, not real-time capture',()=>{
+ const a=animationSource.indexOf('function vaVideoBackend(format){'),b=animationSource.indexOf('async function vaJpegVideoFrame(',a);
+ const build=new Function('vaOfflineEncoderAvailable','vaUi',animationSource.slice(a,b)+';return vaVideoBackend');
+ const unavailable=build(()=>false,en=>en),supported=build(()=>true,en=>en);
+ assert.deepStrictEqual(unavailable('auto'),{kind:'avi',mime:'video/x-msvideo'});
+ assert.deepStrictEqual(unavailable('avi'),{kind:'avi',mime:'video/x-msvideo'});
+ for(const kind of ['mp4','webm'])assert.throws(()=>unavailable(kind),/unavailable/);
+ assert.throws(()=>unavailable('wrong'),/Unknown video format/);
+ assert.deepStrictEqual(supported('auto'),{kind:'offline',mime:'video/mp4'});
+ assert.deepStrictEqual(supported('mp4'),{kind:'offline',mime:'video/mp4'});
+ assert.deepStrictEqual(supported('webm'),{kind:'offline',mime:'video/webm'});
+ assert(animationSource.includes("encodedFrameCountBasis:'fixed-clock-encoder-output'"));
+ assert(animationSource.includes('sourceFrameCount:physicalFrames.length'));
 });
 test('video compositing never resets the capture canvas on same-size frames',async()=>{
   // Real async compositor must stage the whole frame before touching captureStream.
-  const a=animationSource.indexOf('function vaVideoAnnotations('),b=animationSource.indexOf('function vaMime(',a);
+  const a=animationSource.indexOf('function vaVideoAnnotations('),b=animationSource.indexOf('function vaVideoBackend(',a);
   assert(a>=0&&b>a,'Original video compositor unavailable');
   const ctx={fillRect(){},fillText(){},drawImage(){}};
   const document={createElement(kind){assert.equal(kind,'canvas');return{width:0,height:0,getContext:()=>ctx}}};
@@ -898,8 +884,8 @@ test('video legend comes from each viewport actual painted source, including del
   const a=animationSource.indexOf('function vaViewLegends('),b=animationSource.indexOf('async function vaDrawComposite(',a);
   const seen=[],d={key:'view2',time:0},state={};
   const palette=[{region:'mold',field:'T',component:'value',unit:'K',time:0,min:300,max:500,palette:'turbo',stops:[[0,[0,0,1]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]}];
-  const api=new Function('mePhotoSource','meSameDescriptor','mePhotoLegends',animationSource.slice(a,b)+';return {vaViewLegends,vaDrawGradient,vaLegendEvidence};')(
-    view=>{seen.push(view);return{state,descriptor:d}},(expected,actual)=>expected===actual,(key,s,desc)=>{assert.equal(s,state);assert.equal(desc,d);return palette});
+  const api=new Function('mePhotoSource','meSameDescriptor','mePhotoLegends','vaState',animationSource.slice(a,b)+';return {vaViewLegends,vaDrawGradient,vaLegendEvidence};')(
+    view=>{seen.push(view);return{state,descriptor:d}},(expected,actual)=>expected===actual,(key,s,desc)=>{assert.equal(s,state);assert.equal(desc,d);return palette},{});
   assert.strictEqual(api.vaViewLegends(d),palette);assert.deepStrictEqual(seen,['B']);
   assert.throws(()=>api.vaViewLegends({key:'difference',time:0}),/source changed/);assert.equal(seen.at(-1),'Δ');
   const stops=[],ctx={createLinearGradient(){return{addColorStop:(at,color)=>stops.push([at,color])}},fillRect(){}};
@@ -910,13 +896,13 @@ test('video legend comes from each viewport actual painted source, including del
   assert(!animationSource.includes('function vaPaletteCssStops('));
 });
 test('video composer includes actual per-region scales and rejects unreadable layout without dropping data',async()=>{
-  const a=animationSource.indexOf('function vaDrawGradient('),b=animationSource.indexOf('function vaMime(',a);
+  const a=animationSource.indexOf('function vaDrawGradient('),b=animationSource.indexOf('function vaVideoBackend(',a);
   const labels=[],stops=[],canvas={width:640,height:480};
   const ctx={fillRect(){},fillText(){},drawImage(){},createLinearGradient(){return{addColorStop:(at,color)=>stops.push(color)}}};
   const dom={getElementById:()=>canvas,createElement(kind){assert.equal(kind,'canvas');return{width:0,height:0,getContext:()=>ctx}}};
   const out={width:0,height:0,getContext:()=>ctx},legend=(region,palette)=>({region,field:'T',unit:'K',time:0,min:300,max:400,palette,stops:[[0,palette==='turbo'?[0,0,1]:[0,1,0]],[1,[1,0,0]]],uniformRgb:[.5,.5,.5]});
-  const draw=new Function('document','vaViewLegends','mePhotoLegendText','vaFmt','vaUi',animationSource.slice(a,b)+';return vaDrawComposite;')(
-    dom,d=>d.legends,(ctx,text)=>labels.push(text),String,en=>en);
+  const draw=new Function('document','vaViewLegends','mePhotoLegendText','vaFmt','vaUi','vaState',animationSource.slice(a,b)+';return vaDrawComposite;')(
+    dom,d=>d.legends,(ctx,text)=>labels.push(text),String,en=>en,{});
   const d={key:'primary',canvasId:'fvCanvas',caseName:'case',fieldName:'T',time:0,legends:[legend('metal','turbo'),legend('mold','viridis')]};
   const painted=await draw(out,1920,1080,[d]);assert.deepStrictEqual(painted[0].legends.map(l=>l.palette),['turbo','viridis']);
   assert(labels.includes('metal · T · [K]')&&labels.includes('mold · T · [K]'));
@@ -971,16 +957,16 @@ test('cancelled video sessions never deliver partial files or restore a differen
  assert.throws(()=>api.vaCheckSession(['other']),/source selection/);
  assert.equal(api.vaRequestCancel(),true);assert.equal(cancel.disabled,true);assert.equal(api.vaRequestCancel(),false);
  assert.throws(()=>api.vaCheckSession(['original']),/cancelled/);
- assert(animationSource.includes('await vaStopAndWait(recorder,stopped);vaRequireAnnotations(annotations);vaCheckSession(plan)'));
- assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);vaCheckSession(plan)'));
- assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex)}'));
+ assert(animationSource.includes('await encoder.finish(total));guard()'));
+ assert(animationSource.includes('await vaVerifyMediaContainer(blob,ext);guard()'));
+ assert(animationSource.includes('if(plan&&vaSameSourcePlan(plan,vaCurrentSourcePlan())){const restoreIndex=vaRestoreTimeIndex(vaTimes(),originalTime);if(restoreIndex>=0)await fvLoadFrame(restoreIndex,{scientificExport:true})}'));
  assert(animationSource.includes('id="fvVideoCancel"'));
 });
 
 
 ;(async()=>{
  const a=animationSource.indexOf('async function vaVerifyMediaContainer('),b=animationSource.indexOf('function vaDelay(',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaVerifyMediaContainer,vaStopAndWait}')();
+ const api=new Function(animationSource.slice(a,b)+';return {vaVerifyMediaContainer}')();
  const mp4=new Blob([new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109])],{type:'video/mp4'});
  const webm=new Blob([new Uint8Array([26,69,223,163,0,0,0,0,0,0,0,0])],{type:'video/webm'});
  assert.deepStrictEqual(await api.vaVerifyMediaContainer(mp4,'mp4'),{bytes:12,header:'ftyp'});
@@ -988,46 +974,16 @@ test('cancelled video sessions never deliver partial files or restore a differen
  await assert.rejects(()=>api.vaVerifyMediaContainer(mp4,'webm'),/header/);
  await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(12)],{type:'video/mp4'}),'mp4'),/header/);
  await assert.rejects(()=>api.vaVerifyMediaContainer(new Blob([new Uint8Array(8)]),'webm'),/incomplete/);
- let stopped=0;const recorder={state:'recording',stop(){stopped++;this.state='inactive'}};
- await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
- await api.vaStopAndWait(recorder,Promise.resolve(),50);assert.equal(stopped,1);
- await assert.rejects(()=>api.vaStopAndWait(recorder,new Promise(()=>{}),1),/did not finish/);
- await assert.rejects(()=>api.vaStopAndWait(recorder,Promise.reject(Error('encoder error')),50),/encoder error/);
- console.log('Video media byte signature and bounded recorder termination PASS');
+ console.log('Video media byte signature PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
 
-test('video recorder releases all WebView2 media tracks on success and scientific frame errors',()=>{
-  const start=animationSource.indexOf('function vaReleaseRecordingSession(');
-  const end=animationSource.indexOf('async function vaExport(',start);
-  assert(start>=0&&end>start,'Recording resource owner must be a real executable function');
-  const release=new Function('console',animationSource.slice(start,end)+';return vaReleaseRecordingSession')({warn:()=>{}});
-  const events=[],first={readyState:'live',stop(){events.push('track1');this.readyState='ended'}},
-    second={readyState:'live',stop(){events.push('track2');this.readyState='ended'}},
-    recorder={state:'recording',stop(){events.push('recorder');this.state='inactive'}};
-  const session={recorder,stream:{getTracks:()=>[first,second]}};
-  release(session);
-  assert.deepStrictEqual(events,['recorder','track1','track2'],
-    'Recording must stop before releasing video tracks when scientific export aborts');
-  release(session);
-  assert.deepStrictEqual(events,['recorder','track1','track2'],
-    'Cleanup must be idempotent after a successful final recorder stop');
-  assert.doesNotThrow(()=>release(null));
-  const failures=[];
-  release({recorder:{state:'recording',stop(){throw new Error('recorder shutdown failed')}},
-    stream:{getTracks:()=>[{readyState:'live',stop(){failures.push('surviving track')}},{readyState:'live',stop(){throw new Error('unavailable track')}},{readyState:'live',stop(){failures.push('last track')}}]}});
-  assert.deepStrictEqual(failures,['surviving track','last track'],
-    'One failed recorder or track cleanup must not leave other media capture tracks alive');
-  assert(animationSource.includes('recording={stream:capture.stream,recorder:null}')&&
-    animationSource.includes('recording.recorder=recorder')&&
-    animationSource.includes('finally{vaReleaseRecordingSession(recording);'),
-    'Scientific export must own the actual captured stream before MediaRecorder construction and release it in finally');
-  assert(animationSource.includes('vaReleaseRecordingSession(recording);recording=null;capture=null;recorder=null;stopped=null;')&&
-    animationSource.includes("if(format!=='auto')throw error;"),
-    'Failed MediaRecorder startup must release every track before the Auto fallback; explicit codec errors stay strict');
-  assert(animationSource.includes('stopped.catch(()=>{})'),
-    'An early OpenFOAM error cannot cause an unhandled MediaRecorder stop rejection');
+test('video owns fixed-clock encoder resource and releases it on failure',()=>{
+ const run=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('const vaExportPreferencesKey='));
+ assert(run.includes('recording=encoder'));assert(run.includes('finally{recording?.close()'));
+ assert(run.includes('encoder.close();encoder=null;recording=null'));
+ assert(run.includes("if(format!=='auto')throw error;"));
+ assert.doesNotMatch(run,/new MediaRecorder|captureStream\(/);
 });
-
 test('Field and video reject false zero timestamps from empty OpenFOAM metadata',()=>{
   const a=animationSource.indexOf('function vaScientificTime('),b=animationSource.indexOf('function vaRefreshTimeSelectors()',a);
   assert(a>=0&&b>a);
@@ -3121,7 +3077,7 @@ test('Video selectors bind exact source and physical times, not mutable catalog 
  assert(animationSource.includes('vaValidateTimeSelectors(times,vaTimeSourceKey(),startControl,endControl)'));
 });
 async function testDecodedVideoReceipt(){
- const a=animationSource.indexOf('async function vaVerifyDecodedVideo('),b=animationSource.indexOf('async function vaStopAndWait(',a);
+ const a=animationSource.indexOf('async function vaVerifyDecodedVideo('),b=animationSource.indexOf('function vaDelay(',a);
  const verify=new Function(animationSource.slice(a,b)+';return vaVerifyDecodedVideo')();
  const make=(opts={})=>{
   const events=[],video={videoWidth:1280,videoHeight:720,readyState:2,duration:.4,...opts,load(){events.push('load');if(this.src){if(this.fail)this.onerror?.();else if(!this.hang)this.onloadeddata?.()}},removeAttribute(name){events.push(name);delete this.src}};
@@ -3134,7 +3090,7 @@ async function testDecodedVideoReceipt(){
  for(const [opts,pattern] of [[{videoWidth:1279},/dimensions/],[{readyState:1},/frame availability/],[{fail:true,error:{code:3}},/could not be decoded/],[{hang:true},/timed out/]]){
    const failed=make(opts);await assert.rejects(()=>verify({},1280,720,failed.env,1),pattern);assert(failed.events.includes('revoke'));assert.equal(failed.video.onerror,null)
  }
- assert(animationSource.includes('await vaVerifyDecodedVideo(blob,width,height);vaCheckSession(plan)'));
+ assert(animationSource.includes('await vaVerifyDecodedVideo(blob,width,height);guard()'));
  assert(animationSource.includes('container:ext,...media,...decoded,captureMode:'));
 }
 testDecodedVideoReceipt().then(()=>console.log('Actual video decode receipt, mismatch/error/timeout and URL cleanup PASS')).catch(e=>{console.error(e);process.exitCode=1});
@@ -3142,7 +3098,7 @@ testDecodedVideoReceipt().then(()=>console.log('Actual video decode receipt, mis
 
 async function testMp4SampleEvidence(){
  const a=animationSource.indexOf('async function vaMp4VideoSampleEvidence('),b=animationSource.indexOf('// Verify the real encoder output',a);
- const api=new Function(animationSource.slice(a,b)+';return {vaMp4VideoSampleEvidence,vaEncodedSampleEvidence,vaFrameHoldMs}')();
+ const api=new Function(animationSource.slice(a,b)+';return {vaMp4VideoSampleEvidence,vaVerifyMp4Exact}')();
  const bytes=(...values)=>Uint8Array.from(values),str=s=>bytes(...[...s].map(c=>c.charCodeAt(0))),u32=n=>bytes(n>>>24,n>>>16,n>>>8,n);
  const join=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length}return out};
  const box=(name,...parts)=>{const payload=join(...parts);return join(u32(8+payload.length),str(name),payload)};
@@ -3151,21 +3107,21 @@ async function testMp4SampleEvidence(){
  const ftyp=box('ftyp',str('isom')),mdat=box('mdat',bytes(1,2,3,4));
  const mp4=(...parts)=>new Blob([join(...parts)],{type:'video/mp4'});
  const regular=mp4(ftyp,box('moov',track(9,'soun',50),track(1,'vide',5,true)),mdat);
- const r=await api.vaEncodedSampleEvidence(regular,'mp4',3);assert.equal(r.encodedFrameCount,5);assert.equal(r.initialSampleCount,5);assert.equal(r.fragmentSampleCount,0);assert.equal(r.videoTrackId,1);assert.equal(r.sourceSampleMappingVerified,false);
+ const r=await api.vaVerifyMp4Exact(regular,5);assert.equal(r.encodedFrameCount,5);assert.equal(r.initialSampleCount,5);assert.equal(r.fragmentSampleCount,0);assert.equal(r.videoTrackId,1);assert.equal(r.sourceSampleMappingVerified,false);
  const fragmented=mp4(ftyp,box('moov',track(1,'vide',0),track(7,'soun',0)),box('moof',frag(1,2,0x200,join(u32(16),u32(16))),frag(7,99)),mdat,box('moof',frag(1,3)),mdat);
- const fr=await api.vaEncodedSampleEvidence(fragmented,'mp4',5);assert.equal(fr.encodedFrameCount,5);assert.equal(fr.fragmentSampleCount,5);assert.equal(fr.videoFragments,2);
- assert.equal((await api.vaEncodedSampleEvidence(fragmented,'webm',5)).encodedFrameCount,null);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(fragmented,'mp4',6),/fewer video samples/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),mdat),'mp4',1),/no declared samples/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2),track(2,'vide',2)),mdat),'mp4',1),/Ambiguous MP4 video tracks/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',0)),box('moof',frag(1,3,0x200,u32(16))),mdat),'mp4',1),/inconsistent MP4 video run/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,box('moov',track(1,'vide',2))),'mp4',1),/Missing MP4/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(mp4(ftyp,join(u32(999),str('moov'))),'mp4',1),/box size/);
- await assert.rejects(()=>api.vaEncodedSampleEvidence(regular,'mp4',3,()=>{throw Error('cancelled')}),/cancelled/);
- assert.equal(api.vaFrameHoldMs(24),43);assert.equal(api.vaFrameHoldMs(60),18);assert.throws(()=>api.vaFrameHoldMs(0),/FPS/);
+ const fr=await api.vaVerifyMp4Exact(fragmented,5);assert.equal(fr.encodedFrameCount,5);assert.equal(fr.fragmentSampleCount,5);assert.equal(fr.videoFragments,2);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(regular,3),/exact source sample count/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(fragmented,6),/exact source sample count/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(mp4(ftyp,box('moov',track(1,'vide',0)),mdat),1),/no declared samples/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(mp4(ftyp,box('moov',track(1,'vide',2),track(2,'vide',2)),mdat),1),/Ambiguous MP4 video tracks/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(mp4(ftyp,box('moov',track(1,'vide',0)),box('moof',frag(1,3,0x200,u32(16))),mdat),1),/inconsistent MP4 video run/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(mp4(ftyp,box('moov',track(1,'vide',2))),1),/Missing MP4/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(mp4(ftyp,join(u32(999),str('moov'))),1),/box size/);
+ await assert.rejects(()=>api.vaVerifyMp4Exact(regular,5,()=>{throw Error('cancelled')}),/cancelled/);
+
  const actual=animationSource.slice(animationSource.indexOf('async function vaExport('),animationSource.indexOf('function vaInstallUi('));
- assert(actual.includes('await vaDelay(holdMs)'));assert(!actual.includes('1000/fps-spent'));assert(actual.includes("observedDwellMs=backend.kind==='recorder'?performance.now()-paintedAt:null"));assert(actual.indexOf('await vaEncodedSampleEvidence')<actual.indexOf('a.click()'));
- console.log('MP4 regular/fragmented video sample evidence, malformed metadata and post-paint dwell PASS');
+ assert(!actual.includes('await vaDelay(holdMs)'));assert(actual.includes('playbackTimestampUs:playback.timestamp'));assert(actual.indexOf('await vaVerifyMp4Exact')<actual.indexOf('a.click()'));
+ console.log('MP4 regular/fragmented video sample evidence, malformed metadata and exact clock PASS');
 }
 testMp4SampleEvidence().catch(e=>{console.error(e);process.exitCode=1});
 

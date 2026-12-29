@@ -442,3 +442,31 @@ test('production MP4 and WebM muxers preserve 201 real compressed synthetic fram
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 });
+
+test('fixed-clock encoder rejects missing, duplicate and reordered output without leaking the encoder',async()=>{
+ const body=source.slice(source.indexOf('function vaOfflineClock('),source.indexOf('async function vaExport(options={})'));
+ for(const fault of ['missing','duplicate','wrong-clock','flush']){
+  let closes=0,frameCloses=0;
+  class Frame{constructor(_canvas,clock){Object.assign(this,clock)}close(){frameCloses++}}
+  class Encoder{
+   static async isConfigSupported(){return {supported:true}}
+   constructor({output}){this.output=output;this.encodeQueueSize=0}
+   configure(){}
+   encode(frame){
+    if(fault==='missing'||fault==='flush')return;
+    const item={timestamp:frame.timestamp+(fault==='wrong-clock'?1:0),duration:frame.duration,type:'key',byteLength:3,copyTo(d){d.set([1,2,3])}};
+    this.output(item,{decoderConfig:{description:new DataView(Uint8Array.of(1,2,3).buffer)}});
+    if(fault==='duplicate')this.output(item,{});
+   }
+   async flush(){if(fault==='flush')throw Error('flush failed')}
+   close(){closes++}
+  }
+  const create=new Function('VideoEncoder','VideoFrame',body+';return vaOfflineEncoder')(Encoder,Frame);
+  const e=await create('mp4',256,144,30);
+  try{
+   if(fault==='duplicate'||fault==='wrong-clock')await assert.rejects(()=>e.add({},0),/duplicated or out of order/);
+   else{await e.add({},0);await assert.rejects(()=>e.finish(1),/sample count|flush failed/)}
+  }finally{e.close();e.close()}
+  assert.equal(closes,1);assert.equal(frameCloses,1);
+ }
+});

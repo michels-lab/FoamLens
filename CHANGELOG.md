@@ -1,7 +1,8 @@
 ## Desktop v1.8.40 — Fixed-clock scientific animation and minimized rendering (2026-12-29)
 
 - Replace real-time MediaRecorder/canvas capture with original-frame WebCodecs encoding and exact MP4/WebM mux clocks; retain verified MJPEG AVI when Auto cannot encode.
-- Process RF/CFD frames without waiting for visibility-driven animation refresh; freeze viewport projection dimensions and render each source at explicit size.
+- Process CFD frames without waiting for visibility-driven animation refresh; freeze viewport projection dimensions and render each source at explicit size.
+- Continue in background with a global progress/cancel job and locked original Field controls; return to the same dialog without restarting the job.
 - Require exactly one compressed sample per selected physical time, validate decoded dimensions/duration, preserve frame provenance and actual Windows save outcome.
 - Test 201 synthetic source samples at 30 FPS, independent decoder/frame hashes, fallback and cancellation; installed Windows smoke now exercises export while minimized.
 - No changes to OpenFOAM case data, mallas, solver, or scientific thresholds. Internal CI until release gates pass.
