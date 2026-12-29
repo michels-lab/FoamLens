@@ -2,6 +2,7 @@ name: G29 original FoamLens v1.8.9 to exact current-main version actual Windows 
 on:
   push:
     branches:
+      - main
       - granada/foamlens-p0-g29-current-main-20261229
   workflow_dispatch:
 permissions:

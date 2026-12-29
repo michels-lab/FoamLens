@@ -1,4 +1,4 @@
-# G29 QA ONLY: actual original Windows v1.8.9 -> exact-main v1.8.10 storage upgrade.
+# G29 QA ONLY: actual original Windows v1.8.9 -> exact current-main storage upgrade.
 # Never runs on a user's computer, touches real personal data or publishes binaries.
 param(
  [Parameter(Mandatory)][string]$OldExe,
