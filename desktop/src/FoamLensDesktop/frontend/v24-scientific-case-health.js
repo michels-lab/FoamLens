@@ -141,7 +141,7 @@ function chPostRunCsv(text='',sourceFile=''){
     throw Error('Require unique source numeric column names and explicit time_s header');
   const columnValues=header.map(()=>({min:Infinity,max:-Infinity,first:null,last:null}));
   const valuesByColumn=header.map(()=>[]);
-  const timeIndex=header.indexOf('time_s'),savedTimes=valuesByColumn[timeIndex];
+  const timeIndex=header.indexOf('time_s'),savedTimes=[];
   let firstTime=null,lastTime=null,minGap=Infinity,maxGap=0,samples=0;
   let rowStart=headerEnd<0?text.length:headerEnd+1;
   while(rowStart<text.length){
