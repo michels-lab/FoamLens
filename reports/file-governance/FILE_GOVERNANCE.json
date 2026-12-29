@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "4fc50f1497380afc62255865d9639b5ad15d4ce513b4599e522d75fc1d3ea8e7",
+  "inventory_fingerprint": "7f0bbb8d124b32472862a01f047080ea505f8558c11fecae67bba22412c842d6",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -1217,7 +1217,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "47a85a220a2969aaedb2ec5aa1ba2cec58c5227d"
+      "blob": "4ba19302e786ed62010d1ebf538002742b6c44e6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js",
@@ -1980,7 +1980,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "572d775c8fe76f2cc08a6be31c487b85b9026a32"
+      "blob": "26496b3cc64d3a9f03741cbef7a5d5ed0120f15b"
     },
     {
       "path": "desktop/tests/physics-evidence-loader.spec.cjs",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "e79e9cb203137f2782f0c06e6576502885d38fc7"
+      "blob": "208d57532df0df6179c1385c598dc9fdb0c204ce"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2533,7 +2533,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1a67095ab210ec8aa5eaad372b25683d3e6d6a60"
+      "blob": "adb877dc14df1042eb6c211c7a9b2fa01e500b04"
     },
     {
       "path": "docs/GRANADA_158_DEVELOPER_NOTE_TRIAGE_2026-10-19.md",
@@ -3296,7 +3296,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "86914159dbf75d6c6c9f6a9e44aed5c96b78358a"
+      "blob": "d742e0042c9bc77c938a452d2f40d36a995bcf28"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
