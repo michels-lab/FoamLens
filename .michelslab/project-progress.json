@@ -309,5 +309,32 @@
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
   "source_base": "c1576a7fdfffa746533711649269fb2dbb70537f",
-  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40"
+  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+  "master_sync": {
+    "status": "MASTER_SYNC_BLOCKED",
+    "repository": "michels-lab/Michel-Software-Standards",
+    "pull_request": 328,
+    "head_sha": "e426ca1fb80a387c6f7c8d8152f045943be77aad",
+    "validation_runs": [
+      {
+        "run": 52639517443,
+        "status": "failure",
+        "jobs": [
+          "verify-progress-contract",
+          "verify-connector-receipt"
+        ]
+      },
+      {
+        "run": 52639757372,
+        "status": "failure",
+        "jobs": [
+          "verify-progress-contract",
+          "verify-connector-receipt"
+        ]
+      }
+    ],
+    "cause": "Exact validator error unavailable: GitHub connector job-log download returned 404 BlobNotFound; check-run annotation retrieval is not exposed.",
+    "next_action": "Inspect exact master job logs/annotations, reconcile the single-project receipt against current master main, and rerun canonical governance validation. Do not merge PR #328 until green.",
+    "updated_at": "2026-12-29"
+  }
 }

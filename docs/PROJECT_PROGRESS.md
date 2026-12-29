@@ -1,3 +1,11 @@
+## 2026-12-29 — MASTER_SYNC_BLOCKED: central progress receipt validation
+
+Local FoamLens progress and audit records are committed in [PR #509](https://github.com/michels-lab/FoamLens/pull/509), merged as `23177d8aa4b77bce16580a351626c3efd3ce3a8d`. The canonical master synchronization proposal is [Michel-Software-Standards PR #328](https://github.com/michels-lab/Michel-Software-Standards/pull/328), head `e426ca1fb80a387c6f7c8d8152f045943be77aad`.
+
+**MASTER_SYNC_BLOCKED.** Governance runs [52639517443](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/52639517443) and [52639757372](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/52639757372) both failed in `verify-progress-contract` and `verify-connector-receipt`. The GitHub connector returned 404 `BlobNotFound` when retrieving the corresponding job logs; check-run annotation retrieval is not exposed. The exact validator error therefore cannot be diagnosed in this session. PR #328 remains open and must not be merged until the canonical receipt validator passes. The failure is administrative only: it does not block FoamLens development or any independently green product gate.
+
+Master project progress remains unsynchronized; local FoamLens source-of-truth progress stays 8/15 (53%). Next action: inspect the failed master workflow logs/annotations from an environment with access, reconcile the canonical receipt against current master `main`, and rerun both governance jobs.
+
 ### 2026-12-29 — Granada G24/G29 current-main lifecycle and official upgrade proof
 
 - Read the current master standards and FoamLens AGENTS.md; physical/visual owner review is post-release, not a blocker for an otherwise fully validated stable release. No owner acceptance is claimed.
