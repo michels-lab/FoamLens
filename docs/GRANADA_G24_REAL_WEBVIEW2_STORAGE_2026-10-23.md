@@ -40,3 +40,10 @@
 - Product source pinned by the workflow at run start: `399c2a3a00da5c1e5b02d31671a41990ec9456ff` (current main; version 1.8.40).
 - Scope: disposable CI-only WebView2 profile; real installed/portable persistence, reinstall/uninstall and host-relocation checks. No user profile or CFD case data.
 - This section records a run request only. Result remains pending until the workflow artifact and exact-source report are inspected.
+
+
+## 2026-12-29 exact-main rerun #2
+
+- First native attempt [52543162555](https://github.com/michels-lab/FoamLens/actions/runs/52543162555) completed the real browser/install test successfully (LocalStorage, IndexedDB, relocation, reinstall, uninstall, Developer isolation, synthetic cleanup all true), but the final immutable-main check correctly failed because a documentation-only commit advanced main during the run. No product source file changed in that intervening commit.
+- Rerun pins the now-stable exact main SHA `a1286da9db0b6730143c4a861faa23bdf08cacd5`, version 1.8.40. No main edits are planned until G24 and G29 finish.
+- This is a rerun request only; acceptance remains pending the final immutable-source check and sanitized report.
