@@ -1,13 +1,11 @@
 <div align="center">
 
-<img src="desktop/src/FoamLensDesktop/frontend/assets/branding/official-app-icon.svg" alt="FoamLens official layered-field icon" width="112" height="112">
-
 <h1>FoamLens</h1>
-<p><strong>Simulation to insight.</strong></p>
 <p>Scientific analysis and post-processing for OpenFOAM — from raw case data to clear, reproducible engineering insight.</p>
 <p><strong>Windows desktop · Local web · English / Español</strong></p>
 <p><a href="https://github.com/michels-lab/FoamLens/releases/latest"><strong>Download latest release</strong></a> · <a href="docs/DOCUMENTATION_INDEX.md">Documentation</a> · <a href="docs/PROJECT_PROGRESS.md">Project status</a></p>
 <p>A scientific tool by <strong>Michel's Lab</strong>.</p>
+<p><img src="docs/assets/presentation/readme-hero.png" alt="Simulation to insight — official FoamLens mark and real MasterProject C14-3DA temperature samples at 9.9 seconds" width="1280"></p>
 
 </div>
 
@@ -49,6 +47,24 @@ Compare the resulting hash with the value in the matching `.sha256` file. The [r
 - **Work in your language and preferred theme.** Use the English or Spanish interface, light or dark appearance, and locally persisted visual preferences.
 
 FoamLens keeps distinct data types in their appropriate workspaces. It preserves source context and does not invent missing numeric boundary values or silently treat incompatible datasets as equivalent.
+
+## Real engineering examples
+
+FoamLens was developed for real OpenFOAM workflows. These portfolio figures use existing [MasterProject](https://github.com/michels-lab/MasterProject) research data. They are independently rendered from the identified public sources, not screenshots of FoamLens or claims of scientific acceptance.
+
+![Case A C14-3DA: native sample positions in 3D and horizontal temperature profiles at 9.9 seconds](docs/assets/presentation/masterproject-case-a-temperature.png)
+
+*Case A · C14-3DA · 9.9 s · 16 native sampling lines, 1,220 recorded points. Temperature in kelvin; no volumetric field reconstructed.*
+
+![Case B C3D-05: actual QuickCup mold and metal domain STEP geometry](docs/assets/presentation/masterproject-case-b-cad.png)
+
+*Case B · C3D-05 · original CAD geometry. Component colors identify mold and metal, not temperature. [Source and provenance](docs/audits/2026-12-30-repository-presentation.md).*
+
+## A look inside FoamLens
+
+![FoamLens native Windows QA Home screen, showing the local OpenFOAM analysis workspace and its three entry actions](docs/assets/presentation/home-v1.8.40.png)
+
+*Authentic Home screen from the installed Windows v1.8.40 QA capture (December 29, 2026). The frontend identifies itself as v51; this screenshot is not a demonstration of scientific validation or of a particular published binary.*
 
 ## Choose your edition
 

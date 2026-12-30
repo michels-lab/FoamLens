@@ -1,3 +1,9 @@
+## 2026-12-30 — Premium GitHub visual assets (PR #511 follow-up, proposed)
+
+- Reused canonical layered-field mark and actual public MasterProject C14-3DA temperature samples (16 lines, 1,220 points at 9.9 s) for the main README banner and 1280 × 640 social preview artwork; visually inspected both. Added a separate real Case B CAD illustration based on two original STEP blobs. No fabricated fields or app screenshots; independent research renders are labeled. The social image is prepared only, not configured in repository settings.
+- Inspected native Windows v1.8.40 QA screenshots from run 52541265798. Included only the unmodified Home screenshot with matching SHA-256 receipt and no visible case data, private paths or identifiers; Field screenshots excluded. See [presentation audit](audits/2026-12-30-repository-presentation.md) for exact provenance, version and limitations.
+- README navigation, release checksums, scientific limitations, proprietary license and existing history retained; source, releases, CI and scientific progress (8/15, 53%) unchanged. GitHub render and exact PR validation pending.
+
 ## 2026-12-30 — Premium GitHub landing page visual refinement (proposed)
 
 - Documentation-only follow-up to PR #499: official FoamLens product icon matched to the master blob, concise centered header, prominent download and documentation navigation, and Michel's Lab attribution. Live GitHub Releases confirms stable v1.8.40, with Setup/Portable and corresponding SHA-256 assets. Full scope and limits: [repository presentation audit](audits/2026-12-30-repository-presentation.md).
