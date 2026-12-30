@@ -1,3 +1,8 @@
+## 2026-12-30 — Premium GitHub landing page visual refinement (proposed)
+
+- Documentation-only follow-up to PR #499: official FoamLens product icon matched to the master blob, concise centered header, prominent download and documentation navigation, and Michel's Lab attribution. Live GitHub Releases confirms stable v1.8.40, with Setup/Portable and corresponding SHA-256 assets. Full scope and limits: [repository presentation audit](audits/2026-12-30-repository-presentation.md).
+- No public screenshot or social preview added without verified safe media; no runtime, release, workflow, or scientific change. Visual render/review and PR validation pending; product milestones unchanged at 8/15 (53%).
+
 ## 2026-12-29 — Granada: FoamLens source, presentation and storage-gate convergence
 
 - **Source merges:** [PR #500](https://github.com/michels-lab/FoamLens/pull/500) → `e070ca415b7d48b64bb3dc4ee16b486358fc744a` (scalable Scientific Case Health log/CSV parsing); [PR #501](https://github.com/michels-lab/FoamLens/pull/501) → `b292e5afa1d9dbb30e1ca4b613c4f2522958eb40` (Phase/Momentum dictionary provenance). #156 include/macro expansion and runtime activation remain unverified.
