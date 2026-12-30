@@ -29,8 +29,37 @@ assert(readme.split(/\r?\n/,1)[0]==='# FoamLens Desktop v'+desktopVersion&&
   readme.includes('**FoamLens Desktop v'+desktopVersion+' with frontend v51**'),
   'Desktop README version and frontend must match the native product release');
 const publicReadme=fs.readFileSync(path.join(root,'..','README.md'),'utf8');
-assert(publicReadme.includes('**FoamLens Desktop v'+desktopVersion+'** for Windows'),
-  'Repository README native release version must match the Desktop project');
+// The public README describes published downloads, not the source candidate.
+// Keep native identity strict above; separately validate the published release
+// marker and its matching URLs. A newer source candidate can legitimately be
+// built while the public download section still points to the previous stable.
+function validatePublicRelease(readme,sourceVersion){
+  const lines=readme.split(/\r?\n/).filter(line=>line.startsWith('**Latest stable release:'));
+  assert.strictEqual(lines.length,1,'Public README must have exactly one stable release marker');
+  const marker=/^\*\*Latest stable release: \[FoamLens Desktop v(\d+\.\d+\.\d+)\]\(https:\/\/github\.com\/michels-lab\/FoamLens\/releases\/tag\/v(\d+\.\d+\.\d+)\) · Windows · .+\*\*$/.exec(lines[0]);
+  assert(marker&&marker[1]===marker[2],'Published version label and release tag must agree');
+  const stable=marker[1];
+  const a=stable.split('.').map(Number), b=sourceVersion.split('.').map(Number);
+  const first=a.findIndex((value,i)=>value!==b[i]);
+  assert(first===-1||a[first]<b[first],'Public stable version must not be newer than the native source version');
+  const prefix='https://github.com/michels-lab/FoamLens/releases/download/v'+stable+'/';
+  for(const edition of ['Setup','Portable']){
+    const asset='FoamLens-'+edition+'-v'+stable+'.exe';
+    assert(readme.includes('['+asset+']('+prefix+asset+')'),'Missing or mismatched published '+edition+' asset');
+    assert(readme.includes('[SHA-256]('+prefix+asset+'.sha256)'),'Missing or mismatched published '+edition+' checksum');
+  }
+  return stable;
+}
+const publishedVersion=validatePublicRelease(publicReadme,desktopVersion);
+// Test the exact public marker with a future source candidate and reject
+// stale/mismatched links, future public labels and duplicated markers.
+const nextVersion=desktopVersion.split('.').map(Number);nextVersion[2]++;
+assert.strictEqual(validatePublicRelease(publicReadme,nextVersion.join('.')),publishedVersion);
+assert.throws(()=>validatePublicRelease(publicReadme.replace('FoamLens Desktop v'+publishedVersion+']','FoamLens Desktop v0.0.0]'),desktopVersion),/label and release tag/);
+assert.throws(()=>validatePublicRelease(publicReadme.replace('/releases/download/v'+publishedVersion+'/FoamLens-Setup','/releases/download/v0.0.0/FoamLens-Setup'),desktopVersion),/Setup asset/);
+assert.throws(()=>validatePublicRelease(publicReadme.replace('FoamLens-Portable-v'+publishedVersion+'.exe.sha256','wrong.sha256'),desktopVersion),/Portable checksum/);
+assert.throws(()=>validatePublicRelease(publicReadme,'0.0.0'),/newer/);
+assert.throws(()=>validatePublicRelease(publicReadme+'\n'+publicReadme.split(/\r?\n/).find(line=>line.startsWith('**Latest stable release:')),desktopVersion),/exactly one/);
 assert(fs.readFileSync(path.join(root,'..','CHANGELOG.md'),'utf8').includes('## Desktop v'+desktopVersion+' '),
   'Changelog must include exact candidate-version release notes');
 assert(rootLicense.startsWith('FoamLens — Proprietary Software License'),'Root license still carries a legacy product identity.');
