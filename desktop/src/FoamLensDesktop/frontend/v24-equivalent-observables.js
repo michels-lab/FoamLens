@@ -61,8 +61,9 @@ function eoCompleteMeasuredTimes(s){
   if(!Array.isArray(times)||!Array.isArray(values)||times.length!==values.length||times.length<2)
     return false;
   const parsed=times.map(eoNumber);
-  if(parsed.some(x=>!Number.isFinite(x))||values.some(x=>!Number.isFinite(eoNumber(x))))
-    return false;
+  for(let i=0;i<times.length;i++){
+    if(!Number.isFinite(parsed[i])||!Number.isFinite(eoNumber(values[i])))return false
+  }
   const ordered=parsed.slice().sort((a,b)=>a-b);
   for(let i=1;i<ordered.length;i++){
     if(ordered[i]===ordered[i-1])
@@ -96,8 +97,9 @@ function eoInterpolate(pairs,t){
   if(lo<=0||lo>=pairs.length)return null;
   const left=pairs[lo-1],right=pairs[lo],dt=right.t-left.t;
   if(dt<=0)return null;
-  const w=(t-left.t)/dt;
-  return{value:left.y*(1-w)+right.y*w,status:'interpolated',support:[left.t,right.t]}
+  const w=Number.isFinite(dt)?(t-left.t)/dt:(t/2-left.t/2)/(right.t/2-left.t/2);
+  const value=left.y*(1-w)+right.y*w;
+  return Number.isFinite(value)&&w>=0&&w<=1?{value,status:'interpolated',support:[left.t,right.t]}:null
 }
 function eoSampleGrid(a,b,maxPoints=null,window={}){
   if(!a?.length||!b?.length)return{valid:false,reason:'Missing original source times',range:null,times:[]};
@@ -192,6 +194,9 @@ function eoCompare(a,b,config={}){
   if(!quantity||!['physical-point','regional-mean','normalized-integral','explicit-other'].includes(basis)||!mapping||!confirmed)
     return reject('Explicit observable, spatial equivalence basis, location/mapping note and user confirmation are required.');
   if(mapping.length<8)return reject('Provide a meaningful physical location or normalization/mapping statement.');
+  // Validate SI conversion before trimming the source to the common window.
+  if(a.y.some(y=>!Number.isFinite(uA.transform(eoNumber(y))))||b.y.some(y=>!Number.isFinite(uB.transform(eoNumber(y)))))
+    return reject('Non-finite SI conversion in original source, including outside overlap.');
   // Validate original measurements across the full source duration: a
   // negative-K sample outside the overlap cannot be hidden in a valid RMSE.
   if((uA.canonical==='K'&&a.y.some(y=>uA.transform(eoNumber(y))<0))||

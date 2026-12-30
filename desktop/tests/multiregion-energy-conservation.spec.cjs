@@ -284,3 +284,21 @@ console.log('Temporal and interregion cancellation evidence, cumulative closure 
  ui.setSources(raw.map(ui.describe));for(const id of ['mecConfirmInterface','mecConfirmStorage','mecConfirmCoverage'])el(id).checked=true;ui.run();assert(ui.report()?.valid);raw.pop();ui.export('csv');assert.equal(downloads.length,1);assert.equal(ui.report(),null);
  console.log('UI source identity and in-place sample mutation reject stale evidence exports PASS');
 }
+
+// Granada: preserve all original time knots by default; explicit budget remains opt-in.
+{
+ const n=20001,clock=Array.from({length:n},(_,i)=>3*i/(n-1));
+ const specimen=input();
+ specimen.regions[0].interfaceFlux=mk('metal','W',clock,clock.map(()=>4));
+ for(const budget of [undefined,null,'']){
+  const report=lib.eval({...specimen,maxPoints:budget});
+  assert(report.valid,report.reason);assert.equal(report.grid.length,new Set([...clock,0,1,3]).size);
+  assert.equal(report.timeGridEvidence.operationalPointBudget,null);
+  near(report.system.residual,0);
+ }
+ assert(!lib.eval({...specimen,maxPoints:20000}).valid,'Explicit budget must not discard knots');
+ const core=new Function(source.slice(start,end)+';return mecSample')();
+ assert.equal(core([[-1e308,300],[1e308,500]],0).value,400);
+ assert.equal(core([[-1e308,300],[1e308,500]],0).kind,'time-interpolated');
+ console.log('No implicit energy grid cap, optional explicit budget and stable interpolation PASS');
+}
