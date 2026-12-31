@@ -26,42 +26,119 @@ function tcCaseId(v){
   if(!/^[+-]?(?:0|[1-9]\d*)$/.test(raw))return null;
   const n=Number(raw);return Number.isSafeInteger(n)?n:null
 }
+function tcProbeIdentity(s){
+  const key=s?.fieldHistoryKey;
+  if(typeof key!=='string'||s.sourcePath!=='derived:'+key)return null;
+  if(key.startsWith('[')){
+    try{
+      const p=JSON.parse(key);
+      if(!Array.isArray(p)||p.length!==7||p[0]!=='field3d-probe-history'||JSON.stringify(p)!==key||
+        p.slice(1,6).some(v=>typeof v!=='string'||!v.trim())||!tcDenseXYZ(p[6]))return null;
+      const group=JSON.parse(p[3]);
+      if(!Array.isArray(group)||group.length!==3||group.some(v=>typeof v!=='string'||!v.trim())||JSON.stringify(group)!==p[3])return null;
+      return {format:'exact-json',caseId:tcCaseId(p[1]),region:p[2],field:group[0],storage:group[1],kind:group[2],component:p[4],probe:p[5],point:p[6]}
+    }catch{return null}
+  }
+  const p=key.split('|');
+  if(p.length!==7||p[0]!=='field3d-probe-history'||!p[2]||!p[3]||!p[4]||!p[5])return null;
+  const point=p[6].split(',').map(tcNumber);
+  if(!tcDenseXYZ(point))return null;
+  return {format:'legacy-rounded',caseId:tcCaseId(p[1]),region:p[2],field:p[3],component:p[4],probe:p[5],point}
+}
+function tcNativeHistoryEvidence(s,identity){
+  const e=s?.fieldHistoryEvidence;
+  if(identity.format!=='exact-json')return null;
+  if(!e||e.schema!=='foamlens/field-history-evidence/1'||tcCaseId(e.caseId)!==identity.caseId||e.region!==identity.region||
+    e.field!==identity.field||e.storage!==identity.storage||e.fieldKind!==identity.kind||e.component!==identity.component||
+    e.sourceKind!=='probe'||e.temporalInterpolation!==false||e.verifiedDimensions!==true||
+    e.dimensions!=='[0 0 0 1 0 0 0]'||e.dimensions!==s.field?.dimensions||
+    e.aggregation!=='nearest-source-element'||e.spatialSampling?.method!=='nearest-source-element'||
+    e.spatialSampling?.coordinateReference!=='native-openfoam-mesh'||!tcDenseXYZ(e.probePoint)||
+    !e.probePoint.every((v,i)=>v===identity.point[i])||
+    !Number.isFinite(e.maxNearestElementDistance)||e.maxNearestElementDistance<0||
+    !Array.isArray(s.t)||!Number.isSafeInteger(e.originalTimeCount)||e.originalTimeCount!==s.t.length||
+    e.finiteSampleCount!==s.t.length||e.omittedTimeCount!==0||
+    e.originalFirstTime!==tcNumber(s.t[0])||e.sampleFirstTime!==tcNumber(s.t[0])||
+    e.originalLastTime!==tcNumber(s.t.at(-1))||e.sampleLastTime!==tcNumber(s.t.at(-1)))return null;
+  return {method:e.spatialSampling.method,coordinateReference:e.spatialSampling.coordinateReference,
+    field:identity.field,storage:identity.storage,kind:identity.kind,component:identity.component,
+    maxNearestElementDistanceM:e.maxNearestElementDistance,originalTimeCount:e.originalTimeCount,
+    finiteSampleCount:e.finiteSampleCount,omittedTimeCount:e.omittedTimeCount}
+}
 function tcProbeSourceConsistent(s){
-  const id=tcCaseId(s?.caseId),key=s?.fieldHistoryKey;
-  if(id===null||typeof key!=='string'||s?.sourcePath!=='derived:'+key)return false;
-  const parts=key.split('|');
-  if(parts.length!==7||parts[0]!=='field3d-probe-history'||tcCaseId(parts[1])!==id||
-      !parts[2]||parts[2]!==tcRegion(s)||!parts[3]||!parts[4]||!parts[5])return false;
-  const actual=tcProbePoint(s),encoded=parts[6].split(',').map(tcNumber);
-  if(!actual||encoded.length!==3||!encoded.every(Number.isFinite))return false;
-  // Original generator stores XYZ at eight significant digits. Match that
-  // source representation, not an unrelated nearby point or external record.
-  return actual.every((value,i)=>Number(value.toPrecision(8))===encoded[i])
+  const identity=tcProbeIdentity(s),id=tcCaseId(s?.caseId),actual=tcProbePoint(s);
+  if(!identity||id===null||identity.caseId!==id||identity.region!==tcRegion(s)||!actual)return false;
+  if(identity.format==='exact-json')return actual.every((v,i)=>v===identity.point[i])&&!!tcNativeHistoryEvidence(s,identity);
+  // Historical generator encoded XYZ at eight significant digits; do not
+  // misrepresent it as the current exact source/association evidence.
+  return actual.every((v,i)=>Number(v.toPrecision(8))===identity.point[i])
 }
 function tcRegion(s){
   if(typeof s?.region==='string'&&s.region.trim())return s.region.trim();
-  const parts=String(s?.fieldHistoryKey||'').split('|');
-  return parts[0]==='field3d-probe-history'&&parts.length>=7?parts[2]:''
+  return tcProbeIdentity(s)?.region||''
 }
 function tcFamily(s){
-  const parts=String(s?.fieldHistoryKey||'').split('|');
-  return parts[0]==='field3d-probe-history'&&parts.length>=7
-    ? [parts[3],parts[4]].join('|') : ''
+  const p=tcProbeIdentity(s);
+  return p?JSON.stringify([p.format,p.field,p.storage??null,p.kind??null,p.component]):''
 }
 function tcProbePoint(s){return tcXYZ(s?.probePoint,'m')}
 function tcContainmentEvidence(loc,point){
  return loc?.verified===true&&loc.status==='contained'&&Number.isSafeInteger(loc.cellId)&&loc.cellId>=0&&tcDenseXYZ(loc.pointM)&&tcDenseXYZ(point)&&Math.hypot(...loc.pointM.map((v,i)=>v-point[i]))<=1e-9
 }
-function tcSeriesPairs(t,y){
-  if(!Array.isArray(t)||!Array.isArray(y)||t.length!==y.length||t.length<2)return null;
-  const pts=[];
+function tcSeriesComplete(t,y){
+  if(!Array.isArray(t)||!Array.isArray(y)||t.length!==y.length||t.length<2)return false;
+  let previous=-Infinity;
   for(let i=0;i<t.length;i++){
-    const a=tcNumber(t[i]),b=tcNumber(y[i]);
-    if(!Number.isFinite(a)||!Number.isFinite(b))return null;
-    pts.push([a,b]);
+    const time=tcNumber(t[i]),value=tcNumber(y[i]);
+    if(!Number.isFinite(time)||!Number.isFinite(value)||time<=previous)return false;
+    previous=time
   }
-  for(let i=1;i<pts.length;i++)if(!(pts[i][0]>pts[i-1][0]))return null;
-  return pts
+  return true
+}
+function tcSeriesPairs(t,y){
+  if(!tcSeriesComplete(t,y))return null;
+  return t.map((time,i)=>[tcNumber(time),tcNumber(y[i])])
+}
+function tcIndex(value,length){
+  if(typeof value!=='string'||!/^(?:0|[1-9]\d*)$/.test(value))return null;
+  const index=Number(value);return Number.isSafeInteger(index)&&index<length?index:null
+}
+function tcPointKey(s){const identity=tcProbeIdentity(s);return identity?JSON.stringify(identity.point):''}
+function tcSameSeries(a,b){
+  const au=tcTempUnit(a.field?.unit),bu=tcTempUnit(b.field?.unit);
+  return !!au&&!!bu&&au.offset===bu.offset&&tcSeriesComplete(a.t,a.y)&&tcSeriesComplete(b.t,b.y)&&
+    a.t.length===b.t.length&&a.t.every((t,i)=>tcNumber(t)===tcNumber(b.t[i])&&tcNumber(a.y[i])===tcNumber(b.y[i]))
+}
+function tcSensitivityPool(baseSim,all,config){
+  const radius=tcNumber(config.sensitivityRadiusM),mapped=tcXYZ(config.targetXYZ,config.coordinateUnit);
+  if(!mapped||!Number.isFinite(radius)||radius<=0)return [];
+  const primary=tcProbePoint(baseSim),family=tcFamily(baseSim);
+  if(!primary)return [];
+  return [...new Set(all||[])].filter(s=>{
+    if(s===baseSim||!tcProbeSourceConsistent(s)||tcCaseId(s.caseId)!==tcCaseId(baseSim.caseId)||
+      tcRegion(s)!==config.region||tcFamily(s)!==family)return false;
+    const pos=tcProbePoint(s),d=Math.hypot(...pos.map((v,i)=>v-mapped[i]));
+    return tcPointKey(s)!==tcPointKey(baseSim)&&d>0&&d<=radius
+  })
+}
+function tcSampleMetadata(s,experimental=false){
+  return JSON.stringify(experimental?[s.fileName,s.unit,s.timeColumn,s.temperatureColumn]:
+    [s.caseId,s.caseName,tcRegion(s),s.sourcePath,s.fieldHistoryKey,s.probePoint,s.probe,s.field?.unit,s.field?.dimensions,s.field?.canonical,s.field?.original,s.fieldHistoryEvidence])
+}
+// Compact, exact numeric snapshots of only the evidence actually in scope.
+// No arbitrary cap; fail closed if resources cannot retain source identity.
+function tcSampleBinding(s,experimental=false){
+  if(!tcSeriesComplete(s?.t,s?.y))return null;
+  return {source:s,experimental,metadata:tcSampleMetadata(s,experimental),
+    times:Float64Array.from(s.t,tcNumber),values:Float64Array.from(s.y,tcNumber)}
+}
+function tcBindingCurrent(binding,s){
+  if(!binding||!s||tcSampleMetadata(s,binding.experimental)!==binding.metadata||
+    !Array.isArray(s.t)||!Array.isArray(s.y)||s.t.length!==binding.times.length||s.y.length!==binding.values.length)return false;
+  for(let i=0;i<s.t.length;i++){
+    if(tcNumber(s.t[i])!==binding.times[i]||tcNumber(s.y[i])!==binding.values[i])return false
+  }
+  return true
 }
 function tcLocate(mesh,xyz,contains,nearby){
   const error=(status,reason)=>({status,reason,cellId:null,centerDistanceM:null,pointM:xyz||null,verified:false});
@@ -319,7 +396,8 @@ function tcCompare(sim,experimental,settings={}){
     targetXYZm:measuredPoint,simProbeXYZm:simPoint,probeOffsetM:discrepancy,maxOffsetM:maxOffset,
     meshEvidence:{...location},probeCellEvidence:{...settings.probeLocation},sourceEvidence:{path:sim.sourcePath,fieldHistoryKey:sim.fieldHistoryKey,
       originalField:sim.field?.original||'',caseId:sim.caseId,region,probe:sim.probe||null,
-      sourceUnit:sim.field?.unit,dimensions:dimensions||null},
+      sourceUnit:sim.field?.unit,dimensions:dimensions||null,identityFormat:tcProbeIdentity(sim).format,
+      sampling:tcNativeHistoryEvidence(sim,tcProbeIdentity(sim))},
     experimentalEvidence:{fileName:experimental.fileName||'',unit:experimental.unit,
       timeColumn:experimental.timeColumn||'',temperatureColumn:experimental.temperatureColumn||'',
       sourceSamples:b.length},settings:{timeShiftS:shift,maxOffsetM:maxOffset,startTimeS:requestedStart,endTimeS:requestedEnd},
@@ -327,7 +405,7 @@ function tcCompare(sim,experimental,settings={}){
     noSpatialInterpolation:true,noAutomaticRecalescenceLabel:true,noCaseMutation:true,
     limitations:[
       'Cell containment confirms only the supplied XYZ in the CURRENT loaded OpenFOAM region mesh, not full physical thermocouple sensor calibration.',
-      'Simulation uses an existing field-sampled probe history, not arbitrary new temperatures computed by this comparator.',
+      'Simulation uses an existing field-sampled probe history, not arbitrary new temperatures computed by this comparator. Legacy rounded keys lack current exact source-association and original-frame coverage evidence.',
       'Source probe versus actual sensor displacement and its user-set tolerance remain explicit; this tool does not claim perfect co-location.',
       'Sample metrics use original experimental times inside overlap; temporal metrics integrate piecewise linear curves across both original time grids. Rates are interval slopes, not instantaneous measured derivatives.',
       'Thermal events are observations, not automatically labeled metallurgical recalescence.'
@@ -335,17 +413,26 @@ function tcCompare(sim,experimental,settings={}){
 }
 function tcSensitivity(baseSim,all,experimental,config){
   const root=tcCompare(baseSim,experimental,config);
+  return tcSensitivityFromRoot(baseSim,all,experimental,config,root)
+}
+function tcSensitivityFromRoot(baseSim,all,experimental,config,root){
   if(!root.valid)return{valid:false,reason:root.reason,results:[]};
   const radius=tcNumber(config.sensitivityRadiusM);
   if(!Number.isFinite(radius)||radius<=0)return{valid:true,status:'unavailable',reason:'A positive radius is required',results:[]};
-  const mapped=tcXYZ(config.targetXYZ,config.coordinateUnit),family=tcFamily(baseSim),results=[];
-  for(const s of all||[]){
-    if(s===baseSim||String(s.caseId)!==String(baseSim.caseId)||tcRegion(s)!==config.region||tcFamily(s)!==family)continue;
-    const pos=tcProbePoint(s);if(!pos)continue;
-    const d=Math.hypot(...pos.map((v,i)=>v-mapped[i]));
-    if(!(d>0&&d<=radius))continue;
-    // A candidate alternate point needs its OWN verified containing OpenFOAM cell.
-    // The primary sensor-cell mapping must never be reused for nearby probes.
+  const mapped=tcXYZ(config.targetXYZ,config.coordinateUnit),results=[],locations=new Map();
+  for(const s of tcSensitivityPool(baseSim,all,config)){
+    const key=tcPointKey(s);
+    if(!locations.has(key))locations.set(key,[]);
+    locations.get(key).push(s)
+  }
+  let ambiguousLocationCount=0,collapsedAliasCount=0;
+  for(const group of locations.values()){
+    const s=group[0],pos=tcProbePoint(s),d=Math.hypot(...pos.map((v,i)=>v-mapped[i]));
+    if(group.length>1){
+      if(!group.every(candidate=>tcSameSeries(s,candidate))){ambiguousLocationCount++;continue}
+      collapsedAliasCount+=group.length-1
+    }
+    // Each distinct position must independently pass actual cell containment.
     const alternateLocation=typeof config.locateAlternative==='function'?config.locateAlternative(pos):null;
     if(!alternateLocation?.verified||alternateLocation.status!=='contained')continue;
     const next=tcCompare(s,experimental,{...config,probeLocation:alternateLocation,maxOffsetM:radius});
@@ -353,12 +440,11 @@ function tcSensitivity(baseSim,all,experimental,config){
     results.push({probeSource:s.sourcePath,probeXYZm:pos,distanceFromSensorM:d,
       rmseK:next.metrics.rmse,deltaRMSEK:next.commonTime.start===root.commonTime.start&&next.commonTime.end===root.commonTime.end&&next.rows.length===root.rows.length&&next.rows.every((r,i)=>r.timeS===root.rows[i].timeS)?next.metrics.rmse-root.metrics.rmse:null,temporalRMSEK:next.temporal.metrics.rmseK,commonTime:next.commonTime,
       n:next.metrics.n,method:'independently sampled existing OpenFOAM probe history, no spatial interpolation'})
-    // Retain every eligible alternative; display limits do not truncate evidence.
   }
   results.sort((a,b)=>a.distanceFromSensorM-b.distanceFromSensorM);
   return{valid:true,status:results.length?'measured-alternatives':'unavailable',
-    reason:results.length?'':"No independently measured alternative source histories within radius and same field family",
-    radiusM:radius,baseRMSEK:root.metrics.rmse,results,
+    reason:results.length?(ambiguousLocationCount?'Conflicting histories at identical source positions excluded':''):"No independently measured unambiguous alternative source histories within radius and same field family",
+    radiusM:radius,baseRMSEK:root.metrics.rmse,results,ambiguousLocationCount,collapsedAliasCount,
     noSyntheticDisplacementSamples:true}
 }
 /* FOAMLENS_TC_MAPPING_CORE_END */
@@ -378,12 +464,12 @@ function tcSourceCatalog(){
     if(datasetTypeOf(s)!=='timeseries'||!tcProbeSourceConsistent(s))return false;
     if(!tcTempUnit(s.field?.unit))return false;
     if(s.field?.dimensions&&s.field.dimensions!=='[0 0 0 1 0 0 0]')return false;
-    return !!tcSeriesPairs(s.t,s.y)
+    return tcSeriesComplete(s.t,s.y)
   })
 }
 function tcRefreshSources(){
   const select=tcEl('tcSim');if(!select)return;
-  const old=tcSources[Number(select.value)]||null;
+  const picked=tcIndex(select.value,tcSources.length),old=picked===null?null:tcSources[picked];
   tcInvalidate();tcSources=tcSourceCatalog();
   select.innerHTML='<option value="">'+tcEsc(tcUi('Choose 3D source probe','Selecciona una sonda 3D real'))+'</option>'+
     tcSources.map((s,i)=>'<option value="'+i+'">'+tcEsc((caseById(Number(s.caseId))?.name||s.caseName||'Case')+
@@ -400,10 +486,10 @@ function tcParserDependencies(){
 }
 function tcReadExperiment(){
   if(!tcRows)return null;
-  const a=Number(tcEl('tcTimeColumn')?.value),b=Number(tcEl('tcTempColumn')?.value);
-  if(!Number.isInteger(a)||!Number.isInteger(b)||a===b||a<0||b<0)return null;
+  const count=tcRows.table.headers.length,a=tcIndex(tcEl('tcTimeColumn')?.value,count),b=tcIndex(tcEl('tcTempColumn')?.value,count);
+  if(a===null||b===null||a===b)return null;
   const rows=tcRows.table.rows,ts=rows.map(row=>row[a]),ys=rows.map(row=>row[b]);
-  if(!tcSeriesPairs(ts,ys))return null;
+  if(!tcSeriesComplete(ts,ys))return null;
   return{t:ts,y:ys,unit:tcEl('tcExperimentalUnit').value,fileName:tcRows.fileName,
     timeColumn:tcRows.table.headers[a],temperatureColumn:tcRows.table.headers[b]}
 }
@@ -437,28 +523,49 @@ function tcActiveMesh(source){
   if(String(fvState.caseId)!==String(source.caseId)||String(fvState.region||'')!==tcRegion(source))return null;
   return mesh
 }
-function tcLocateLive(mesh,point){
+function tcCreateLocator(mesh){
   let nearby=null;
   if(typeof fvBuildSpatialHash==='function'&&typeof fvNearbyCells==='function'&&mesh?.cellCenters?.length){
     const hash=fvBuildSpatialHash(mesh.cellCenters,mesh.boundsMin,mesh.boundsMax,mesh.cellCount);
     nearby=(xyz)=>fvNearbyCells(hash,xyz,3)
   }
-  return tcLocate(mesh,point,typeof fvCellContainsPoint==='function'?fvCellContainsPoint:null,nearby)
+  return point=>tcLocate(mesh,point,typeof fvCellContainsPoint==='function'?fvCellContainsPoint:null,nearby)
+}
+const tcControlIds=['tcSim','tcX','tcY','tcZ','tcXYZUnit','tcTolerance','tcSensitivityRadius',
+  'tcTimeColumn','tcTempColumn','tcExperimentalUnit','tcTimeShift','tcWindowStart','tcWindowEnd','tcThresholds'];
+function tcControlsSnapshot(){return JSON.stringify(tcControlIds.map(id=>tcEl(id)?.value??null))}
+function tcCaptureEvidence(mesh,source,experimental,options,catalog){
+  const bindings=[source,...tcSensitivityPool(source,catalog,options)].map(s=>tcSampleBinding(s));
+  const exp=tcSampleBinding(experimental,true);
+  if(!exp||bindings.some(b=>!b))return null;
+  return {mesh,source,bindings,exp,options:{region:options.region,targetXYZ:[...options.targetXYZ],coordinateUnit:options.coordinateUnit,sensitivityRadiusM:options.sensitivityRadiusM},controls:tcControlsSnapshot()}
+}
+function tcEvidenceCurrent(runtime){
+  if(!runtime||!Array.isArray(series)||!series.includes(runtime.source)||tcActiveMesh(runtime.source)!==runtime.mesh||
+    tcControlsSnapshot()!==runtime.controls||!tcBindingCurrent(runtime.exp,tcReadExperiment()))return false;
+  const catalog=tcSourceCatalog();
+  if(!catalog.includes(runtime.source))return false;
+  const current=[runtime.source,...tcSensitivityPool(runtime.source,catalog,runtime.options)];
+  return current.length===runtime.bindings.length&&runtime.bindings.every((binding,i)=>
+    binding.source===current[i]&&tcBindingCurrent(binding,current[i]))
 }
 function tcRun(){
   if(tcImporting)return;
-  tcInvalidate();const value=tcEl('tcSim')?.value,source=value!==''?tcSources[Number(value)]:null,exp=tcReadExperiment();
-  if(!source||!exp){tcEl('tcStatus').textContent='Select a source 3D probe history and valid experimental time/temperature columns';return}
+  tcInvalidate();const index=tcIndex(tcEl('tcSim')?.value,tcSources.length),source=index===null?null:tcSources[index],exp=tcReadExperiment();
+  const catalog=tcSourceCatalog();
+  if(!source||!catalog.includes(source)||!exp){tcEl('tcStatus').textContent='Select a source 3D probe history and valid experimental time/temperature columns';return}
   const xyz=[tcEl('tcX').value,tcEl('tcY').value,tcEl('tcZ').value],
     unit=tcEl('tcXYZUnit').value,point=tcXYZ(xyz,unit),
-    mesh=tcActiveMesh(source),loc=tcLocateLive(mesh,point),probeLoc=tcLocateLive(mesh,tcProbePoint(source)),
+    mesh=tcActiveMesh(source),locate=tcCreateLocator(mesh),loc=locate(point),probeLoc=locate(tcProbePoint(source)),
     options={caseId:source.caseId,region:tcRegion(source),targetXYZ:xyz,coordinateUnit:unit,location:loc,
       probeLocation:probeLoc,maxOffsetM:tcEl('tcTolerance').value,timeShiftS:tcEl('tcTimeShift').value,
-      startTimeS:tcEl('tcWindowStart').value,endTimeS:tcEl('tcWindowEnd').value,thresholdsK:tcEl('tcThresholds').value,sensitivityRadiusM:tcEl('tcSensitivityRadius').value,locateAlternative:p=>tcLocateLive(mesh,p)};
+      startTimeS:tcEl('tcWindowStart').value,endTimeS:tcEl('tcWindowEnd').value,thresholdsK:tcEl('tcThresholds').value,sensitivityRadiusM:tcEl('tcSensitivityRadius').value,locateAlternative:locate};
   const result=tcCompare(source,exp,options);
   if(!result.valid){tcEl('tcStatus').textContent=result.reason+' · Mapping: '+loc.status+' ('+loc.reason+'). Load the exact 3D case/region in Field to verify the cell.';return}
-  const sensitivity=tcSensitivity(source,tcSources,exp,options);
-  tcLast={...result,sensitivity};tcRuntime={mesh,source};
+  const sensitivity=tcSensitivityFromRoot(source,catalog,exp,options,result);
+  try{tcRuntime=tcCaptureEvidence(mesh,source,exp,options,catalog)}catch(e){tcRuntime=null}
+  if(!tcRuntime){tcInvalidate('Original source identity cannot be retained in available resources; comparison export is blocked.');return}
+  tcLast={...result,sensitivity};
   const fmt=x=>x==null?'—':Number(x).toLocaleString(undefined,{maximumSignificantDigits:7});
   tcEl('tcStatus').textContent='Cell '+loc.cellId+' verified in source region · '+result.metrics.n+' paired measurements · no extrapolation';
   const m=result.metrics;
@@ -466,7 +573,7 @@ function tcRun(){
     [tcRegion(source),loc.cellId,fmt(result.probeOffsetM),m.n,fmt(m.rmse),fmt(m.mae),fmt(m.bias),fmt(m.maxAbs)]
       .map(x=>'<td>'+tcEsc(x)+'</td>').join('')+'</tr></tbody></table></div>'+
     '<p class="smallnote">Position sensitivity: '+tcEsc(sensitivity.status)+' · '+tcEsc(sensitivity.reason||'')+
-    ' · '+sensitivity.results.length+' independent alternative probe histories. No spatial values inferred.</p>'+
+    ' · '+sensitivity.results.length+' independent alternative probe positions; '+(sensitivity.collapsedAliasCount||0)+' repeated histories collapsed, '+(sensitivity.ambiguousLocationCount||0)+' conflicting positions excluded. No spatial values inferred.</p>'+
     '<p class="smallnote">'+tcEsc(result.limitations.join(' '))+'</p>';
   const w=result.temporal.metrics;
   tcEl('tcReport').innerHTML+='<h4>'+tcUi('Time-weighted thermal comparison','Comparación térmica ponderada por tiempo')+'</h4><div class="extTableWrap"><table class="extTable"><thead><tr>'+['Duration [s]','MAE [K]','RMSE [K]','Bias [K]','Cooling sim [K/s]','Cooling exp [K/s]','Cooling MAE [K/s]'].map(v=>'<th>'+tcEsc(v)+'</th>').join('')+'</tr></thead><tbody><tr>'+[w.durationS,w.maeK,w.rmseK,w.biasK,w.meanSimulationCoolingKPerS,w.meanExperimentCoolingKPerS,w.coolingRateMAEKPerS].map(v=>'<td>'+tcEsc(fmt(v))+'</td>').join('')+'</tr></tbody></table></div><p class="smallnote">'+tcEsc(result.temporal.method)+'</p>';
@@ -529,9 +636,9 @@ function tcDownload(name,content,mime){
 }
 function tcExport(kind){
   if(!tcLast||!tcRuntime)return;
-  const source=tcRuntime.source;
-  if(!Array.isArray(series)||!series.includes(source)||tcActiveMesh(source)!==tcRuntime.mesh){
-    tcInvalidate('OpenFOAM case/region, geometry or probe source changed since verification. Recalculate before exporting.');
+  let current=false;try{current=tcEvidenceCurrent(tcRuntime)}catch(e){}
+  if(!current){
+    tcInvalidate('OpenFOAM source, geometry, experimental readings or inputs changed since verification. Recalculate before exporting.');
     return
   }
   if(kind==='json')return tcDownload('FoamLens_thermocouple_XYZ.json',
@@ -573,8 +680,7 @@ function tcInstall(){
   tcEl('tcImport').onclick=()=>void tcImport();tcEl('tcCancelImport').onclick=()=>tcCancelImport(tcUi('Experimental import cancelled','Importación experimental cancelada'));
   tcEl('tcRefresh').onclick=tcRefreshSources;tcEl('tcCalculate').onclick=tcRun;
   tcEl('tcExportJson').onclick=()=>tcExport('json');tcEl('tcExportCsv').onclick=()=>tcExport('csv');tcEl('tcExportTemporal').onclick=()=>tcExport('temporal');tcEl('tcExportRates').onclick=()=>tcExport('rates');tcEl('tcExportThresholds').onclick=()=>tcExport('thresholds');
-  for(const id of ['tcSim','tcX','tcY','tcZ','tcXYZUnit','tcTolerance','tcSensitivityRadius',
-    'tcTimeColumn','tcTempColumn','tcExperimentalUnit','tcTimeShift','tcWindowStart','tcWindowEnd','tcThresholds']){
+  for(const id of tcControlIds){
     const el=tcEl(id);el.addEventListener(el.tagName==='INPUT'?'input':'change',()=>tcInvalidate('Inputs changed; verify again before exporting.'))
   }
   tcEl('tcFile').addEventListener('change',()=>tcCancelImport(tcUi('New experiment file chosen; import it before comparing.','Nuevo archivo experimental seleccionado; impórtalo antes de comparar.')));
