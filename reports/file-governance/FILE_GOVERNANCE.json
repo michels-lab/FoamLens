@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 630,
-  "classified_files_total": 626,
-  "docs_content_inspected": 176,
+  "tracked_files_total": 631,
+  "classified_files_total": 627,
+  "docs_content_inspected": 177,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 169,
+    "document": 170,
     "index": 7,
     "license": 1,
     "source": 172,
@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "03fc48cdd56468510af398a90fd46d6197e8ec263e3405c264b9a9542727c2d3",
+  "inventory_fingerprint": "bc74335856a3d68517da5f1ab2eae50bb82e7063fbccd85a093c1e17c183f28a",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -678,7 +678,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "2ad409e8ffad5f1b94b340936459e231ece5cded"
+      "blob": "25c6558d31ac38e28bb4338d7936e08f90ca9a7f"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -1161,7 +1161,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b294790117e6bdc8ce94863cf2ea4b96c419dabd"
+      "blob": "c37a932aecac62a5ca7bd7c5a775204ad83df57d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js",
@@ -1210,7 +1210,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "465c5ad7984accb457ef05b447b5e3cff23a1f15"
+      "blob": "0bb5dd18816f4bd9d8b5cc871161b84a2ac163ab"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js",
@@ -1602,7 +1602,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "be673a04c2e1b44442a1a2a998fc0de7743545be"
+      "blob": "f0f9687a753a4225deb10b5a1a1d37627de5abb1"
     },
     {
       "path": "desktop/tests/experimental-validation.test.cjs",
@@ -1903,7 +1903,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9b16a8740b01ca758406e309168f1c7bcb684d5f"
+      "blob": "675d2840d18f4403597b9d4121109cd1286fdf47"
     },
     {
       "path": "desktop/tests/multiregion-energy-loader.spec.cjs",
@@ -2295,7 +2295,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b2d9b8c2da76ff673374832847bb33ab9738de21"
+      "blob": "3865f98e84f3ce6a1d3eba37538e1ac753329b9d"
     },
     {
       "path": "desktop/tests/vtk_streamline_reference.py",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "4c7a8a5fa8e9c13cfec32bc9004f0ff0e2db71f7"
+      "blob": "39611a13cb1211213c88beb2787fd6b6fb303866"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3129,6 +3129,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "9aae97ff694bf4a58b89aec1564bbd48391e9649"
+    },
+    {
+      "path": "docs/GRANADA_SCIENTIFIC_SOURCE_INTEGRITY_2026-12-30.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4fa202eaa6d8c118702866372cd762754ef7f596"
     },
     {
       "path": "docs/GRANADA_SERIES_EXPORT_COVERAGE_2026-12-08.md",
