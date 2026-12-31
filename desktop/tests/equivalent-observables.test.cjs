@@ -203,3 +203,19 @@ console.log('FoamLens Granada equivalent-observable comparison PASS: physical un
  assert(source.includes('id="eoCompareFrom"')&&source.includes('id="eoCompareTo"'));
  console.log('Exact physical window including interpolated boundaries, support and duration metrics PASS');
 }
+
+// Granada: reject sparse source arrays before any normalization or interpolation.
+{
+ const a=series(901,[0,1,2],[300,310,320]),b=series(902,[0,1,2],[300,310,320]);
+ delete a.y[1];
+ assert(!eligible(a),'Sparse measured values are not complete evidence');
+ assert(!compare(a,b,meta).valid,'No interpolation over an absent original measurement');
+ const sparseTime=series(903,[0,1,2],[300,310,320]);delete sparseTime.t[1];
+ assert(!eligible(sparseTime),'Sparse measured clock is not complete evidence');
+ const power=(id,t,y)=>series(id,t,y,'MW',{field:{unit:'MW',dimensions:'[1 2 -3 0 0 0 0]'}});
+ assert(!compare(power(904,[-1,0,1],[1e308,1,1]),power(905,[0,1],[1,1]),meta).valid,
+   'An unrepresentable SI conversion outside overlap must not certify original evidence');
+ const x=compare(series(906,[-1e308,1e308],[300,500]),series(907,[-1,1],[400,400]),meta);
+ assert(x.valid,x.reason);near(x.metrics.rmse,0);
+ console.log('Dense original samples, full-source SI conversion and overflow-safe interpolation PASS');
+}

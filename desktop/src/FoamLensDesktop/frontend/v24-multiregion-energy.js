@@ -86,10 +86,13 @@ function mecSample(pairs,t){
   }
   if(l<=0||l>=pairs.length)return null;
   const a=pairs[l-1],b=pairs[l],dt=b[0]-a[0];if(!(dt>0))return null;
-  return{value:(1-(t-a[0])/dt)*a[1]+((t-a[0])/dt)*b[1],kind:'time-interpolated'}
+  const w=Number.isFinite(dt)?(t-a[0])/dt:(t/2-a[0]/2)/(b[0]/2-a[0]/2);
+  const value=(1-w)*a[1]+w*b[1];
+  return Number.isFinite(value)&&w>=0&&w<=1?{value,kind:'time-interpolated'}:null
 }
-function mecTimeGrid(sources,maxPoints=20000){
-  if(!Number.isSafeInteger(maxPoints)||maxPoints<2)return false;
+function mecTimeGrid(sources,maxPoints=null){
+  const limit=maxPoints===null||maxPoints===''?null:maxPoints;
+  if(limit!==null&&(!Number.isSafeInteger(limit)||limit<2))return false;
   let start=-Infinity,end=Infinity;
   for(const s of sources){start=Math.max(start,s.pairs[0][0]);end=Math.min(end,s.pairs.at(-1)[0])}
   if(!(end>start)||!Number.isFinite(end-start))return null;
@@ -102,7 +105,7 @@ function mecTimeGrid(sources,maxPoints=20000){
   for(;;){
     let next=end;
     for(let j=0;j<sources.length;j++){const t=sources[j].pairs[cursor[j]]?.[0];if(t!==undefined&&t<next)next=t}
-    if(!grid.length||grid.at(-1)!==next){if(grid.length>=maxPoints)return false;grid.push(next)}
+    if(!grid.length||grid.at(-1)!==next){if(limit!==null&&grid.length>=limit)return false;grid.push(next)}
     if(next===end)break;
     for(let j=0;j<sources.length;j++)while(sources[j].pairs[cursor[j]]?.[0]===next)cursor[j]++;
   }
@@ -205,9 +208,10 @@ function mecEvaluate(input={}){
     ...(attest.otherTermsComplete!==true?['other boundaries and sources are fully listed or verified zero']:[])
   ];
   if(missing.length)return blocked('Required physical coverage declarations are missing.',missing);
-  if(input.maxPoints!==undefined&&(!Number.isSafeInteger(input.maxPoints)||input.maxPoints<2))return blocked('Enter a whole operational time-point budget of at least two.');
-  const grid=mecTimeGrid(sources,input.maxPoints);
-  if(grid===false)return blocked('Physical-time grid exceeds the configured limit. Increase the limit; energy balance cannot discard measured time knots.');
+  const limit=input.maxPoints==null||input.maxPoints===''?null:input.maxPoints;
+  if(limit!==null&&(!Number.isSafeInteger(limit)||limit<2))return blocked('Enter a whole operational time-point budget of at least two, or leave it blank.');
+  const grid=mecTimeGrid(sources,limit);
+  if(grid===false)return blocked('Physical-time grid exceeds the configured limit. Increase or clear the optional limit; energy balance cannot discard measured time knots.');
   if(!grid||grid.length<2)return blocked('All selected energy terms need a common time interval with at least two times.');
   const rowData=byRegion.map(reg=>{
     const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[],termValues=reg.sources.map(()=>[]);
@@ -275,7 +279,7 @@ function mecEvaluate(input={}){
       'A zero residual can arise from incomplete physics or cancellation. Independently check mesh interfaces, contact resistance and boundary conditions.',
       'Only the physical-time overlap is integrated; no extrapolation, spatial interpolation or source case mutation occurs.'
     ],
-    timeGridEvidence:{points:grid.length,operationalPointBudget:input.maxPoints??20000,subsampled:false,timeIdentity:'exact represented numeric seconds'},
+    timeGridEvidence:{points:grid.length,operationalPointBudget:limit,subsampled:false,timeIdentity:'exact represented numeric seconds'},
     noExtrapolation:true,noCaseMutation:true,interfaceValidated:false
   }
 }
@@ -418,7 +422,10 @@ function mecRun(){
     storageIsComplete:mecEl('mecConfirmStorage').checked,
     otherTermsComplete:mecEl('mecConfirmCoverage').checked
   };
-  const report=mecEvaluate({caseId,regions:data,attestations,maxPoints:Number(mecEl('mecMaxPoints').value)});
+  const budgetInput=mecEl('mecMaxPoints');
+  if(budgetInput.validity?.badInput){mecEl('mecStatus').textContent=mecUi('Enter a valid optional time-point budget.','Introduce un presupuesto de tiempos opcional válido.');return}
+  const budget=budgetInput.value.trim();
+  const report=mecEvaluate({caseId,regions:data,attestations,maxPoints:budget===''?null:Number(budget)});
   if(!report.valid){mecEl('mecStatus').textContent=report.reason+(report.missing?.length?' · '+report.missing.join('; '):'');return}
   mecReport=report;
   mecReportBindings=data.flatMap(r=>[...(r.storageComponents?r.storageComponents.map(c=>c.series):[r.inventory]),r.interfaceFlux,...r.extras.map(e=>e.series)]).map(mecBinding);
@@ -480,7 +487,7 @@ function mecInstall(){
   panel.innerHTML='<summary><strong data-fl-en="Granada · Multi-region energy accounting" data-fl-es="Granada · Balance energético multirregión">Granada · Multi-region energy accounting</strong></summary>'+
     '<div class="extSectionBody"><p class="smallnote">Read-only conditional interface/energy balance from physically integrated OpenFOAM postProcessing [J, W] sources. Regions and normals must be verified. This is separate from the automatic energy-flux decomposition audit.</p>'+
     '<div class="extGrid2"><div class="field"><label>OpenFOAM case</label><select id="mecCase"></select></div>'+
-    '<div class="field"><label>Operational time-point budget (no subsampling)</label><input type="number" min="2" step="1" value="20000" id="mecMaxPoints"></div></div>'+
+    '<div class="field"><label>Optional time-point budget (blank = all; no subsampling)</label><input type="number" min="2" step="1" placeholder="All source times" id="mecMaxPoints"></div></div>'+
     '<h4>Region A</h4>'+selection('A')+'<h4>Region B</h4>'+selection('B')+
     '<label class="extCheck"><input type="checkbox" id="mecConfirmInterface"> I checked that both interface fluxes represent the SAME interface, correct area, orientation and outward-normal convention.</label>'+
     '<label class="extCheck"><input type="checkbox" id="mecConfirmStorage"> I verified that measured J values represent COMPLETE, non-double-counted total energy inventory of both regions (including latent contributions when applicable).</label>'+
