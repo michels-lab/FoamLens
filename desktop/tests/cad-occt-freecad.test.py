@@ -132,7 +132,7 @@ class TestOcctScript(unittest.TestCase):
         Shape.pieces = [Collapsed()]
         with self.assertRaises(SystemExit) as error:
             self.run_script()
-        self.assertEqual(error.exception.code, 2)
+        self.assertEqual(error.exception.code, 3)
         self.assertFalse((self.dir / "conversion.json").exists())
 
     def test_reject_original_collinear_facets(self):
@@ -157,6 +157,16 @@ class TestOcctScript(unittest.TestCase):
         self.assertAlmostEqual(nx * (bx-ax) + ny * (by-ay) + nz * (bz-az), 0, places=6)
         self.assertAlmostEqual(nx * (cx-ax) + ny * (cy-ay) + nz * (cz-az), 0, places=6)
         self.assertAlmostEqual(nx*nx + ny*ny + nz*nz, 1, places=6)
+
+    def test_region_uses_same_triangle_budget_as_native_host(self):
+        class Large(Solid):
+            def tessellate(self, tolerance):
+                return ([Vec(0, 0, 0), Vec(1, 0, 0), Vec(0, 1, 0)], [(0, 1, 2)] * 200001)
+        Shape.pieces = [Large()]
+        self.run_script()
+        manifest = json.loads((self.dir / "conversion.json").read_text())
+        self.assertEqual(manifest["totalTriangles"], 200001)
+        self.assertEqual((self.dir / "region_001.stl").stat().st_size, 84 + 50 * 200001)
 
     def test_reject_unapproved_tessellation_quality(self):
         (self.dir / "settings.json").write_text(json.dumps({"deflectionMm": -4}))
