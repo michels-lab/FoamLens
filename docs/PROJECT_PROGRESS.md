@@ -1,3 +1,9 @@
+## 2026-12-31 — Scientific convergence and native CAD precision
+
+**8/15 (53%) → 8/15 (53%).** [PR #514](https://github.com/michels-lab/FoamLens/pull/514) merged as `39c0dccb7ed29a528eab5f9c46afa9b93abb1a24` after seven successful exact-candidate workflows, including [Windows](https://github.com/michels-lab/FoamLens/actions/runs/53081693827), [energy](https://github.com/michels-lab/FoamLens/actions/runs/53081693718) and [2D/3D](https://github.com/michels-lab/FoamLens/actions/runs/53081693697). Post-merge Windows was running at the observed checkpoint, G24/G29 cancelled; no new release.
+
+[PR #515](https://github.com/michels-lab/FoamLens/pull/515), candidate source `5645a02e0e350667e47db9593cf705d7d244cf99`: corrects numeric exponent aliases in Phase/Momentum, allocation-heavy weighted reductions and vector receipt flattening, invalid authoritative clocks and malformed header dimensions in Case Health, serialized STL facet precision, normals, and inconsistent native triangle budgets. Direct actual JS core tests passed on 300001 weighted cells and 450003 vector components; isolated Python binary serialization checks passed. Full hosted regression, native C# build and actual FreeCAD/OpenFOAM evidence remain pending. Existing octree drafts and strict quality gates untouched. No scientific case data modified. Official stable remains v1.8.40; owner physical review post-release. Central progress synchronization remains blocked by master PR #328; no new receipt validated.
+
 ## 2026-12-29 — MASTER_SYNC_BLOCKED: central progress receipt validation
 
 Local FoamLens progress and audit records are committed in [PR #509](https://github.com/michels-lab/FoamLens/pull/509), merged as `23177d8aa4b77bce16580a351626c3efd3ce3a8d`. The canonical master synchronization proposal is [Michel-Software-Standards PR #328](https://github.com/michels-lab/Michel-Software-Standards/pull/328), head `e426ca1fb80a387c6f7c8d8152f045943be77aad`.
