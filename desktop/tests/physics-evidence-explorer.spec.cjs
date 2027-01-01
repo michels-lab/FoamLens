@@ -382,3 +382,13 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  const large=x.stats(values,weights,'mean');assert.equal(large.volume_m3,2*n);assert(Math.abs(large.mean-values.reduce((a,b)=>a+b,0)/n)<1e-12);
  console.log('Physical exponent boundaries and large volume-weighted mean PASS');
 }
+
+{
+ const x=new Function(source.slice(first,last)+';return {raw:peRawFieldDigest,digest:peEvidenceDigest}')();
+ const n=150001,field={kind:'vector',values:Array.from({length:n},(_,i)=>[i,i+1,i+2]),uniform:false,partition:'p0',sourcePath:'U',count:n};
+ const old=x.digest([{time:0,ok:true,sources:['U'],values:field.values.flat(),issues:['p0','vector','false',String(n)]}]);
+ assert.equal(x.raw(0,[[field]]),old,'Streaming source digest must match historical flattened digest exactly');
+ field.values[n-1][2]++;
+ assert.notEqual(x.raw(0,[[field]]),old,'Last original component must remain bound to source evidence');
+ console.log('Streaming 450003 original vector components, unchanged receipt semantics PASS');
+}
