@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 631,
-  "classified_files_total": 627,
-  "docs_content_inspected": 177,
+  "tracked_files_total": 632,
+  "classified_files_total": 628,
+  "docs_content_inspected": 178,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 170,
+    "document": 171,
     "index": 7,
     "license": 1,
     "source": 172,
@@ -26,7 +26,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 2,
-  "inventory_fingerprint": "bc74335856a3d68517da5f1ab2eae50bb82e7063fbccd85a093c1e17c183f28a",
+  "inventory_fingerprint": "127756c49ed3d53ec95279914935f246e607cebc2a0bd0297756d8c97bc7ad19",
   "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
@@ -1245,7 +1245,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8db1cf4fba1c344c2395c9614b331c3be8cf5556"
+      "blob": "fc4b5a57f56ed5f04537f942e31ee733157f95a4"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-z-cad-blockmesh-designer.js",
@@ -2246,14 +2246,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "75b89b04e840919c62cf81889c3d255f83338658"
+      "blob": "7a0a8d2e3a50104430d01bc1f5235e3fd8a02cf0"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-mapping.spec.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8a759b097e480b2d4c7662f59851a79b155bd61d"
+      "blob": "fd16027331709993841a5887efc1ab48b6725961"
     },
     {
       "path": "desktop/tests/timeseries-provenance.test.cjs",
@@ -2435,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "39611a13cb1211213c88beb2787fd6b6fb303866"
+      "blob": "abc979942d4f7e5d9dc61226324ad14d73756781"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -2492,6 +2492,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "b99f6337c426da99f287bdb5fcadc49f233df159"
+    },
+    {
+      "path": "docs/GRANADA_152_NATIVE_HISTORY_INTEGRITY_2026-12-30.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "6af2fc05b10a98972f58496b1faef3cfa0440cef"
     },
     {
       "path": "docs/GRANADA_152_THERMOCOUPLE_XYZ_2026-10-19.md",
