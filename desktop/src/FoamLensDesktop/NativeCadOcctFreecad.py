@@ -16,6 +16,10 @@ MAX_STL_BYTES = 16 * 1024 * 1024
 ALLOWED_EXT = (".step", ".iges", ".brep")
 
 
+class FacetPrecisionError(ValueError):
+    pass
+
+
 def require_finite(values):
     if not all(math.isfinite(float(v)) for v in values):
         raise ValueError("Non-finite OCCT vertex, normal or geometry metric")
@@ -24,7 +28,7 @@ def require_finite(values):
 def tessellate_binary_stl(shape, target, max_remaining, tolerance):
     vertices, triangles = shape.tessellate(tolerance)
     count = len(triangles)
-    if count < 1 or count > min(max_remaining, 200_000):
+    if count < 1 or count > min(max_remaining, MAX_TRIANGLES):
         raise ValueError("OCCT output is empty or exceeds 300000 triangle preview limit")
     if len(vertices) < 3 or 84 + 50 * count > MAX_STL_BYTES:
         raise ValueError("OCCT output exceeds per-region binary STL limit")
@@ -60,7 +64,7 @@ def tessellate_binary_stl(shape, target, max_remaining, tolerance):
             )
             size = math.hypot(*n)
             if not math.isfinite(size) or size <= 0:
-                raise ValueError("OCCT facet is degenerate at binary STL precision; change CAD origin/scale or source geometry")
+                raise FacetPrecisionError("OCCT facet is degenerate at binary STL precision; change CAD origin/scale or source geometry")
             normal = tuple(x / size for x in n)
             require_finite(normal)
             stream.write(struct.pack("<3f", *normal) + encoded + struct.pack("<H", 0))
@@ -147,6 +151,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except FacetPrecisionError:
+        print("FoamLens: OCCT facet is degenerate at binary STL precision.", file=sys.stderr)
+        sys.exit(3)
     except Exception as error:
         # Do not print private file paths or the user's input content to logs.
         print("FoamLens: FreeCAD/OCCT conversion failed: " + type(error).__name__, file=sys.stderr)
