@@ -6797,3 +6797,8 @@ Master project progress remains unsynchronized; local FoamLens source-of-truth p
 - Verified official GitHub latest release v1.8.40 (2026-12-29, not draft or prerelease), all four assets, publisher [52493975943](https://github.com/michels-lab/FoamLens/actions/runs/52493975943) and independent audit [52495671050](https://github.com/michels-lab/FoamLens/actions/runs/52495671050). Corrected stale internal-only text in desktop README. Local version-consistency suite passed with original frontend files from the exact PR head (Node 24.24.0). Root README and draft #511 untouched.
 - Re-entry: new exact-head Windows CI must pass before integration; no new version, product milestone, release or owner acceptance asserted. Progress stays at 8/15. Master receipt #328 remains a separate governance dependency.
 
+
+## 2026-12-30 — Granada #512 integration and #152 native thermocouple integrity
+
+- #512 exact head `3028289bac7a3f3234b4cd3cd3f8bf89595fc395`: all seven Actions runs succeeded, 17 successful checks plus publisher intentionally skipped. [Windows build 52784981216](https://github.com/michels-lab/FoamLens/actions/runs/52784981216) passed 154-step build, actual installed Setup/Portable and visual verification. Merged as `c28afb63dfb2cbd5fd5feca5df6b5e90cbdda1a1`; stable v1.8.40 unchanged.
+- #152 independent native history compatibility, exact-source report freshness and distinct-position sensitivity fixes with seven local passing suites; see [scientific audit](GRANADA_152_NATIVE_HISTORY_INTEGRITY_2026-12-30.md). New CI and real experimental validation pending. No new milestone or release asserted. Existing CAD/presentation drafts and blocked master #328 untouched.

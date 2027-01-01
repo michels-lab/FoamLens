@@ -246,3 +246,86 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  assert.equal(core.interpolate([[-1e308,0],[1e308,100]],0).value,50);
 
 }
+
+// Granada #152: repeated source objects/XYZs do not create independent displacement evidence.
+{
+ const shiftedSensor=[.19,.3,.4],cfg={...config,targetXYZ:shiftedSensor,coordinateUnit:'m',
+  location:api.locate(mesh,shiftedSensor,contains,()=>[0]),maxOffsetM:.02,
+  locateAlternative:xyz=>api.locate(mesh,xyz,contains,()=>[0])};
+ const duplicate={...sim,t:[...sim.t],y:[...sim.y]};
+ const alt=history('nearby',[.23,.3,.4]);
+ const repeated={...alt,t:[...alt.t],y:[...alt.y]};
+ const other=history('other-key',[.23,.3,.4],[0,1,2],[300,310,320]);
+ const z=api.sensitivity(sim,[sim,duplicate,alt,repeated,other],exp,cfg);
+ assert.equal(z.results.length,1,'Repeated copies and baseline XYZ must not inflate distinct spatial alternatives');
+ const contradictory=history('conflicting',[.23,.3,.4],[0,1,2],[301,311,321]);
+ const conflict=api.sensitivity(sim,[alt,contradictory],exp,cfg);
+ assert.equal(conflict.results.length,0,'Conflicting histories at one XYZ cannot establish an independent sensitivity value');
+ assert.equal(conflict.ambiguousLocationCount,1);
+}
+
+// UI session: source/experiment/settings changes must block every prior export.
+{
+ const el=new Map();
+ const document={readyState:'loading',addEventListener(){},getElementById(id){
+  if(!el.has(id))el.set(id,{value:'',disabled:false,textContent:'',getContext(){return null}});
+  return el.get(id)
+ }};
+ const sourceRecord=history('primary',point),alternateRecord=history('alternate',[.23,.3,.4]);
+ const catalog=[sourceRecord,alternateRecord];
+ const state={mesh,caseId:31,region:'metal'},downloads=[];
+ const ui=new Function('document','window','series','datasetTypeOf','fvState','downloadText',source+
+  ';return {read:tcReadExperiment,refresh:tcRefreshSources,export:tcExport,bind:tcCaptureEvidence,stale:tcEvidenceCurrent,setParsed(x){tcRows=x},setSources(x){tcSources=x},seed(r,b){tcLast=r;tcRuntime=b},index:tcIndex};')
+  (document,{},catalog,()=> 'timeseries',state,(...args)=>downloads.push(args));
+ const e=id=>document.getElementById(id);
+ ui.setParsed({fileName:'sensor.csv',table:{headers:['time_s','T'],rows:[[0,299],[1,309],[2,319]]}});
+ e('tcExperimentalUnit').value='K';e('tcTimeColumn').value='';e('tcTempColumn').value='1';
+ assert.equal(ui.read(),null,'Unselected column must not become column zero');
+ e('tcTimeColumn').value='0'; const experimental=ui.read();assert(experimental);
+ ui.setSources(catalog);e('tcSim').value='0';e('tcSensitivityRadius').value='.1';
+ const c={...config,locateAlternative:xyz=>api.locate(mesh,xyz,contains,()=>[0])};
+ const report=api.compare(sourceRecord,experimental,c);assert(report.valid,report.reason);
+ const bind=()=>ui.bind(mesh,sourceRecord,experimental,c,catalog);
+ const before=bind();assert(ui.stale(before));
+ ui.seed(report,before);ui.export('json');assert.equal(downloads.length,1);
+ sourceRecord.y[1]+=1;ui.seed(report,before);ui.export('json');assert.equal(downloads.length,1);
+ sourceRecord.y[1]-=1;
+ const altBound=bind();alternateRecord.y[1]+=1;ui.seed(report,altBound);ui.export('csv');assert.equal(downloads.length,1);
+ alternateRecord.y[1]-=1;
+ const controlsBound=bind();e('tcSensitivityRadius').value='.2';ui.seed(report,controlsBound);ui.export('json');assert.equal(downloads.length,1);
+ e('tcSensitivityRadius').value='.1';
+ const expBound=bind();ui.setParsed({fileName:'sensor.csv',table:{headers:['time_s','T'],rows:[[0,299],[1,999],[2,319]]}});
+ ui.seed(report,expBound);ui.export('json');assert.equal(downloads.length,1);
+ assert.equal(ui.index('',2),null);assert.equal(ui.index('0',2),0);assert.equal(ui.index('02',3),null);
+ console.log('Exact source, alternative, experiment and input freshness; unselected columns PASS');
+}
+
+// Current Field history generator produces a nested JSON key with exact XYZ
+// and explicit association/kind, not the historical pipe-delimited key.
+{
+ const xyz=[.200000000123,.3,.4],t=[0,1,2],y=[300,310,320];
+ const token=JSON.stringify(['T','volScalarField','scalar']);
+ const key=JSON.stringify(['field3d-probe-history','31','metal',token,'value','view1',xyz]);
+ const evidence={schema:'foamlens/field-history-evidence/1',caseId:'31',caseName:'simulation',region:'metal',
+  field:'T',storage:'volScalarField',fieldKind:'scalar',component:'value',sourceKind:'probe',statistic:null,
+  dimensions:'[0 0 0 1 0 0 0]',verifiedDimensions:true,originalTimeCount:3,finiteSampleCount:3,omittedTimeCount:0,
+  originalFirstTime:0,originalLastTime:2,sampleFirstTime:0,sampleLastTime:2,temporalInterpolation:false,
+  aggregation:'nearest-source-element',probePoint:[...xyz],maxNearestElementDistance:.001,
+  spatialSampling:{method:'nearest-source-element',coordinateReference:'native-openfoam-mesh'}};
+ const live=history('unused',xyz,t,y,{sourcePath:'derived:'+key,fieldHistoryKey:key,fieldHistoryEvidence:evidence});
+ const cfg={...config,targetXYZ:xyz,coordinateUnit:'m',location:api.locate(mesh,xyz,contains,()=>[0]),probeLocation:api.locate(mesh,xyz,contains,()=>[0])};
+ const result=api.compare(live,exp,cfg);assert(result.valid,result.reason);
+ assert.equal(result.sourceEvidence.sampling.method,'nearest-source-element');
+ assert.equal(result.sourceEvidence.sampling.maxNearestElementDistanceM,.001);
+ assert.equal(result.sourceEvidence.sampling.omittedTimeCount,0);
+ for(const bad of [
+  {...live,probePoint:[.2,.3,.4]},
+  {...live,fieldHistoryEvidence:{...evidence,storage:'surfaceScalarField'}},
+  {...live,fieldHistoryEvidence:{...evidence,originalTimeCount:4,omittedTimeCount:1}},
+  {...live,fieldHistoryEvidence:{...evidence,probePoint:[.2,.3,.4]}},
+  {...live,fieldHistoryEvidence:{...evidence,temporalInterpolation:true}},
+  {...live,fieldHistoryEvidence:null}
+ ])assert(!api.compare(bad,exp,cfg).valid,'Contradictory or incomplete native history must fail closed');
+ assert.notEqual(api.family(live),api.family(sim),'Legacy identity lacks association; not silently equivalent');
+ console.log('Current exact JSON Field history identity and original coverage proof PASS');
+}
