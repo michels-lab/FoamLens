@@ -364,3 +364,21 @@ console.log('Granada #156 PASS: real metadata, phase/momentum selection, region 
  assert(source.includes('peDictionaryHtml(report.configurationEvidence)')&&source.includes('peEsc(v)'),'Dictionary values must be escaped in the UI preview');
  console.log('Source-backed fvModels/fvOptions/fvSchemes evidence, region isolation, size/error states and no-physics-inference PASS');
 }
+
+// Exact physical dimension vectors: distinguish token boundaries, normalize
+// equivalent numeric formats, and reject malformed original field headers.
+{
+ const x=new Function(source.slice(first,last)+';return {key:peDimensionKey,volume:peVolumeDescriptor,stats:peVolumeStats,load:peLoadExact}')();
+ const V={...T,name:'V',dimensions:['[0 3 0 0 0 0 0]']};
+ const vc={...cfg,weighting:'volume',volumeField:'V',volumeOrderConfirmed:true};
+ assert(!x.volume(vc,T,{...V,dimensions:['[0 30 0 0 0 0]']}).ok);
+ assert(x.volume(vc,T,{...V,dimensions:['[0 3.0 0 0 0 0 0]']}).ok);
+ assert(!api.validate(cfg,{...T,dimensions:['broken']},alpha).ok);
+ assert(api.validate(cfg,T,{...alpha,dimensions:['[0 0.0 0 0 0 0 0]']}).ok);
+ const r={name:'V',region:'metal',time:0,partition:'',sourcePath:'V'};
+ const load=async r=>({...r,supported:true,kind:'scalar',fieldClass:'volScalarField',object:'V',dimensions:'[0 30 0 0 0 0]',uniform:false,values:[1,2],count:2,declaredCount:2});
+ (async()=>{await assert.rejects(()=>x.load({volumeFieldInventory:[r]},V,0,load),/identity/);assert.equal((await x.load({volumeFieldInventory:[r]},V,0,async r=>({...await load(r),dimensions:'[0 3e0 0 0 0 0 0]'}))).length,1)})().catch(e=>{console.error(e);process.exitCode=1});
+ const n=300001,values=Array.from({length:n},(_,i)=>i%3),weights=Array(n).fill(2);
+ const large=x.stats(values,weights,'mean');assert.equal(large.volume_m3,2*n);assert(Math.abs(large.mean-values.reduce((a,b)=>a+b,0)/n)<1e-12);
+ console.log('Physical exponent boundaries and large volume-weighted mean PASS');
+}
