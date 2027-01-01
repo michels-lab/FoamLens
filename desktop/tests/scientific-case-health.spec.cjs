@@ -198,3 +198,19 @@ console.log('Case Health preserves time-separated checkMesh status and source co
  assert.equal(timeMissing.runtimeEvidence.latestTime_s,null);
  console.log('Exact source file, subiteration and clock residual pairing plus missing physical end clock PASS');
 }
+
+// An invalid authoritative Time marker is evidence of a bad clock, not a
+// line to silently discard before reporting a verified terminal End.
+{
+ for(const bad of ['NaN','1e999','','broken']){
+  const runtime=api.runtime('Time = 10\nTime = '+bad+'\nEnd');
+  assert.equal(runtime.completion,'invalid-clock');assert.equal(runtime.invalidClockCount,1);
+  assert.equal(by(api.audit({case:mkCase(),runtime}),'completion').status,'error');
+ }
+ const rank=api.runtime('Time = 10\n[1] Time = NaN\nEnd');assert.equal(rank.completion,'explicit-end-reported');
+ const malformed=mkCase();malformed.discoveryModel.fields[0].dimensions='[0 30 0 0 0 0]';
+ assert.equal(by(api.audit({case:malformed}),'dimensions').status,'error');
+ malformed.discoveryModel.fields[0].dimensions='[0 0 0 1.0 0 0 0]';
+ assert.equal(by(api.audit({case:malformed}),'dimensions').status,'verified');
+ console.log('Invalid authoritative clocks and malformed original dimension vectors PASS');
+}
