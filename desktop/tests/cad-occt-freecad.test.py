@@ -125,6 +125,39 @@ class TestOcctScript(unittest.TestCase):
             self.run_script()
         self.assertFalse((self.dir / "conversion.json").exists())
 
+    def test_reject_facets_collapsed_by_binary_stl_precision(self):
+        class Collapsed(Solid):
+            def tessellate(self, tolerance):
+                return ([Vec(1e9, 0, 0), Vec(1e9 + 1, 0, 0), Vec(1e9, 1, 0)], [(0, 1, 2)])
+        Shape.pieces = [Collapsed()]
+        with self.assertRaises(SystemExit) as error:
+            self.run_script()
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse((self.dir / "conversion.json").exists())
+
+    def test_reject_original_collinear_facets(self):
+        class Collinear(Solid):
+            def tessellate(self, tolerance):
+                return ([Vec(0, 0, 0), Vec(1, 0, 0), Vec(2, 0, 0)], [(0, 1, 2)])
+        Shape.pieces = [Collinear()]
+        with self.assertRaises(SystemExit):
+            self.run_script()
+        self.assertFalse((self.dir / "conversion.json").exists())
+
+    def test_normal_uses_actual_serialized_vertices(self):
+        class Offset(Solid):
+            def tessellate(self, tolerance):
+                return ([Vec(1e9, 0, 0), Vec(1e9 + 100, 0, 1), Vec(1e9, 100, 0)], [(0, 1, 2)])
+        Shape.pieces = [Offset()]
+        self.run_script()
+        payload = (self.dir / "region_001.stl").read_bytes()
+        self.assertEqual(len(payload), 134)
+        nx, ny, nz, ax, ay, az, bx, by, bz, cx, cy, cz, attr = struct.unpack_from("<12fH", payload, 84)
+        self.assertEqual(bx - ax, 128)
+        self.assertAlmostEqual(nx * (bx-ax) + ny * (by-ay) + nz * (bz-az), 0, places=6)
+        self.assertAlmostEqual(nx * (cx-ax) + ny * (cy-ay) + nz * (cz-az), 0, places=6)
+        self.assertAlmostEqual(nx*nx + ny*ny + nz*nz, 1, places=6)
+
     def test_reject_unapproved_tessellation_quality(self):
         (self.dir / "settings.json").write_text(json.dumps({"deflectionMm": -4}))
         with self.assertRaises(SystemExit):
