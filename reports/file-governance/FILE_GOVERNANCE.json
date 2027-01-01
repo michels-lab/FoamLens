@@ -23,11 +23,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "127756c49ed3d53ec95279914935f246e607cebc2a0bd0297756d8c97bc7ad19",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "f67c3acdff464f579244057c2f23286a7e95933b06b2c103a6676aa203b91317",
+  "evidence_fingerprint": "e8ad620b72d435f92f0c00bc65e991e706769176253f4e8248fbbcdbab743f34",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1161,7 +1162,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c37a932aecac62a5ca7bd7c5a775204ad83df57d"
+      "blob": "24e406e27f34dc401c1506fa606ef0840149087b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-field-f2-viewport-layout.js",
@@ -1210,7 +1211,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0bb5dd18816f4bd9d8b5cc871161b84a2ac163ab"
+      "blob": "e84a38b2f7edaa157e8de438370a0df85c787d15"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js",
@@ -1602,7 +1603,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f0f9687a753a4225deb10b5a1a1d37627de5abb1"
+      "blob": "47d0f4e76a617da31b0e14253212a053702050e6"
     },
     {
       "path": "desktop/tests/experimental-validation.test.cjs",
@@ -1903,7 +1904,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "675d2840d18f4403597b9d4121109cd1286fdf47"
+      "blob": "3751974f34df7d356e30194d372f814e2c6746c8"
     },
     {
       "path": "desktop/tests/multiregion-energy-loader.spec.cjs",
@@ -4427,6 +4428,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "7bbf92b3da855fa6",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-equivalent-observables.js, desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/tests/equivalent-observables.test.cjs, desktop/tests/multiregion-energy-conservation.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
