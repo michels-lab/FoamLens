@@ -219,3 +219,15 @@ console.log('FoamLens Granada equivalent-observable comparison PASS: physical un
  assert(x.valid,x.reason);near(x.metrics.rmse,0);
  console.log('Dense original samples, full-source SI conversion and overflow-safe interpolation PASS');
 }
+
+// Dimensional exponents are numeric vectors, not formatting-dependent labels.
+{
+ const f=(id,dimensions)=>series(id,[0,1],[300,310],'K',{field:{unit:'K',dimensions}});
+ const good=compare(f(1,'[0 0 0 1 0 0 0]'),f(2,'[ 0.0 0 0 1e0 0 0 0 ]'),meta);
+ assert(good.valid,good.reason);assert.equal(good.dimensionEvidence.verified,true);
+ assert(!compare(f(1,'[1 0 0 0 0 0 0]'),f(2,'[1 0 0 0 0 0 0]'),meta).valid,'Identical but physically wrong dimensions cannot certify Kelvin');
+ assert(!compare(f(1,'garbage'),f(2,'garbage'),meta).valid);
+ assert(!compare(f(1,'[0 0 0 1 0 0]'),f(2,''),meta).valid);
+ const missing=compare(f(1,''),f(2,'[0 0 0 1 0 0 0]'),meta);assert(missing.valid,missing.reason);assert.equal(missing.dimensionEvidence.verified,false);
+ console.log('Numeric dimensions, unit consistency and missing evidence PASS');
+}
