@@ -47,6 +47,16 @@ function eoUnitInfo(unit){
   // exact unit label is identical; NEVER infer a conversion factor.
   return u(orig)
 }
+function eoDimensions(raw){
+  if(typeof raw!=='string')return null;
+  const match=raw.trim().match(/^\[([^\[\]]+)\]$/);
+  if(!match)return null;
+  const exponents=match[1].trim().split(/\s+/).map(eoNumber);
+  return exponents.length===7&&exponents.every(Number.isFinite)?exponents:null
+}
+function eoUnitDimensions(canonical){
+  return {K:[0,0,0,1,0,0,0],Pa:[1,-1,-2,0,0,0,0],W:[1,2,-3,0,0,0,0],J:[1,2,-2,0,0,0,0],'1':[0,0,0,0,0,0,0]}[canonical]||null
+}
 function eoCaseId(value){
   if(typeof value!=='number'&&typeof value!=='string')return null;
   const text=String(value).trim();
@@ -185,10 +195,16 @@ function eoCompare(a,b,config={}){
   if(!eoEligible(a)||!eoEligible(b))return reject('Two distinct, measured, unit-labeled time series with complete unique physical times and at least two samples are required. Missing/nonfinite/duplicate original measurements cannot be silently discarded.');
   if(eoCaseId(a.caseId)===eoCaseId(b.caseId))return reject('Select two distinct OpenFOAM cases; do not relabel one case as 2D and 3D.');
   const dA=eoDescriptor(a),dB=eoDescriptor(b);
-  if(dA.dimensions&&dB.dimensions&&dA.dimensions!==dB.dimensions)
+  const dimensionsA=eoDimensions(dA.dimensions),dimensionsB=eoDimensions(dB.dimensions);
+  if((dA.dimensions&&!dimensionsA)||(dB.dimensions&&!dimensionsB))
+    return reject('Malformed OpenFOAM dimensional exponents; cannot compare.');
+  if(dimensionsA&&dimensionsB&&!dimensionsA.every((v,i)=>v===dimensionsB[i]))
     return reject('Incompatible OpenFOAM dimensional exponents; cannot compare.');
   const uA=eoUnitInfo(dA.unit),uB=eoUnitInfo(dB.unit);
   if(!uA||!uB||uA.canonical!==uB.canonical)return reject('Incompatible or absent unit conversion. No field difference computed.');
+  const expectedDimensions=eoUnitDimensions(uA.canonical);
+  if(expectedDimensions&&[dimensionsA,dimensionsB].some(d=>d&&!d.every((v,i)=>v===expectedDimensions[i])))
+    return reject('Source unit contradicts OpenFOAM dimensional exponents; cannot compare.');
   const quantity=String(config.observable||'').trim(),basis=String(config.basis||'').trim(),
     mapping=String(config.mapping||'').trim(),confirmed=config.confirmed===true;
   if(!quantity||!['physical-point','regional-mean','normalized-integral','explicit-other'].includes(basis)||!mapping||!confirmed)
@@ -221,6 +237,7 @@ function eoCompare(a,b,config={}){
     valid:true,schema:'foamlens/equivalent-observable-comparison/1',
     source2d:dA,source3d:dB,designation:'2D/3D labels are user-declared, not verified from mesh topology',
     observable:quantity,spatialBasis:basis,spatialMappingNote:mapping,confirmedByUser:true,
+    dimensionEvidence:{source2d:dimensionsA,source3d:dimensionsB,unitExpected:expectedDimensions,verified:!!(dimensionsA&&dimensionsB&&expectedDimensions)},
     unit:uA.canonical,range:{start:rows[0].t,end:rows.at(-1).t},
     fullSharedRange:{start:Math.max(pA[0].t,pB[0].t),end:Math.min(pA.at(-1).t,pB.at(-1).t)},rows,
     metrics:{...sampleMetrics,

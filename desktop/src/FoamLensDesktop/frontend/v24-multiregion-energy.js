@@ -262,7 +262,7 @@ function mecEvaluate(input={}){
   const sumAbsRegionalResidual=rowData.reduce((n,row)=>n+Math.abs(row.residual),0),sumAbsRegionalIntervalResidual=rowData.reduce((n,row)=>n+row.closure.sumAbsIntervalResidual_J,0);
   const systemIntervals=rowData[0].closure.intervals.map((v,i)=>v.residual_J+rowData[1].closure.intervals[i].residual_J);
   const systemCumulative=rowData[0].closure.cumulativeResidual_J.map((v,i)=>v+rowData[1].closure.cumulativeResidual_J[i]);
-  if(![sumAbsRegionalResidual,sumAbsRegionalIntervalResidual,...systemIntervals,...systemCumulative].every(Number.isFinite))return blocked('Nonfinite temporal closure.');
+  if(![sumAbsRegionalResidual,sumAbsRegionalIntervalResidual].every(Number.isFinite)||!systemIntervals.every(Number.isFinite)||!systemCumulative.every(Number.isFinite))return blocked('Nonfinite temporal closure.');
   if(!stats||![mismatch,interfaceEnergyScale,systemResidual,stats.timeRms,stats.sampleRms].every(Number.isFinite))return blocked('Nonfinite interface or system energy arithmetic; conservation cannot be evaluated.');
   return{
     valid:true,status:'conditional-audit',schema:'foamlens/multiregion-energy-accounting/1',

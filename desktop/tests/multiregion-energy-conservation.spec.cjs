@@ -302,3 +302,11 @@ console.log('Temporal and interregion cancellation evidence, cumulative closure 
  assert.equal(core([[-1e308,300],[1e308,500]],0).kind,'time-interpolated');
  console.log('No implicit energy grid cap, optional explicit budget and stable interpolation PASS');
 }
+
+// Large exact physical clocks must not be expanded into another temporary array.
+{
+ const n=150001,clock=Array.from({length:n},(_,i)=>3*i/(n-1));
+ const specimen=input();specimen.regions[0].interfaceFlux=mk('metal','W',clock,clock.map(()=>4));
+ const report=lib.eval(specimen);assert(report.valid,report.reason);assert.equal(report.grid.length,new Set([...clock,0,1,3]).size);near(report.system.residual,0);
+ console.log('Large exact energy clock and finite system closure PASS');
+}
