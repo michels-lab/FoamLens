@@ -40,7 +40,17 @@ def tessellate_binary_stl(shape, target, max_remaining, tolerance):
             ]
             flat = [v for point in coords for v in point]
             require_finite(flat)
-            a, b, c = coords
+            # STL serializes vertices as float32. Validate the geometry that
+            # will actually be delivered, not the higher-precision OCCT inputs.
+            # At a large coordinate offset two distinct CAD vertices can round
+            # to the same STL vertex; do not silently emit zero-area facets.
+            try:
+                encoded = struct.pack("<9f", *flat)
+                rounded = struct.unpack("<9f", encoded)
+            except (OverflowError, struct.error) as exc:
+                raise ValueError("OCCT vertices exceed binary STL float32 range") from exc
+            require_finite(rounded)
+            a, b, c = rounded[:3], rounded[3:6], rounded[6:]
             ab = [b[i] - a[i] for i in range(3)]
             ac = [c[i] - a[i] for i in range(3)]
             n = (
@@ -48,13 +58,12 @@ def tessellate_binary_stl(shape, target, max_remaining, tolerance):
                 ab[2] * ac[0] - ab[0] * ac[2],
                 ab[0] * ac[1] - ab[1] * ac[0],
             )
-            size = math.sqrt(sum(x * x for x in n))
-            normal = tuple(x / size for x in n) if size > 0 else (0.0, 0.0, 0.0)
+            size = math.hypot(*n)
+            if not math.isfinite(size) or size <= 0:
+                raise ValueError("OCCT facet is degenerate at binary STL precision; change CAD origin/scale or source geometry")
+            normal = tuple(x / size for x in n)
             require_finite(normal)
-            try:
-                stream.write(struct.pack("<12fH", *(normal + tuple(flat)), 0))
-            except (OverflowError, struct.error) as exc:
-                raise ValueError("OCCT vertices exceed binary STL float32 range") from exc
+            stream.write(struct.pack("<3f", *normal) + encoded + struct.pack("<H", 0))
     return count
 
 
