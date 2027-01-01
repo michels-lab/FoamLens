@@ -84,15 +84,28 @@ internal static class NativeCadOcctConverter
         uint count = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(80, 4));
         if (count < 1 || count > MaxTriangles || 84L + 50L * count != data.Length)
             throw new InvalidDataException("OCCT region triangle count is inconsistent.");
+        Span<double> facet = stackalloc double[12];
         for (int i = 0; i < count; ++i)
         {
             int at = 84 + 50 * i;
-            for (int k = 0; k < 12; k++)
+            for (int k = 0; k < facet.Length; k++)
             {
                 float x = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(at + k * 4, 4));
                 if (!float.IsFinite(x))
                     throw new InvalidDataException("OCCT region contains non-finite STL coordinates.");
+                facet[k] = x;
             }
+            // Validate delivered float32 geometry independently of the producer.
+            double abx=facet[6]-facet[3], aby=facet[7]-facet[4], abz=facet[8]-facet[5];
+            double acx=facet[9]-facet[3], acy=facet[10]-facet[4], acz=facet[11]-facet[5];
+            double nx=aby*acz-abz*acy, ny=abz*acx-abx*acz, nz=abx*acy-aby*acx;
+            double size=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+            if (!(size > 0) || !double.IsFinite(size))
+                throw new InvalidDataException("OCCT region contains degenerate facets at binary STL precision.");
+            double norm=Math.Sqrt(facet[0]*facet[0]+facet[1]*facet[1]+facet[2]*facet[2]);
+            double agreement=(facet[0]*nx+facet[1]*ny+facet[2]*nz)/size;
+            if (Math.Abs(norm-1)>1e-5 || agreement<1-1e-5)
+                throw new InvalidDataException("OCCT region STL normal contradicts delivered facet geometry.");
         }
         return (int)count;
     }
@@ -125,8 +138,17 @@ internal static class NativeCadOcctConverter
 
         var stl = new byte[134];
         BinaryPrimitives.WriteUInt32LittleEndian(stl.AsSpan(80, 4), 1);
+        try { ValidateBinaryStl(stl); throw new InvalidOperationException("Degenerate STL accepted."); }
+        catch (InvalidDataException) { }
+        BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(92, 4), 1); // normal Z
+        BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(108, 4), 1); // vertex B X
+        BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(124, 4), 1); // vertex C Y
         if (ValidateBinaryStl(stl) != 1)
             throw new InvalidOperationException("OCCT STL validator rejected one triangle.");
+        BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(92, 4), -1);
+        try { ValidateBinaryStl(stl); throw new InvalidOperationException("Inconsistent STL normal accepted."); }
+        catch (InvalidDataException) { }
+        BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(92, 4), 1);
         BinaryPrimitives.WriteUInt32LittleEndian(stl.AsSpan(80, 4), 2);
         try { ValidateBinaryStl(stl); throw new InvalidOperationException("Invalid STL accepted."); }
         catch (InvalidDataException) { }
@@ -182,6 +204,8 @@ internal static class NativeCadOcctConverter
             if (process.ExitCode == 127)
                 throw new NotSupportedException(
                     "FreeCADCmd/OpenCascade is not installed in default WSL. No geometry was converted.");
+            if (process.ExitCode == 3)
+                throw new InvalidDataException("A CAD facet collapses at binary STL precision. Review source geometry, coordinate origin and scale; no partial conversion was accepted.");
             if (process.ExitCode != 0)
                 throw new InvalidDataException(
                     "Installed FreeCAD/OCCT could not import or tessellate this CAD file.");
