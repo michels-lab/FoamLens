@@ -3,15 +3,15 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-12-29",
+  "as_of": "2026-12-31",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable published; #155/#156 source merges integrated; Premium README merged; exact-main Windows build 154-step SUCCESS and G5 36/36 captured; current-main G24/G29 storage gates running; no new release.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/501",
-  "source_head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
+  "phase": "v1.8.40 stable; PR #514 scientific dimension/energy changes merged with 7/7 exact candidate workflows green; PR #515 phase/momentum, health and OCCT precision/scalability candidate in hosted validation; no new release.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/514",
+  "source_head_sha": "98a9e879259a0af2b1b76d093c19bd357fba8b2f",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,10 +161,10 @@
       ]
     }
   ],
-  "next_step": "Complete current-main G24 native WebView2 persistence and G29 v1.8.39→v1.8.40 installed-to-installed migration. If both pass, re-evaluate final stable release readiness. Keep historical progress at 8/15 (53%); do not claim #156 include/macro expansion or runtime activation, and keep owner visual/physical review post-release.",
-  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.",
+  "next_step": "Complete all applicable exact-head CI for #515, confirm post-merge #514 Windows/storage evidence or equivalent current-main reruns; preserve strict CAD octree failures, complete remaining scientific and physical evidence. No new milestone credited.",
+  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.",
   "last_granada": {
-    "as_of": "2026-12-29",
+    "as_of": "2026-12-31",
     "progress_before": 53,
     "progress_after": 53,
     "verified": 8,
@@ -181,6 +181,12 @@
         "head_sha": "fe7ab7b9878bb8c3a37151e2e349b17a68645d18",
         "merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
         "feature": "Phase/Momentum dictionary provenance evidence explorer; include/macro expansion and runtime activation remain unverified."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/514",
+        "head_sha": "98a9e879259a0af2b1b76d093c19bd357fba8b2f",
+        "merge_sha": "39c0dccb7ed29a528eab5f9c46afa9b93abb1a24",
+        "feature": "Exact numeric observable dimensions and scalable energy closure; 7/7 PR workflows successful."
       }
     ],
     "docs_and_ci_prs_merged": [
@@ -258,7 +264,7 @@
       }
     },
     "latest_stable": "v1.8.40",
-    "new_release": null,
+    "new_release": false,
     "owner_acceptance": "post-release review pending",
     "progress": "8/15 (53%) unchanged"
   },
@@ -308,8 +314,8 @@
     "release": "not published",
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
-  "source_base": "c1576a7fdfffa746533711649269fb2dbb70537f",
-  "source_merge_sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+  "source_base": "a8c46962aec4fbe6b5a3a5495140d78f324caf70",
+  "source_merge_sha": "39c0dccb7ed29a528eab5f9c46afa9b93abb1a24",
   "master_sync": {
     "status": "MASTER_SYNC_BLOCKED",
     "repository": "michels-lab/Michel-Software-Standards",
