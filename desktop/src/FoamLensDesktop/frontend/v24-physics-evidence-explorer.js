@@ -12,6 +12,18 @@ function peFinite(raw){
   if(typeof raw!=='string'||!raw.trim()||!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))return NaN;
   let n=Number(raw);return Number.isFinite(n)?n:NaN
 }
+// Canonical seven-exponent vector; never remove separators, which aliases
+// distinct or malformed dimensions (for example 3 followed by 0 versus 30).
+function peDimensionKey(raw){
+  if(typeof raw!=='string')return null;
+  const m=raw.trim().match(/^\[([^\[\]]+)\]$/);
+  if(!m)return null;
+  const v=m[1].trim().split(/\s+/).map(peFinite);
+  return v.length===7&&v.every(Number.isFinite)?'['+v.join(' ')+']':null
+}
+function peHasDimension(descriptor,expected){
+  return descriptor?.dimensions?.length===1&&peDimensionKey(descriptor.dimensions[0])===expected
+}
 function peUniqueSorted(xs){
   return [...new Set(xs.map(peFinite).filter(Number.isFinite))].sort((a,b)=>a-b)
 }
@@ -21,7 +33,7 @@ function peDescriptors(c,region,type,mapping={}){
   for(const r of rows){
     const name=String(r.name),x=groups.get(name)||{name,region:String(region||''),times:[],sources:[],dimensions:new Set(),kind:new Set(),partitions:new Set()};
     x.times.push(r.time);if(r.sourcePath)x.sources.push(r.sourcePath);
-    if(r.dimensions)x.dimensions.add(String(r.dimensions));
+    if(r.dimensions)x.dimensions.add(peDimensionKey(String(r.dimensions))||String(r.dimensions));
     if(r.kind)x.kind.add(String(r.kind));
     x.partitions.add(String(r.partition||''));groups.set(name,x)
   }
@@ -31,7 +43,7 @@ function peDescriptors(c,region,type,mapping={}){
     const inspected=(c?.discoveryModel?.fields||[]).filter(f=>
       String(f.name||'')===group.name&&String(f.region||'')===group.region);
     for(const metadata of inspected){
-      if(metadata.dimensions)group.dimensions.add(String(metadata.dimensions));
+      if(metadata.dimensions)group.dimensions.add(peDimensionKey(String(metadata.dimensions))||String(metadata.dimensions));
       if(metadata.kind)group.kind.add(String(metadata.kind));
     }
   }
@@ -54,6 +66,7 @@ function peValidate(config,descriptor,alphaDescriptor){
   if(PE_VOLUME_STATS.includes(config.statistic)&&config.weighting!=='volume')return fail('Volume and volume fraction require original cell-volume weighting.');
   if(!['value','magnitude','x','y','z'].includes(config.component))return fail('Unsupported vector/scalar component.');
   if(descriptor.kinds.length>1||descriptor.dimensions.length>1)return fail('Field kind or physical dimensions vary across selected sources.');
+  if(descriptor.dimensions.some(d=>!peDimensionKey(d)))return fail('Malformed original OpenFOAM dimensional exponents.');
   const kind=descriptor.kinds[0]||'unknown';
   if(kind==='scalar'&&config.component!=='value')return fail('Scalar field cannot be projected as vector component.');
   if(kind==='vector'&&config.component==='value')return fail('Vector field requires magnitude or X/Y/Z component.');
@@ -65,7 +78,7 @@ function peValidate(config,descriptor,alphaDescriptor){
        alphaDescriptor.region!==String(config.region||'')||
        alphaDescriptor.kinds.length!==1||alphaDescriptor.kinds[0]!=='scalar'||
        !alphaDescriptor.times.length||alphaDescriptor.name==='')return fail('Phase subset needs a genuinely mapped scalar alphaL from the same case and region.');
-    if(alphaDescriptor.dimensions.length!==1||alphaDescriptor.dimensions[0]!=='[0 0 0 0 0 0 0]')
+    if(!peHasDimension(alphaDescriptor,'[0 0 0 0 0 0 0]'))
       return fail('Liquid-fraction field must have sourced dimensionless OpenFOAM dimensions.');
   }
   return{ok:true,reason:'',kind,unitEvidence:descriptor.dimensions.length===1?'sourced':'missing'};
@@ -75,7 +88,7 @@ function peValidate(config,descriptor,alphaDescriptor){
 function peVolumeDescriptor(config,descriptor,volume){
   if(config.weighting!=='volume')return {ok:true};
   if(config.volumeOrderConfirmed!==true)return {ok:false,reason:'Confirm original mesh and cell ordering of the volume field.'};
-  if(!volume||volume.name!==config.volumeField||volume.region!==descriptor.region||volume.kinds.length!==1||volume.kinds[0]!=='scalar'||volume.dimensions.length!==1||volume.dimensions[0].replace(/\s+/g,'')!=='[0300000]')return {ok:false,reason:'Select a same-region source scalar cell-volume field [0 3 0 0 0 0 0].'};
+  if(!volume||volume.name!==config.volumeField||volume.region!==descriptor.region||volume.kinds.length!==1||volume.kinds[0]!=='scalar'||!peHasDimension(volume,'[0 3 0 0 0 0 0]'))return {ok:false,reason:'Select a same-region source scalar cell-volume field [0 3 0 0 0 0 0].'};
   return {ok:true}
 }
 function peVolumeStats(values,weights,statistic){
@@ -85,18 +98,22 @@ function peVolumeStats(values,weights,statistic){
     const x=values[i],w=weights[i];if(!Number.isFinite(x)||!Number.isFinite(w)||w<=0)return null;
     scale=Math.max(scale,Math.abs(x));wscale=Math.max(wscale,w);min=Math.min(min,x);max=Math.max(max,x)
   }
-  const sum=xs=>{let s=0,c=0;for(const x of xs){const n=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-n)+x:(x-n)+s;s=n}return s+c};
-  const normalized=weights.map(w=>w/wscale),total=sum(normalized),volume=total*wscale;
-  if(!Number.isFinite(volume)||volume<=0||normalized.some(w=>w<=0))return null;
-  const mean=Math.max(-1,Math.min(1,sum(values.map((x,i)=>(scale?x/scale:0)*normalized[i]))/total));
+  // Compensated reductions over the source arrays; only exact quantiles
+  // require an ordered auxiliary array. No per-cell normalized copies.
+  const sum=term=>{let s=0,c=0;for(let i=0;i<weights.length;i++){const x=term(i),n=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-n)+x:(x-n)+s;s=n}return s+c};
+  for(const w of weights)if(w/wscale<=0)return null;
+  const total=sum(i=>weights[i]/wscale),volume=total*wscale;
+  if(!Number.isFinite(volume)||volume<=0)return null;
   const out={count:values.length,volume_m3:volume};
   if(statistic==='count')return out;
-  if(statistic==='mean')out.mean=mean*scale;
-  else if(statistic==='std')out.std=Math.sqrt(Math.max(0,Math.min(1,sum(values.map((x,i)=>{const d=(scale?x/scale:0)-mean;return normalized[i]*d*d}))/total)))*scale;
-  else if(statistic==='min'||statistic==='max')out[statistic]=statistic==='min'?min:max;
+  if(statistic==='mean'||statistic==='std'){
+    const mean=Math.max(-1,Math.min(1,sum(i=>(scale?values[i]/scale:0)*(weights[i]/wscale))/total));
+    if(statistic==='mean')out.mean=mean*scale;
+    else out.std=Math.sqrt(Math.max(0,Math.min(1,sum(i=>{const d=(scale?values[i]/scale:0)-mean;return (weights[i]/wscale)*d*d})/total)))*scale;
+  }else if(statistic==='min'||statistic==='max')out[statistic]=statistic==='min'?min:max;
   else{
     const q={median:.5,p5:.05,p25:.25,p75:.75,p95:.95}[statistic];if(q===undefined)return null;
-    const rows=values.map((v,i)=>({v,w:normalized[i]})).sort((a,b)=>a.v-b.v);
+    const rows=values.map((v,i)=>({v,w:weights[i]/wscale})).sort((a,b)=>a.v-b.v);
     let cum=0;out[statistic]=rows.at(-1).v;
     for(const row of rows){cum+=row.w;if(cum>=q*total){out[statistic]=row.v;break}}
   }
@@ -248,7 +265,7 @@ async function peLoadExact(c,d,time,load,alive=()=>true,index=null,witness=null)
     if(!alive())throw Error('Source analysis cancelled');
     if(!x?.supported||x.sourcePath!==r.sourcePath||peFinite(x.time)!==time||
        String(x.region||'')!==d.region||String(x.partition||'')!==String(r.partition||'')||
-       x.kind!==d.kinds[0]||x.fieldClass!==(x.kind==='scalar'?'volScalarField':'volVectorField')||x.object!==d.name||(d.dimensions.length===1&&String(x.dimensions||'').replace(/\s+/g,'')!==d.dimensions[0].replace(/\s+/g,'')))
+       x.kind!==d.kinds[0]||x.fieldClass!==(x.kind==='scalar'?'volScalarField':'volVectorField')||x.object!==d.name||(x.dimensions&&!peDimensionKey(String(x.dimensions)))||(d.dimensions.length===1&&(!peDimensionKey(d.dimensions[0])||peDimensionKey(String(x.dimensions||''))!==peDimensionKey(d.dimensions[0]))))
       throw Error('Original field identity, kind, dimensions or parsed source unavailable: '+r.sourcePath);
     const valid=v=>x.kind==='scalar'?Number.isFinite(peFinite(v)):Array.isArray(v)&&v.length===3&&Array.from(v,a=>Number.isFinite(peFinite(a))).every(Boolean);
     if(x.uniform){if(!valid(x.uniformValue))throw Error('Invalid uniform source values: '+r.sourcePath)}
@@ -465,10 +482,10 @@ function peRefresh(type='cases'){
   const hasAlpha=peActiveDescriptors.find(d=>d.name===mapping.liquidFraction)||
     (c?peDescriptors(c,region,'field',mapping).find(d=>d.name===mapping.liquidFraction):null);
   const validAlpha=hasAlpha&&hasAlpha.kinds.length===1&&hasAlpha.kinds[0]==='scalar'&&
-    hasAlpha.dimensions.length===1&&hasAlpha.dimensions[0]==='[0 0 0 0 0 0 0]';
+    peHasDimension(hasAlpha,'[0 0 0 0 0 0 0]');
   const ss=peEl('peSubset'),selected=ss.value;
   peChoose(ss,[['whole','Whole material domain'],...(validAlpha?[['liquid','Liquid'],['mushy','Mushy'],['solid','Solid']]:[])],selected);
-  const volumes=c?peDescriptors(c,region,'field',mapping).filter(d=>d.kinds.length===1&&d.kinds[0]==='scalar'&&d.dimensions.length===1&&d.dimensions[0].replace(/\s+/g,'')==='[0300000]'):[];
+  const volumes=c?peDescriptors(c,region,'field',mapping).filter(d=>d.kinds.length===1&&d.kinds[0]==='scalar'&&peHasDimension(d,'[0 3 0 0 0 0 0]')):[];
   peChoose(peEl('peVolumeField'),[['','Select original cell volume'],...volumes.map(d=>[d.name,d.name+' [m³]'])],peEl('peVolumeField')?.value);
   peEl('peVolumeConfirm').checked=false;peWeightingControls();
   peEl('peStatus').textContent=c?('Detected '+peActiveDescriptors.length+
