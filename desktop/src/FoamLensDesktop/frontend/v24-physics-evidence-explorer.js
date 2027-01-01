@@ -124,8 +124,9 @@ function peVolumeFrame(fieldSet,phaseSet,volumeSet,config,classify){
   const values=[],weights=[],raw=peDigestBuilder();
   let total=0,totalVolumeM3=0,correction=0;
   const part=x=>String(x.partition||'');
+  const volumes=new Map(volumeSet.map(x=>[part(x),x])),phases=new Map((phaseSet||[]).map(x=>[part(x),x]));
   for(const field of fieldSet){
-    const volume=volumeSet.find(x=>part(x)===part(field)),phase=phaseSet?.find(x=>part(x)===part(field)),sources=[field,volume,...(phase?[phase]:[])];
+    const volume=volumes.get(part(field)),phase=phases.get(part(field)),sources=[field,volume,...(phase?[phase]:[])];
     const counts=sources.filter(x=>!x.uniform).map(x=>x.values.length);
     if(!counts.length||!counts[0]||counts.some(n=>n!==counts[0]))throw Error('Physical cell population unknown or inconsistent in volume-weighted partition');
     const n=counts[0],at=(x,i)=>x.uniform?x.uniformValue:x.values[i];
@@ -138,7 +139,7 @@ function peVolumeFrame(fieldSet,phaseSet,volumeSet,config,classify){
       if(!phase||classify(alpha,config.low,config.high)===config.subset){values.push(value);weights.push(weight)}
     }
     // Bind all source components, phases and weights, including excluded cells.
-    for(const x of sources)raw.add({time:x.time,ok:true,sources:[x.sourcePath],values:(x.uniform?[x.uniformValue]:x.values).flat(),issues:[part(x),x.kind,String(x.uniform),String(n)]})
+    for(const x of sources)raw.add({time:x.time,ok:true,sources:[x.sourcePath],valueBlocks:x.uniform?[x.uniformValue]:x.values,issues:[part(x),x.kind,String(x.uniform),String(n)]})
   }
   if(!Number.isFinite(totalVolumeM3)||totalVolumeM3<=0)throw Error('Nonfinite total original cell volume');
   return {values,weights,total,countKnown:true,totalVolumeM3,rawDigest:raw.finish()}
@@ -309,7 +310,7 @@ function peStrictProjection(set,component,project){
 }
 function peRawFieldDigest(time,sets){
   const raw=peDigestBuilder();
-  for(const x of sets.flat())raw.add({time,ok:true,sources:[x.sourcePath],values:(x.uniform?[x.uniformValue]:x.values).flat(),issues:[String(x.partition||''),x.kind,String(x.uniform),String(x.count??'')]});
+  for(const x of sets.flat())raw.add({time,ok:true,sources:[x.sourcePath],valueBlocks:x.uniform?[x.uniformValue]:x.values,issues:[String(x.partition||''),x.kind,String(x.uniform),String(x.count??'')]});
   return raw.finish()
 }
 function peSamePartitions(a,b){
@@ -350,11 +351,26 @@ function peDigestBuilder(){
       issues:record?.issues||[],rawDigest:record?.rawDigest||null,totalVolumeM3:record?.totalVolumeM3??null}));
     const weights=record?.weights||[];tag(String(weights.length));for(const w of weights){bytes.setFloat64(0,peFinite(w),true);for(let k=0;k<8;k++)mix(bytes.getUint8(k))}
     const values=Array.isArray(record?.values)?record.values:[];
-    count+=values.length;
-    tag(String(values.length));
-    for(const raw of values){
-      bytes.setFloat64(0,peFinite(raw),true);
-      for(let k=0;k<8;k++)mix(bytes.getUint8(k));
+    const blocks=Array.isArray(record?.valueBlocks)?record.valueBlocks:null;
+    const write=raw=>{bytes.setFloat64(0,peFinite(raw),true);for(let k=0;k<8;k++)mix(bytes.getUint8(k))};
+    if(blocks){
+      // Same one-level flattening and digest order as the original dense
+      // vector payload, without allocating another full scalar array.
+      let length=0;
+      for(let i=0;i<blocks.length;i++)if(i in blocks){
+        const block=blocks[i];
+        if(Array.isArray(block)){for(let j=0;j<block.length;j++)if(j in block)length++}
+        else length++
+      }
+      count+=length;tag(String(length));
+      for(let i=0;i<blocks.length;i++)if(i in blocks){
+        const block=blocks[i];
+        if(Array.isArray(block)){for(let j=0;j<block.length;j++)if(j in block)write(block[j])}
+        else write(block)
+      }
+    }else{
+      count+=values.length;tag(String(values.length));
+      for(const raw of values)write(raw)
     }
   }
   return{add,finish:()=>[h1.toString(16).padStart(8,'0'),h2.toString(16).padStart(8,'0'),count].join(':')}
