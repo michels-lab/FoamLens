@@ -17,7 +17,7 @@ const frame=v=>'# x U_x T\n'+v.map((t,i)=>i+' 0 '+t).join('\n');
  assert.deepEqual(report.candidates[0].temperaturesK,[100,98,98]);
  assert.equal(report.candidates[0].maxDeficitK,2);
  const tied=await analyze({times,lines:[line],load:async t=>({text:frame([100,100,100]),sourceId:'t'+t})});
- assert.equal(tied.bestTieCount,3);assert.equal(tied.history[1].unique,null);
+ assert.equal(tied.bestTieCount,3);assert.deepEqual(tied.bestTiedCandidates.map(x=>x.xyzM),[[0,2,3],[1,2,2],[2,2,1]]);assert.equal(tied.history[1].unique,null);
  assert.throws(()=>parseProfile('# z U_x T\n0 0 100',line),/header/);
  assert.throws(()=>parseProfile('# x T\n0 100\n0 98',line),/duplicate/);
  assert.throws(()=>parseProfile('# x T\n0 -100',line),/temperature/);
