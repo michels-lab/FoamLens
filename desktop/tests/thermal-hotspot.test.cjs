@@ -90,6 +90,8 @@ async function run(){
  const group={name:'T',records:[{region:'metal',time:0,sourcePath:'T/0'}]},raw={sourcePath:'T/0',region:'metal',time:0,supported:true,kind:'scalar',dimensions:'[0 0 0 1 0 0 0]',uniform:false,values:T[0],count:3,declaredCount:3};
  const frame={mesh:m,layout:{mode:'reconstructed'},storage:'volume',set:[raw],fieldValues:T[0]};
  assert.equal(api.flHotspotFrame(group,'metal',0,frame,true).path,'T/0');assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,fieldValues:[1,2,3]},true),/altered/);assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,layout:{mode:'decomposed'}},true),/reconstructed/);
+ // An in-place mutation of the same mesh object must fail closed.
+ const mutated=mesh();await assert.rejects(()=>api.flHotspotAnalyze({times:[0,1],contains:()=>true,load:async t=>{if(t===1)mutated.cellCenters[0]=.25;return {mesh:mutated,path:'T/'+t,values:[10,20,30]}}}),/Mesh coordinates or topology changed/);
  // Field annotations only follow the same case, region, field, mesh and
  // exact physical output time; missing/tied frames break the path.
  const bound={...r,source:{caseId:4,region:'metal',temperatureField:'T'}},state={caseId:4,region:'metal',fieldName:'T',fieldStorage:'volume',component:'value',mesh:m,fieldValues:T[1],time:1};
