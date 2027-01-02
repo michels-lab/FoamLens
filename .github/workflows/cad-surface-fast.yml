@@ -10,6 +10,8 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_octree_transition_rebuild.cjs'
+      - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
@@ -37,6 +39,8 @@ on:
       - 'desktop/tests/cad-occt-freecad.test.py'
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
+      - 'tools/cad_octree_transition_rebuild.cjs'
+      - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
       - 'tools/cad_native_topology_receipt.cjs'
@@ -74,6 +78,8 @@ jobs:
         run: node desktop/tests/cad-openfoam-staging.test.cjs
       - name: Conformal projection preserves the original CAD geometry, levels, retained point and budget
         run: node tools/cad_conformal_request.test.cjs
+      - name: Local 2-to-1 transition topology, per-source volume and negative guards
+        run: node tools/cad_octree_transition_rebuild.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
@@ -113,7 +119,7 @@ jobs:
       fail-fast: false
       matrix:
         version: ['13', '14']
-        suite: ['core', 'snappy']
+        suite: ['core', 'snappy', 'transition']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -150,6 +156,31 @@ jobs:
       - name: Independently measure final CAD volume, wall areas and layer coverage
         if: matrix.suite == 'snappy'
         run: node tools/cad_conformal_mesh_evidence.cjs "$GITHUB_WORKSPACE/cad-native-evidence" "${{ matrix.version }}"
+      - name: Rebuild ORIGINAL castellated local transitions in a separate case
+        if: matrix.suite == 'transition'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          source_dir="$GITHUB_WORKSPACE/cad-native-evidence/snappy-refinement-diagnostic"
+          target_dir="$GITHUB_WORKSPACE/cad-native-evidence/local-transition-rebuilt"
+          node tools/cad_octree_transition_rebuild.cjs "$source_dir" "$target_dir" 20000
+          # The original case is kept intact; this new experimental polyMesh
+          # is never used for snappy continuation, solver runs or publication.
+          set +u
+          . "/opt/openfoam$FOAM_VERSION/etc/bashrc"
+          set -u
+          test "$WM_PROJECT_VERSION" = "$FOAM_VERSION"
+          set +e
+          checkMesh -case "$target_dir" -allTopology -allGeometry -writeSets -writeSurfaces > "$target_dir/checkMesh.log" 2>&1
+          code=$?
+          set -e
+          printf '%s\n' "$code" > "$target_dir/checkMesh.exit"
+          cat "$target_dir/checkMesh.log"
+          test "$code" = 0
+          grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$target_dir/checkMesh.log"
+          ! grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$target_dir/checkMesh.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
