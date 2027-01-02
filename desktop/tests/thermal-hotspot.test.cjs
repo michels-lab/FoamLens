@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'),'utf8');
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
-const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup,flHotspotSlicePreview}')();
+const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup,flHotspotSlicePreview,flHotspotBoundaryIndex}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 function cubeMesh(xPositions=[0,1,2],options={}){
  const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
@@ -58,6 +58,17 @@ async function actualGeometry(){
  assert(r.candidates[0].xyzM.every((v,i)=>Math.abs(v-[2,.5,.5][i])<1e-12));assert(Math.abs(r.rows[0].nearMaxVolumeM3-3)<1e-12);
  assert(Math.abs(r.rows[0].nearMaxVolumeCentroidM[0]-1.5)<1e-12);
  assert(r.rows.every((row,i)=>Math.abs(row.uniqueXYZM[0]-[.5,2,3.5][i])<1e-12));assert(r.candidates[0].distanceToUniqueMaximumM.every((v,i)=>Math.abs(v-[1.5,0,1.5][i])<1e-12));
+ // Exact box face-enclosure distance on this rectilinear mesh. The
+ // conservative constraint excludes the closest cell, independently of RMSE.
+ const clearance=api.flHotspotBoundaryIndex(m);
+ assert(Math.abs(clearance([.1,.5,.5])-.1)<1e-12);assert(Math.abs(clearance([2,.5,.5])-.5)<1e-12);
+ const rrClear=await api.flHotspotAnalyze({times,load,deltaK:10,minClearanceM:.5,contains:(m,i,p)=>field.contains(m,i,p,0)});
+ assert.equal(rrClear.clearanceRejected,0);assert.equal(rrClear.candidates[0].boundaryClearanceLowerBoundM,.5);
+ await assert.rejects(()=>api.flHotspotAnalyze({times,load,minClearanceM:.501,contains:()=>true}),/boundary clearance/);
+ const long=mesh(1);long.faceCount=1;long.neighbours=[];long.faceOffsets=[0,3];long.facePoints=[0,1,2];long.points=[0,0,0,2,2,0,0,0,2];
+ // AABB overlaps the point even though the oblique triangle does not.
+ // The conservative value may be zero; it must not overclaim clearance.
+ assert.equal(api.flHotspotBoundaryIndex(long)([1.5,0,1]),0);
  const originalCenters=Array.from(m.cellCenters),section=api.flHotspotSlicePreview(r,'z',.37,field.slice);
  assert(section.geom.triangleCount>0);assert.equal(section.coordinateM,.37);assert.deepEqual(Array.from(m.cellCenters),originalCenters);
  assert(section.geom.values.every(v=>Number.isFinite(v)&&v>=section.range[0]-1e-9&&v<=section.range[1]+1e-9));
