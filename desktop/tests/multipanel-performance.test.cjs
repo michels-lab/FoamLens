@@ -966,6 +966,3 @@ async function testAtomicOriginalHDPhotoControls(){
 testAtomicOriginalHDPhotoControls().then(()=>
  console.log('HD original scale/time/axes/DPI/view ZIP atomicity + direct source locking PASS'))
  .catch(e=>{console.error(e);process.exitCode=1});
-
-// The same source-owned liveness regression runs in the existing Windows multipanel gate.
-require('./scientific-raster-lifecycle.test.cjs');

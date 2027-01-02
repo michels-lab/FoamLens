@@ -784,6 +784,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/multipanel-performance.test.cjs
 
+      - name: Test shared scientific raster liveness and resource cleanup
+        shell: pwsh
+        run: node desktop/tests/scientific-raster-lifecycle.test.cjs
+
       - name: Test persistent Field Workspace UX
         shell: pwsh
         run: node desktop/tests/workspace-ux.test.cjs

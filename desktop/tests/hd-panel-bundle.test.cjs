@@ -677,7 +677,7 @@ async function singleFigureRegressions(){
 // after any PNG print-density metadata has been injected. Exercise original
 // meEncodeFigurePng instead of asserting a fragile statement substring.
 async function finalPngEncodingRegressions(){
- const begin=source.indexOf('async function meEncodeFigurePng(canvas,printDpi=null){');
+ const begin=source.indexOf('async function meEncodeFigurePng(');
  const end=source.indexOf('async function meCapturePhoto(',begin);
  assert(begin>=0&&end>begin,'Production HD raster encoder missing');
  const original=source.slice(begin,end);
