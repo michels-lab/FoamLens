@@ -28,7 +28,7 @@ Tracked: 644; classified: 640; readable documents: 179; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 6 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js, desktop/tests/animation-avi-fallback.test.cjs, desktop/tests/thermal-hotspot.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 3a09615247b71cf0)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 8 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js, desktop/tests/animation-avi-fallback.test.cjs, desktop/tests/thermal-hotspot.test.cjs, desktop/tests/version-consistency.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 9edf6e6bb23d694e)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 

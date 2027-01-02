@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "1f3f3e4fd682e5ec4b43ad7fa7bb42caf792db36664721254ad1298dfc66c581",
-  "evidence_fingerprint": "bf5643ea3fc3fa0664589e1aa158e8a945cac280d2911e261d0384dec1f6bdb7",
+  "inventory_fingerprint": "3dff045ab166ac80ce84335ad4b6b5aaf3a454fdcdfd4cd6b2ab03f0a60ccdcd",
+  "evidence_fingerprint": "7f6fccbc8f0c123c82a44d5851fd1c60407543daebbc0601d1ca8e7cc1771b08",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -658,7 +658,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b7f99db17103f5687854a01680029fc3b08d6325"
+      "blob": "186a9b9b5eb0b9b27c9463274408c6088af4e936"
     },
     {
       "path": "LICENSE",
@@ -693,7 +693,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "25c6558d31ac38e28bb4338d7936e08f90ca9a7f"
+      "blob": "228f46a297b839db51b864bc0b7eee6ff4cc693c"
     },
     {
       "path": "desktop/developer/build-developer.ps1",
@@ -742,7 +742,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "4de3d93ea19cb29a6952be4c42fd472a6ed407e2"
+      "blob": "7c416810a37f550fb7b991166d9b2b0d2d9dba06"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctConverter.cs",
@@ -2352,7 +2352,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3865f98e84f3ce6a1d3eba37538e1ac753329b9d"
+      "blob": "8decf0c8927a6d45b221344b8fe5aa447c4d9343"
     },
     {
       "path": "desktop/tests/vtk_streamline_reference.py",
@@ -4513,11 +4513,11 @@
   ],
   "findings": [
     {
-      "id": "3a09615247b71cf0",
+      "id": "9edf6e6bb23d694e",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js, desktop/tests/animation-avi-fallback.test.cjs, desktop/tests/thermal-hotspot.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/src/FoamLensDesktop/FoamLensDesktop.csproj, desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js, desktop/tests/animation-avi-fallback.test.cjs, desktop/tests/thermal-hotspot.test.cjs, desktop/tests/version-consistency.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
