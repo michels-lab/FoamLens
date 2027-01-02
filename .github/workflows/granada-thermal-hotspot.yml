@@ -1,0 +1,31 @@
+name: Thermal hotspot and thermocouple screening
+on:
+  push:
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
+      - 'desktop/tests/thermal-hotspot.test.cjs'
+      - '.github/workflows/granada-thermal-hotspot.yml'
+  pull_request:
+    paths:
+      - 'desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
+      - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
+      - 'desktop/tests/thermal-hotspot.test.cjs'
+      - '.github/workflows/granada-thermal-hotspot.yml'
+  workflow_dispatch:
+jobs:
+  source-thermal:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node desktop/tests/thermal-hotspot.test.cjs
