@@ -1,9 +1,10 @@
 'use strict';
 // Actual private regression case, read-only. Never log field values, paths,
 // times, positions, cell counts or export private evidence to public artifacts.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
 const root=process.argv[2];
-function requireEvidence(ok,code){if(!ok)throw Error(code)}
+class EvidenceError extends Error{}
+function requireEvidence(ok,code){if(!ok)throw new EvidenceError(code)}
 function core(file,tag,expr,prefix=''){
  const s=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend',file),'utf8'),a=s.indexOf('/* FOAMLENS_'+tag+'_CORE_START */'),b=s.indexOf('/* FOAMLENS_'+tag+'_CORE_END */',a);
  requireEvidence(a>=0&&b>a,'core-markers');return new Function(prefix+s.slice(a,b)+';return '+expr)()
@@ -37,7 +38,7 @@ async function run(){
  const geometry=g(mesh,{volumeOnly:true});requireEvidence(geometry.ok,'closed-oriented-geometry');
  const n=mesh.cellCount,contains=(m,i,x)=>geometry.cellCenterContainment?.length===n?geometry.cellCenterContainment[i]===1:f.contains(m,i,x,0);
  const times=records.map(r=>r.time),byTime=new Map(records.map(r=>[r.time,r])),group={name:'T',records:records.map(r=>({region:'metal',time:r.time,sourcePath:r.dir+'/metal/T'}))};
- const sums=new Float64Array(n),previous=new Float64Array(n),maxDeficit=new Float64Array(n),refRows=[],refCurves=new Map();let loads=0,prevTime=null;
+ const sums=new Float64Array(n),previous=new Float64Array(n),maxDeficit=new Float64Array(n),refRows=[];let loads=0,prevTime=null;
  const duration=times.at(-1)-times[0];
  const report=await h.analyze({times,deltaK:1,contains,load:async time=>{
   const record=byTime.get(time),sourcePath=record.dir+'/metal/T',text=read(sourcePath),parsed={...p.parse(text,sourcePath),time,region:'metal',partition:''};
@@ -76,4 +77,4 @@ async function run(){
  }
  console.log(JSON.stringify({schema:'foamlens/private-thermal-reference/1',actualPrivateFixture:true,allOriginalTimes:true,allSourceScalarValues:true,independentMaxima:true,originalXYZ:true,allCellRMSE:true,globalEligibleMinimum:true,fixedCurves:true,rawDataPublished:false}))
 }
-run().catch(e=>{const code=String(e?.message||'');const safe=/^[a-z][a-z-]+$/.test(code)?code:'source-or-runtime-contract';console.error('Private thermal regression blocked: '+safe);process.exitCode=1});
+run().catch(e=>{const safe=e instanceof EvidenceError?e.message:'source-or-runtime-contract';console.error('Private thermal regression blocked: '+safe);process.exitCode=1});
