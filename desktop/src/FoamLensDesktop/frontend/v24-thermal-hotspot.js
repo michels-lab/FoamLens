@@ -187,6 +187,36 @@ function* flHotspotMapCsv(report){
  }
  if(chunk)yield chunk
 }
+// Field uses actual world coordinates and its existing camera projection.
+// Do not draw a path across a nonunique maximum or an unavailable frame.
+function flHotspotOverlayData(report,state,meshMatches){
+ if(!report?.source||!state?.mesh||!state.fieldValues||!meshMatches||String(state.caseId)!==String(report.source.caseId)||String(state.region||'')!==String(report.source.region)||state.fieldName!==report.source.temperatureField||state.fieldStorage!=='volume'||state.component!=='value')return null;
+ const i=report.times.indexOf(state.time);if(i<0)return null;
+ const segments=[];let segment=[];
+ for(let j=0;j<=i;j++){
+  const p=report.rows[j].uniqueXYZM;
+  if(p){segment.push(p)}else{if(segment.length)segments.push(segment);segment=[]}
+ }
+ if(segment.length)segments.push(segment);
+ const row=report.rows[i];
+ return {timeS:row.timeS,temperatureK:row.temperatureK,unique:row.uniqueXYZM,near:row.uniqueXYZM?null:row.nearMaxVolumeCentroidM||row.nearMaxCellCenterMeanM,segments,candidates:report.candidates.slice(0,3).map((c,j)=>({xyzM:c.xyzM,rank:j+1}))}
+}
+function flHotspotOverlayMarkup(data,project,w,h){
+ if(!data)return '';
+ const visible=p=>{const q=project(p);return q?.inside&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h?q:null};
+ const fmt=n=>n.toFixed(2),line=(a,b)=>a&&b?'<line x1="'+fmt(a.x)+'" y1="'+fmt(a.y)+'" x2="'+fmt(b.x)+'" y2="'+fmt(b.y)+'" stroke="#ff7658" stroke-width="2" stroke-dasharray="5 3"/>':'';
+ let markup='<g data-foamlens-overlay="thermal-hotspot" pointer-events="none">';
+ for(const segment of data.segments){let prev=null;for(const p of segment){const q=visible(p);markup+=line(prev,q);prev=q}}
+ const mark=(p,color,label,square=false)=>{
+  const q=p&&visible(p);if(!q)return '';
+  const x=fmt(q.x),y=fmt(q.y),shape=square?'<rect x="'+fmt(q.x-5)+'" y="'+fmt(q.y-5)+'" width="10" height="10"':'<circle cx="'+x+'" cy="'+y+'" r="5.5"';
+  return shape+' fill="#102030" stroke="'+color+'" stroke-width="2"/><text x="'+fmt(Math.min(w-10,q.x+9))+'" y="'+fmt(Math.max(13,q.y-8))+'" fill="'+color+'" stroke="#102030" stroke-width="3" paint-order="stroke" font-size="12">'+label+'</text>'
+ };
+ markup+=mark(data.unique,'#ff7658','Tmax '+data.temperatureK.toPrecision(6)+' K');
+ markup+=mark(data.near,'#efbc58','Near-max centroid',true);
+ for(const c of data.candidates)markup+=mark(c.xyzM,'#38d5e5','TC '+c.rank);
+ return markup+'</g>'
+}
 function flHotspotHistoryCsv(report){
  const h=['time_s','Tmax_K','exact_max_count','unique_x_m','unique_y_m','unique_z_m','near_max_cell_count','near_mean_x_m','near_mean_y_m','near_mean_z_m','near_volume_m3','near_volume_centroid_x_m','near_volume_centroid_y_m','near_volume_centroid_z_m','unique_displacement_m','apparent_speed_m_s',...report.candidates.map(c=>'cell_'+c.cellId+'_K'),...report.candidates.map(c=>'cell_'+c.cellId+'_distance_to_unique_max_m')];
  return [h.join(','),...report.rows.map((r,i)=>[r.timeS,r.temperatureK,r.exactMaxCount,...(r.uniqueXYZM||['','','']),r.nearMaxCellCount,...r.nearMaxCellCenterMeanM,r.nearMaxVolumeM3??'',...(r.nearMaxVolumeCentroidM||['','','']),r.displacementM??'',r.apparentSpeedMPerS??'',...report.candidates.map(c=>c.temperaturesK[i]),...report.candidates.map(c=>c.distanceToUniqueMaximumM[i]??'')].join(','))].join('\n')+'\n'
@@ -261,6 +291,17 @@ function flHotspotDraw(r){
  g.fillStyle='#18a8be';for(const b of r.candidates){g.beginPath();g.arc(px(b.xyzM),py(b.xyzM),4,0,Math.PI*2);g.fill()}
 }
 function flHotspotExport(kind){try{if(!flHotspotReport||!flHotspotBound(flHotspotBinding)){flHotspotInvalidate('Source changed; rerun');return}const r=flHotspotReport;let data,name,type;if(kind==='map'){data=[...flHotspotMapCsv(r)];name='FoamLens_thermal_cell_map.csv';type='text/csv'}else if(kind==='csv'){data=[flHotspotHistoryCsv(r)];name='FoamLens_hotspot_history.csv';type='text/csv'}else{const {map,...summary}=r;data=[JSON.stringify(summary,null,2)];name='FoamLens_hotspot_evidence.json';type='application/json'}const url=URL.createObjectURL(new Blob(data,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){flHotspotEl('flHotspotStatus').textContent=String(e?.message||e)}}
+// This is an annotation only: no GPU buffer, source field, case or mesh is
+// overwritten. A different source or time never receives stale markers.
+function flHotspotFieldMarkup(state,project,w,h){
+ try{
+  if(!flHotspotEl('flHotspotOverlay')?.checked||!flHotspotReport||!flHotspotBinding||!flHotspotBound(flHotspotBinding))return '';
+  // The Field cache normally shares the same original mesh. An evicted or
+  // independently parsed mesh is deliberately not silently assumed equal.
+  const data=flHotspotOverlayData(flHotspotReport,state,state.mesh===flHotspotReport.map.mesh);
+  return flHotspotOverlayMarkup(data,project,w,h)
+ }catch{return ''}
+}
 function flHotspotInstall(){
  const host=flHotspotEl('generalAnalysisModules')||flHotspotEl('paTools');if(!host||flHotspotEl('flHotspotPanel'))return;
  const el=document.createElement('details');el.id='flHotspotPanel';el.className='detailBlock';
@@ -269,6 +310,7 @@ function flHotspotInstall(){
  '<div class="extGrid2"><label>'+flHotspotUi('Case','Caso')+' <select id="flHotspotCase"></select></label><label>'+flHotspotUi('Material region','Región material')+' <select id="flHotspotRegion"></select></label><label>'+flHotspotUi('Temperature field [K]','Campo de temperatura [K]')+' <select id="flHotspotTemp"></select></label><label>'+flHotspotUi('Optional phase field','Campo de fase opcional')+' <select id="flHotspotPhase"></select></label><label>'+flHotspotUi('Phase role','Rol de fase')+' <select id="flHotspotRole"><option value="">—</option><option value="liquidFraction">αL</option><option value="solidFraction">αS</option></select></label><label>'+flHotspotUi('Liquid threshold','Umbral líquido')+' <input id="flHotspotLimit" value=".05" type="number" step="any"></label><label>'+flHotspotUi('From [s]','Desde [s]')+' <input id="flHotspotFrom" type="number" step="any"></label><label>'+flHotspotUi('To [s]','Hasta [s]')+' <input id="flHotspotTo" type="number" step="any"></label><label>'+flHotspotUi('Near-max band [K]','Banda cercana al máximo [K]')+' <input id="flHotspotBand" value="1" type="number" step="any"></label></div>'+
  '<label>'+flHotspotUi('Placement uncertainty radius [mm] (0: nominal only)','Radio de incertidumbre de colocación [mm] (0: solo nominal)')+' <input id="flHotspotRadius" type="number" min="0" step="any" value="0"></label>'+
  '<label>'+flHotspotUi('Optional candidate box in m (xmin,ymin,zmin,xmax,ymax,zmax)','Caja candidata opcional en m (xmin,ymin,zmin,xmax,ymax,zmax)')+' <input id="flHotspotBox"></label>'+
+ '<label><input id="flHotspotOverlay" type="checkbox"> '+flHotspotUi('Show source-matched path and top 3 thermocouples in Field view A (annotations, no depth occlusion)','Mostrar trayectoria y 3 termopares en vista A de Field, si coincide la fuente (anotaciones sin oclusión)')+'</label>'+
  '<div class="extActions"><button id="flHotspotRefresh" class="btn soft">'+flHotspotUi('Refresh cases','Actualizar casos')+'</button><button id="flHotspotRun" class="btn primary">'+flHotspotUi('Analyze hotspot and positions','Analizar punto caliente y posiciones')+'</button><button id="flHotspotCancel" class="btn soft" disabled>'+flHotspotUi('Cancel','Cancelar')+'</button><button id="flHotspotJson" class="btn soft" disabled>JSON</button><button id="flHotspotCsv" class="btn soft" disabled>'+flHotspotUi('History CSV','CSV historial')+'</button><button id="flHotspotMap" class="btn soft" disabled>'+flHotspotUi('All-cell CSV','CSV todas las celdas')+'</button></div><p id="flHotspotStatus" aria-live="polite" class="smallnote"></p><div id="flHotspotResults"></div>'+
  '<p class="smallnote">'+flHotspotUi('Red: Tmax; cyan/green/purple: first three ranked cell histories.','Rojo: Tmax; cian/verde/morado: primeras tres curvas candidatas.')+'</p><canvas id="flHotspotCurve" style="width:100%;height:230px"></canvas><label>'+flHotspotUi('Physical projection','Proyección física')+' <select id="flHotspotProjection"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label><p class="smallnote">'+flHotspotUi('Red: unique maxima; amber squares: nonunique near-max volume centroid (or center mean); cyan: fixed candidates. Bounding rectangle, not surface geometry.','Rojo: máximos únicos; cuadrados ámbar: centroide volumétrico del máximo no único (o media de centros); cian: candidatos fijos. Rectángulo envolvente, no geometría superficial.')+'</p><canvas id="flHotspotPath" style="width:100%;height:240px"></canvas>';
  host.appendChild(el);flHotspotEl('flHotspotRefresh').onclick=()=>flHotspotRefresh();flHotspotEl('flHotspotRun').onclick=()=>void flHotspotRun();flHotspotEl('flHotspotCancel').onclick=()=>flHotspotInvalidate(flHotspotUi('Cancelled','Cancelado'));
@@ -276,11 +318,13 @@ function flHotspotInstall(){
  flHotspotEl('flHotspotTemp').onchange=()=>flHotspotRefresh('fields');
  for(const id of ['flHotspotPhase','flHotspotRole','flHotspotLimit','flHotspotFrom','flHotspotTo','flHotspotBand','flHotspotRadius','flHotspotBox'])flHotspotEl(id).addEventListener('input',()=>flHotspotInvalidate(flHotspotUi('Inputs changed; rerun','Parámetros cambiados; vuelve a calcular')));
  for(const [id,kind] of [['flHotspotJson','json'],['flHotspotCsv','csv'],['flHotspotMap','map']])flHotspotEl(id).onclick=()=>flHotspotExport(kind);
+ flHotspotEl('flHotspotOverlay').onchange=()=>{if(typeof fvRender==='function')fvRender()};
  flHotspotEl('flHotspotProjection').onchange=()=>{if(flHotspotReport)flHotspotDraw(flHotspotReport)};
  el.addEventListener('toggle',()=>{if(el.open){if(flHotspotReport)flHotspotDraw(flHotspotReport);else if(!flHotspotEl('flHotspotCase').value)flHotspotRefresh()}});
  window.addEventListener('resize',()=>{if(el.open&&flHotspotReport)flHotspotDraw(flHotspotReport)});
  flHotspotRefresh()
 }
+if(typeof window!=='undefined')window.FoamLensThermalHotspotMarkup=flHotspotFieldMarkup;
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',flHotspotInstall,{once:true});else flHotspotInstall()}
 
 })();
