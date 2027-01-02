@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 639,
-  "classified_files_total": 635,
+  "tracked_files_total": 640,
+  "classified_files_total": 636,
   "docs_content_inspected": 179,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -16,7 +16,7 @@
     "index": 7,
     "license": 1,
     "source": 174,
-    "test": 167,
+    "test": 168,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "167128b7c69481e48b35dc82e76c43f94c8f301252151731b948fdf214ba068a",
-  "evidence_fingerprint": "c51117fd842e211e3f212415e0862069ae260e358eeda65f12141de59fd93219",
+  "inventory_fingerprint": "59223448b6f696a6e6ad22b573fd9688a0cb548252c07cef8df3582c57755136",
+  "evidence_fingerprint": "bb4bbf137295d68b23ec65a98a532f97d1782006ea73b412b733143582dd972f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -77,7 +77,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "ba6c034fb2b407b6b017c0eaff37556280039773"
+      "blob": "b1dc85c1b3664df92ff8be79556eb4b4d1f5a32e"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -1078,7 +1078,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9f9023511678eef2c5576e85e648950844005329"
+      "blob": "3ab86f9a30698155d800e8ee5206b33961425e63"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v16-progressive-performance.js",
@@ -1841,7 +1841,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b0117194227a13b05cdd41731becac8fe076a068"
+      "blob": "f8a36cd0016689b16c39038aab640f93cdeb34d6"
     },
     {
       "path": "desktop/tests/incremental-field-parser.test.cjs",
@@ -2136,6 +2136,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "0a64ca790e00ba51151fec7ccb60ceb3ccf142a0"
+    },
+    {
+      "path": "desktop/tests/scientific-raster-lifecycle.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "fc5a493dc0fbb7112238695fa29aadef3c239497"
     },
     {
       "path": "desktop/tests/scientific-series-list-viewport.test.cjs",
@@ -4478,11 +4485,11 @@
   ],
   "findings": [
     {
-      "id": "80ecb200e3bfb8ba",
+      "id": "a735a503fe62c568",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "37 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
+      "observation": "40 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
