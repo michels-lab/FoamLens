@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'),'utf8');
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
-const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup}')();
+const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup,flHotspotSlicePreview}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 function cubeMesh(xPositions=[0,1,2],options={}){
  const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
@@ -40,7 +40,7 @@ function core(file,tag,expr){
  assert(a>=0&&b>a);return new Function('const cases=[];const flUi=en=>en;'+s.slice(a,b)+';return '+expr)()
 }
 async function actualGeometry(){
- const field=core('v14-field-view.js','FIELD_VIEW','{mesh:fvBuildMeshFromTexts,contains:fvCellContainsPoint}');
+ const field=core('v14-field-view.js','FIELD_VIEW','{mesh:fvBuildMeshFromTexts,contains:fvCellContainsPoint,slice:fvBuildSliceGeometry}');
  const geometry=core('v24-solidification-front-proxy.js','FRONT_PROXY','pfMeshGeometry');
  const original=cubeMesh([0,1,3,4]),foam=(cls,obj,body)=>'FoamFile\n{\n format ascii;\n class '+cls+';\n object '+obj+';\n}\n'+body+'\n';
  const points=Array.from({length:original.pointCount},(_,i)=>'('+original.points.slice(3*i,3*i+3).join(' ')+')');
@@ -58,6 +58,14 @@ async function actualGeometry(){
  assert(r.candidates[0].xyzM.every((v,i)=>Math.abs(v-[2,.5,.5][i])<1e-12));assert(Math.abs(r.rows[0].nearMaxVolumeM3-3)<1e-12);
  assert(Math.abs(r.rows[0].nearMaxVolumeCentroidM[0]-1.5)<1e-12);
  assert(r.rows.every((row,i)=>Math.abs(row.uniqueXYZM[0]-[.5,2,3.5][i])<1e-12));assert(r.candidates[0].distanceToUniqueMaximumM.every((v,i)=>Math.abs(v-[1.5,0,1.5][i])<1e-12));
+ const originalCenters=Array.from(m.cellCenters),section=api.flHotspotSlicePreview(r,'z',.37,field.slice);
+ assert(section.geom.triangleCount>0);assert.equal(section.coordinateM,.37);assert.deepEqual(Array.from(m.cellCenters),originalCenters);
+ assert(section.geom.values.every(v=>Number.isFinite(v)&&v>=section.range[0]-1e-9&&v<=section.range[1]+1e-9));
+ const shifted={...m,points:Array.from(m.points,v=>v+1e9),cellCenters:Array.from(m.cellCenters,v=>v+1e9),boundsMin:m.boundsMin.map(v=>v+1e9),boundsMax:m.boundsMax.map(v=>v+1e9)};
+ const rr={...r,map:{...r.map,mesh:shifted,previewMesh:null}},shiftSection=api.flHotspotSlicePreview(rr,'z',.37,field.slice);
+ assert.deepEqual(Array.from(shiftSection.geom.positions),Array.from(section.geom.positions));
+ assert.equal(shiftSection.coordinateM,1e9+.37);
+ assert.throws(()=>api.flHotspotSlicePreview(r,'z',2,field.slice),/Invalid slice/);
  const native=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs'),'utf8');
  assert(native.includes('GetManifestResourceStream(BundleResource)'));
  assert(src.includes("flHotspotEl('generalAnalysisModules')"));assert(src.includes('fvLoadFrameData(q.c,q.g,q.region,t'));assert(src.includes('pfMeshGeometry(f.mesh)'));
