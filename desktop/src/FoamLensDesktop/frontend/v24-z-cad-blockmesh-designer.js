@@ -511,7 +511,9 @@ async function flVerifyNativeMeshTopology(r,regionCells=null,{cancelled=()=>fals
  let total=0;
  for(const name of selected){
   await yieldFrame();check();
-  const row=(()=>{const m=parse(r,name);return {region:name,cells:m.cells.length,faces:m.faces.length,points:m.points.length,internalFaces:m.neighbour.length}})();
+  const m=parse(r,name);
+  for(let i=0;i<m.cells.length;i+=2048){if(i){await yieldFrame();check()}msCore.verifyCellShells(m,i,Math.min(i+2048,m.cells.length))}
+  const row={region:name,cells:m.cells.length,faces:m.faces.length,points:m.points.length,internalFaces:m.neighbour.length,closedOrientedCells:m.cells.length};
   if(![row.cells,row.faces,row.points].every(n=>Number.isSafeInteger(n)&&n>0)||!Number.isSafeInteger(row.internalFaces)||row.internalFaces<0||row.internalFaces>row.faces)throw Error('Invalid independently parsed topology');
   if(name!==null&&row.cells!==regionCells[name]||name===null&&r.schema!=='foamlens/native-snappy-mesh/1'&&row.cells!==r.plannedCells)throw Error('Independent parsed cell count differs from requested mesh');
   total+=row.cells;result.regions.push(row);
@@ -809,6 +811,34 @@ const msCore=(()=>{
   if(!points.length||!faces.length||owner.length!==faces.length||neighbour.length>faces.length)fail('Inconsistent topology lengths');let cursor=neighbour.length;const names=new Set();for(const p of patches){if(names.has(p.name)||p.start!==cursor||p.count>faces.length-cursor)fail('Invalid boundary range');names.add(p.name);cursor+=p.count}if(cursor!==faces.length)fail('Incomplete boundary');
   let max=-1;for(const x of owner)max=Math.max(max,x);for(const x of neighbour)max=Math.max(max,x);if(max>=faces.length*2||max>=5000000)fail('Cell ID out of range');const cells=Array.from({length:max+1},()=>[]);for(let i=0;i<faces.length;i++){cells[owner[i]].push(i);if(i<neighbour.length){if(neighbour[i]===owner[i])fail('Same owner and neighbour');cells[neighbour[i]].push(i)}}if(cells.some(a=>!a.length))fail('Noncontiguous cell IDs');return {points,faces,owner,neighbour,patches,cells,units:'m',geometryVerified:false};
  }
+ // A structurally parseable owner/neighbour list is not evidence of a
+ // closed cell. Check oriented edges and face connectivity before accepting
+ // a generated snapshot. This is topology only, not geometric quality.
+ function verifyCellShells(m,first=0,last=m.cells.length){
+  for(let i=first;i<last;i++){
+   const faces=m.cells[i];
+   if(faces.length<4)fail('Cell '+i+': fewer than four faces');
+   const edges=new Map(),adjacency=faces.map(()=>[]);
+   for(let j=0;j<faces.length;j++){
+    const fi=faces[j],ids=m.faces[fi],direction=m.owner[fi]===i?1:-1;
+    if(new Set(ids).size!==ids.length)fail('Cell '+i+': repeated face vertex');
+    for(let k=0;k<ids.length;k++){
+     const a=ids[k],b=ids[(k+1)%ids.length],key=a<b?a+','+b:b+','+a,sign=(a<b?1:-1)*direction;
+     const e=edges.get(key);
+     if(!e)edges.set(key,{face:j,sign,paired:false});
+     else{
+      if(e.paired||e.face===j||e.sign===sign)fail('Cell '+i+': non-manifold or inconsistent oriented edge');
+      e.paired=true;adjacency[e.face].push(j);adjacency[j].push(e.face)
+     }
+    }
+   }
+   for(const e of edges.values())if(!e.paired)fail('Cell '+i+': open shell edge');
+   const visited=new Set([0]),queue=[0];
+   for(let j=0;j<queue.length;j++)for(const next of adjacency[queue[j]])if(!visited.has(next)){visited.add(next);queue.push(next)}
+   if(visited.size!==faces.length)fail('Cell '+i+': disconnected shell faces');
+  }
+  return last-first
+ }
  function readSet(source,name,m){const r=reader(source);r.expect('FoamFile');const h=r.dict();if(!['faceSet','cellSet','pointSet'].includes(h.class))fail('Unsupported set');const v=native(source,name,[h.class],r=>id(r.take())),limit={faceSet:m.faces.length,cellSet:m.cells.length,pointSet:m.points.length}[h.class];if(v.some(x=>x>=limit)||new Set(v).size!==v.length)fail('Set IDs inconsistent with selected mesh');return {name,kind:h.class,values:v}}
  function locate(m,kind,i){if(!Number.isSafeInteger(i)||i<0)fail('Invalid ID');if(kind==='pointSet'){if(!m.points[i])fail('Point ID out of range');return {point:m.points[i],faces:[],vertices:[i]}}const faces=kind==='faceSet'?(m.faces[i]?[i]:null):kind==='cellSet'?m.cells[i]:null;if(!faces)fail('ID out of range');const vertices=[...new Set(faces.flatMap(f=>m.faces[f]))];return {point:mul(vertices.map(v=>m.points[v]).reduce(add,[0,0,0]),1/vertices.length),faces,vertices}}
  // Unordered vertex equality alone is insufficient: require cyclic face
@@ -942,10 +972,15 @@ const msCore=(()=>{
  function metricThreshold(q,lo,hi){if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi)fail('Invalid inclusive threshold');return q.values.filter(x=>x.value>=lo&&x.value<=hi)}
 
  function faceGeometry(m,i){
-  const ids=m.faces[i];if(!ids)fail('Unknown face');const p=ids.map(j=>m.points[j]),o=p[0];let a=[0,0,0],weighted=[0,0,0],sum=0;
-  for(let j=1;j<p.length-1;j++){const av=mul(cross(sub(p[j],o),sub(p[j+1],o)),.5),w=norm(av);a=add(a,av);sum+=w;weighted=add(weighted,mul(mul(add(add(o,p[j]),p[j+1]),1/3),w))}
+  const ids=m.faces[i];if(!ids)fail('Unknown face');const p=ids.map(j=>m.points[j]),o=p[0],q=p.map(v=>sub(v,o));let a=[0,0,0],sum=0;
+  for(let j=1;j<q.length-1;j++){const av=mul(cross(q[j],q[j+1]),.5);a=add(a,av);sum+=norm(av)}
   const area=norm(a);if(!(area>0)||!Number.isFinite(area)||!(sum>0)||!Number.isFinite(sum)||area<sum*1e-12)fail('Degenerate face geometry');
-  const centroid=mul(weighted,1/sum);if(centroid.some(x=>!Number.isFinite(x)))fail('Invalid face centroid');
+  // Signed projected triangle moments correctly subtract the portions of a
+  // fan lying outside a concave polygon. Local coordinates avoid cancellation
+  // at large offsets. For warped faces this is a projected-area convention.
+  const normal=mul(a,1/area);let weighted=[0,0,0];
+  for(let j=1;j<q.length-1;j++){const w=dot(mul(cross(q[j],q[j+1]),.5),normal)/area;weighted=add(weighted,mul(add(q[j],q[j+1]),w/3))}
+  const centroid=add(o,weighted);if(centroid.some(x=>!Number.isFinite(x)))fail('Invalid face centroid');
   return {area_m2:area,centroid_m:centroid,triangleArea_m2:sum};
  }
  function parseSpatialPipeline(source){
@@ -1337,7 +1372,7 @@ const msCore=(()=>{
   for(const [name,data] of Object.entries(sub?.sets||{})){try{if(!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))fail('Invalid set name');sets.push(readSet(data,name,m))}catch(e){warnings.push(name+': '+e.message)}}
   return {sets,warnings};
  }
- return {structuredWallEvidence,structuredWallCsv,generatedLayerCoverage,layerCoverageCsv,blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,generatedRefinement,edges,key};
+ return {structuredWallEvidence,structuredWallCsv,generatedLayerCoverage,layerCoverageCsv,blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,generatedRefinement,verifyCellShells,edges,key};
 })();
 /* FOAMLENS_MESH_STUDIO_CORE_END */
 
