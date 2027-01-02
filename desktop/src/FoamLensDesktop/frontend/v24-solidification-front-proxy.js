@@ -34,7 +34,7 @@ function pfMeshGeometry(mesh,limits={}){
     return invalid('Source topology exceeds representable Uint32 incidence indices');
   if(limits.maxCells!==undefined&&(!Number.isSafeInteger(limits.maxCells)||limits.maxCells<1||cells>limits.maxCells))
     return invalid('Explicit source cell budget exceeded or invalid');
-  const workingBytes=56*cells+4+4*incidence+(volumeOnly?cells:32*faces);
+  const workingBytes=57*cells+4+4*incidence+(volumeOnly?0:32*faces);
   if(!Number.isSafeInteger(workingBytes)||limits.maxWorkingBytes!==undefined&&(!Number.isSafeInteger(limits.maxWorkingBytes)||limits.maxWorkingBytes<1||workingBytes>limits.maxWorkingBytes))
     return invalid('Source geometry typed-array working budget exceeded or invalid; no silent sampling');
   if(pts.length%3!==0||centers.length!==3*cells||offset.length!==faces+1||
@@ -48,7 +48,7 @@ function pfMeshGeometry(mesh,limits={}){
     volumes=new Float64Array(cells);absolute=new Float64Array(cells);
     areaClosure=new Float64Array(3*cells);areaScale=new Float64Array(cells);
     faceAreas=new Float64Array(volumeOnly?0:faces);faceCentroids=new Float64Array(volumeOnly?0:3*faces);
-    cellCenterContainment=new Uint8Array(volumeOnly?cells:0).fill(1);
+    cellCenterContainment=new Uint8Array(cells).fill(1);
   }catch(e){if(e instanceof RangeError)return invalid('Insufficient source geometry array capacity; no sampling');throw e}
   const err=(face,reason)=>invalid('Source face '+face+': '+reason);
   for(let fi=0;fi<faces;fi++){
@@ -88,7 +88,7 @@ function pfMeshGeometry(mesh,limits={}){
     if(!(fa>0)||!Number.isFinite(fa))return err(fi,'zero or nonfinite face area');
     const area=Math.hypot(...n);
     if(!(area>0)||!Number.isFinite(area))return err(fi,'face orientation cancels into zero or nonfinite area vector');
-    if(volumeOnly){
+    {
       // Conservative oriented-face half-space screen for the *source*
       // cell center. Scale the normal first to avoid a dimensional fixed
       // area threshold; no second JS adjacency structure is necessary.
@@ -100,7 +100,8 @@ function pfMeshGeometry(mesh,limits={}){
       };
       if(!inside(od,1))cellCenterContainment[owner]=0;
       if(nd&&!inside(nd,-1))cellCenterContainment[neighbor]=0
-    }else{
+    }
+    if(!volumeOnly){
       faceAreas[fi]=area;
       const unit=n.map(x=>x/area),moment=[0,0,0];
       for(let k=0;k<ring.length;k++){
@@ -157,7 +158,7 @@ function pfMeshGeometry(mesh,limits={}){
     cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,volumeOnly,cellCenterContainment,typedArrayWorkingBytes:workingBytes,
     sourceEvidence:'polyMesh vertices + owner/neighbour face orientations; signed tetrahedra around source cell centers',
     geometryGuarantee:'closed connected oriented edge shells, plus 1e-7 area closure and 0.98 signed-volume tests',
-    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification; volume-only center containment is a conservative oriented-face screen, not a physical installation certificate'}
+    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification; center containment is a conservative oriented-face screen, not a physical installation certificate'}
 }
 function pfConnectedCrossingFaces(mesh,geometry,crossed,axis){
   // Edge connectivity on the original mesh, not proximity, and not temporal tracking.
@@ -189,21 +190,50 @@ function pfConnectedCrossingFaces(mesh,geometry,crossed,axis){
   }));
   return{status:'available',count:components.length,components,nonManifoldEdges,method:'original crossing faces connected by shared source mesh edge; identifiers local to each snapshot',temporalIdentityVerified:false}
 }
+function pfReconstructionAccumulator(){
+  const bad=reason=>({status:'unavailable',reason,areaM2:null,centroidM:null,triangleCount:null});
+  let area=0,compensation=0,n=0,failed=null;
+  const centroid=[0,0,0],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  return {add(tri){
+    if(failed)return;
+    const [a,b,d]=tri;
+    if(![...a,...b,...d].every(Number.isFinite)){failed='Nonfinite reconstructed triangle';return}
+    const weight=.5*Math.hypot(...pfCross(b.map((x,j)=>x-a[j]),d.map((x,j)=>x-a[j])));
+    if(!(weight>0)||!Number.isFinite(weight)){failed='Degenerate reconstructed triangle';return}
+    const adjusted=weight-compensation,next=area+adjusted;compensation=(next-area)-adjusted;
+    if(!Number.isFinite(next)||!(next>0)){failed='Nonfinite reconstructed area';return}
+    const f=weight/next;
+    for(let j=0;j<3;j++){
+      const c=a[j]/3+b[j]/3+d[j]/3;
+      centroid[j]=centroid[j]*(1-f)+c*f;lo[j]=Math.min(lo[j],a[j],b[j],d[j]);hi[j]=Math.max(hi[j],a[j],b[j],d[j])
+    }
+    area=next;n++
+  },finish(coverage=null,method='existing Field cell-to-point reconstruction and marching tetrahedra; Float64 triangular integration'){
+    if(failed||!centroid.every(Number.isFinite))return bad(failed||'Nonfinite reconstructed centroid');
+    if(coverage&&(coverage.skippedCells||coverage.skippedFaces||coverage.skippedTetra||coverage.plateauTetra))
+      return {...bad('Incomplete or plateau-ambiguous original tetrahedral coverage; no partial area certified'),coverage};
+    if(!n)return{status:'no-triangles',areaM2:0,centroidM:null,triangleCount:0,coverage,physicalInterfaceVerified:false};
+    return{status:'available',areaM2:area,centroidM:centroid,boundsMinM:lo,boundsMaxM:hi,triangleCount:n,coverage,method,physicalInterfaceVerified:false}
+  }}
+}
 function pfReconstructedMetrics(geom){
   const p=geom?.positions,n=geom?.triangleCount;
-  const bad=reason=>({status:'unavailable',reason,areaM2:null,centroidM:null,triangleCount:null});
-  if(!Number.isSafeInteger(n)||n<0||n>1000000||!p||p.length!==n*9)return bad('Invalid or oversized reconstructed triangle buffer');
-  if(!n)return{status:'no-triangles',areaM2:0,centroidM:null,triangleCount:0};
-  let area=0;const c=[0,0,0],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<p.length;i+=9){
-    const a=[p[i],p[i+1],p[i+2]],b=[p[i+3],p[i+4],p[i+5]],d=[p[i+6],p[i+7],p[i+8]];
-    if(![...a,...b,...d].every(Number.isFinite))return bad('Nonfinite reconstructed triangle');
-    const weight=.5*Math.hypot(...pfCross(b.map((x,j)=>x-a[j]),d.map((x,j)=>x-a[j])));
-    if(!(weight>0)||!Number.isFinite(weight))return bad('Degenerate reconstructed triangle (including Float32 precision loss)');
-    area+=weight;for(let j=0;j<3;j++){c[j]+=weight*(a[j]+b[j]+d[j])/3;lo[j]=Math.min(lo[j],a[j],b[j],d[j]);hi[j]=Math.max(hi[j],a[j],b[j],d[j])}
+  if(!Number.isSafeInteger(n)||n<0||!p||p.length!==n*9)return{status:'unavailable',reason:'Invalid reconstructed triangle buffer',areaM2:null,centroidM:null,triangleCount:null};
+  const acc=pfReconstructionAccumulator();
+  for(let i=0;i<p.length;i+=9)acc.add([[p[i],p[i+1],p[i+2]],[p[i+3],p[i+4],p[i+5]],[p[i+6],p[i+7],p[i+8]]]);
+  return acc.finish(geom.coverage,'existing Field cell-to-point reconstruction and marching tetrahedra; stored triangle coordinates')
+}
+async function pfStreamReconstruction(mesh,values,cut,{cancelled=()=>false,progress=()=>{},batchCells=512}={}){
+  if(cancelled())throw Error('Source analysis cancelled');
+  const traversal=fvCellIsoTraversal(mesh,values,cut),acc=pfReconstructionAccumulator();
+  if(traversal.totalCells!==mesh.cellCount)throw Error('Reconstruction cell coverage does not match original mesh');
+  while(!traversal.done){
+    if(cancelled())throw Error('Source analysis cancelled');
+    traversal.step(batchCells,tri=>acc.add(tri));progress(traversal.completedCells,traversal.totalCells);
+    if(!traversal.done)await new Promise(resolve=>setTimeout(resolve,0))
   }
-  if(!Number.isFinite(area)||!c.every(Number.isFinite))return bad('Nonfinite reconstructed area or centroid');
-  return{status:'available',areaM2:area,centroidM:c.map(x=>x/area),boundsMinM:lo,boundsMaxM:hi,triangleCount:n,method:'existing Field cell-to-point reconstruction and marching tetrahedra; Float32 triangle coordinates',physicalInterfaceVerified:false}
+  if(cancelled())throw Error('Source analysis cancelled');
+  return acc.finish(traversal.coverage)
 }
 function pfSnapshot(mesh,geometry,alpha,config={}){
   const fail=reason=>({ok:false,reason});
@@ -277,21 +307,25 @@ function pfEvolution(frames,expectedTimes=[]){
   // A missing written time never becomes an implicit valid intermediate snapshot.
   if((frames||[]).some(x=>!x?.ok))return{ok:false,reason:'Input contains an unverified frame; report it separately before evolution',rows:[]};
   const valid=(frames||[]).slice().sort((a,b)=>a.timeS-b.timeS),rows=[];
+  if(valid.some(f=>!Number.isFinite(f.timeS))||Array.from(expectedTimes).some(t=>!Number.isFinite(t)))return{ok:false,reason:'Nonfinite original physical time',rows:[]};
+  const seen=new Set(valid.map(f=>f.timeS)),missing=[...new Set(expectedTimes)].filter(t=>!seen.has(t)).sort((a,b)=>a-b);let missingIndex=0;
   for(let i=0;i<valid.length;i++){
     const current=valid[i],prev=i?valid[i-1]:null,dt=prev?current.timeS-prev.timeS:null;
-    if(prev&&!(dt>0))return{ok:false,reason:'Duplicate or decreasing source physical time',rows:[]};
+    if(prev&&(!(dt>0)||!Number.isFinite(dt)))return{ok:false,reason:'Duplicate or decreasing source physical time',rows:[]};
     const same=prev&&current.region===prev.region&&current.axis===prev.axis&&
       current.sourceRole===prev.sourceRole&&current.frontIso===prev.frontIso&&
       current.phaseThresholds.solidMushy===prev.phaseThresholds.solidMushy&&current.phaseThresholds.mushyLiquid===prev.phaseThresholds.mushyLiquid&&
       current.meshIdentity!=null&&current.meshIdentity===prev.meshIdentity&&
       current.meshCells===prev.meshCells&&
       Math.abs(current.totalVolumeM3-prev.totalVolumeM3)<=1e-8*Math.max(current.totalVolumeM3,prev.totalVolumeM3);
-    const missingIntermediate=!!prev&&expectedTimes.some(t=>t>prev.timeS&&t<current.timeS&&!valid.some(f=>f.timeS===t));
+    if(prev)while(missingIndex<missing.length&&missing[missingIndex]<=prev.timeS)missingIndex++;
+    const missingIntermediate=!!prev&&missingIndex<missing.length&&missing[missingIndex]<current.timeS;
     const f0=prev?.front?.coordinateProxyM,f1=current.front?.coordinateProxyM;
     const measuredDifference=same&&!missingIntermediate&&prev.front.crossProcessorCoverageVerified!==false&&current.front.crossProcessorCoverageVerified!==false&&f0!==null&&f1!==null&&Number.isFinite(f0)&&Number.isFinite(f1);
     const ca=prev?.front?.connectivity,cb=current.front?.connectivity;
     const single=ca?.status==='available'&&cb?.status==='available'&&ca.count===1&&cb.count===1&&ca.nonManifoldEdges===0&&cb.nonManifoldEdges===0;
     const rates=same&&!missingIntermediate?Object.fromEntries(['solid','mushy','liquid'].map(k=>[k,(current.volumesM3[k]-prev.volumesM3[k])/dt])):null;
+    if(rates&&Object.values(rates).some(v=>!Number.isFinite(v))||measuredDifference&&!Number.isFinite((f1-f0)/dt))return{ok:false,reason:'Nonfinite physical difference rate',rows:[]};
     rows.push({...current,phaseVolumeRateM3PerS:rates,frontConnectivityChange:!prev?'first-sample':!same||missingIntermediate?'not-comparable':ca?.status!=='available'||cb?.status!=='available'?'unavailable':ca.count!==cb.count?'component-count-changed':'same-count-not-tracked',singleConnectedCentroidContext:!!(single&&measuredDifference),frontCentroidVelocityProxyMPerS:measuredDifference?(f1-f0)/dt:null,
       timeGapS:dt,velocityStatus:!prev?'first-sample':!same?'not-comparable-geometry-or-region':
         missingIntermediate?'missing-original-snapshot-between':
@@ -414,29 +448,39 @@ function pfHistorySliceCsv(q){
   }
   return rows.join('\n')+'\n'
 }
-function pfSourceTimeWindow(rawTimes,fromIndex,toExclusive,maxFrames=120){
+function pfSourceTimeWindow(rawTimes,fromIndex,toExclusive,maxFrames=null){
   const fail=reason=>({ok:false,reason,times:[]});
   if(!Array.isArray(rawTimes)||!rawTimes.length)
     return fail('No original physical times available');
-  const original=rawTimes.map(pfNumber);
+  const original=Array.from(rawTimes,pfNumber);
   if(original.some(x=>!Number.isFinite(x)))
     return fail('Original source contains nonfinite or invalid physical time labels');
   const all=[...new Set(original)].sort((a,b)=>a-b);
   const from=pfNumber(fromIndex),to=pfNumber(toExclusive);
   if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<=from||to>all.length)
     return fail('Invalid original time indices; select 0 <= from < to <= source count');
-  if(!Number.isSafeInteger(maxFrames)||maxFrames<1||maxFrames>240||to-from>maxFrames)
-    return fail('Window exceeds '+maxFrames+' exact original frames; narrow indices without sampling');
+  const limit=maxFrames==null||maxFrames===''?null:pfNumber(maxFrames);
+  if(limit!==null&&(!Number.isSafeInteger(limit)||limit<1||to-from>limit))
+    return fail('Optional operational frame budget exceeded or invalid; raise or clear it without sampling');
   return{ok:true,times:all.slice(from,to),fromIndex:from,toExclusive:to,
-    sourceTimesAvailable:all.length,explicitlyExcludedTimes:all.length-(to-from),
+    sourceTimesAvailable:all.length,explicitlyExcludedTimes:all.length-(to-from),maxFrames:limit,
     method:'contiguous original source-time indices, no interpolation, truncation or sampling'};
 }
 // A Field renderer may use fuzzy matching for navigation. Scientific front
 // evidence instead requires the actually parsed files at precisely this time.
-function pfExactFrameReceipt(group,region,time,frame){
+function pfIndexOriginalFrames(group,region){
+  const index=new Map();
+  for(const r of group?.records||[]){
+    if(String(r?.region||'')!==region)continue;const t=pfNumber(r.time);
+    if(!Number.isFinite(t))throw Error('Invalid original field time label');
+    if(!index.has(t))index.set(t,[]);index.get(t).push(r)
+  }
+  return index
+}
+function pfExactFrameReceipt(group,region,time,frame,index=null){
   const fail=reason=>({ok:false,reason});
   if(!Number.isFinite(time)||!frame?.mesh||frame.storage!=='volume')return fail('Original volume frame unavailable');
-  const records=(group?.records||[]).filter(r=>String(r.region||'')===region&&pfNumber(r.time)===time);
+  const records=(index||pfIndexOriginalFrames(group,region)).get(time)||[];
   const actual=frame.set;
   if(!records.length||!Array.isArray(actual)||records.length!==actual.length)return fail('Exact original source partition count differs from loaded frame');
   const expected=new Map(),paths=new Set();
@@ -454,10 +498,10 @@ function pfExactFrameReceipt(group,region,time,frame){
        !a?.supported||a.kind!=='scalar'||!pfDimensionless(a.dimensions))
       return fail('Loaded field time, path, partition or dimensionless scalar header does not match original source');
     seen.add(part);
-    const valid=x=>{const n=pfNumber(x);return n>=0&&n<=1};
+    const valid=x=>{const n=pfNumber(x);return n>=0&&n<=1},complete=values=>{for(let i=0;i<values.length;i++)if(!valid(values[i]))return false;return true};
     if(a.uniform){if(!valid(a.uniformValue))return fail('Invalid original uniform phase fraction')}
     else if(!Array.isArray(a.values)||a.count!==a.values.length||a.declaredCount!==a.values.length||
-            a.loadMeta?.closed===false||!a.values.every(valid))return fail('Invalid or incomplete original phase-fraction list')
+            a.loadMeta?.closed===false||!complete(a.values))return fail('Invalid or incomplete original phase-fraction list')
   }
   const snapshot=frame.meshInfo?.snapshot,meshTime=snapshot?.time??frame.mesh.meshTime??null;
   if(meshTime!==null&&(!Number.isFinite(pfNumber(meshTime))||pfNumber(meshTime)>time))return fail('Loaded polyMesh is later than original field time');
@@ -513,19 +557,19 @@ function pfRefresh(scope='cases'){
   }
   const {c,region,groups}=pfCurrent();
   pfOptions(pfEl('pfAlpha'),groups.map(g=>[g.name,g.name+' · original dimensionless volume field']));
-  const chosen=groups.find(g=>g.name===pfEl('pfAlpha')?.value);
-  const raw=(chosen?.times||[]).map(pfNumber);
+  const matches=groups.filter(g=>g.name===pfEl('pfAlpha')?.value),chosen=matches.length===1?matches[0]:null;
+  const raw=Array.from(chosen?.times||[],pfNumber);
   const count=raw.every(Number.isFinite)?[...new Set(raw)].length:0;
   if(pfEl('pfFrom'))pfEl('pfFrom').value='0';
-  if(pfEl('pfTo'))pfEl('pfTo').value=String(Math.min(count,120));
+  if(pfEl('pfTo'))pfEl('pfTo').value=String(count);
   if(pfEl('pfTimeCount'))pfEl('pfTimeCount').textContent=count+
-    ' original output times; current explicit index window [0,'+Math.min(count,120)+') out of '+count+
+    ' original output times; current explicit index window [0,'+count+') out of '+count+
     '. Change the indices to inspect later times; never silently sample.';
   pfEl('pfStatus').textContent=c?'Select the original phase fraction role alphaL or alphaS and confirm its meaning.':
     'Import original OpenFOAM polyMesh and dimensionless phase-fraction field.'
 }
 function pfParams(){
-  const {c,region,groups}=pfCurrent(),g=groups.find(g=>g.name===pfEl('pfAlpha')?.value);
+  const {c,region,groups}=pfCurrent(),matches=groups.filter(g=>g.name===pfEl('pfAlpha')?.value),g=matches.length===1?matches[0]:null;
   return{c,region,g,low:pfEl('pfLow')?.value,high:pfEl('pfHigh')?.value,iso:pfEl('pfIso')?.value,
     axis:pfEl('pfAxis')?.value,role:pfEl('pfRole')?.value,
     from:pfEl('pfFrom')?.value,to:pfEl('pfTo')?.value,
@@ -566,6 +610,27 @@ function pfPlot(report){
   ctx.fillText(x0.toPrecision(4)+' s',left,height-11);
   ctx.fillText(x1.toPrecision(4)+' s',Math.max(left,width-85),height-11)
 }
+function pfRenderFramePage(report,page=0){
+  const host=pfEl('pfFramePage'),evolution=report.evolution,axis=report.axis,pageSize=100;
+  if(!host)return;
+  const total=evolution.rows.length,pages=Math.max(1,Math.ceil(total/pageSize));
+  page=Math.max(0,Math.min(pages-1,page|0));
+  const pageRows=evolution.rows.slice(page*pageSize,(page+1)*pageSize);
+  const controls='<div class="extActions"><button id="pfFramePrev" class="btn soft" type="button" '+(page===0?'disabled':'')+'>'+pfUi('Previous','Anterior')+'</button><span aria-live="polite">'+pfUi('Frames','Instantes')+' '+(total?page*pageSize+1:0)+'–'+Math.min(total,(page+1)*pageSize)+' / '+total+'</span><button id="pfFrameNext" class="btn soft" type="button" '+(page+1>=pages?'disabled':'')+'>'+pfUi('Next','Siguiente')+'</button></div>';
+  const fmt=n=>n===null||!Number.isFinite(n)?'not available':n.toLocaleString(undefined,{maximumSignificantDigits:6});
+  host.innerHTML=controls+'<div class="extTableWrap"><table class="extTable"><thead><tr>'+
+    ['Time [s]','Solid [m³]','Mushy [m³]','Liquid [m³]','Volume-weighted αL','Front face area [m²]','Connected proxies','Reconstructed area [m²]','Centroid ['+axis+', m]','Apparent centroid speed [m/s]','Solid-category volume rate [m³/s]']
+      .map(x=>'<th>'+pfEsc(x)+'</th>').join('')+'</tr></thead><tbody>'+
+    pageRows.map(r=>'<tr>'+[
+      r.timeS,r.volumesM3.solid,r.volumesM3.mushy,r.volumesM3.liquid,
+      r.volumeWeightedLiquidFraction,r.front.areaProxyM2,r.front.connectivity.count,r.reconstruction?.areaM2??null,r.front.coordinateProxyM,r.frontCentroidVelocityProxyMPerS,r.phaseVolumeRateM3PerS?.solid??null
+    ].map(x=>'<td>'+pfEsc(fmt(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+    '<p class="smallnote">Front = face-crossing proxy, NOT true continuous isosurface or local propagation speed. '+pfEsc(report.caveats.join(' '))+'</p>'+
+    '<details><summary>'+pfUi('Spatial front components by snapshot','Componentes espaciales del frente por instante')+'</summary>'+pageRows.map(r=>{const q=r.front.connectivity;return '<details><summary>t = '+pfEsc(r.timeS)+' s · '+pfEsc(q.count??q.status)+'</summary><p class="smallnote">'+pfEsc(q.method??q.reason??'')+' · '+pfEsc(r.frontConnectivityChange)+'</p>'+(q.components.length?'<div class="extTableWrap"><table class="extTable"><thead><tr>'+['ID (frame only)','Faces','Area proxy [m²]','Axis min [m]','Axis max [m]','Centroid [m]'].map(h=>'<th>'+pfEsc(h)+'</th>').join('')+'</tr></thead><tbody>'+q.components.slice(0,100).map(g=>'<tr>'+[g.frameComponent,g.faceCount,fmt(g.areaProxyM2),fmt(g.axisMinM),fmt(g.axisMaxM),g.centroidM.map(fmt).join(', ')].map(v=>'<td>'+pfEsc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+(q.components.length>100?'<p class="smallnote">First 100 shown; full component evidence in JSON/CSV.</p>':'')+'</details>'}).join('')+'</details>';
+  pfEl('pfFramePrev').onclick=()=>pfRenderFramePage(report,page-1);
+  pfEl('pfFrameNext').onclick=()=>pfRenderFramePage(report,page+1)
+}
+
 async function pfRun(){
   pfInvalidate('Computing measured cell volumes and threshold-crossing face proxies…');
   const token=pfToken,{c,region,g,low,high,iso,axis,role,from,to,phaseRoleConfirmed,reconstruct,cellHistory}=pfParams(),status=pfEl('pfStatus');
@@ -578,20 +643,20 @@ async function pfRun(){
   }
   const lo=pfNumber(low),hi=pfNumber(high),cut=pfNumber(iso);
   if(!(lo>=0&&lo<=hi&&hi<=1&&cut>0&&cut<1)){status.textContent='Phase thresholds [0,1] and front iso (0,1) invalid.';return}
-  const timeWindow=pfSourceTimeWindow(g.times,from,to,120);
+  const timeWindow=pfSourceTimeWindow(g.times,from,to);
   if(!timeWindow.ok){status.textContent=timeWindow.reason;return}
   const times=timeWindow.times;
-  if(reconstruct&&times.length>20){status.textContent='Optional reconstructed surface metrics require at most 20 original frames; narrow the time window.';return}
   const cancel=pfEl('pfCancel');if(cancel)cancel.disabled=false;
   const excluded=[],frames=[],sourceFrames=[];let history=null,historyFailure=null;
   const inventory=c.volumeFieldInventory,discovery=c.discoveryModel,meshInventory=c.meshInventory;
+  let sourceIndex;try{sourceIndex=pfIndexOriginalFrames(g,region)}catch(e){status.textContent=e.message;if(cancel)cancel.disabled=true;return}
   for(let i=0;i<times.length;i++){
     if(token!==pfToken)return;
     const t=times[i];status.textContent='Measured snapshots '+(i+1)+'/'+times.length+' · t='+t+' s';
     try{
       const frame=await fvLoadFrameData(c,g,region,t,'value',{includeBoundary:false});
       if(token!==pfToken)return;
-      const receipt=pfExactFrameReceipt(g,region,t,frame);if(!receipt.ok)throw Error(receipt.reason);
+      const receipt=pfExactFrameReceipt(g,region,t,frame,sourceIndex);if(!receipt.ok)throw Error(receipt.reason);
       const mesh=frame.mesh,parsed=frame.parsed,dimensions=String(frame.set[0].dimensions);
       if(frame.storage!=='volume'||!pfDimensionless(dimensions)||parsed?.dimensions!=null&&!pfDimensionless(parsed.dimensions))
         throw new Error('Original source is not an explicitly dimensionless volume-cell phase-fraction field');
@@ -605,12 +670,14 @@ async function pfRun(){
       current.front.crossProcessorCoverageVerified=receipt.partitionMode==='reconstructed';
       if(reconstruct&&receipt.partitionMode==='decomposed')current.reconstruction={status:'unavailable',reason:'Processor interface topology not stitched; reconstruct the original mesh first',areaM2:null};
       else if(reconstruct){
-        if(mesh.cellCount>20000||mesh.faceCount>120000||mesh.facePoints.length>600000)current.reconstruction={status:'unavailable',reason:'Reconstruction exceeds bounded mesh size; no subsampling',areaM2:null};
-        else if(typeof fvBuildIsoSurfaceGeometry!=='function')current.reconstruction={status:'unavailable',reason:'Existing Field reconstruction unavailable',areaM2:null};
+        if(typeof fvCellIsoTraversal!=='function')current.reconstruction={status:'unavailable',reason:'Existing Field reconstruction unavailable',areaM2:null};
+        else if(geometry.cellCenterContainment?.length!==geometry.cells||geometry.cellCenterContainment.some(v=>v!==1))current.reconstruction={status:'unavailable',reason:'Cell-center tetrahedralization not verified for all original cells',areaM2:null};
         else {
           const values=Float64Array.from(frame.fieldValues,x=>role==='solidFraction'?1-Number(x):Number(x));
           if(values.some(x=>x===cut))current.reconstruction={status:'unavailable',reason:'Exact threshold cell value; plateau ambiguity',areaM2:null};
-          else try{current.reconstruction=pfReconstructedMetrics(fvBuildIsoSurfaceGeometry(mesh,values,cut))}catch(e){current.reconstruction={status:'unavailable',reason:'Field reconstruction failed: '+String(e?.message||e),areaM2:null}}
+          else try{current.reconstruction=await pfStreamReconstruction(mesh,values,cut,{
+            cancelled:()=>token!==pfToken,progress:(done,total)=>{if(token===pfToken)status.textContent='Reconstructing t='+t+' s · '+done+'/'+total+' source cells'}
+          })}catch(e){if(token!==pfToken)return;current.reconstruction={status:'unavailable',reason:'Field reconstruction failed: '+String(e?.message||e),areaM2:null}}
         }
       }else current.reconstruction={status:'not-requested',areaM2:null};
       if(cellHistory&&!historyFailure)try{
@@ -645,14 +712,14 @@ async function pfRun(){
       sourceTimesAvailable:timeWindow.sourceTimesAvailable,selectedOriginalTimes:timeWindow.times,
       explicitlyExcludedTimes:timeWindow.explicitlyExcludedTimes,method:timeWindow.method},
     parameters:{low:lo,high:hi,iso:cut,reconstruct,cellHistory},cellHistory:pfHistory?.summary??{status:cellHistory?'unavailable':'not-requested',reason:historyFailure},
-    sourceFrames,evolution,excluded,completion:excluded.length||sourceFrames.some(f=>f.partitionMode==='decomposed')?'partial-evidence':'source-backed-evidence',
+    sourceFrames,evolution,excluded,completion:excluded.length||sourceFrames.some(f=>f.partitionMode==='decomposed')||(reconstruct&&frames.some(f=>!['available','no-triangles'].includes(f.reconstruction?.status)))||(cellHistory&&!pfHistory)?'partial-evidence':'source-backed-evidence',
     interpretations:{automaticNucleation:false,automaticRecalescence:false,automaticMicrostructure:false},
     caveats:[
       'Each phase volume comes from verified geometric polyMesh signed cell volumes, not percentages of equally-sized cells.',
       'Processor-composite face crossing statistics omit unstitched inter-processor faces; reconstructed interface area is unavailable for those frames. Such front evidence is partial.',
       'Front area and coordinate are a FACE-CROSSING PROXY, not a genuine interpolated isosurface or independently measured solidification front.',
       'The reported apparent centroid velocity is not local front speed, especially during front splitting, topology changes or dynamic meshing.',
-      'Optional reconstructed area uses the existing cell-to-point/marching tetrahedra Field engine; Float32 geometry and interpolation are approximate, not measured physical interface. Crossing-face components share original mesh edges. IDs are snapshot-local; component counts cannot establish split/merge events or temporal identity. Phase category volume rates are finite differences, not metallurgical transformation kinetics.',
+      'Optional reconstructed area uses the existing cell-to-point/marching tetrahedra Field engine with Float64 streaming triangular integration; geometry and interpolation are approximate, not measured physical interface. Crossing-face components share original mesh edges. IDs are snapshot-local; component counts cannot establish split/merge events or temporal identity. Phase category volume rates are finite differences, not metallurgical transformation kinetics.',
       'Only selected original output times were analyzed. Omitted/missing times are disclosed, never imputed.',
       'Solid-phase fraction alphaS is normalized to alphaL=1-alphaS only after source-role confirmation; the physical model is not independently certified.'
     ]};
@@ -660,17 +727,10 @@ async function pfRun(){
     role,fromIndex:timeWindow.fromIndex,toExclusive:timeWindow.toExclusive,
     low:lo,high:hi,iso:cut,axis,reconstruct,cellHistory};
   const fmt=n=>n===null||!Number.isFinite(n)?'not available':n.toLocaleString(undefined,{maximumSignificantDigits:6});
-  pfEl('pfResult').innerHTML='<div class="extTableWrap"><table class="extTable"><thead><tr>'+
-    ['Time [s]','Solid [m³]','Mushy [m³]','Liquid [m³]','Volume-weighted αL','Front face area [m²]','Connected proxies','Reconstructed area [m²]','Centroid ['+axis+', m]','Apparent centroid speed [m/s]','Solid-category volume rate [m³/s]']
-      .map(x=>'<th>'+pfEsc(x)+'</th>').join('')+'</tr></thead><tbody>'+
-    evolution.rows.map(r=>'<tr>'+[
-      r.timeS,r.volumesM3.solid,r.volumesM3.mushy,r.volumesM3.liquid,
-      r.volumeWeightedLiquidFraction,r.front.areaProxyM2,r.front.connectivity.count,r.reconstruction?.areaM2??null,r.front.coordinateProxyM,r.frontCentroidVelocityProxyMPerS,r.phaseVolumeRateM3PerS?.solid??null
-    ].map(x=>'<td>'+pfEsc(fmt(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
-    '<p class="smallnote">Front = face-crossing proxy, NOT true continuous isosurface or local propagation speed. '+pfEsc(pfLast.caveats.join(' '))+'</p>'+
-    '<details><summary>'+pfUi('Spatial front components by snapshot','Componentes espaciales del frente por instante')+'</summary>'+evolution.rows.map(r=>{const q=r.front.connectivity;return '<details><summary>t = '+pfEsc(r.timeS)+' s · '+pfEsc(q.count??q.status)+'</summary><p class="smallnote">'+pfEsc(q.method??q.reason??'')+' · '+pfEsc(r.frontConnectivityChange)+'</p>'+(q.components.length?'<div class="extTableWrap"><table class="extTable"><thead><tr>'+['ID (frame only)','Faces','Area proxy [m²]','Axis min [m]','Axis max [m]','Centroid [m]'].map(h=>'<th>'+pfEsc(h)+'</th>').join('')+'</tr></thead><tbody>'+q.components.slice(0,100).map(g=>'<tr>'+[g.frameComponent,g.faceCount,fmt(g.areaProxyM2),fmt(g.axisMinM),fmt(g.axisMaxM),g.centroidM.map(fmt).join(', ')].map(v=>'<td>'+pfEsc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+(q.components.length>100?'<p class="smallnote">First 100 shown; full component evidence in JSON/CSV.</p>':'')+'</details>'}).join('')+'</details>'+
-    (cellHistory?'<details open><summary>'+pfUi('Cell arrival and mushy residence','Llegada por celda y permanencia pastosa')+'</summary><p class="smallnote">'+pfEsc(pfLast.cellHistory.method??pfLast.cellHistory.reason??'Unavailable')+'</p>'+ (pfHistory?'<div class="extTableWrap"><table class="extTable"><thead><tr><th>Category</th><th>Cells</th><th>Volume [m³]</th></tr></thead><tbody>'+Object.entries(pfHistory.summary.categories).map(([k,v])=>'<tr><td>'+pfEsc(k)+'</td><td>'+pfEsc(v.cells)+'</td><td>'+pfEsc(fmt(v.volumeM3))+'</td></tr>').join('')+'</tbody></table></div><p>'+pfUi('Volume-weighted arrival estimate [s]: ','Llegada estimada ponderada por volumen [s]: ')+pfEsc(fmt(pfHistory.summary.volumeWeightedArrivalEstimateS))+' · '+pfUi('Volume-weighted mushy duration [s]: ','Duración pastosa ponderada por volumen [s]: ')+pfEsc(fmt(pfHistory.summary.volumeWeightedMushyDurationEstimateS))+'</p><div class="extTableWrap"><table class="extTable"><thead><tr><th>From [s]</th><th>To [s]</th><th>First arrivals</th><th>Volume [m³]</th></tr></thead><tbody>'+pfHistory.summary.intervals.map(v=>'<tr>'+[v.fromTimeS,v.toTimeS,v.firstArrivalCells,fmt(v.firstArrivalVolumeM3)].map(z=>'<td>'+pfEsc(z)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+'</details>':'')+
+  pfEl('pfResult').innerHTML='<div id="pfFramePage"></div>'+
+    (cellHistory?'<details open><summary>'+pfUi('Cell arrival and mushy residence','Llegada por celda y permanencia pastosa')+'</summary><p class="smallnote">'+pfEsc(pfLast.cellHistory.method??pfLast.cellHistory.reason??'Unavailable')+'</p>'+ (pfHistory?'<div class="extTableWrap"><table class="extTable"><thead><tr><th>Category</th><th>Cells</th><th>Volume [m³]</th></tr></thead><tbody>'+Object.entries(pfHistory.summary.categories).map(([k,v])=>'<tr><td>'+pfEsc(k)+'</td><td>'+pfEsc(v.cells)+'</td><td>'+pfEsc(fmt(v.volumeM3))+'</td></tr>').join('')+'</tbody></table></div><p>'+pfUi('Volume-weighted arrival estimate [s]: ','Llegada estimada ponderada por volumen [s]: ')+pfEsc(fmt(pfHistory.summary.volumeWeightedArrivalEstimateS))+' · '+pfUi('Volume-weighted mushy duration [s]: ','Duración pastosa ponderada por volumen [s]: ')+pfEsc(fmt(pfHistory.summary.volumeWeightedMushyDurationEstimateS))+'</p><div class="extTableWrap"><table class="extTable"><thead><tr><th>From [s]</th><th>To [s]</th><th>First arrivals</th><th>Volume [m³]</th></tr></thead><tbody>'+pfHistory.summary.intervals.slice(0,100).map(v=>'<tr>'+[v.fromTimeS,v.toTimeS,v.firstArrivalCells,fmt(v.firstArrivalVolumeM3)].map(z=>'<td>'+pfEsc(z)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(pfHistory.summary.intervals.length>100?'<p class="smallnote">'+pfUi('First 100 intervals shown; full history in JSON.','Primeros 100 intervalos; historial completo en JSON.')+'</p>':''):'')+'</details>':'')+
     (excluded.length?'<p class="smallnote">Excluded exact source times: '+pfEsc(excluded.map(x=>x.timeS+': '+x.reason).join(' | '))+'</p>':'');
+  pfRenderFramePage(pfLast);
   if(pfHistory){
     const host=pfEl('pfResult'),section=document.createElement('details');section.open=true;
     section.innerHTML='<summary>'+pfUi('Spatial cell-history preview','Vista espacial del historial por celda')+'</summary><p class="smallnote">'+pfUi('Cell-center slab; volume-weighted bins, not a cut mesh. Gray: selected cells without arrival evidence. Export full native cell IDs separately.','Banda de centros de celda; bins ponderados por volumen, no malla cortada. Gris: celdas seleccionadas sin evidencia de llegada. Exporta IDs nativos completos por separado.')+'</p><div class="extGrid2"><label>'+pfUi('Normal axis','Eje normal')+' <select id="pfHistoryAxis"><option>x</option><option>y</option><option>z</option></select></label><label>'+pfUi('Metric','Métrica')+' <select id="pfHistoryMetric"><option value="arrival">'+pfUi('Arrival estimate','Llegada estimada')+'</option><option value="mushy">'+pfUi('Mushy duration','Duración pastosa')+'</option><option value="upward">'+pfUi('Upward crossings','Cruces ascendentes')+'</option></select></label><label>'+pfUi('Slab from [m]','Banda desde [m]')+' <input id="pfHistoryFrom" inputmode="decimal"></label><label>'+pfUi('Slab to [m]','Banda hasta [m]')+' <input id="pfHistoryTo" inputmode="decimal"></label><label>'+pfUi('Display bins per axis','Bins visuales por eje')+' <select id="pfHistoryBins"><option>32</option><option selected>64</option><option>128</option></select></label></div><div class="extActions"><button id="pfHistorySliceRun" class="btn soft" type="button">'+pfUi('Update slab','Actualizar banda')+'</button><button id="pfHistorySliceExport" class="btn soft" type="button" disabled>'+pfUi('Export slab bins CSV','Exportar bins CSV')+'</button></div><p class="smallnote" id="pfHistorySliceStatus" aria-live="polite"></p><canvas id="pfHistoryCanvas" style="width:100%;height:280px" aria-label="Volume-weighted cell-center slab preview"></canvas>';
@@ -740,9 +800,9 @@ function pfInstall(){
   '<div class="field"><label>Original liquid-front alphaL iso</label><input id="pfIso" type="number" min="0" max="1" step="any" value=".5"></div>'+
   '<div class="field"><label>First original time index, inclusive</label><input id="pfFrom" type="number" min="0" step="1" value="0"></div>'+
   '<div class="field"><label>End original time index, exclusive</label><input id="pfTo" type="number" min="1" step="1" value="0"></div>'+
-  '</div><p id="pfTimeCount" class="smallnote">Original time range, maximum 120 existing frames per run; no decimation.</p>'+
+  '</div><p id="pfTimeCount" class="smallnote">Original time range; full selected source clock, no decimation.</p>'+
   '<label class="extCheck"><input id="pfConfirmAlpha" type="checkbox"> I verified the ORIGINAL phase field represents the physical role chosen above for this material; names alone are insufficient.</label>'+
-  '<label class="extCheck"><input id="pfReconstruct" type="checkbox"> '+pfUi('Optional reconstructed iso-surface area (20 frames / 20k cells max; approximate, not physical interface validation)','Área reconstruida opcional de isosuperficie (máx. 20 tiempos / 20 mil celdas; aproximada, no validación física)')+'</label>'+
+  '<label class="extCheck"><input id="pfReconstruct" type="checkbox"> '+pfUi('Optional reconstructed iso-surface area (approximate, not physical interface validation)','Área reconstruida opcional de isosuperficie (aproximada, no validación física)')+'</label>'+
   '<label class="extCheck"><input id="pfCellHistory" type="checkbox"> '+pfUi('Cell arrival / mushy residence (same fixed mesh and all selected source frames; linear estimates, not measured kinetics)','Llegada por celda / permanencia pastosa (misma malla fija y todos los tiempos seleccionados; estimaciones lineales, no cinética medida)')+'</label>'+
   '<div class="extActions"><button id="pfRefresh" class="btn soft" type="button">Refresh original source fields</button>'+
   '<button id="pfRun" class="btn primary" type="button">Measure source phases and front proxy</button>'+
