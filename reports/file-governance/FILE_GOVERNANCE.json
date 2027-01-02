@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "86a18ebe6f7c8274488fd817609f30ff450ea54509452807ddaffbc5c4f69126",
-  "evidence_fingerprint": "dc39018d7e352f0c2a24976067873da35e0abcb3f51e498f1e8d51c8dd180851",
+  "inventory_fingerprint": "873a16472035318e11aca13e97d7fd693dc52663846f9c809df8b80edd99c84d",
+  "evidence_fingerprint": "873f45bd017d7a0b41034098bc1489a4dad823433a6bd0d4fde734e9bbe9edca",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1008,7 +1008,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "057b7603985b072057419e76f6d1472fc5e972b4"
+      "blob": "68398159dc131602be2684a882a0a4b7ae137475"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-momentum-mechanisms.js",
@@ -1246,7 +1246,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b483e2f5fd812aecbfce612cd3f83b51eee343db"
+      "blob": "2fb304c43e01fafd670c2661db79eefb0b7364e0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js",
@@ -2205,14 +2205,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e86554a0749d0491eb7444f69ebade6b1a36da68"
+      "blob": "73abca0e8757c43230471e2e626d9ce5b5b554ed"
     },
     {
       "path": "desktop/tests/solidification-front-role-window.spec.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "470031e43bfef62f9821bcd3992cf759f750aa25"
+      "blob": "2023766a382f6894f44b18b450292e8b8eb249c0"
     },
     {
       "path": "desktop/tests/spatial-differences.test.cjs",
@@ -4471,11 +4471,11 @@
   ],
   "findings": [
     {
-      "id": "5ccad97f2faa20a0",
+      "id": "e2881fb78ab4365c",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "32 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
+      "observation": "34 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
