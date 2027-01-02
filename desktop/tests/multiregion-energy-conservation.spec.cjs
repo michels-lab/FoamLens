@@ -310,3 +310,24 @@ console.log('Temporal and interregion cancellation evidence, cumulative closure 
  const report=lib.eval(specimen);assert(report.valid,report.reason);assert.equal(report.grid.length,new Set([...clock,0,1,3]).size);near(report.system.residual,0);
  console.log('Large exact energy clock and finite system closure PASS');
 }
+
+{
+ // Cancellation must preserve real small terms across roles, regions and
+ // time. These are numerical stress fixtures, not experimental evidence.
+ const specimen=input();for(const r of specimen.regions){
+  r.inventory.t=[0,1];r.inventory.y=[0,0];r.interfaceFlux.t=[0,1];r.interfaceFlux.y=[0,0]
+ }
+ const extra=(region,kind,v,i)=>({kind,orientation:1,series:mk(region,'W',[0,1],[v,v],{sourcePath:'extra-'+region+'-'+i+'.dat'})});
+ const A=specimen.regions[0],B=specimen.regions[1];
+ A.extras=[1e16,1,-1e16].map((v,i)=>extra('metal','boundaryOut',v,i));
+ let z=lib.eval(specimen);assert(z.valid,z.reason);assert.equal(z.regions[0].boundaryPower[0],1);assert.equal(z.regions[0].intBoundary,1);assert.equal(z.regions[0].residual,1);assert.equal(z.regions[0].closure.intervals[0].residual_J,1);assert.equal(z.system.residual,1);assert.deepEqual(z.system.cumulativeResidual_J,[0,1]);
+ A.extras=[extra('metal','boundaryOut',1e16,0),extra('metal','boundaryOut',1,1)];
+ B.extras=[extra('mold','sourceIn',1e16,0)];
+ z=lib.eval(specimen);assert(z.valid,z.reason);assert.equal(z.system.residual,1);assert.deepEqual(z.system.intervalResidual_J,[1]);assert.deepEqual(z.system.cumulativeResidual_J,[0,1]);
+ const core=new Function(source.slice(start,end)+';return {sum:mecSum,closure:mecClosureHistory}')();
+ assert.equal(core.sum([1e16,1,-1e16]),1);
+ const closure=core.closure([0,1,2,3],[{role:'storage:total',values:[0,1e16,0,-1e16]},{role:'sourceIn',values:[0,0,0,0]}]);assert(closure);
+ assert.equal(lib.dimensions('[1.0 2e0 -2.0 0 0 0 0]','J'),'compatible');
+ assert.equal(lib.dimensions('[1 2 -20 0 0 0]','J'),'invalid');
+ console.log('Compensated original energy terms, regional/global residual and exact dimensions PASS');
+}
