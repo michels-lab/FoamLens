@@ -43,7 +43,7 @@ function triangles(points,ids,shape){
 }
 function kernel(points,rings,initial){
  const vertices=[...new Set(rings.flat())].map(i=>points[i]),origin=vertices[0];
- const scale=Math.max(...vertices.map(v=>norm(sub(v,origin))));
+ const scale=vertices.reduce((s,v)=>Math.max(s,norm(sub(v,origin))),0);
  ensure(scale>0&&Number.isFinite(scale),'Invalid kernel scale');
  const planes=rings.map(ids=>{
   const f=faceShape(points,ids),n=f.normal;
@@ -62,7 +62,8 @@ function kernel(points,rings,initial){
  throw Error('No strict interior kernel established');
 }
 function pyramidPass(points,ring,apex){
- const faces=[ring,...ring.map((a,i)=>[ring[(i+1)%ring.length],a,points.length])],p=[...points,apex];
+ const p=ring.map(i=>points[i]).concat([apex]),local=ring.map((_,i)=>i);
+ const faces=[local,...local.map((a,i)=>[local[(i+1)%local.length],a,local.length])];
  const f=faces.map(ids=>nativeFace(p,ids));
  for(let i=0;i<f.length;i++)for(let j=0;j<f.length;j++)if(i!==j){
   const d=sub(f[j].center,f[i].center),len=norm(d);
@@ -150,14 +151,14 @@ function rebuild(m,seed,limit,ms){
  ensure(domainError<=1e-9,'Domain native-convention volume changed');
  // Internal warped-face triangulation may redistribute the volume between
  // original neighbours. Measure it explicitly; no per-cell conservation claim.
- const maxSourceVolumeChange=Math.max(...errors),meanSourceVolumeChange=total(errors)/errors.length;
+ const maxSourceVolumeChange=errors.reduce((a,b)=>Math.max(a,b),0),meanSourceVolumeChange=total(errors)/errors.length;
  for(let j=0;j<m.patches.length;j++){
   const area=(mesh,p)=>{let a=0;for(let i=p.start;i<p.start+p.count;i++)a+=ms.faceGeometry(mesh,i).area_m2;return a};
   const a=area(m,m.patches[j]),b=area(mesh,mesh.patches[j]);
   ensure(Math.abs(a-b)<=1e-9*Math.max(a,b,1e-30),'CAD boundary area changed');
  }
  const check=audit(mesh,[]);ensure(!check.outside.length,'Independent cell-plane rejects remain: '+check.outside.length);
- return {mesh,receipt:{schema:'foamlens/experimental-warped-transition/1',sourceCells:m.cells.length,outputCells:n,seedCells:seed.length,rebuiltCells:selected.size,splitFaces:split.size,warpedSplitFaces:[...split].filter(f=>!shape[f].planar).length,domainError,maxSourceVolumeChange,meanSourceVolumeChange,minimumRelativeKernelMargin:Math.min(...margin.values()),sourceOf,qualityCertified:false,solverReady:false}};
+ return {mesh,receipt:{schema:'foamlens/experimental-warped-transition/1',sourceCells:m.cells.length,outputCells:n,seedCells:seed.length,rebuiltCells:selected.size,splitFaces:split.size,warpedSplitFaces:[...split].filter(f=>!shape[f].planar).length,domainError,maxSourceVolumeChange,meanSourceVolumeChange,minimumRelativeKernelMargin:[...margin.values()].reduce((a,b)=>Math.min(a,b),Infinity),sourceOf,qualityCertified:false,solverReady:false}};
 }
 function run(){
  const fs=require('node:fs'),path=require('node:path'),[sourceRaw,targetRaw,limitRaw]=process.argv.slice(2);
