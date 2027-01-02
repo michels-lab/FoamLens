@@ -138,6 +138,11 @@ async function run(){
  assert.equal(c1.componentCount,1);assert.equal(c1.largest.volumeM3,5);assert(Math.abs(c1.largest.centerM[0]-1.6)<1e-12);
  assert.equal(c1.overlapWithPrevious.sharedCellCount,1);assert.equal(c1.overlapWithPrevious.cellJaccard,1/3);assert.equal(c1.overlapWithPrevious.volumeJaccard,.5);
  assert.equal(c2.overlapWithPrevious.volumeJaccard,0);
+ const crBound={...cr,source:{caseId:4,region:'metal',temperatureField:'T'}},crState={...state,mesh:connected,time:0};
+ const multiple=api.flHotspotOverlayData(crBound,crState,true);assert.equal(multiple.near,null);assert.equal(multiple.ambiguousRegions,2);
+ const multipleMarkup=api.flHotspotOverlayMarkup(multiple,p=>({inside:true,x:p[0]+20,y:p[1]+20}),100,100);assert(multipleMarkup.includes('Tmax nonunique: 2 hot regions'));assert(!multipleMarkup.includes('Connected hot-region centroid'));
+ const joined=api.flHotspotOverlayData(crBound,{...crState,time:1},true);assert(Math.abs(joined.near[0]-1.6)<1e-12);
+
  const equal=await api.flHotspotAnalyze({times:[0,1],deltaK:0,contains:()=>true,load:async time=>({mesh:connected,path:'T/'+time,values:[100,0,100,0]})});
  assert.equal(equal.rows[0].hotRegions.largestTieCount,2);assert.equal(equal.rows[0].hotRegions.largest,null);
  const invalid={...connected,neighbours:[1,4,3]};
