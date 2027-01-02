@@ -1,6 +1,6 @@
 /* FoamLens CAD Surface Inspector: local, read-only STL/OBJ inspection.  Not a STEP or volume-mesh engine. */
 /* FOAMLENS_CAD_CORE_START */
-const cgLimitTriangles=200000;
+const cgLimitTriangles=300000;
 function cgNumber(n){
   // A CAD coordinate cannot arise from Number(null), Number('') or an
   // implicit JS hexadecimal/octal coercion. Accept genuine decimal/scientific
@@ -37,21 +37,105 @@ function cgParseStl(input,sourceName='surface.stl'){
   }else{
     const s=new TextDecoder('utf-8',{fatal:false}).decode(bytes);
     if(!/^\s*solid(?:\s|$)/i.test(s)||!/\bfacet\s+normal\b/i.test(s))throw new Error('Invalid/truncated STL or unrecognized binary STL length');
-    let part=sourceName.replace(/\.stl$/i,''),verts=[],facets=0;
-    for(const line of s.split(/\r?\n/)){
-      const sol=/^\s*solid(?:\s+(.+))?\s*$/i.exec(line);
-      if(sol&&sol[1]&&facets===0)part=sol[1].trim();
-      const vertex=/^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/i.exec(line);
-      if(vertex){verts.push(cgVec(vertex[1],vertex[2],vertex[3]));if(verts.length>3)throw new Error('STL facet has too many vertices')}
-      if(/^\s*endfacet\b/i.test(line)){
-        if(verts.length!==3)throw new Error('STL facet must have exactly three vertices');
-        triangles.push(cgTriangle(verts[0],verts[1],verts[2],part));verts=[];facets++;
-        if(triangles.length>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
-      }
+    // One explicit state machine for each named solid and facet. A later
+    // solid cannot silently inherit the name of the first region, and a
+    // truncated source is never accepted as a complete physical surface.
+    const fallback=sourceName.replace(/\.stl$/i,''),used=new Set();
+    let part=null,solidName=null,verts=[],state='outside',solidFacets=0;
+    const uniquePart=name=>{
+      const base=String(name||fallback||'surface').slice(0,120);let label=base,index=2;
+      while(used.has(label)){const suffix=' ['+(index++)+']';label=base.slice(0,120-suffix.length)+suffix}
+      used.add(label);return label
+    };
+    let offset=0;
+    while(offset<s.length){
+      const newline=s.indexOf('\n',offset),end=newline<0?s.length:newline;
+      const line=s.slice(offset,end).trim();offset=newline<0?s.length:newline+1;
+      if(!line)continue;
+      const sol=/^solid(?:\s+(.+))?$/i.exec(line),closed=/^endsolid(?:\s+(.+))?$/i.exec(line),
+        facet=/^facet\s+normal\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(line),
+        vertex=/^vertex\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(line);
+      if(sol){
+        if(state!=='outside')throw Error('STL contains an unclosed solid or facet');
+        solidName=(sol[1]||'').trim();part=uniquePart(solidName);solidFacets=0;state='solid';
+      }else if(facet){
+        if(state!=='solid')throw Error('Unexpected STL facet outside a complete solid');
+        cgVec(facet[1],facet[2],facet[3]);verts=[];state='facet';
+      }else if(/^outer\s+loop$/i.test(line)){
+        if(state!=='facet')throw Error('Unexpected STL outer loop');
+        state='loop';
+      }else if(vertex){
+        if(state!=='loop')throw Error('STL vertex outside facet loop');
+        verts.push(cgVec(vertex[1],vertex[2],vertex[3]));
+        if(verts.length>3)throw Error('STL facet has too many vertices');
+      }else if(/^endloop$/i.test(line)){
+        if(state!=='loop'||verts.length!==3)throw Error('STL facet must have exactly three vertices');
+        state='endloop';
+      }else if(/^endfacet$/i.test(line)){
+        if(verts.length!==3)throw Error('STL facet must have exactly three vertices');
+        if(state!=='endloop')throw Error('Incomplete STL facet loop');
+        triangles.push(cgTriangle(verts[0],verts[1],verts[2],part));verts=[];solidFacets++;state='solid';
+        if(triangles.length>cgLimitTriangles)throw Error('Geometry exceeds triangle safety limit');
+      }else if(closed){
+        if(state!=='solid'||!solidFacets)throw Error('STL contains incomplete or empty solid');
+        if(closed[1]&&closed[1].trim()!==solidName)throw Error('STL solid end label differs from source');
+        part=null;solidName=null;state='outside';
+      }else throw Error('Unexpected ASCII STL source line: '+line.slice(0,80));
     }
-    if(verts.length||!triangles.length||facets!==triangles.length)throw new Error('STL contains incomplete facets or no triangles');
+    if(state!=='outside'||!triangles.length)throw Error('STL contains incomplete facets or no triangles');
   }
   return {format,triangles,sourceName}
+}
+// Triangulate simple planar OBJ polygons without inventing geometry outside
+// a concave boundary. Work in a local normalized coordinate system; preserve
+// the original 3D vertices and winding in the emitted triangles.
+function cgTriangulatePolygon(poly,part){
+  if(poly.length===3)return [cgTriangle(poly[0],poly[1],poly[2],part)];
+  if(poly.length>4096)throw Error('OBJ polygon exceeds triangulation complexity limit; triangulate this face in CAD first');
+  const origin=poly[0],relative=poly.map(v=>cgSub(v,origin));
+  let scale=0;for(const v of relative)scale=Math.max(scale,...v.map(Math.abs));
+  if(!(scale>0)||!Number.isFinite(scale))throw Error('Invalid OBJ polygon extent');
+  const p=relative.map(v=>v.map(x=>x/scale)),normal=[0,0,0];
+  for(let i=0;i<p.length;i++){const n=cgCross(p[i],p[(i+1)%p.length]);for(let k=0;k<3;k++)normal[k]+=n[k]}
+  const mag=cgNorm(normal),eps=1e-12;
+  if(!(mag>eps))throw Error('Degenerate or self-intersecting OBJ polygon');
+  const unit=normal.map(x=>x/mag);
+  if(p.some(v=>Math.abs(cgDot(v,unit))>1e-9))throw Error('Nonplanar OBJ polygon; triangulate the original CAD face explicitly');
+  const drop=unit.map(Math.abs).indexOf(Math.max(...unit.map(Math.abs))),axes=[0,1,2].filter(k=>k!==drop);
+  const q=p.map(v=>axes.map(k=>v[k]));
+  const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const on=(a,b,c)=>Math.abs(turn(a,b,c))<=eps&&c[0]>=Math.min(a[0],b[0])-eps&&c[0]<=Math.max(a[0],b[0])+eps&&c[1]>=Math.min(a[1],b[1])-eps&&c[1]<=Math.max(a[1],b[1])+eps;
+  const cross=(a,b,c,d)=>{
+    const u=turn(a,b,c),v=turn(a,b,d),w=turn(c,d,a),z=turn(c,d,b);
+    return ((u>eps&&v< -eps||u< -eps&&v>eps)&&(w>eps&&z< -eps||w< -eps&&z>eps))||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)
+  };
+  let area=0;
+  for(let i=0;i<q.length;i++){
+    const j=(i+1)%q.length;
+    if(Math.hypot(q[i][0]-q[j][0],q[i][1]-q[j][1])<=eps)throw Error('Repeated OBJ polygon vertex');
+    area+=q[i][0]*q[j][1]-q[j][0]*q[i][1];
+    for(let k=i+1;k<q.length;k++){
+      const l=(k+1)%q.length;
+      if(i===k||j===k||i===l)continue;
+      if(cross(q[i],q[j],q[k],q[l]))throw Error('Self-intersecting OBJ polygon')
+    }
+  }
+  if(Math.abs(area)<=eps)throw Error('Degenerate OBJ polygon area');
+  const sign=Math.sign(area),indices=q.map((_,i)=>i),out=[];
+  const inside=(a,b,c,x)=>sign*turn(a,b,x)>=-eps&&sign*turn(b,c,x)>=-eps&&sign*turn(c,a,x)>=-eps;
+  while(indices.length>3){
+    let found=false;
+    for(let i=0;i<indices.length;i++){
+      const a=indices[(i+indices.length-1)%indices.length],b=indices[i],c=indices[(i+1)%indices.length];
+      if(sign*turn(q[a],q[b],q[c])<=eps)continue;
+      if(indices.some(k=>k!==a&&k!==b&&k!==c&&inside(q[a],q[b],q[c],q[k])))continue;
+      out.push(cgTriangle(poly[a],poly[b],poly[c],part));indices.splice(i,1);found=true;break
+    }
+    if(!found)throw Error('OBJ polygon cannot be triangulated without degeneracy')
+  }
+  const [a,b,c]=indices;
+  if(sign*turn(q[a],q[b],q[c])<=eps)throw Error('Degenerate final OBJ polygon triangle');
+  out.push(cgTriangle(poly[a],poly[b],poly[c],part));return out
 }
 function cgParseObj(text,sourceName='surface.obj'){
   if(typeof text!=='string'||text.length>32*1024*1024)throw new Error('OBJ missing or exceeds 32 MiB');
@@ -68,7 +152,7 @@ function cgParseObj(text,sourceName='surface.obj'){
     }else if(kind==='f'){
       const refs=parts.slice(1);
       if(refs.length<3)throw new Error('OBJ face with fewer than three vertices');
-      if(refs.length>3)warnings.push('Polygon fan triangulation assumes a simple convex polygon; verify shape in CAD.');
+      if(triangles.length+refs.length-2>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
       const poly=refs.map(token=>{
         const rawIdx=token.split('/')[0],idx=Number(rawIdx);
         if(!/^-?\d+$/.test(rawIdx)||!idx||!Number.isSafeInteger(idx))throw new Error('Invalid OBJ face index');
@@ -76,10 +160,7 @@ function cgParseObj(text,sourceName='surface.obj'){
         if(n<0||n>=vertices.length)throw new Error('OBJ face index outside vertex table');
         return vertices[n]
       });
-      for(let j=1;j<poly.length-1;j++){
-        triangles.push(cgTriangle(poly[0],poly[j],poly[j+1],part));
-        if(triangles.length>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
-      }
+      for(const triangle of cgTriangulatePolygon(poly,part))triangles.push(triangle);
       faceCount++;groups.add(part);
     }
   }
@@ -91,12 +172,17 @@ function cgSummary(triangles){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],parts=new Map();
   for(const tri of triangles){for(const v of tri.vertices){for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],cgNumber(v[k]));hi[k]=Math.max(hi[k],v[k])}}parts.set(tri.part,(parts.get(tri.part)||0)+1)}
   const diagonal=cgNorm(cgSub(hi,lo)),tol=Math.max(diagonal*1e-9,1e-12);
-  const pointKey=v=>v.map(x=>Math.round(x/tol)).join(',');
-  const edges=new Map();let area=0,signedVolume=0,degenerate=0;
+  const pointKey=v=>v.map((x,k)=>Math.round((x-lo[k])/tol)).join(',');
+  const edges=new Map();let area=0,signedVolume=0,volumeCorrection=0,degenerate=0;
+  if(!Number.isFinite(diagonal))throw Error('Non-finite CAD bounds');
   for(const tri of triangles){
     const [a,b,c]=tri.vertices,normal=cgCross(cgSub(b,a),cgSub(c,a)),ar=cgNorm(normal)*.5;
     if(ar<=tol*tol){degenerate++;continue}
-    area+=ar;signedVolume+=cgDot(a,cgCross(b,c))/6;
+    // Translation-invariant signed tetrahedron integral; avoid catastrophic
+    // cancellation when a small closed surface is far from the global origin.
+    const term=cgDot(cgSub(a,lo),cgCross(cgSub(b,lo),cgSub(c,lo)))/6;
+    const next=signedVolume+term;volumeCorrection+=Math.abs(signedVolume)>=Math.abs(term)?(signedVolume-next)+term:(term-next)+signedVolume;signedVolume=next;
+    area+=ar;if(!Number.isFinite(area)||!Number.isFinite(signedVolume)||!Number.isFinite(volumeCorrection))throw Error('Non-finite CAD surface metrics');
     const key=[pointKey(a),pointKey(b),pointKey(c)];
     for(let j=0;j<3;j++){
       const x=key[j],y=key[(j+1)%3],first=x<y?x:y,second=x<y?y:x,e=first+'|'+second;
@@ -114,21 +200,35 @@ function cgSummary(triangles){
   return {triangles:triangles.length,parts:[...parts].map(([name,count])=>({name,count})),
     bounds:{min:lo,max:hi,size:hi.map((x,k)=>x-lo[k])},area,degenerate,
     boundaryEdges,nonManifoldEdges,orientationConflicts,closedWinding:closed,
-    enclosedVolumeEstimate:closed?Math.abs(signedVolume):null,
+    enclosedVolumeEstimate:closed&&Number.isFinite(signedVolume+volumeCorrection)?Math.abs(signedVolume+volumeCorrection):null,
     toleranceSourceUnits:tol,
     limitations:['Surface only: not an OpenFOAM polyMesh or proof of CFD-ready meshing.',
       'STL/OBJ coordinates have no independently verified physical unit.',
       'Edge checks use vertex welding tolerance; self-intersections and internal shell nesting are not certified.',
       'Volume is an orientation-based estimate only for closed, consistently wound triangle surfaces.']}
 }
+function cgExportFacet(tri,scale,binary=false){
+  if(!Array.isArray(tri?.vertices)||tri.vertices.length!==3)throw Error('Invalid triangle');
+  const vertices=tri.vertices.map(p=>{
+    if(!Array.isArray(p)||p.length!==3)throw Error('Invalid triangle vertex');
+    return p.map(x=>{
+      const scaled=cgNumber(x)*scale,f=binary?Math.fround(scaled):scaled;
+      if(!Number.isFinite(f))throw Error(binary?'STL coordinate outside float32 range':'Non-finite scaled geometry coordinate');
+      return f
+    })
+  });
+  const cross=cgCross(cgSub(vertices[1],vertices[0]),cgSub(vertices[2],vertices[0])),mag=cgNorm(cross);
+  if(!(mag>0)||!Number.isFinite(mag))throw Error(binary?'CAD facet degenerates at binary STL precision; review source geometry, origin and scale':'CAD facet degenerates in scaled ASCII STL geometry');
+  return {vertices,normal:cross.map(x=>x/mag)}
+}
 function cgMakeAsciiStl(triangles,name='surface',scale=1){
   if(!(scale>0&&Number.isFinite(scale)))throw new Error('Explicit positive unit scale required');
+  if(!Array.isArray(triangles)||!triangles.length||triangles.length>cgLimitTriangles)throw Error('Invalid triangle count for ASCII STL');
   const clean=cgSafeName(name),rows=['solid '+clean];
   for(const tri of triangles){
-    const vv=tri.vertices.map(v=>v.map(x=>x*scale));
-    const cross=cgCross(cgSub(vv[1],vv[0]),cgSub(vv[2],vv[0])),mag=cgNorm(cross),normal=mag?cross.map(x=>x/mag):[0,0,0];
+    const {vertices,normal}=cgExportFacet(tri,scale);
     rows.push(' facet normal '+normal.join(' '),'  outer loop');
-    for(const v of vv)rows.push('   vertex '+v.join(' '));
+    for(const v of vertices)rows.push('   vertex '+v.join(' '));
     rows.push('  endloop',' endfacet');
   }
   rows.push('endsolid '+clean);return rows.join('\n')+'\n'
@@ -142,9 +242,7 @@ function cgBinaryStl(triangles,scale,name){
   data.set(new TextEncoder().encode('FoamLens '+cgSafeName(name)).subarray(0,80));
   view.setUint32(80,triangles.length,true);
   triangles.forEach((tri,i)=>{
-    if(!Array.isArray(tri.vertices)||tri.vertices.length!==3)throw Error('Invalid triangle');
-    const v=tri.vertices.map(p=>p.map(x=>cgNumber(x)*scale));
-    const n=cgCross(cgSub(v[1],v[0]),cgSub(v[2],v[0])),mag=cgNorm(n),normal=mag?n.map(x=>x/mag):[0,0,0];
+    const {vertices:v,normal}=cgExportFacet(tri,scale,true);
     const base=84+i*50;
     const put=(at,x)=>{
       if(!Number.isFinite(x)||Math.abs(x)>3.402823466e38)throw Error('STL coordinate outside float32 range');
@@ -213,14 +311,21 @@ function cgVisibleRegionBatch(models){
       totalTriangles+=triangles.length;
       if(totalTriangles>300000||regions.length>=1000)throw Error('Batch geometry safety limit exceeded');
       const sum=cgSummary(triangles);
-      const hasWarnings=!!(sum.boundaryEdges||sum.nonManifoldEdges||sum.orientationConflicts||sum.degenerate);
-      if(hasWarnings)topologyWarnings++;
+      const sourceWarnings=!!(sum.boundaryEdges||sum.nonManifoldEdges||sum.orientationConflicts||sum.degenerate);
       const name='surfaces/model'+String(mi+1).padStart(3,'0')+
         '_region'+String(pi+1).padStart(3,'0')+'_'+cgSafeName(part).slice(0,40)+'.stl';
-      files.push({name,data:cgBinaryStl(triangles,scale,part)});
+      const data=cgBinaryStl(triangles,scale,part);
+      // The manifest must describe the exact bytes exported, while retaining
+      // original topology separately for diagnosis of quantization changes.
+      const delivered=cgSummary(cgParseStl(data,part+'.stl').triangles);
+      if(sum.closedWinding&&!delivered.closedWinding)throw Error('Binary STL precision changed closed surface topology');
+      const hasWarnings=sourceWarnings||!!(delivered.boundaryEdges||delivered.nonManifoldEdges||delivered.orientationConflicts||delivered.degenerate);
+      if(hasWarnings)topologyWarnings++;
+      files.push({name,data});
       regions.push({sourceFile:m.name,sourceFormat:m.format,sourceBytes:m.bytes,part,outputFile:name,
         sourceUnitConfirmedByUser:m.unit,sourceToMeterScale:scale,outputCoordinates:'meters',
-        boundsMeters:sum.bounds.size.map(x=>x*scale),areaSquareMeters:sum.area*scale*scale,
+        boundsMeters:delivered.bounds.size,areaSquareMeters:delivered.area,
+        boundsMinMeters:delivered.bounds.min,boundsMaxMeters:delivered.bounds.max,
         sourceTopology:sum,topologyWarningsPresent:hasWarnings})
     }
   }
@@ -294,8 +399,9 @@ function cgOpenFoamPrepare(models,target,roles=new Map()){
       !Array.isArray(sourceBounds.max)||sourceBounds.min.length!==3||
       sourceBounds.max.length!==3||!(scale>0&&Number.isFinite(scale)))
       throw Error('Original CAD physical bounds and source unit cannot be verified');
-    const min=sourceBounds.min.map(v=>v*scale),
-      max=sourceBounds.max.map(v=>v*scale);
+    // Use the serialized STL's actual extents, not the unrounded source.
+    const min=original.boundsMinMeters,max=original.boundsMaxMeters;
+    if(!Array.isArray(min)||!Array.isArray(max)||min.length!==3||max.length!==3)throw Error('Delivered STL physical bounds missing');
     if(!min.every(Number.isFinite)||!max.every(Number.isFinite)||
       min.some((v,i)=>v>max[i]))
       throw Error('Invalid finite physical CAD bounds');
@@ -548,13 +654,21 @@ function cgRestoreRegionBatch(input){
       throw Error('Region bounds missing from manifest');
     {
       for(let k=0;k<3;k++){
-        const expected=Number(region.boundsMeters[k]);
+        const expected=region.boundsMeters[k];
         if(!Number.isFinite(expected)||Math.abs(summary.bounds.size[k]-expected)>
            Math.max(1e-7,Math.abs(expected)*1e-5))
           throw Error('Region dimensions differ from the manifest in meters')
       }
     }
-    const originalArea=Number(region.areaSquareMeters),computedArea=summary.area;
+    // New manifests carry absolute delivered bounds; legacy archives retain
+    // size/area checks, but cannot claim an independently bound origin.
+    if(region.boundsMinMeters!==undefined||region.boundsMaxMeters!==undefined){
+      for(const [key,actual] of [['boundsMinMeters',summary.bounds.min],['boundsMaxMeters',summary.bounds.max]]){
+        const declared=region[key];
+        if(!Array.isArray(declared)||declared.length!==3||declared.some((v,k)=>!Number.isFinite(v)||v!==actual[k]))throw Error('Absolute region dimensions differ from delivered STL manifest');
+      }
+    }
+    const originalArea=region.areaSquareMeters,computedArea=summary.area;
     if(!Number.isFinite(originalArea)||originalArea<0||
        Math.abs(originalArea-computedArea)>Math.max(1e-9,Math.abs(originalArea)*2e-5))
       throw Error('Region surface area differs from the manifest in square meters');

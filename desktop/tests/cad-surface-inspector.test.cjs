@@ -194,3 +194,71 @@ assert(script.includes('cgRestoreRegionBatch(await file.arrayBuffer()).models'),
 assert(script.includes('cgModels.push(...prepared)'),'append only after full ZIP validation');
 
 console.log('FoamLens CAD surface PASS: OBJ groups/negative indices, closed/open topology, winding, ASCII/binary STL, units and export.');
+
+{
+// Translation of a closed surface must not change its physical volume.
+ const offsetTetra=o=>parseObj('v '+o+' '+o+' '+o+'\nv '+(o+1)+' '+o+' '+o+'\nv '+o+' '+(o+1)+' '+o+'\nv '+o+' '+o+' '+(o+1)+'\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4').triangles;
+ for(const o of [0,1e6,1e9,1e12,-1e12]){
+  const m=summary(offsetTetra(o));assert(m.closedWinding);assert(Math.abs(m.enclosedVolumeEstimate-1/6)<1e-12);
+ }
+ const collapsed=[{vertices:[[1e9,0,0],[1e9+1,0,0],[1e9,1,0]],part:'s'}];
+ assert.throws(()=>binaryStl(collapsed,1,'s'),/degenerates at binary STL precision/);
+ const rounded=[{vertices:[[1e9,0,0],[1e9+100,0,1],[1e9,100,0]],part:'s'}];
+ const bytes=binaryStl(rounded,1,'s'),dv=new DataView(bytes.buffer);
+ const n=[0,1,2].map(i=>dv.getFloat32(84+i*4,true)),v=parseStl(bytes).triangles[0].vertices;
+ assert.equal(v[1][0]-v[0][0],128);assert(Math.abs(n[0]*128+n[2])<1e-6);assert(Math.abs(Math.hypot(...n)-1)<1e-6);
+ const batch=batchRegions([{name:'offset.obj',format:'obj-surface',bytes:100,triangles:rounded,partsVisible:new Map([['s',true]]),unit:'m',visible:true}]);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMeters,[128,100,1]);
+ assert.doesNotThrow(()=>restoreBatch(storeZip(batch.files)));
+ console.log('Translation-invariant volume, float32 facet integrity and delivered manifest PASS');
+}
+
+{
+ const largeCount=200001,bytes=new Uint8Array(84+50*largeCount),dv=new DataView(bytes.buffer);
+ dv.setUint32(80,largeCount,true);
+ for(let i=0;i<largeCount;i++){dv.setFloat32(84+i*50+24,1,true);dv.setFloat32(84+i*50+40,1,true)}
+ assert.equal(parseStl(bytes).triangles.length,largeCount,'Native-supported triangle count must pass the actual parser');
+ const oversized=new Uint8Array(84+50*300001);new DataView(oversized.buffer).setUint32(80,300001,true);
+ assert.throws(()=>parseStl(oversized),/triangle safety limit/);
+ const rounded=[{vertices:[[1e9,0,0],[1e9+100,0,1],[1e9,100,0]],part:'s'}];
+ const models=[{name:'offset.obj',format:'obj-surface',bytes:100,triangles:rounded,partsVisible:new Map([['s',true]]),unit:'m',visible:true}];
+ const batch=batchRegions(models);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMinMeters,[1e9,0,0]);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMaxMeters,[1e9+128,100,1]);
+ const staging=new Function(script.slice(start,end)+';return cgOpenFoamPrepare')()(models,'foundation13');
+ assert.deepStrictEqual(staging.domain.boundsSizeMeters,[128,100,1]);
+ const manifest=JSON.parse(JSON.stringify(batch.manifest));manifest.regions[0].boundsMinMeters[0]+=1;
+ assert.throws(()=>restoreBatch(storeZip([...batch.files.slice(0,-1),{name:'manifest.json',data:JSON.stringify(manifest)}])),/Absolute region dimensions/);
+ console.log('Actual 200001-facet parser and serialized absolute staging bounds PASS');
+}
+
+{
+ const vertices=['v 2 1 0','v 1 1 0','v 1 2 0','v 0 2 0','v 0 0 0','v 2 0 0'].join('\n');
+ const concave=vertices+'\nf 1 2 3 4 5 6',reverse=vertices+'\nf 6 5 4 3 2 1';
+ for(const text of [concave,reverse]){
+  const r=parseObj(text);assert.equal(r.triangles.length,4);assert(Math.abs(summary(r.triangles).area-3)<1e-12);
+  const signs=r.triangles.map(t=>{const [a,b,c]=t.vertices;return Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))});
+  assert(signs.every(s=>s===signs[0]&&s!==0),'All original winding must be preserved');
+ }
+ assert.throws(()=>parseObj('v 0 0 0\nv 2 2 0\nv 0 2 0\nv 2 0 0\nf 1 2 3 4'),/self-intersecting/i);
+ assert.throws(()=>parseObj('v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 3 4'),/Nonplanar/);
+ const collinear=parseObj('v 0 0 0\nv 1 0 0\nv 2 0 0\nv 2 1 0\nv 0 1 0\nf 1 2 3 4 5');
+ assert.equal(collinear.triangles.length,3);assert.equal(summary(collinear.triangles).area,2);
+ console.log('Concave OBJ face triangulation, orientation, collinear boundary and invalid polygon rejection PASS');
+}
+
+{
+ const make=(name,shift)=>exportAsciiStl([{vertices:[[shift,0,0],[shift+1,0,0],[shift,1,0]]}],name,1);
+ const first=make('metal',0),second=make('mold',2),repeat=make('metal',4);
+ const parseText=x=>parseStl(new TextEncoder().encode(x));
+ const combined=parseText(first+second+repeat);
+ assert.deepStrictEqual(combined.triangles.map(t=>t.part),['metal','mold','metal [2]']);
+ assert.deepStrictEqual(summary(combined.triangles).parts.map(t=>t.name),['metal','mold','metal [2]']);
+ assert.throws(()=>parseText(first.replace('endsolid metal','')),/incomplete/);
+ assert.throws(()=>parseText(first.replace('endsolid metal','endsolid wrong')),/label differs/);
+ assert.throws(()=>parseText(first.replace('  outer loop\n','')),/outside facet loop/);
+ assert.throws(()=>parseText(first.replace('  endloop\n','')),/Incomplete STL facet loop/);
+ assert.throws(()=>exportAsciiStl([{vertices:[[0,0,0],[1,0,0],[2,0,0]]}],'bad',1),/degenerates/);
+ assert.throws(()=>exportAsciiStl([{vertices:[[1e308,0,0],[0,1,0],[0,0,1]]}],'bad',10),/Non-finite/);
+ console.log('Named ASCII STL regions, complete facets and shared validated exporters PASS');
+}
