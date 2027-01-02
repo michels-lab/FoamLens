@@ -14,7 +14,7 @@ const end='/* FOAMLENS_MOMENTUM_MECHANISMS_CORE_END */';
 const a=source.indexOf(begin),b=source.indexOf(end,a);
 assert(a>=0&&b>a,'Momentum mechanism audit core markers missing.');
 const core=source.slice(a,b+end.length);
-const api=new Function(core+';return {MA_ROLE_ORDER,maQuantile,maMechanismFields,maMechanismPairs,maRatioSummary,maCloseTime,maCommonTimes};')();
+const api=new Function(core+';return {MA_ROLE_ORDER,maQuantile,maMechanismFields,maMechanismPairs,maRatioSummary,maCloseTime,maCommonTimes,maTimeSupport};')();
 
 const passed=[];
 function test(name,fn){fn();passed.push(name)}
@@ -64,13 +64,21 @@ test('ratio summary reports median, p95, ratio>1 and excluded denominators',()=>
   assert.equal(s.total,6);
 });
 
-test('common physical times tolerate tiny floating representation differences only',()=>{
-  const t=api.maCommonTimes([[0,.1,.2,.3],[0,.10000000001,.2,.4],[0,.1,.20000000002]]);
-  assert.equal(t.length,3);
-  near(t[0],0);near(t[1],.1);near(t[2],.2);
-  assert.equal(api.maCommonTimes([[0,1],[.5,1.1]]).length,0);
+test('source clocks are exact; an absent source is not treated as complete',()=>{
+  assert.deepEqual(api.maCommonTimes([[0,.1,.2,.3],[0,.10000000001,.2,.4],[0,.1,.20000000002]]),[0]);
+  assert.deepEqual(api.maCommonTimes([[0,1],[]]),[]);
+  assert.equal(api.maTimeSupport([[0,1,2],[0,2]]).complete,false);
+  assert.deepEqual(api.maTimeSupport([[0,1,2],[0,2]]).missing,[1]);
+  const t=Array.from({length:3008},(_,i)=>i/100);
+  assert.equal(api.maTimeSupport([t,t]).times.length,3008);
+  assert.deepEqual(api.maMechanismFields({darcyAcceleration:'d'},[]),[]);
 });
-
+test('large exact ratio summary and missing numerical values',()=>{
+  const s=api.maRatioSummary(Array(300001).fill(2),300001,0);
+  assert.equal(s.n,300001);assert.equal(s.median,2);assert.equal(s.max,2);
+  const bad=api.maRatioSummary([null,2,Infinity],3,0);
+  assert.equal(bad.n,1);assert.equal(bad.invalid,2);
+});
 test('product wiring extends p_rgh acceleration mapping and avoids causal verdicts',()=>{
   for(const token of [
     "/^prghacceleration$/",

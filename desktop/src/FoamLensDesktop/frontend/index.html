@@ -4125,8 +4125,7 @@ const PM_ROLE_DEFS=[
 ];
 function pmNormalizeName(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,'')}
 function pmTimeEqual(a,b){
-  a=Number(a);b=Number(b);if(!Number.isFinite(a)||!Number.isFinite(b))return false;
-  return Math.abs(a-b)<=Math.max(1e-10,Math.max(Math.abs(a),Math.abs(b),1)*1e-10)
+  a=pmScientificNumber(a);b=pmScientificNumber(b);return Number.isFinite(a)&&Number.isFinite(b)&&a===b
 }
 function pmVolumeFieldDescriptorFromPath(path,rootPath,size=0){
   path=String(path||'').replace(/\\/g,'/').replace(/\/+/g,'/');
@@ -4251,7 +4250,7 @@ function pmParseOpenFOAMFieldText(text,sourcePath=''){
   if(u){
     const raw=u[1].trim();
     if(kind==='scalar'){
-      const v=Number(raw);return Number.isFinite(v)?{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:true,uniformValue:v,count:null,sourcePath}:{supported:false,reason:'invalid-uniform-value',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath}
+      const v=pmScientificNumber(raw);return Number.isFinite(v)?{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:true,uniformValue:v,count:null,sourcePath}:{supported:false,reason:'invalid-uniform-value',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath}
     }
     const v=pmParseComponentTuple(raw,componentCount);
     if(v)return{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:true,uniformValue:v,count:null,sourcePath};
@@ -4259,18 +4258,19 @@ function pmParseOpenFOAMFieldText(text,sourcePath=''){
   }
   const head=/\binternalField\s+nonuniform\s+(?:List<\s*([A-Za-z][A-Za-z0-9_]*)\s*>|[^\s]+)\s+(\d+)\s*\(/ig,hm=head.exec(text);
   if(!hm)return{supported:false,reason:'internalField-not-readable',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath};
-  const declared=Number(hm[2]),start=head.lastIndex,tail=text.slice(start),close=/^\s*\)\s*;/m.exec(tail);
-  if(!close)return{supported:false,reason:'internalField-list-not-closed',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath};
-  const block=tail.slice(0,close.index);
-  if(kind==='scalar'){
-    const values=(block.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?/ig)||[]).map(Number).filter(Number.isFinite);
-    return values.length?{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:false,values,count:values.length,declaredCount:declared,sourcePath}:{supported:false,reason:'no-scalar-values',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath}
-  }
-  let values=[...block.matchAll(/\([^()]*\)/g)].map(m=>pmParseComponentTuple(m[0],componentCount)).filter(Boolean);
-  if(kind==='sphericalTensor'&&!values.length)values=(block.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?/ig)||[]).map(Number).filter(Number.isFinite).map(v=>[v]);
-  return values.length?{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:false,values,count:values.length,declaredCount:declared,sourcePath}:{supported:false,reason:kind==='vector'?'no-vector-values':'no-component-values',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath}
+  const declared=Number(hm[2]),start=head.lastIndex,state=pmLargeFieldState(kind,declared);
+  pmConsumeLargeFieldChunk(state,text.slice(start),true);
+  if(!state.closed||state.error||!state.values.length)return{supported:false,reason:state.error||'internalField-list-not-closed',format,fieldClass:cls,object,dimensions,kind,componentCount,sourcePath};
+  return{supported:true,format,fieldClass:cls,object,dimensions,kind,componentCount,uniform:false,values:state.values,count:state.values.length,declaredCount:declared,sourcePath}
+
 }
 /* FOAMLENS_INCREMENTAL_FIELD_CORE_START */
+function pmScientificNumber(raw){
+  if(typeof raw==='number')return Number.isFinite(raw)?raw:NaN;
+  if(typeof raw!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(raw.trim()))return NaN;
+  const n=Number(raw);return Number.isFinite(n)?n:NaN
+}
+
 function pmFieldKindFromClass(cls){
   const s=String(cls||'');
   if(/sphericalTensorField/i.test(s))return'sphericalTensor';
@@ -4287,7 +4287,7 @@ function pmFieldComponentCount(kind){
 function pmParseComponentTuple(raw,expected){
   let s=String(raw||'').trim();if(s.startsWith('(')&&s.endsWith(')'))s=s.slice(1,-1).trim();
   const parts=s?s.split(/\s+/):[];if(parts.length!==expected)return null;
-  const out=parts.map(Number);return out.every(Number.isFinite)?out:null
+  const out=parts.map(pmScientificNumber);return out.every(Number.isFinite)?out:null
 }
 
 const PM_FIELD_NATIVE_THRESHOLD=4*1024*1024;
@@ -4295,32 +4295,37 @@ const PM_FIELD_HEAD_BYTES=512*1024;
 const PM_FIELD_CHUNK_BYTES=1024*1024;
 
 function pmLargeFieldState(kind,declaredCount){
-  return{kind:String(kind||''),declaredCount:Math.max(0,Number(declaredCount)||0),values:[],carry:'',done:false,closed:false}
+  return{kind:String(kind||''),declaredCount:Math.max(0,Number(declaredCount)||0),values:[],carry:'',done:false,closed:false,error:null,awaitSemicolon:false,tuple:null,comment:false}
 }
 function pmParseLargeFieldValueLine(raw,state){
   if(state.done)return;
-  let line=String(raw||'').replace(/\/\/.*$/,'').trim();if(!line)return;
-  if(/^\)\s*;?/.test(line)){state.closed=true;state.done=true;return}
-  if(state.kind==='scalar'){
-    const nums=line.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?/ig)||[];
-    for(const n of nums){
-      const v=Number(n);if(Number.isFinite(v))state.values.push(v);
-      if(state.declaredCount&&state.values.length>=state.declaredCount){state.values.length=state.declaredCount;state.done=true;break}
-    }
-    return
+  let line='',text=String(raw||'');
+  for(let i=0;i<text.length;i++){
+    const pair=text.slice(i,i+2);
+    if(state.comment){if(pair==='*/'){state.comment=false;i++}continue}
+    if(pair==='//')break;
+    if(pair==='/*'){state.comment=true;line+=' ';i++;continue}
+    line+=text[i]
   }
-  const expected=pmFieldComponentCount(state.kind);if(!expected)return;
-  let foundTuple=false;
-  for(const m of line.matchAll(/\([^()]*\)/g)){
-    foundTuple=true;const v=pmParseComponentTuple(m[0],expected);if(v)state.values.push(v);
-    if(state.declaredCount&&state.values.length>=state.declaredCount){state.values.length=state.declaredCount;state.done=true;break}
-  }
-  if(state.kind==='sphericalTensor'&&!foundTuple&&!state.done){
-    const nums=line.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?/ig)||[];
-    for(const n of nums){
-      const v=Number(n);if(Number.isFinite(v))state.values.push([v]);
-      if(state.declaredCount&&state.values.length>=state.declaredCount){state.values.length=state.declaredCount;state.done=true;break}
+  const fail=reason=>{state.error=reason;state.done=true};
+  const append=value=>{if(state.values.length>=state.declaredCount){fail('excess-field-values');return}state.values.push(value)};
+  const expected=pmFieldComponentCount(state.kind);
+  if(!expected){fail('unsupported-field-class');return}
+  for(const token of line.match(/\(|\)|;|[^\s();]+/g)||[]){
+    if(state.done)break;
+    if(state.awaitSemicolon){
+      if(token!==';'){fail('missing-list-semicolon');break}
+      state.closed=true;state.done=true;if(state.values.length!==state.declaredCount)state.error='cell-count-mismatch';break
     }
+    if(state.tuple){
+      if(token===')'){if(state.tuple.length!==expected){fail('invalid-field-tuple');break}append(state.tuple);state.tuple=null;continue}
+      const v=pmScientificNumber(token);if(!Number.isFinite(v)||state.tuple.length>=expected){fail('invalid-field-tuple');break}state.tuple.push(v);continue
+    }
+    if(token===')'){state.awaitSemicolon=true;continue}
+    if(token==='('&&state.kind!=='scalar'){state.tuple=[];continue}
+    const v=pmScientificNumber(token);
+    if(!Number.isFinite(v)||!['scalar','sphericalTensor'].includes(state.kind)){fail('invalid-field-token');break}
+    append(state.kind==='scalar'?v:[v])
   }
 }
 function pmConsumeLargeFieldChunk(state,text,isFinal=false){
@@ -4361,8 +4366,8 @@ async function pmParseNativeOpenFOAMField(file,sourcePath=''){
   },4000);
   try{
     const data=await op.promise,kind=String(data?.kind||'unknown'),componentCount=Number(data?.componentCount)||pmFieldComponentCount(kind);
-    const uniformValue=data?.uniform?(kind==='scalar'?Number(data?.uniformScalar):kind==='vector'?(data?.uniformVector||[]).map(Number):(data?.uniformComponents||[]).map(Number)):undefined;
-    const values=data?.uniform?undefined:(kind==='scalar'?(data?.scalarValues||[]).map(Number):kind==='vector'?(data?.vectorValues||[]).map(v=>(v||[]).map(Number)):(data?.componentValues||[]).map(v=>(v||[]).map(Number)));
+    const uniformValue=data?.uniform?(kind==='scalar'?pmScientificNumber(data?.uniformScalar):kind==='vector'?(data?.uniformVector||[]).map(pmScientificNumber):(data?.uniformComponents||[]).map(pmScientificNumber)):undefined;
+    const values=data?.uniform?undefined:(kind==='scalar'?(data?.scalarValues||[]).map(pmScientificNumber):kind==='vector'?(data?.vectorValues||[]).map(v=>(v||[]).map(pmScientificNumber)):(data?.componentValues||[]).map(v=>(v||[]).map(pmScientificNumber)));
     return{
       supported:!!data?.supported,reason:String(data?.reason||''),format:String(data?.format||'ascii'),fieldClass:String(data?.fieldClass||''),object:String(data?.object||String(sourcePath).split('/').pop()||'field'),
       dimensions:String(data?.dimensions||''),kind,componentCount,uniform:!!data?.uniform,uniformValue,values,
@@ -4392,24 +4397,25 @@ async function pmParseLargeOpenFOAMField(file,sourcePath=''){
   }
   if(!state.done&&state.carry)pmParseLargeFieldValueLine(state.carry,state);
   const values=state.values;
-  if(!values.length)return{supported:false,reason:meta.kind==='scalar'?'no-scalar-values':meta.kind==='vector'?'no-vector-values':'no-component-values',format:meta.format,fieldClass:meta.fieldClass,object:meta.object,dimensions:meta.dimensions,kind:meta.kind,componentCount:meta.componentCount,sourcePath,loadMeta:{incremental:true,sourceBytes:size,bytesRead:offset}};
+  if(state.error||!state.closed||values.length!==meta.declaredCount||!values.length)return{supported:false,reason:state.error||(!state.closed?'internalField-list-not-closed':'cell-count-mismatch'),format:meta.format,fieldClass:meta.fieldClass,object:meta.object,dimensions:meta.dimensions,kind:meta.kind,componentCount:meta.componentCount,sourcePath,loadMeta:{incremental:true,sourceBytes:size,bytesRead:offset,closed:state.closed}};
   return{supported:true,format:meta.format,fieldClass:meta.fieldClass,object:meta.object,dimensions:meta.dimensions,kind:meta.kind,componentCount:meta.componentCount,uniform:false,values,count:values.length,declaredCount:meta.declaredCount,sourcePath,loadMeta:{incremental:true,sourceBytes:size,bytesRead:offset,closed:state.closed}}
 }
 
 function pmComponentValues(parsed,component='value',countHint=null){
   if(!parsed?.supported)return{ok:false,reason:parsed?.reason||'unsupported'};
   const hasCountHint=countHint!==null&&countHint!==undefined&&countHint!=='';
-  const nHint=hasCountHint&&Number.isFinite(Number(countHint))?Math.max(0,Math.floor(Number(countHint))):null;
+  const nHint=hasCountHint?pmScientificNumber(countHint):null;
+  if(hasCountHint&&(!Number.isSafeInteger(nHint)||nHint<0))return{ok:false,reason:'invalid-cell-count'};
+  const kind=String(parsed.kind||'');
   const transform=v=>{
-    const kind=String(parsed.kind||'');
-    if(kind==='scalar')return component==='value'||component==='magnitude'?Number(v):NaN;
-    if(!Array.isArray(v))return NaN;
-    const labels=kind==='vector'?['x','y','z']:kind==='tensor'?['xx','xy','xz','yx','yy','yz','zx','zy','zz']:kind==='symmTensor'?['xx','xy','xz','yy','yz','zz']:kind==='sphericalTensor'?['ii']:Array.from({length:v.length},(_,i)=>'c'+i);
-    const i=labels.indexOf(String(component));if(i>=0)return Number(v[i]);
+    if(kind==='scalar')return component==='value'||component==='magnitude'?pmScientificNumber(v):NaN;
+    if(!Array.isArray(v)||v.length!==pmFieldComponentCount(kind))return NaN;
+    const labels=kind==='vector'?['x','y','z']:kind==='tensor'?['xx','xy','xz','yx','yy','yz','zx','zy','zz']:kind==='symmTensor'?['xx','xy','xz','yy','yz','zz']:kind==='sphericalTensor'?['ii']:[];
+    const a=v.map(pmScientificNumber);if(!a.every(Number.isFinite))return NaN;
+    const i=labels.indexOf(String(component));if(i>=0)return a[i];
     if(component!=='value'&&component!=='magnitude')return NaN;
-    const a=v.map(Number);if(!a.every(Number.isFinite))return NaN;
-    if(kind==='symmTensor'&&a.length===6)return Math.sqrt(a[0]*a[0]+a[3]*a[3]+a[5]*a[5]+2*(a[1]*a[1]+a[2]*a[2]+a[4]*a[4]));
-    if(kind==='sphericalTensor'&&a.length===1)return Math.sqrt(3)*Math.abs(a[0]);
+    if(kind==='symmTensor')return Math.hypot(a[0],a[3],a[5],Math.SQRT2*a[1],Math.SQRT2*a[2],Math.SQRT2*a[4]);
+    if(kind==='sphericalTensor')return Math.sqrt(3)*Math.abs(a[0]);
     return Math.hypot(...a)
   };
   if(parsed.uniform){
@@ -4417,11 +4423,17 @@ function pmComponentValues(parsed,component='value',countHint=null){
     if(nHint!=null)return{ok:true,values:Array(nHint).fill(value),uniform:true,countKnown:true};
     return{ok:true,values:[value],uniform:true,countKnown:false}
   }
-  const values=(parsed.values||[]).map(transform).filter(Number.isFinite);
-  return{ok:values.length>0,values,uniform:false,countKnown:true,reason:values.length?'':'component-incompatible'}
+  const raw=parsed.values||[],n=raw.length;
+  if(parsed.loadMeta?.nativeStreaming&&parsed.loadMeta.closed!==true)return{ok:false,reason:'internalField-list-not-closed'};
+  if(!n||(parsed.count!=null&&parsed.count!==n)||(parsed.declaredCount!=null&&parsed.declaredCount!==n)||(nHint!=null&&nHint!==n))
+    return{ok:false,reason:'cell-count-mismatch'};
+  const values=new Array(n);
+  for(let i=0;i<n;i++){const value=transform(raw[i]);if(!Number.isFinite(value))return{ok:false,reason:'invalid-cell-component-at-'+i};values[i]=value}
+  return{ok:true,values,uniform:false,countKnown:true}
 }
 function pmClassifyPhase(alpha,low=.05,high=.95){
-  alpha=Number(alpha);low=Number(low);high=Number(high);if(!Number.isFinite(alpha)||!Number.isFinite(low)||!Number.isFinite(high)||low>high)return'unknown';
+  alpha=pmScientificNumber(alpha);low=pmScientificNumber(low);high=pmScientificNumber(high);
+  if(!Number.isFinite(alpha)||alpha<0||alpha>1||!Number.isFinite(low)||!Number.isFinite(high)||low<0||high>1||low>high)return'unknown';
   if(alpha>high)return'liquid';if(alpha>low)return'mushy';return'solid'
 }
 function pmQuantile(sorted,q){
@@ -4430,15 +4442,15 @@ function pmQuantile(sorted,q){
   return sorted[lo]+(sorted[hi]-sorted[lo])*f
 }
 function pmStats(values,totalCount=null){
-  const a=(values||[]).map(Number).filter(Number.isFinite),n=a.length;if(!n)return{count:0,min:NaN,max:NaN,mean:NaN,median:NaN,std:NaN,p5:NaN,p25:NaN,p75:NaN,p95:NaN,fraction:Number.isFinite(totalCount)&&totalCount>0?0:NaN};
+  const a=Array.from(values||[],pmScientificNumber).filter(Number.isFinite),n=a.length;if(!n)return{count:0,min:NaN,max:NaN,mean:NaN,median:NaN,std:NaN,p5:NaN,p25:NaN,p75:NaN,p95:NaN,fraction:Number.isFinite(totalCount)&&totalCount>0?0:NaN};
   let sum=0,min=Infinity,max=-Infinity;for(const v of a){sum+=v;if(v<min)min=v;if(v>max)max=v}
   const mean=sum/n;let ss=0;for(const v of a)ss+=(v-mean)*(v-mean);
   const s=a.slice().sort((x,y)=>x-y);
   return{count:n,min,max,mean,median:pmQuantile(s,.5),std:Math.sqrt(ss/n),p5:pmQuantile(s,.05),p25:pmQuantile(s,.25),p75:pmQuantile(s,.75),p95:pmQuantile(s,.95),fraction:Number.isFinite(totalCount)&&totalCount>0?n/totalCount:NaN}
 }
 function pmLocalRatio(a,b,epsilon=1e-12){
-  const n=Math.min(a?.length||0,b?.length||0),values=[];let invalid=0;epsilon=Math.max(0,Number(epsilon)||0);
-  for(let i=0;i<n;i++){const av=Number(a[i]),bv=Number(b[i]);if(!Number.isFinite(av)||!Number.isFinite(bv)||Math.abs(bv)<=epsilon){invalid++;continue}values.push(Math.abs(av)/Math.abs(bv))}
+  const n=Math.max(a?.length||0,b?.length||0),values=[];let invalid=0;epsilon=pmScientificNumber(epsilon);
+  for(let i=0;i<n;i++){const av=pmScientificNumber(a?.[i]),bv=pmScientificNumber(b?.[i]),ratio=Math.abs(av)/Math.abs(bv);if(!Number.isFinite(epsilon)||epsilon<0||!Number.isFinite(ratio)||Math.abs(bv)<=epsilon){invalid++;continue}values.push(ratio)}
   return{values,valid:values.length,invalid,total:n,invalidFraction:n?invalid/n:NaN}
 }
 function pmPearson(x,y){
@@ -4598,14 +4610,15 @@ async function pmLoadDerivedRateSet(caseId,role,time,region=''){
   const bracket=pmBracketForDerivative(times,time);if(!bracket)return[];
   const [t1,t2]=bracket,dt=t2-t1;if(!(dt>0))return[];
   const A=await pmLoadStoredFieldSet(caseId,source,t1,region),B=await pmLoadStoredFieldSet(caseId,source,t2,region),ma=pmSetByPartition(A),mb=pmSetByPartition(B),out=[];
+  if(ma.size!==mb.size)return[];
   for(const [part,a] of ma){
-    const b=mb.get(part);if(!b||a.kind!=='scalar'||b.kind!=='scalar')continue;
+    const b=mb.get(part);if(!a||!b||a.kind!=='scalar'||b.kind!=='scalar')return[];
     let n=!a.uniform?a.count:(!b.uniform?b.count:null);
     if(n==null){
-      const va=Number(a.uniformValue),vb=Number(b.uniformValue);if(!Number.isFinite(va)||!Number.isFinite(vb))continue;
+      const va=pmScientificNumber(a.uniformValue),vb=pmScientificNumber(b.uniformValue);if(!Number.isFinite(va)||!Number.isFinite(vb))return[];
       out.push({supported:true,format:'derived',fieldClass:'volScalarField',object:role,dimensions:pmDerivativeDimensions(a.dimensions||b.dimensions),kind:'scalar',uniform:true,uniformValue:sign*(vb-va)/dt,count:null,partition:part,region,time,sourcePath:'derived:'+role+':'+caseId+':'+region+':'+time,derived:{role,source,formula,t1,t2,dt}});continue
     }
-    const av=pmComponentValues(a,'value',n).values,bv=pmComponentValues(b,'value',n).values;if(av.length!==n||bv.length!==n)continue;
+    const ar=pmComponentValues(a,'value',n),br=pmComponentValues(b,'value',n);if(!ar.ok||!br.ok)return[];const av=ar.values,bv=br.values;if(av.length!==n||bv.length!==n)return[];
     const values=Array.from({length:n},(_,i)=>sign*(bv[i]-av[i])/dt);
     out.push({supported:true,format:'derived',fieldClass:'volScalarField',object:role,dimensions:pmDerivativeDimensions(a.dimensions||b.dimensions),kind:'scalar',uniform:false,values,count:n,declaredCount:n,partition:part,region,time,sourcePath:'derived:'+role+':'+caseId+':'+region+':'+time,derived:{role,source,formula,t1,t2,dt}})
   }
@@ -4635,21 +4648,22 @@ async function pmLoadFieldSet(caseId,fieldName,time,region=''){
   const role=pmVirtualFieldRole(fieldName);
   return role?await pmLoadDerivedRateSet(caseId,role,time,region):await pmLoadStoredFieldSet(caseId,fieldName,time,region)
 }
-function pmSetByPartition(set){const m=new Map();for(const x of set||[])m.set(x.partition||'',x);return m}
+function pmSetByPartition(set){
+  const m=new Map();for(const x of set||[]){const key=x.partition||'';if(m.has(key))m.set(key,null);else m.set(key,x)}return m
+}
 function pmAlignedComponents(setA,componentA,setB=null,componentB='value'){
   const ma=pmSetByPartition(setA),mb=setB?pmSetByPartition(setB):null,out=[],issues=[];
+  if(mb)for(const part of mb.keys())if(!ma.has(part))issues.push('Missing numerator partition '+(part||'(reconstructed)'));
   for(const [part,a] of ma){
-    const b=mb?.get(part);if(mb&&!b){issues.push('Missing matching partition '+(part||'(reconstructed)'));continue}
+    const b=mb?.get(part);
+    if(!a||(mb&&!b)){issues.push('Missing or ambiguous matching partition '+(part||'(reconstructed)'));continue}
     const av0=pmComponentValues(a,componentA,b&&!b.uniform?b.count:null);if(!av0.ok){issues.push(a.sourcePath+': '+av0.reason);continue}
     if(!b){out.push({partition:part,a:av0.values,countKnown:av0.countKnown});continue}
     const bv0=pmComponentValues(b,componentB,!a.uniform?a.count:null);if(!bv0.ok){issues.push(b.sourcePath+': '+bv0.reason);continue}
-    let av=av0.values,bv=bv0.values;
-    if(a.uniform&&!b.uniform)av=pmComponentValues(a,componentA,bv.length).values;
-    if(b.uniform&&!a.uniform)bv=pmComponentValues(b,componentB,av.length).values;
-    if(av.length!==bv.length){issues.push('Cell-count mismatch in '+(part||'reconstructed field')+': '+av.length+' vs '+bv.length);continue}
-    out.push({partition:part,a:av,b:bv,countKnown:av0.countKnown&&bv0.countKnown})
+    if(av0.values.length!==bv0.values.length){issues.push('Cell-count mismatch in '+(part||'reconstructed field')+': '+av0.values.length+' vs '+bv0.values.length);continue}
+    out.push({partition:part,a:av0.values,b:bv0.values,countKnown:av0.countKnown&&bv0.countKnown})
   }
-  return{chunks:out,issues}
+  return{chunks:issues.length?[]:out,issues}
 }
 function pmFilterByPhase(values,alphaValues,subset,low,high){
   if(subset==='whole')return{values:values.slice(),total:values.length,selected:values.length};
@@ -7011,8 +7025,17 @@ function pmSetPane(pane){
 function pmContext(){
   const c=caseById(Number($('pmCase')?.value));return{c,caseId:c?.id,region:$('pmRegion')?.value||'',time:Number($('pmTime')?.value),low:Number($('pmAlphaLow')?.value),high:Number($('pmAlphaHigh')?.value)}
 }
-async function pmCollectSubsetValues(caseId,fieldName,time,region,component,subset,low,high){
+function pmAccelerationEvidence(set){
+  return set.length>0&&set.every(p=>{
+    if(!p?.supported||!['scalar','vector'].includes(p.kind)||!/^vol(?:Scalar|Vector)Field$/i.test(p.fieldClass||''))return false;
+    const d=String(p.dimensions||'').trim();if(!/^\[[^\[\]]+\]$/.test(d))return false;
+    const exponents=d.slice(1,-1).trim().split(/\s+/).map(pmScientificNumber);
+    return exponents.length===7&&exponents.every((v,i)=>v===[0,1,-2,0,0,0,0][i])
+  })
+}
+async function pmCollectSubsetValues(caseId,fieldName,time,region,component,subset,low,high,options={}){
   const target=await pmLoadFieldSet(caseId,fieldName,time,region);if(!target.length)return{ok:false,reason:'Field is not available at the selected physical time / region.'};
+  if(options.requireAcceleration&&!pmAccelerationEvidence(target))return{ok:false,reason:'Original cell acceleration dimensions [0 1 -2 0 0 0 0] are required.'};
   if(subset==='whole'){
     const aligned=pmAlignedComponents(target,component),values=aligned.chunks.flatMap(x=>x.a),countKnown=aligned.chunks.every(x=>x.countKnown!==false),uniformOnly=target.length>0&&target.every(x=>x?.uniform);
     if(!values.length)return{ok:false,reason:aligned.issues.join(' · ')||'No compatible values.',code:'no-compatible-values'};
@@ -7022,7 +7045,7 @@ async function pmCollectSubsetValues(caseId,fieldName,time,region,component,subs
   if(!alphaName)return{ok:false,reason:'Liquid Fraction is not mapped for this case.'};
   const alpha=await pmLoadFieldSet(caseId,alphaName,time,region);if(!alpha.length)return{ok:false,reason:'Mapped liquid-fraction field is not available at the exact selected time / region.'};
   const aligned=pmAlignedComponents(target,component,alpha,'value'),values=[];let total=0;
-  for(const ch of aligned.chunks){const f=pmFilterByPhase(ch.a,ch.b,subset,low,high);values.push(...f.values);total+=f.total}
+  for(const ch of aligned.chunks){if(ch.b.some(v=>pmClassifyPhase(v,low,high)==='unknown'))return{ok:false,reason:'Invalid original liquid fraction or phase thresholds.'};const f=pmFilterByPhase(ch.a,ch.b,subset,low,high);for(const v of f.values)values.push(v);total+=f.total}
   if(!total)return{ok:false,reason:aligned.issues.join(' · ')||'No cell-aligned data are available for phase classification.'};
   return{ok:true,values,total,selected:values.length,issues:aligned.issues,alphaName}
 }
@@ -7047,24 +7070,27 @@ async function pmRunStatsAnalysis(){
   if(st.count&&st.min===0&&st.max===0)pmAddObservation('observation',(diagEs()?'El campo seleccionado es cero en todo el subconjunto muestreado. ':'The selected field is zero throughout the sampled subset. ')+field+' · '+pmSubsetLabels()[subset]+' · t='+pmFmt(x.time)+' s','zero|'+x.c.id+'|'+field+'|'+subset);
   if(subset!=='whole')pmAddObservation('derived metric',pmSubsetLabels()[subset]+' '+(diagEs()?'representa ':'represents ')+pmFmt(100*st.fraction,3)+'% '+(diagEs()?'de las celdas alineadas en el análisis seleccionado.':'of aligned cells in the selected analysis.'),'phasefraction|'+x.c.id+'|'+subset+'|'+x.time)
 }
-async function pmRatioPairs(caseId,aName,aComp,bName,bComp,time,region,subset,low,high,epsilon){
+async function pmRatioPairs(caseId,aName,aComp,bName,bComp,time,region,subset,low,high,epsilon,options={}){
   const A=await pmLoadFieldSet(caseId,aName,time,region),B=await pmLoadFieldSet(caseId,bName,time,region);
   if(!A.length||!B.length)return{ok:false,reason:'Both mechanism fields must exist at the exact selected time / region.'};
+  if(options.requireAcceleration&&(!pmAccelerationEvidence(A)||!pmAccelerationEvidence(B)))return{ok:false,reason:'Both original cell acceleration dimensions must be verified.'};
   const ab=pmAlignedComponents(A,aComp,B,bComp),alphaName=pmMappingForCase(caseById(caseId)).liquidFraction;
+  if(ab.issues.length)return{ok:false,reason:ab.issues.join(' · ')};
   let alphaMap=null;if(subset!=='whole'){
     if(!alphaName)return{ok:false,reason:'Liquid Fraction is not mapped for phase-conditioned ratio statistics.'};
     const alpha=await pmLoadFieldSet(caseId,alphaName,time,region);if(!alpha.length)return{ok:false,reason:'Liquid Fraction is missing at the exact selected time.'};alphaMap=pmSetByPartition(alpha)
   }
   const ratios=[];let invalid=0,total=0,phaseSelected=0;const issues=[...ab.issues];
   for(const ch of ab.chunks){
+    if(ch.countKnown===false)return{ok:false,reason:'Uniform fields lack independent physical cell counts.'};
     let aa=ch.a,bb=ch.b;
     if(subset!=='whole'){
-      const ap=alphaMap.get(ch.partition);if(!ap){issues.push('Missing phase field for partition '+(ch.partition||'(reconstructed)'));continue}
-      const av=pmComponentValues(ap,'value',aa.length);if(!av.ok||av.values.length!==aa.length){issues.push('Phase-field cell count mismatch in '+(ch.partition||'reconstructed field'));continue}
+      const ap=alphaMap.get(ch.partition);if(!ap)return{ok:false,reason:'Missing or ambiguous phase field for partition '+(ch.partition||'(reconstructed)')};
+      const av=pmComponentValues(ap,'value',aa.length);if(!av.ok||av.values.length!==aa.length||av.values.some(v=>pmClassifyPhase(v,low,high)==='unknown'))return{ok:false,reason:'Invalid phase-field evidence in '+(ch.partition||'reconstructed field')};
       const fa=[],fb=[];for(let i=0;i<aa.length;i++)if(pmClassifyPhase(av.values[i],low,high)===subset){fa.push(aa[i]);fb.push(bb[i])}
       aa=fa;bb=fb
     }
-    phaseSelected+=aa.length;const rr=pmLocalRatio(aa,bb,epsilon);ratios.push(...rr.values);invalid+=rr.invalid;total+=rr.total
+    phaseSelected+=aa.length;const rr=pmLocalRatio(aa,bb,epsilon);for(const v of rr.values)ratios.push(v);invalid+=rr.invalid;total+=rr.total
   }
   return total?{ok:true,ratios,invalid,total,phaseSelected,issues}:{ok:false,reason:issues.join(' · ')||'No cell-aligned values are available.'}
 }
@@ -7159,6 +7185,7 @@ async function pmRunVerification(){
   const actual=await pmLoadFieldSet(x.caseId,actualName,x.time,x.region);if(!actual.length){flSetIssue('pmVerifyStatus','field is not available at the selected physical time / region',{field:actualName,region:x.region,time:x.time});return}
   const actualMap=pmSetByPartition(actual),absDiff=[],relDiff=[];let compared=0,within=0,relUndefined=0,issues=[];
   for(const [part,a] of actualMap){
+    if(!a){issues.push('Ambiguous actual partition '+part);continue}
     const av=pmComponentValues(a,'value');if(!av.ok){issues.push(actualName+' must be scalar for verification.');continue}
     let n=a.uniform?null:av.values.length;const fieldArrays=new Map(),scalars=new Map();let bad=false;
     for(const [id,b] of bindings){
@@ -7167,14 +7194,14 @@ async function pmRunVerification(){
       if(p.kind!=='scalar'){issues.push(id+': formula field must be scalar');bad=true;break}
       if(n==null&&!p.uniform)n=p.count;const pv=pmComponentValues(p,'value',n);if(!pv.ok){issues.push(id+': '+pv.reason);bad=true;break}fieldArrays.set(id,pv.values)
     }
-    if(bad)continue;if(n==null)n=1;const actualVals=pmComponentValues(a,'value',n).values;
+    if(bad)continue;if(n==null)n=1;const actualResult=pmComponentValues(a,'value',n);if(!actualResult.ok){issues.push(actualResult.reason);continue}const actualVals=actualResult.values;
     for(const [id,arr] of fieldArrays)if(arr.length!==n){issues.push(id+': cell-count mismatch');bad=true}if(bad)continue;
     for(let i=0;i<n;i++){
       let expected;try{expected=pmEvalFormula(ast,name=>scalars.has(name)?scalars.get(name):fieldArrays.get(name)?.[i])}catch(err){issues.push(String(err));bad=true;break}
       const actualV=actualVals[i];if(!Number.isFinite(expected)||!Number.isFinite(actualV))continue;const ad=Math.abs(actualV-expected);absDiff.push(ad);compared++;if(ad<=tol)within++;if(Math.abs(expected)>eps)relDiff.push(ad/Math.abs(expected));else relUndefined++
     }
   }
-  if(!compared){flSetIssue('pmVerifyStatus',issues.join(' · ')||'no comparable cells',{field:actualName,region:x.region,time:x.time});$('pmVerifyResult').innerHTML='';return}
+  if(!compared||issues.length){flSetIssue('pmVerifyStatus',issues.join(' · ')||'no comparable cells',{field:actualName,region:x.region,time:x.time});$('pmVerifyResult').innerHTML='';return}
   const abs=pmStats(absDiff,compared),rel=pmStats(relDiff,compared);
   $('pmVerifyResult').innerHTML='<table class="pmTable"><tbody><tr><th>'+flUi('Compared cells','Celdas comparadas')+'</th><td>'+compared+'</td></tr><tr><th>'+flUi('Within tolerance','Dentro de tolerancia')+'</th><td>'+pmFmt(100*within/compared,3)+'%</td></tr><tr><th>'+flUi('Mean absolute difference','Diferencia absoluta media')+'</th><td>'+pmFmt(abs.mean)+'</td></tr><tr><th>'+flUi('P95 absolute difference','Diferencia absoluta P95')+'</th><td>'+pmFmt(abs.p95)+'</td></tr><tr><th>'+flUi('Mean relative difference','Diferencia relativa media')+'</th><td>'+pmFmt(rel.mean)+'</td></tr><tr><th>'+flUi('Relative undefined near zero','Relativa indefinida cerca de cero')+'</th><td>'+relUndefined+'</td></tr><tr><th>'+flUi('Tolerance','Tolerancia')+'</th><td>'+pmFmt(tol)+'</td></tr></tbody></table>';
   $('pmVerifyStatus').textContent=(diagEs()?'Verificación descriptiva: expected vs actual. ':'Descriptive verification: expected vs actual. ')+(issues.length?issues.join(' · '):'');

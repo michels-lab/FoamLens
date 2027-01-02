@@ -21,9 +21,12 @@ const api = new Function(
   'return {' +
   'pmVolumeFieldDescriptorFromPath,pmPhysicalMetadataDescriptorFromPath,pmParseFoamDictionaryEntries,' +
   'pmSuggestMappings,pmCapabilitiesFromMapping,pmParseOpenFOAMFieldText,pmComponentValues,' +
-  'pmClassifyPhase,pmStats,pmLocalRatio,pmPearson,pmSpearman,pmParseFormula,pmFormulaIdentifiers,pmEvalFormula};'
+  'pmClassifyPhase,pmStats,pmLocalRatio,pmTimeEqual,pmPearson,pmSpearman,pmParseFormula,pmFormulaIdentifiers,pmEvalFormula};'
 )();
 
+const alignmentStart=html.indexOf('function pmSetByPartition('),alignmentEnd=html.indexOf('function pmMetadataNumber(',alignmentStart);
+const dimensionStart=html.indexOf('function pmAccelerationEvidence('),dimensionEnd=html.indexOf('async function pmCollectSubsetValues(',dimensionStart);
+const alignment=new Function(core+html.slice(alignmentStart,alignmentEnd)+html.slice(dimensionStart,dimensionEnd)+';return {pmAlignedComponents,pmAccelerationEvidence}')();
 const near = (x, y, tol = 1e-9) => Math.abs(x - y) <= tol;
 const passed = [];
 function test(name, fn) { fn(); passed.push(name); }
@@ -160,6 +163,33 @@ test('spatial statistics and percentiles', () => {
   assert(near(st.p25,1) && near(st.p75,3) && near(st.p95,3.8) && near(st.fraction,.5));
 });
 
+test('invalid original cells cannot shift paired cell identities or become zero',()=>{
+  const f={supported:true,kind:'scalar',values:[1,NaN,3],count:3,declaredCount:3};
+  assert.equal(api.pmComponentValues(f,'value').ok,false);
+  assert.equal(api.pmComponentValues({...f,values:[1,3]},'value').ok,false);
+  assert.equal(api.pmClassifyPhase(null),'unknown');
+  assert.equal(api.pmClassifyPhase(1.01),'unknown');
+  assert.equal(api.pmLocalRatio([null,2],[1,1]).invalid,1);
+  assert.equal(api.pmLocalRatio([1e308],[1e-308],0).invalid,1);
+  assert.equal(api.pmTimeEqual(1,1.00000000001),false);
+  assert.equal(api.pmTimeEqual('1.0','1e0'),true);
+});
+test('paired field evidence rejects duplicate, missing and corrupt partitions',()=>{
+  const field=(values,partition='processor0',dimensions='[0 1 -2 0 0 0 0]')=>({supported:true,kind:'scalar',fieldClass:'volScalarField',dimensions,values,count:values.length,declaredCount:values.length,partition});
+  const a=field([1,2]),b=field([3,4]);
+  assert.equal(alignment.pmAlignedComponents([a],'value',[b],'value').chunks.length,1);
+  for(const [left,right] of [[[a,a],[b]],[[a],[b,field([5],'processor1')]],[[field([NaN,2])],[field([3,NaN])]]]){
+    const r=alignment.pmAlignedComponents(left,'value',right,'value');assert.equal(r.chunks.length,0);assert(r.issues.length>0);
+  }
+  assert(alignment.pmAccelerationEvidence([a]));
+  assert(!alignment.pmAccelerationEvidence([field([1],'processor0','[0 1 -1 0 0 0 0]')]));
+  assert(!alignment.pmAccelerationEvidence([{...a,fieldClass:'surfaceScalarField'}]));
+});
+test('lexical parser rejects malformed, excess and unclosed original fields',()=>{
+  const header='FoamFile{class volScalarField;} internalField nonuniform List<scalar> 2 (';
+  for(const invalid of ['1 BAD 2);','1 2 3);','1 2','1);'])assert.equal(api.pmParseOpenFOAMFieldText(header+invalid).supported,false);
+  assert.deepEqual(api.pmParseOpenFOAMFieldText(header+'1 /* source note */ 2);').values,[1,2]);
+});
 test('local ratio excludes near-zero denominators', () => {
   const r = api.pmLocalRatio([2,4,6],[1,0,3],1e-12);
   assert(r.valid === 2 && r.invalid === 1 && near(r.values[0],2) && near(r.values[1],2));
