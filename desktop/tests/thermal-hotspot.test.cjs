@@ -143,6 +143,15 @@ async function run(){
  const invalid={...connected,neighbours:[1,4,3]};
  await assert.rejects(()=>api.flHotspotAnalyze({times:[0,1],contains:()=>true,load:async time=>({mesh:invalid,path:'T/'+time,values:[100,0,100,0]})}),/adjacency/);
  assert(api.flHotspotHistoryCsv(cr).includes('hot_volume_jaccard'));
+ // Nontrivial boundary BVH vs exhaustive original enclosure distances.
+ const many={faceCount:101,neighbours:[],faceOffsets:[],facePoints:[],points:[]};
+ for(let i=0;i<101;i++){const x=1e9+(i*17%59)/8,y=1e9+(i*13%43)/8,z=1e9+(i*11%37)/8;many.faceOffsets.push(i*3);many.facePoints.push(i*3,i*3+1,i*3+2);many.points.push(x,y,z,x+.25,y+.5,z,x,y,z+.125)}many.faceOffsets.push(303);
+ const nearest=api.flHotspotBoundaryIndex(many);
+ for(let i=0;i<31;i++){
+  const p=[1e9+(i*19%67)/8,1e9+(i*7%47)/8,1e9+(i*5%41)/8];let expected=Infinity;
+  for(let f=0;f<101;f++){const lo=many.points.slice(9*f,9*f+3),hi=lo.map((v,d)=>v+[.25,.5,.125][d]);expected=Math.min(expected,Math.hypot(...p.map((v,d)=>Math.max(lo[d]-v,v-hi[d],0))))}
+  assert.equal(nearest(p),expected);
+ }
  // The nominal minimum is not necessarily robust under placement error.
  const m4=mesh(4),temps=[100,95,94,90],fixture={times:[0,1],contains:()=>true,load:async t=>({mesh:m4,path:'T/'+t,values:temps})};
  // A hot cell at 0 has a cold neighbor at 1; cell 2 has a better
