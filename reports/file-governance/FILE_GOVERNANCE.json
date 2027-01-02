@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "525ee85fbf733b0b4a6b4920c69f15333e677e84255a43250f13ddaee248ba20",
-  "evidence_fingerprint": "a43847c48d74fe14a65bfd6c088d446da602862a20f2695958bae04b945f42e9",
+  "inventory_fingerprint": "86a18ebe6f7c8274488fd817609f30ff450ea54509452807ddaffbc5c4f69126",
+  "evidence_fingerprint": "dc39018d7e352f0c2a24976067873da35e0abcb3f51e498f1e8d51c8dd180851",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -406,7 +406,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "64584e2a95f3e27538393fd45ad9ca030f094798"
+      "blob": "19852f5cae47daadcf681b2008968e69e9442dd7"
     },
     {
       "path": ".github/workflows/granada-g38-scientific-export.yml",
@@ -4144,7 +4144,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0a1d595e1c74c6f6d5501a518f91420117dd801a"
+      "blob": "d5939d1b8ff9544f543c9c8578fb43f77d89a42a"
     },
     {
       "path": "tools/granada_g41_native_play_diagnostics.test.cjs",
@@ -4471,11 +4471,11 @@
   ],
   "findings": [
     {
-      "id": "4ac75ebd2fb42b83",
+      "id": "5ccad97f2faa20a0",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "30 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs",
+      "observation": "32 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
