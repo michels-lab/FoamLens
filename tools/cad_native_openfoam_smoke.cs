@@ -11,7 +11,7 @@ using FoamLensDesktop;
 var output=Path.GetFullPath(args[0]);
 var version=args[1];
 var suite=args.Length>2?args[2]:"all";
-if(suite is not ("all" or "core" or "snappy" or "transition"))throw new ArgumentException("Invalid suite");
+if(suite is not ("all" or "core" or "snappy" or "transition" or "snapped-audit"))throw new ArgumentException("Invalid suite");
 if(version is not ("13" or "14"))throw new ArgumentException("version");
 Directory.CreateDirectory(output);
 bool runCore=suite is "all" or "core",runSnappy=suite is "all" or "snappy";
@@ -271,6 +271,42 @@ CheckLog(advanced,"checkMesh.log");
 var advancedLog=File.ReadAllText(Path.Combine(advanced,"generation.log"));
 if(!advancedLog.Contains("layer",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Layer stage diagnostics unavailable");
 return new{cells=advancedCells,layerCoverageCertified=false};});
+
+var singleRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray())}});
+var multiRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.125f))},new{stlBase64=Convert.ToBase64String(SmallCube(.5f))}}}});
+var advancedRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray()),boxes=new[]{new{min=new[]{.05,.05,.05},max=new[]{.23,.23,.23},level=2}},surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=2,layers=1}},layerSettings=new{expansionRatio=1.2,finalLayerThickness=.25,minThickness=.1}}});
+byte[] Octahedron()
+{
+    const float c=.5f,r=.27f;
+    using var mesh=new MemoryStream();
+    using(var bw=new BinaryWriter(mesh,Encoding.ASCII,true)){
+        bw.Write(new byte[80]);bw.Write((uint)8);
+        foreach(int sx in new[]{-1,1})foreach(int sy in new[]{-1,1})foreach(int sz in new[]{-1,1}){
+            float[] a={c+sx*r,c,c},b={c,c+sy*r,c},d={c,c,c+sz*r};
+            if(sx*sy*sz<0)(b,d)=(d,b);
+            float k=1f/MathF.Sqrt(3f);
+            bw.Write(sx*k);bw.Write(sy*k);bw.Write(sz*k);
+            foreach(var point in new[]{a,b,d})foreach(var x in point)bw.Write(x);
+            bw.Write((ushort)0);
+        }
+    }
+    return mesh.ToArray();
+}
+
+if(suite=="snapped-audit"){
+    async Task Original(string name,JsonElement req,bool planner=false)=>await Scenario(name,async()=>{
+        var dir=await Run(name,"snappyHexMesh",false,req,planner);
+        if(planner&&File.ReadAllText(Path.Combine(dir,"conformal-receipt.json")).Trim()!="null")throw new InvalidOperationException("Non-cuboid geometry projected");
+        var quality=NativeCartesianMesh.QualityStatus(int.Parse(File.ReadAllText(Path.Combine(dir,"checkMesh.exit")).Trim()),File.ReadAllText(Path.Combine(dir,"checkMesh.log")));
+        if(quality is not ("mesh-ok-reported" or "checks-failed"))throw new InvalidOperationException("Indeterminate native source quality");
+        return new{cells=Cells(dir),quality,route="original-octree",qualityCertified=false};
+    });
+    await Original("snappy-octree-strict",singleRequest);
+    await Original("snappy-multi-octree-strict",multiRequest);
+    await Original("snappy-advanced-octree-strict",advancedRequest);
+    await Original("snappy-noncuboid-strict",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(Octahedron())}}),true);
+}
+
 // These cases exercise the SAME production JS planner and C# builder as
 // the Windows direct-wall route. No existing strict snappy gate is removed.
 if(runCore)foreach(int depth in new[]{1,2})await Scenario("direct-wall-"+depth,async()=>{
