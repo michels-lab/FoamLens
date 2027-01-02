@@ -3404,9 +3404,13 @@ internal sealed class FoamLensForm : Form
                             receipt.frames[0].physicalTime<receipt.frames[1].physicalTime&&receipt.media.bytes===output.blob.size&&
                             receipt.media.encodedFrameCount===receipt.frames.length&&receipt.media.sourceSampleMappingVerified===true&&
                             Math.abs(receipt.media.playbackDurationSeconds-receipt.frames.length/24)<.000001&&
-                            (!isAvi?Math.abs(receipt.media.durationSeconds-receipt.frames.length/24)<.0011:decoded.indexedFrames===2)&&
+                            (!isAvi?Math.abs(receipt.media.durationSeconds-receipt.frames.length/24)<.0011&&receipt.media.containerClockVerified===true&&receipt.media.containerSampleCount===2:decoded.indexedFrames===2)&&
                             receipt.frames.every((f,i)=>Number.isFinite(f.paintedAtElapsedMs)&&f.observedDwellMs===null&&f.playbackTimestampUs===Math.round(i*1000000/24))&&videoApi.getPhase()==='idle'&&String(document.getElementById('fvTimeSlider')?.value||'')===videoFrameBefore;
                           if(!correct)throw Error('Native decoded video dimensions, content, source clocks or restoration failed');
+                          const visibleProgress=document.getElementById('fvVideoProgress'),backgroundProgress=document.getElementById('fvVideoJobProgress');
+                          if(!visibleProgress||!backgroundProgress||visibleProgress.max!==2||visibleProgress.value!==2||
+                             backgroundProgress.max!==2||backgroundProgress.value!==2)
+                            throw Error('Original video progress surfaces did not report the same completed physical samples');
                           const pending=videoApi.exportVideo({download:false});
                           const started=videoApi.isExporting();
                           const controlsLocked=videoControls.every(x=>x.disabled)&&document.getElementById('fvVideoClose').disabled;

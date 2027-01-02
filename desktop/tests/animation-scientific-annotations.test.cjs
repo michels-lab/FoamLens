@@ -287,3 +287,15 @@ test('global background job preserves original source hold, status, cancel and s
  panel.open=true;panel.dataset.vaMode='png';state.exporting=true;assert.equal(api.vaHideVideoDialog(),false);
  assert.equal(panel.open,true);
 });
+
+test('both video surfaces show the same measured phase and completed frames',()=>{
+ const a=video.indexOf('function vaFrameProgress('),b=video.indexOf('// The actual video session',a);
+ const nodes=Object.fromEntries(['fvVideoProgress','fvVideoJobProgress'].map(id=>[id,{hidden:true,setAttribute(n,v){this[n]=v}}]));
+ const state={progress:null};const api=new Function('document','vaState',video.slice(a,b)+';return {vaFrameProgress,vaRefreshVideoProgress}')({getElementById:id=>nodes[id]},state);
+ api.vaFrameProgress('Preparing',20,201);
+ for(const node of Object.values(nodes)){assert.equal(node.hidden,false);assert.equal(node.max,201);assert.equal(node.value,20);assert.equal(node['aria-label'],'Preparing')}
+ api.vaFrameProgress('Rendering',0,201);
+ for(const node of Object.values(nodes)){assert.equal(node.value,0);assert.equal(node['aria-label'],'Rendering')}
+ state.progress=null;api.vaRefreshVideoProgress();
+ for(const node of Object.values(nodes))assert.equal(node.hidden,true);
+});
