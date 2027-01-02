@@ -37,19 +37,52 @@ function cgParseStl(input,sourceName='surface.stl'){
   }else{
     const s=new TextDecoder('utf-8',{fatal:false}).decode(bytes);
     if(!/^\s*solid(?:\s|$)/i.test(s)||!/\bfacet\s+normal\b/i.test(s))throw new Error('Invalid/truncated STL or unrecognized binary STL length');
-    let part=sourceName.replace(/\.stl$/i,''),verts=[],facets=0;
-    for(const line of s.split(/\r?\n/)){
-      const sol=/^\s*solid(?:\s+(.+))?\s*$/i.exec(line);
-      if(sol&&sol[1]&&facets===0)part=sol[1].trim();
-      const vertex=/^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/i.exec(line);
-      if(vertex){verts.push(cgVec(vertex[1],vertex[2],vertex[3]));if(verts.length>3)throw new Error('STL facet has too many vertices')}
-      if(/^\s*endfacet\b/i.test(line)){
-        if(verts.length!==3)throw new Error('STL facet must have exactly three vertices');
-        triangles.push(cgTriangle(verts[0],verts[1],verts[2],part));verts=[];facets++;
-        if(triangles.length>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
-      }
+    // One explicit state machine for each named solid and facet. A later
+    // solid cannot silently inherit the name of the first region, and a
+    // truncated source is never accepted as a complete physical surface.
+    const fallback=sourceName.replace(/\.stl$/i,''),used=new Set();
+    let part=null,solidName=null,verts=[],state='outside',solidFacets=0;
+    const uniquePart=name=>{
+      const base=String(name||fallback||'surface').slice(0,120);let label=base,index=2;
+      while(used.has(label)){const suffix=' ['+(index++)+']';label=base.slice(0,120-suffix.length)+suffix}
+      used.add(label);return label
+    };
+    let offset=0;
+    while(offset<s.length){
+      const newline=s.indexOf('\n',offset),end=newline<0?s.length:newline;
+      const line=s.slice(offset,end).trim();offset=newline<0?s.length:newline+1;
+      if(!line)continue;
+      const sol=/^solid(?:\s+(.+))?$/i.exec(line),closed=/^endsolid(?:\s+(.+))?$/i.exec(line),
+        facet=/^facet\s+normal\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(line),
+        vertex=/^vertex\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(line);
+      if(sol){
+        if(state!=='outside')throw Error('STL contains an unclosed solid or facet');
+        solidName=(sol[1]||'').trim();part=uniquePart(solidName);solidFacets=0;state='solid';
+      }else if(facet){
+        if(state!=='solid')throw Error('Unexpected STL facet outside a complete solid');
+        cgVec(facet[1],facet[2],facet[3]);verts=[];state='facet';
+      }else if(/^outer\s+loop$/i.test(line)){
+        if(state!=='facet')throw Error('Unexpected STL outer loop');
+        state='loop';
+      }else if(vertex){
+        if(state!=='loop')throw Error('STL vertex outside facet loop');
+        verts.push(cgVec(vertex[1],vertex[2],vertex[3]));
+        if(verts.length>3)throw Error('STL facet has too many vertices');
+      }else if(/^endloop$/i.test(line)){
+        if(state!=='loop'||verts.length!==3)throw Error('STL facet must have exactly three vertices');
+        state='endloop';
+      }else if(/^endfacet$/i.test(line)){
+        if(verts.length!==3)throw Error('STL facet must have exactly three vertices');
+        if(state!=='endloop')throw Error('Incomplete STL facet loop');
+        triangles.push(cgTriangle(verts[0],verts[1],verts[2],part));verts=[];solidFacets++;state='solid';
+        if(triangles.length>cgLimitTriangles)throw Error('Geometry exceeds triangle safety limit');
+      }else if(closed){
+        if(state!=='solid'||!solidFacets)throw Error('STL contains incomplete or empty solid');
+        if(closed[1]&&closed[1].trim()!==solidName)throw Error('STL solid end label differs from source');
+        part=null;solidName=null;state='outside';
+      }else throw Error('Unexpected ASCII STL source line: '+line.slice(0,80));
     }
-    if(verts.length||!triangles.length||facets!==triangles.length)throw new Error('STL contains incomplete facets or no triangles');
+    if(state!=='outside'||!triangles.length)throw Error('STL contains incomplete facets or no triangles');
   }
   return {format,triangles,sourceName}
 }
@@ -174,14 +207,28 @@ function cgSummary(triangles){
       'Edge checks use vertex welding tolerance; self-intersections and internal shell nesting are not certified.',
       'Volume is an orientation-based estimate only for closed, consistently wound triangle surfaces.']}
 }
+function cgExportFacet(tri,scale,binary=false){
+  if(!Array.isArray(tri?.vertices)||tri.vertices.length!==3)throw Error('Invalid triangle');
+  const vertices=tri.vertices.map(p=>{
+    if(!Array.isArray(p)||p.length!==3)throw Error('Invalid triangle vertex');
+    return p.map(x=>{
+      const scaled=cgNumber(x)*scale,f=binary?Math.fround(scaled):scaled;
+      if(!Number.isFinite(f))throw Error(binary?'STL coordinate outside float32 range':'Non-finite scaled geometry coordinate');
+      return f
+    })
+  });
+  const cross=cgCross(cgSub(vertices[1],vertices[0]),cgSub(vertices[2],vertices[0])),mag=cgNorm(cross);
+  if(!(mag>0)||!Number.isFinite(mag))throw Error(binary?'CAD facet degenerates at binary STL precision; review source geometry, origin and scale':'CAD facet degenerates in scaled ASCII STL geometry');
+  return {vertices,normal:cross.map(x=>x/mag)}
+}
 function cgMakeAsciiStl(triangles,name='surface',scale=1){
   if(!(scale>0&&Number.isFinite(scale)))throw new Error('Explicit positive unit scale required');
+  if(!Array.isArray(triangles)||!triangles.length||triangles.length>cgLimitTriangles)throw Error('Invalid triangle count for ASCII STL');
   const clean=cgSafeName(name),rows=['solid '+clean];
   for(const tri of triangles){
-    const vv=tri.vertices.map(v=>v.map(x=>x*scale));
-    const cross=cgCross(cgSub(vv[1],vv[0]),cgSub(vv[2],vv[0])),mag=cgNorm(cross),normal=mag?cross.map(x=>x/mag):[0,0,0];
+    const {vertices,normal}=cgExportFacet(tri,scale);
     rows.push(' facet normal '+normal.join(' '),'  outer loop');
-    for(const v of vv)rows.push('   vertex '+v.join(' '));
+    for(const v of vertices)rows.push('   vertex '+v.join(' '));
     rows.push('  endloop',' endfacet');
   }
   rows.push('endsolid '+clean);return rows.join('\n')+'\n'
@@ -195,14 +242,7 @@ function cgBinaryStl(triangles,scale,name){
   data.set(new TextEncoder().encode('FoamLens '+cgSafeName(name)).subarray(0,80));
   view.setUint32(80,triangles.length,true);
   triangles.forEach((tri,i)=>{
-    if(!Array.isArray(tri.vertices)||tri.vertices.length!==3)throw Error('Invalid triangle');
-    const v=tri.vertices.map(p=>{
-      if(!Array.isArray(p)||p.length!==3)throw Error('Invalid triangle vertex');
-      return p.map(x=>{const f=Math.fround(cgNumber(x)*scale);if(!Number.isFinite(f))throw Error('STL coordinate outside float32 range');return f})
-    });
-    const n=cgCross(cgSub(v[1],v[0]),cgSub(v[2],v[0])),mag=cgNorm(n);
-    if(!(mag>0)||!Number.isFinite(mag))throw Error('CAD facet degenerates at binary STL precision; review source geometry, origin and scale');
-    const normal=n.map(x=>x/mag);
+    const {vertices:v,normal}=cgExportFacet(tri,scale,true);
     const base=84+i*50;
     const put=(at,x)=>{
       if(!Number.isFinite(x)||Math.abs(x)>3.402823466e38)throw Error('STL coordinate outside float32 range');
