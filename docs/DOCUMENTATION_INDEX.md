@@ -1,5 +1,7 @@
 # FoamLens — índice de documentación y bitácoras
 
+- [Registro vivo de recomendaciones FoamLens desde la tesis](FOAMLENS_RECOMENDACIONES_TESIS_ES.md) — propuestas; requieren autorización explícita antes de implementar.
+
 Índice **aditivo**. Los documentos históricos mantienen sus rutas para no romper PRs, guías, capturas ni scripts. FoamLens es software genérico autónomo: **MasterProject (anteriormente QuickCup-Solidification) no es una dependencia del producto**.
 
 ## Producto, desarrollo y gobernanza
