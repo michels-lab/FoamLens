@@ -179,13 +179,7 @@ jobs:
           printf '%s\n' "$code" > "$target_dir/checkMesh.exit"
           cat "$target_dir/checkMesh.log"
           test "$code" = 0
-          grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*        if: always()
-        with:
-          name: CAD-actual-Foundation-${{ matrix.version }}-${{ matrix.suite }}
-          path: cad-native-evidence/
-          if-no-files-found: warn
-          retention-days: 7
- "$target_dir/checkMesh.log"
+          grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$target_dir/checkMesh.log"
           ! grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$target_dir/checkMesh.log"
       - uses: actions/upload-artifact@v4
         if: always()
