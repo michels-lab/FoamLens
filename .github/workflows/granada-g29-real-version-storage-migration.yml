@@ -17,7 +17,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: foamlens-g29-real-cross-version-upgrade
+  # Supersede only runs of the same PR or main; unrelated candidates must not cancel this evidence.
+  group: foamlens-g29-real-cross-version-upgrade-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   guarded-source:
