@@ -88,3 +88,58 @@ jobs:
           console.log('Original public C14 sampled reference PASS; no full-volume or installation claim');
           NODE
       # No source data or result JSON is uploaded or committed.
+
+  actual-public-complete-profile-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Checkout only complete public original C14 profile groups
+        uses: actions/checkout@v4
+        with:
+          repository: michels-lab/MasterProject
+          ref: 262beb816c1fd26abc70368efac55b68c3efcdf8
+          path: masterprofile-complete
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/system/lineProfiles
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/system/additional3DProfiles
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/verticalProfiles/
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/additional3DProfiles/
+      - name: Analyze every available physical write time and all declared lines
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C masterprofile-complete rev-parse HEAD)" = "262beb816c1fd26abc70368efac55b68c3efcdf8"
+          node tools/thermal_sampled_profile_analysis.cjs "masterprofile-complete/cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful" --all-times > "$RUNNER_TEMP/c14-all-profile-reference.json"
+          node - "$RUNNER_TEMP/c14-all-profile-reference.json" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          const r=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          assert.equal(r.timeSelection,'all-present-original-write-times');
+          assert(r.profileCount>4&&r.sampleRows>290&&r.timesS.length>4);
+          assert.equal(r.sources.length,r.timesS.length*r.profileCount);
+          assert.equal(r.history.length,r.timesS.length);
+          assert(r.candidates.every(c=>c.temperaturesK.length===r.timesS.length));
+          assert(r.timesS.every((t,i)=>!i||t>r.timesS[i-1]));
+          assert(r.sources.every(s=>/^[a-f0-9]{64}$/.test(s.sourceId)));
+          const best=r.candidates[0],points=r.history,selected=points.filter((x,i)=>i===0||i===points.length-1||Number.isInteger(x.timeS));
+          let integral=0,maxGap=0;
+          for(let i=0;i<points.length;i++){
+            const g=points[i].sampledMaxK-best.temperaturesK[i];assert(g>=0);maxGap=Math.max(maxGap,g);
+            if(i){const prev=points[i-1].sampledMaxK-best.temperaturesK[i-1];integral+=(points[i].timeS-points[i-1].timeS)*(prev*prev+g*g)/2}
+          }
+          assert(Math.abs(Math.sqrt(integral/(r.timesS.at(-1)-r.timesS[0]))-best.rmseK)<1e-10);
+          assert.equal(maxGap,best.maxDeficitK);
+          assert.equal(r.bestTiedCandidates.length,r.bestTieCount);
+          assert(r.bestTiedCandidates.every(c=>c.rmseK===best.rmseK&&c.maxDeficitK===best.maxDeficitK));
+          const gaps=r.timesS.slice(1).map((t,i)=>t-r.timesS[i]);
+          console.log('C14_ALL_PROFILE_SUMMARY '+JSON.stringify({profileCount:r.profileCount,sampleRows:r.sampleRows,files:r.sources.length,timeCount:r.timesS.length,start:r.timesS[0],end:r.timesS.at(-1),minGap:Math.min(...gaps),maxGap:Math.max(...gaps),bestTieCount:r.bestTieCount,bestTiedCandidates:r.bestTiedCandidates,best:{id:best.id,xyzM:best.xyzM,rmseK:best.rmseK,maxDeficitK:best.maxDeficitK},maxima:selected.map(p=>({t:p.timeS,max:p.sampledMaxK,ties:p.exactSampleCount,unique:p.unique?.xyzM??null})),scope:r.scope}));
+          NODE
+      # Public derived summary only; no case files or full result artifact.
