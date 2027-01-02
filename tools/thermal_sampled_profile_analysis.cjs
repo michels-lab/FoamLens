@@ -31,7 +31,8 @@ function parseProfile(source,line){
  const values=[],seen=new Set(),span=line.to[line.d]-line.from[line.d],eps=1e-6; // raw OpenFOAM coordinate print precision (m); no clamping
  for(const row of rows){
   ensure(!row.startsWith('#'),'Unexpected extra profile header');
-  const v=row.split(/\s+/).map(Number);
+  const tokens=row.split(/\s+/);ensure(tokens.every(x=>/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(x)),'Invalid original numeric token');
+  const v=tokens.map(Number);
   ensure(v.length===h.length&&v.every(Number.isFinite),'Invalid raw profile row');
   const x=v[0],temperatureK=v[i],t=(x-line.from[line.d])/span;
   ensure(temperatureK>0&&x>=Math.min(line.from[line.d],line.to[line.d])-eps&&x<=Math.max(line.from[line.d],line.to[line.d])+eps&&!seen.has(x),'Invalid or duplicate source coordinate/temperature');
@@ -66,6 +67,8 @@ async function analyze({times,lines,load}){
   previous=frame;previousMax=max;
  }
  const duration=times.at(-1)-times[0],ranked=samples.map((s,i)=>({...s,rmseK:Math.sqrt(integral[i]/duration),maxDeficitK:maxGap[i]})).sort((a,b)=>a.rmseK-b.rmseK||a.maxDeficitK-b.maxDeficitK||a.id.localeCompare(b.id));
+ ensure(ranked.every(x=>Number.isFinite(x.rmseK)&&Number.isFinite(x.maxDeficitK)),'Nonfinite thermal rank');
+ const best=ranked[0],bestTieCount=ranked.filter(x=>x.rmseK===best.rmseK&&x.maxDeficitK===best.maxDeficitK).length;
  const candidates=ranked.slice(0,10);for(const c of candidates)c.temperaturesK=[];
  // Re-read each selected candidate's original line from the same source.
  const sourceByKey=new Map(sources.map(x=>[x.time+'/'+x.group+'/'+x.line,x]));
@@ -82,18 +85,22 @@ async function analyze({times,lines,load}){
    ensure(hit,'Candidate source coordinate missing on repeat read');c.temperaturesK.push(hit.temperatureK)
   }
  }
- return {schema:'foamlens/sampled-profile-thermal-reference/1',timesS:times,sampleRows:samples.length,profileCount:lines.length,history,candidates,sources,scope:'Only recorded line-interpolated samples at explicit original times. Not a full-volume maximum, a cell-centre optimizer, a physical installation certificate, or an experimental validation.',metric:'Trapezoidal integral of squared deficit from the maximum of the sampled rows, divided by selected time duration, then square root.'}
+ return {schema:'foamlens/sampled-profile-thermal-reference/1',timesS:times,sampleRows:samples.length,profileCount:lines.length,history,candidates,bestTieCount,sources,scope:'Only recorded line-interpolated samples at explicit original times. Not a full-volume maximum, a cell-centre optimizer, a physical installation certificate, or an experimental validation.',metric:'Trapezoidal integral of squared deficit from the maximum of the sampled rows, divided by selected time duration, then square root.'}
 }
 module.exports={parseLines,parseProfile,analyze};
 if(require.main===module){
- const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),[root,...raw]=process.argv.slice(2);
+ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),[root,...args]=process.argv.slice(2);
  (async()=>{
-  ensure(root&&raw.length>1,'Usage: case-directory original-time original-time [...]');
+  const groupArgs=args.filter(x=>x.startsWith('--groups=')),raw=args.filter(x=>!x.startsWith('--groups='));
+  ensure(root&&raw.length>1&&groupArgs.length<=1,'Usage: case-directory original-time original-time [...] [--groups=horizontalProfiles,verticalProfiles]');
   const groups=[['additional3DProfiles','additional3DProfiles'],['horizontalProfiles','lineProfiles'],['verticalProfiles','lineProfiles']];
-  const lines=groups.flatMap(([group,name])=>parseLines(fs.readFileSync(path.join(root,'system',name),'utf8'),group));
+  const chosen=groupArgs.length?groupArgs[0].slice(9).split(','):groups.map(x=>x[0]);
+  ensure(chosen.length&&new Set(chosen).size===chosen.length&&chosen.every(g=>groups.some(x=>x[0]===g)),'Invalid explicit profile groups');
+  const configs=new Map(),hash=text=>crypto.createHash('sha256').update(text,'utf8').digest('hex');
+  const lines=groups.filter(([g])=>chosen.includes(g)).flatMap(([group,name])=>{if(!configs.has(name))configs.set(name,fs.readFileSync(path.join(root,'system',name),'utf8'));return parseLines(configs.get(name),group)});
   const times=raw.map(Number),timeNames=new Map(times.map((t,i)=>[t,raw[i]]));
   ensure(raw.every(x=>/^\d+(?:\.\d+)?$/.test(x)),'Invalid original time directory spelling');
   const result=await analyze({times,lines,load:async(t,l)=>{const relative=path.join('postProcessing','metal',l.group,timeNames.get(t),l.name+'.xy');const text=fs.readFileSync(path.join(root,relative),'utf8');return{text,sourceId:crypto.createHash('sha256').update(text,'utf8').digest('hex')}}});
-  console.log(JSON.stringify(result,null,2))
+  console.log(JSON.stringify({...result,configs:[...configs].map(([name,text])=>({path:'system/'+name,sha256:hash(text)}))},null,2))
  })().catch(e=>{console.error(e.message);process.exitCode=1})
 }
