@@ -137,7 +137,9 @@ jobs:
           }
           assert(Math.abs(Math.sqrt(integral/(r.timesS.at(-1)-r.timesS[0]))-best.rmseK)<1e-10);
           assert.equal(maxGap,best.maxDeficitK);
+          assert.equal(r.bestTiedCandidates.length,r.bestTieCount);
+          assert(r.bestTiedCandidates.every(c=>c.rmseK===best.rmseK&&c.maxDeficitK===best.maxDeficitK));
           const gaps=r.timesS.slice(1).map((t,i)=>t-r.timesS[i]);
-          console.log('C14_ALL_PROFILE_SUMMARY '+JSON.stringify({profileCount:r.profileCount,sampleRows:r.sampleRows,files:r.sources.length,timeCount:r.timesS.length,start:r.timesS[0],end:r.timesS.at(-1),minGap:Math.min(...gaps),maxGap:Math.max(...gaps),bestTieCount:r.bestTieCount,best:{id:best.id,xyzM:best.xyzM,rmseK:best.rmseK,maxDeficitK:best.maxDeficitK},maxima:selected.map(p=>({t:p.timeS,max:p.sampledMaxK,ties:p.exactSampleCount,unique:p.unique?.xyzM??null})),scope:r.scope}));
+          console.log('C14_ALL_PROFILE_SUMMARY '+JSON.stringify({profileCount:r.profileCount,sampleRows:r.sampleRows,files:r.sources.length,timeCount:r.timesS.length,start:r.timesS[0],end:r.timesS.at(-1),minGap:Math.min(...gaps),maxGap:Math.max(...gaps),bestTieCount:r.bestTieCount,bestTiedCandidates:r.bestTiedCandidates,best:{id:best.id,xyzM:best.xyzM,rmseK:best.rmseK,maxDeficitK:best.maxDeficitK},maxima:selected.map(p=>({t:p.timeS,max:p.sampledMaxK,ties:p.exactSampleCount,unique:p.unique?.xyzM??null})),scope:r.scope}));
           NODE
       # Public derived summary only; no case files or full result artifact.
