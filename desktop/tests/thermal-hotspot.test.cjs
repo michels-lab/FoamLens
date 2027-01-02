@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'),'utf8');
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
-const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup,flHotspotSlicePreview}')();
+const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup,flHotspotSlicePreview,flHotspotBoundaryIndex}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 function cubeMesh(xPositions=[0,1,2],options={}){
  const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
@@ -58,6 +58,17 @@ async function actualGeometry(){
  assert(r.candidates[0].xyzM.every((v,i)=>Math.abs(v-[2,.5,.5][i])<1e-12));assert(Math.abs(r.rows[0].nearMaxVolumeM3-3)<1e-12);
  assert(Math.abs(r.rows[0].nearMaxVolumeCentroidM[0]-1.5)<1e-12);
  assert(r.rows.every((row,i)=>Math.abs(row.uniqueXYZM[0]-[.5,2,3.5][i])<1e-12));assert(r.candidates[0].distanceToUniqueMaximumM.every((v,i)=>Math.abs(v-[1.5,0,1.5][i])<1e-12));
+ // Exact box face-enclosure distance on this rectilinear mesh. The
+ // conservative constraint excludes the closest cell, independently of RMSE.
+ const clearance=api.flHotspotBoundaryIndex(m);
+ assert(Math.abs(clearance([.1,.5,.5])-.1)<1e-12);assert(Math.abs(clearance([2,.5,.5])-.5)<1e-12);
+ const rrClear=await api.flHotspotAnalyze({times,load,deltaK:10,minClearanceM:.5,contains:(m,i,p)=>field.contains(m,i,p,0)});
+ assert.equal(rrClear.clearanceRejected,0);assert.equal(rrClear.candidates[0].boundaryClearanceLowerBoundM,.5);
+ await assert.rejects(()=>api.flHotspotAnalyze({times,load,minClearanceM:.501,contains:()=>true}),/boundary clearance/);
+ const long=mesh(1);long.faceCount=1;long.neighbours=[];long.faceOffsets=[0,3];long.facePoints=[0,1,2];long.points=[0,0,0,2,2,0,0,0,2];
+ // AABB overlaps the point even though the oblique triangle does not.
+ // The conservative value may be zero; it must not overclaim clearance.
+ assert.equal(api.flHotspotBoundaryIndex(long)([1.5,0,1]),0);
  const originalCenters=Array.from(m.cellCenters),section=api.flHotspotSlicePreview(r,'z',.37,field.slice);
  assert(section.geom.triangleCount>0);assert.equal(section.coordinateM,.37);assert.deepEqual(Array.from(m.cellCenters),originalCenters);
  assert(section.geom.values.every(v=>Number.isFinite(v)&&v>=section.range[0]-1e-9&&v<=section.range[1]+1e-9));
@@ -117,6 +128,35 @@ async function run(){
  assert(markup.includes('Tmax 860.000 K'));assert(markup.includes('TC 1'));assert(markup.includes('<line'));
  const fieldSrc=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-field-view.js'),'utf8');
  assert(fieldSrc.includes('window.FoamLensThermalHotspotMarkup(fvState,project,w,h)'));
+ // Original internal-face connectivity separates islands. Shared vertices
+ // or geometric proximity are deliberately insufficient to join regions.
+ const connected=mesh(4);connected.faceCount=3;connected.owners=[0,1,2];connected.neighbours=[1,2,3];
+ const cr=await api.flHotspotAnalyze({times:[0,1,2],deltaK:0,contains:()=>true,load:async time=>({mesh:connected,cellVolumes:[1,2,3,4],path:'T/'+time,values:[[100,0,100,0],[0,100,100,0],[0,0,0,100]][time]})});
+ const [c0,c1,c2]=cr.rows.map(x=>x.hotRegions);
+ assert.equal(c0.componentCount,2);assert.equal(c0.exactMaximumComponentCount,2);
+ assert.equal(c0.largest.cellCount,1);assert.equal(c0.largest.volumeM3,3);assert.deepEqual(c0.largest.centerM,[2,0,0]);
+ assert.equal(c1.componentCount,1);assert.equal(c1.largest.volumeM3,5);assert(Math.abs(c1.largest.centerM[0]-1.6)<1e-12);
+ assert.equal(c1.overlapWithPrevious.sharedCellCount,1);assert.equal(c1.overlapWithPrevious.cellJaccard,1/3);assert.equal(c1.overlapWithPrevious.volumeJaccard,.5);
+ assert.equal(c2.overlapWithPrevious.volumeJaccard,0);
+ const crBound={...cr,source:{caseId:4,region:'metal',temperatureField:'T'}},crState={...state,mesh:connected,time:0};
+ const multiple=api.flHotspotOverlayData(crBound,crState,true);assert.equal(multiple.near,null);assert.equal(multiple.ambiguousRegions,2);
+ const multipleMarkup=api.flHotspotOverlayMarkup(multiple,p=>({inside:true,x:p[0]+20,y:p[1]+20}),100,100);assert(multipleMarkup.includes('Tmax nonunique: 2 hot regions'));assert(!multipleMarkup.includes('Connected hot-region centroid'));
+ const joined=api.flHotspotOverlayData(crBound,{...crState,time:1},true);assert(Math.abs(joined.near[0]-1.6)<1e-12);
+
+ const equal=await api.flHotspotAnalyze({times:[0,1],deltaK:0,contains:()=>true,load:async time=>({mesh:connected,path:'T/'+time,values:[100,0,100,0]})});
+ assert.equal(equal.rows[0].hotRegions.largestTieCount,2);assert.equal(equal.rows[0].hotRegions.largest,null);
+ const invalid={...connected,neighbours:[1,4,3]};
+ await assert.rejects(()=>api.flHotspotAnalyze({times:[0,1],contains:()=>true,load:async time=>({mesh:invalid,path:'T/'+time,values:[100,0,100,0]})}),/adjacency/);
+ assert(api.flHotspotHistoryCsv(cr).includes('hot_volume_jaccard'));
+ // Nontrivial boundary BVH vs exhaustive original enclosure distances.
+ const many={faceCount:101,neighbours:[],faceOffsets:[],facePoints:[],points:[]};
+ for(let i=0;i<101;i++){const x=1e9+(i*17%59)/8,y=1e9+(i*13%43)/8,z=1e9+(i*11%37)/8;many.faceOffsets.push(i*3);many.facePoints.push(i*3,i*3+1,i*3+2);many.points.push(x,y,z,x+.25,y+.5,z,x,y,z+.125)}many.faceOffsets.push(303);
+ const nearest=api.flHotspotBoundaryIndex(many);
+ for(let i=0;i<31;i++){
+  const p=[1e9+(i*19%67)/8,1e9+(i*7%47)/8,1e9+(i*5%41)/8];let expected=Infinity;
+  for(let f=0;f<101;f++){const lo=many.points.slice(9*f,9*f+3),hi=lo.map((v,d)=>v+[.25,.5,.125][d]);expected=Math.min(expected,Math.hypot(...p.map((v,d)=>Math.max(lo[d]-v,v-hi[d],0))))}
+  assert.equal(nearest(p),expected);
+ }
  // The nominal minimum is not necessarily robust under placement error.
  const m4=mesh(4),temps=[100,95,94,90],fixture={times:[0,1],contains:()=>true,load:async t=>({mesh:m4,path:'T/'+t,values:temps})};
  // A hot cell at 0 has a cold neighbor at 1; cell 2 has a better
