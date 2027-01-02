@@ -1497,7 +1497,7 @@ internal sealed class FoamLensForm : Form
                     panel=document.getElementById('flHotspotPanel'),legacy=document.getElementById('thTools');
                   if(!api||!old||!panel||!legacy||panel===legacy)return{ok:false,reason:'Thermal panels or isolated APIs missing'};
                   const controls=['flHotspotCase','flHotspotRegion','flHotspotTemp','flHotspotRun',
-                    'flHotspotRadius','flHotspotOverlay','flHotspotSectionRun','flHotspotMap','flHotspotJson'];
+                    'flHotspotRadius','flHotspotClearance','flHotspotOverlay','flHotspotSectionRun','flHotspotMap','flHotspotJson'];
                   const unique=controls.every(id=>panel.querySelector('#'+id)&&document.querySelectorAll('#'+id).length===1);
                   const legacyUnique=['thRole','thRun','thStatus'].every(id=>legacy.querySelector('#'+id)&&document.querySelectorAll('#'+id).length===1);
                   const mesh={cellCenters:[0,0,0,1,0,0,2,0,0]};
