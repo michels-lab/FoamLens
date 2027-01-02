@@ -1,3 +1,9 @@
+## 2027-01-02 — Thermal optimizer, CAD convergence and scalable geometry
+
+**8/15 (53%) → 8/15 (53%); no release.** [#523](https://github.com/michels-lab/FoamLens/pull/523) merged `4e29bd99` after 17/17 workflows, including [Foundation 13/14 manufactured native thermal reference](https://github.com/michels-lab/FoamLens/actions/runs/53256177419) and [Windows candidate](https://github.com/michels-lab/FoamLens/actions/runs/53256177342) (155 build steps). #516 and #517 merged `0a67a7c2` / `85f76817` after 8/8 and 6/6 respectively. #520 and #521 also integrated. G24/G29 attest live main, not candidate artifacts.
+
+[#524](https://github.com/michels-lab/FoamLens/pull/524) removes fixed geometric count ceilings with checked incidence capacity and optional typed-array budget; 600001 closed manufactured cells / 2400004 faces and all center screens passed [native Node Linux/Windows](https://github.com/michels-lab/FoamLens/actions/runs/53258818928). Other gates pending. [#525](https://github.com/michels-lab/FoamLens/pull/525) validates actual private B13 T files across all physical times with boolean-only reporting; actual run pending. #519 exact main storage workflow/guard blobs copied without scientific code change. Native original octree, B14/C14 and owner physical acceptance remain open.
+
 ## 2027-01-01 — Granada: source integration, thermal evidence and storage concurrency
 
 **8/15 (53%) → 8/15 (53%); v1.8.40 stable, no release.** #515 integrated `caf40076`; [postmerge Windows](https://github.com/michels-lab/FoamLens/actions/runs/53250003000) passed. [#518](https://github.com/michels-lab/FoamLens/pull/518) merged `bb5fd7c9` after 7/7 PR workflows, including [Windows](https://github.com/michels-lab/FoamLens/actions/runs/53251228039) and [solidification](https://github.com/michels-lab/FoamLens/actions/runs/53251227902). #518 postmerge validation not complete; G24/G29 validate live main, not candidate binaries.
