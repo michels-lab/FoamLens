@@ -66,3 +66,32 @@ for(const [label,change,pattern] of [
 ]){
  const q=structuredClone(directInput);change(q);assert.throws(()=>prepare(q,'direct'),pattern,label)
 }
+
+{
+ const input=structuredClone(base);input.snappy.surfaceSettings=[{id:1,minLevel:1,maxLevel:1,layers:2}];
+ input.snappy.layerSettings={expansionRatio:1.2,finalLayerThickness:.25,minThickness:.1};
+ const before=JSON.stringify(input),r=prepare(input,'uniform');
+ assert.equal(JSON.stringify(input),before);assert.equal(r.conformal.schema,'foamlens/uniform-native-refinement/1');
+ assert.equal(r.conformal.originalCells,512);assert.equal(r.conformal.backgroundCells,4096);
+ assert.equal(r.conformal.localOctree,false);assert.equal(r.conformal.qualityCertified,false);
+ assert.deepEqual(r.payload.axes.map(a=>a.points),input.axes.map(a=>a.points));
+ assert.deepEqual(r.payload.snappy.inside,input.snappy.inside);assert.equal(r.payload.snappy.stlBase64,input.snappy.stlBase64);
+ assert.equal(r.payload.snappy.minLevel,0);assert.equal(r.payload.snappy.maxLevel,0);
+ assert.deepEqual(r.payload.snappy.surfaceSettings,[{id:1,minLevel:0,maxLevel:0,layers:2}]);
+ assert.deepEqual(r.payload.snappy.layerSettings,input.snappy.layerSettings);
+ for(const mutate of [
+  q=>q.snappy.maxCells=4000,q=>q.snappy.maxLevel=2,q=>q.snappy.boxes=[{min:[.1,.1,.1],max:[.2,.2,.2],level:1}],
+  q=>q.axes[0].grading[0]=2,q=>q.snappy.surfaceSettings[0].id=2,q=>q.snappy.snapEnabled=false
+ ]){const q=structuredClone(input);mutate(q);assert.throws(()=>prepare(q,'uniform'))}
+ // An actual non-cuboid STL is permitted; this planner neither approximates
+ // its shape as a cuboid nor changes any physical vertex.
+ const buf=Buffer.alloc(84+8*50);buf.writeUInt32LE(8,80);
+ const vertices=[[.25,.5,.5],[.75,.5,.5],[.5,.25,.5],[.5,.75,.5],[.5,.5,.25],[.5,.5,.75]];
+ const faces=[[0,4,2],[2,4,1],[1,4,3],[3,4,0],[0,2,5],[2,1,5],[1,3,5],[3,0,5]];
+ let pos=84;for(const face of faces){pos+=12;for(const id of face)for(const value of vertices[id]){buf.writeFloatLE(value,pos);pos+=4}pos+=2}
+ const other={...base,snappy:{...base.snappy,stlBase64:buf.toString('base64')}};
+ assert.equal(prepare(other).conformal,null);
+ const uniform=prepare(other,'uniform');assert.equal(uniform.payload.snappy.stlBase64,other.snappy.stlBase64);
+ assert.equal(uniform.conformal.backgroundCells,4096);
+ console.log('Uniform existing background extraction, layers, cell budget and arbitrary geometry provenance PASS');
+}
