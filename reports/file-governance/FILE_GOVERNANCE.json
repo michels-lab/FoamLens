@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "ae62e60d74d2af588de6efdda2c0ca51d750185cd00661d124552b41a017ab4d",
+  "inventory_fingerprint": "525ee85fbf733b0b4a6b4920c69f15333e677e84255a43250f13ddaee248ba20",
   "evidence_fingerprint": "a43847c48d74fe14a65bfd6c088d446da602862a20f2695958bae04b945f42e9",
   "files": [
     {
@@ -805,7 +805,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0e2a676ab1048f4184f832de9d0a16da46c398f6"
+      "blob": "b2237917e06abc0f97a5170e3c46620dab14a257"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -1253,7 +1253,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1a879b335cf71542c7d721baf1d40850ff57c8bc"
+      "blob": "8fae5637d3e4b29caf9d3620458ca76fe0fd6ac8"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
@@ -2268,14 +2268,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "de5ce360fcc9cc9e5a2e97876f6d9c774cf00133"
+      "blob": "ebb4018420ac4264a382af305a10698cbf71e883"
     },
     {
       "path": "desktop/tests/thermal-hotspot.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a45119cae740dff4dc539672cd184312bbb595b9"
+      "blob": "1156fad5741b645c72bb54f0f197f2f9db5a6c30"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-loader.spec.cjs",
