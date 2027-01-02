@@ -178,12 +178,24 @@ function mePhotoAxesMarkup(key,state,size,layout){
  if(!markup)throw Error('Physical axes unavailable for this camera');
  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size.width+'" height="'+size.height+'" viewBox="0 0 '+layout.w+' '+layout.h+'" font-family="Arial,sans-serif">'+markup+'</svg>'
 }
-async function mePhotoDrawAxes(canvas,markup){
+async function mePhotoDrawAxes(canvas,markup,timeoutMs=120000){
+ // The same rasterizer serves PNG, panel figures and video. A stalled
+ // browser callback must release the job instead of holding its source.
  const url=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml;charset=utf-8'}));
+ let image=null,timer;
  try{
-  const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Physical axes rasterization failed'));image.src=url});
-  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
- }finally{URL.revokeObjectURL(url)}
+  image=new Image();
+  await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('Physical axes rasterization timed out; retry the scientific export')),timeoutMs);
+   image.onload=resolve;image.onerror=()=>reject(Error('Physical axes rasterization failed'));image.src=url
+  });
+  const context=canvas.getContext('2d');if(!context)throw Error('Physical axes raster canvas unavailable');
+  context.drawImage(image,0,0,canvas.width,canvas.height)
+ }finally{
+  clearTimeout(timer);
+  if(image){image.onload=null;image.onerror=null;try{image.removeAttribute('src')}catch{}}
+  URL.revokeObjectURL(url)
+ }
 }
 function mePhotoSource(view,exportViewportSizes=null){
  const key=mePhotoKey(view),primary=key==='primary',diff=key==='difference';
@@ -586,9 +598,15 @@ async function meVerifyPngBlob(blob,width,height){
  return blob
 }
 function meArchiveEnabled(id){return document.getElementById(id)?.checked===true}
-async function meEncodeFigurePng(canvas,printDpi=null){
+async function meEncodeFigurePng(canvas,printDpi=null,timeoutMs=120000){
  const width=canvas.width,height=canvas.height;
- let blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+ let timer,blob;
+ try{
+  blob=await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('PNG encoding timed out; retry the scientific export')),timeoutMs);
+   canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png')
+  })
+ }finally{clearTimeout(timer)}
  blob=await meApplyPrintDensity(blob,printDpi);
  // Validate the final bytes, including any pHYs print-density metadata;
  // a structural CRC pass is not proof an HD scientific PNG is renderable.
@@ -1074,18 +1092,23 @@ function meZipStoredEntries(bytes){
 // A valid PNG signature, CRC, IHDR and hash are not sufficient: the compressed
 // pixels must actually decode in the embedded Windows browser. Decode each
 // panel sequentially and release its raster before proceeding to the next.
-async function meDecodePngBlob(blob,width,height){
+async function meDecodePngBlob(blob,width,height,timeoutMs=120000){
  if(!blob||blob.type!=='image/png'||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
     width<2||height<2||width*height>67108864)
   throw Error('PNG decoded raster exceeds the safe 256 MiB RGBA working budget');
  if(typeof createImageBitmap!=='function')throw Error('Native PNG decoder unavailable; cannot validate export pixels');
- let bitmap=null;
+ let bitmap=null,timer,abandoned=false;
  try{
-  bitmap=await createImageBitmap(blob);
-  if(bitmap.width!==width||bitmap.height!==height)
+  const decoding=Promise.resolve(createImageBitmap(blob)).then(result=>{
+   if(abandoned){result?.close?.();return null}return result
+  });
+  bitmap=await Promise.race([decoding,new Promise((_,reject)=>{
+   timer=setTimeout(()=>{abandoned=true;reject(Error('PNG decode timed out; retry the scientific export'))},timeoutMs)
+  })]);
+  if(!bitmap||bitmap.width!==width||bitmap.height!==height)
    throw Error('Decoded PNG size does not match original scientific figure');
  }catch(e){throw Error('PNG pixels cannot be decoded as an intact scientific image: '+String(e?.message||e))}
- finally{bitmap?.close?.()}
+ finally{clearTimeout(timer);bitmap?.close?.()}
 }
 async function meDecodePngPixels(bytes,width,height){
  if(!(bytes instanceof Uint8Array))throw Error('Invalid PNG encoded bytes');
