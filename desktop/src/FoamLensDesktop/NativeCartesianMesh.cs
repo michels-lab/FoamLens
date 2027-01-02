@@ -491,6 +491,11 @@ internal static class NativeCartesianMesh
         if [ "$3" = snappyHexMesh ]; then command -v snappyHexMesh >/dev/null; command -v surfaceCheck >/dev/null; fi
         command -v checkMesh >/dev/null
         command -v timeout >/dev/null
+        if [ -n "$7" ]; then
+          [[ "$3" == snappyHexMesh && "$4" == single && "$7" =~ ^[0-9]+$ ]] || exit 65
+          command -v node >/dev/null || exit 127
+          node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)' || exit 127
+        fi
         [[ -d "$1" && ! -L "$1" ]] || exit 65
         cd -- "$1"
         FL_STAGING_VERIFIER_PLACEHOLDER
@@ -534,6 +539,42 @@ internal static class NativeCartesianMesh
         timeout --kill-after=5s 90s checkMesh -case "$1" -allTopology -allGeometry -writeSets -writeSurfaces > checkMesh.log 2>&1
         code=$?
         printf '%s\n' "$code" > checkMesh.exit
+        # Reconstruct only inside the fresh staging case. Promote only
+        # after the complete same strict native check succeeds.
+        fl_mesh_ok() {
+          [[ "$1" = 0 ]] &&
+          [[ "$(grep -Ec '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$2")" = 1 ]] &&
+          [[ "$(grep -Ec '^[[:space:]]*End[[:space:]]*$' "$2")" = 1 ]] &&
+          ! grep -Eqi '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)|FOAM FATAL|FOAM aborting' "$2" &&
+          awk 'BEGIN{ok=0;ended=0;bad=0} /^[[:space:]]*Mesh OK\.[[:space:]]*$/{ok=1} /^[[:space:]]*End[[:space:]]*$/{if(!ok)bad=1;ended=1;next} ended&&NF{bad=1} END{exit !(ok&&ended&&!bad)}' "$2"
+        }
+        if [ -n "$7" ]; then
+          printf 'rejected\n' > octree-reconstruction.status
+          if fl_mesh_ok "$code" checkMesh.log; then
+            printf 'not-needed\n' > octree-reconstruction.status
+          elif [ "$code" = 0 ] && grep -Eq 'Concave cells \(using face planes\) found, number of cells:[[:space:]]*[1-9][0-9]*' checkMesh.log; then
+            fl_candidate="$1/reconstructed-case"
+            if timeout --kill-after=5s 180s node --max-old-space-size=2048 "$1/native-octree-src/cad_octree_native_route.cjs" "$1" "$fl_candidate" "$7" > octree-reconstruction.log 2>&1; then
+              timeout --kill-after=5s 90s checkMesh -case "$fl_candidate" -allTopology -allGeometry -writeSets -writeSurfaces > "$fl_candidate/checkMesh.log" 2>&1
+              rebuilt_code=$?
+              printf '%s\n' "$rebuilt_code" > "$fl_candidate/checkMesh.exit"
+              if fl_mesh_ok "$rebuilt_code" "$fl_candidate/checkMesh.log"; then
+                mkdir octree-original || exit 65
+                mv constant/polyMesh octree-original/polyMesh || exit 65
+                if ! mv "$fl_candidate/constant/polyMesh" constant/polyMesh; then
+                  mv octree-original/polyMesh constant/polyMesh
+                  exit 65
+                fi
+                mv checkMesh.log checkMesh.exit octree-original/ || exit 65
+                mv "$fl_candidate/checkMesh.log" "$fl_candidate/checkMesh.exit" . || exit 65
+                cp "$fl_candidate/reconstruction-receipt.json" octree-reconstruction.json || exit 65
+                if [ -d 0 ]; then mv 0 octree-original/0 || exit 65; fi
+                printf 'promoted\n' > octree-reconstruction.status
+                code=0
+              fi
+            fi
+          fi
+        fi
         # Foundation checkMesh does not expose the OpenCFD writeFields switch.
         # Generate actual native cell volumes separately, without changing quality status.
         fl_write_volumes() {
@@ -622,7 +663,7 @@ internal static class NativeCartesianMesh
     }
     internal static string ProbeScript()=>FoundationLoader()+"""
         printf 'project=%s\nversion=%s\n' "$WM_PROJECT" "$WM_PROJECT_VERSION"
-        for tool in blockMesh checkMesh surfaceCheck gmshToFoam splitMeshRegions snappyHexMesh surfaceFeatures foamPostProcess wmake timeout sha256sum find sort; do
+        for tool in blockMesh checkMesh surfaceCheck gmshToFoam splitMeshRegions snappyHexMesh surfaceFeatures foamPostProcess wmake timeout sha256sum find sort node; do
           if command -v "$tool" >/dev/null 2>&1; then printf '%s=available\n' "$tool"; else printf '%s=missing\n' "$tool"; fi
         done
         """.ReplaceLineEndings("\n");
@@ -678,7 +719,7 @@ internal static class NativeCartesianMesh
     internal sealed record Preflight(bool Matched,Dictionary<string,bool> Tools,int ExitCode,bool OutputTruncated,string Stderr);
     internal static Preflight ParsePreflight(NativeCadSurfaceCheck.ProcessOutput output,string version)
     {
-        var names=new[]{"blockMesh","checkMesh","surfaceCheck","gmshToFoam","splitMeshRegions","snappyHexMesh","surfaceFeatures","foamPostProcess","wmake","timeout","sha256sum","find","sort"};
+        var names=new[]{"blockMesh","checkMesh","surfaceCheck","gmshToFoam","splitMeshRegions","snappyHexMesh","surfaceFeatures","foamPostProcess","wmake","timeout","sha256sum","find","sort","node"};
         var lines=output.Stdout.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
         bool matched=output.ExitCode==0&&!output.Truncated&&lines.Count(x=>x=="project=OpenFOAM")==1&&lines.Count(x=>x=="version="+version)==1&&lines.Count(x=>x.StartsWith("version=",StringComparison.Ordinal))==1&&lines.Count(x=>x.StartsWith("project=",StringComparison.Ordinal))==1;
         var tools=names.ToDictionary(n=>n,n=>matched&&lines.Count(x=>x==n+"=available")==1&&lines.Count(x=>x==n+"=missing")==0);
@@ -841,6 +882,8 @@ internal static class NativeCartesianMesh
         if(gmsh&&msh is null)throw new ArgumentException("Canonical MSH missing.");
         bool split=root.TryGetProperty("splitRegions",out var splitNode)&&splitNode.GetBoolean();
         bool snappy=!gmsh&&root.TryGetProperty("snappy",out _);
+        bool reconstruct=root.TryGetProperty("octreeReconstruction",out var reconstruction)&&reconstruction.GetBoolean();
+        if(reconstruct&&!snappy)throw new ArgumentException("Octree reconstruction requires original snappyHexMesh.");
         if(snappy&&split)throw new ArgumentException("Surface snappy and zone splitting are separate operations.");
         if(snappy&&(!root.TryGetProperty("snappyDiagnosticOnly",out var diagnostic)||diagnostic.ValueKind!=JsonValueKind.True))throw new ArgumentException("Snappy refinement is diagnostic-only until strict native quality acceptance; explicit acknowledgement required.");
         var expected=new Dictionary<string,long>(StringComparer.Ordinal);
@@ -854,8 +897,10 @@ internal static class NativeCartesianMesh
         var distribution=ResolveDistribution(RequestedDistribution(root),InstalledDistributions());
         var features=snappy&&BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys) is not null;
         var commands=CommandPlan(utility,split,features);
+        if(reconstruct)commands=commands.Take(commands.Length-1).Concat(new[]{"Packaged Node 22+ local octree reconstruction; strict checkMesh before promotion",commands[^1]}).ToArray();
         var preflight=await ProbeSelectedAsync(wsl,distribution,version,token);
         RequireTools(preflight,utility,split,features);
+        if(reconstruct&&(!preflight.Tools.TryGetValue("node",out bool nodeReady)||!nodeReady))throw new NotSupportedException("Selected WSL requires Node.js 22+ for explicit octree reconstruction. No case staged.");
         var dir=Path.Combine(Path.GetTempPath(),"foamlens-blockmesh-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
         try
@@ -874,6 +919,16 @@ internal static class NativeCartesianMesh
                 var target=Path.Combine(sourceDir,asset);Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 using var file=File.Create(target);await stream.CopyToAsync(file,token);
             }
+            if(reconstruct)
+            {
+                var octreeDir=Path.Combine(dir,"native-octree-src");Directory.CreateDirectory(octreeDir);
+                foreach(var asset in new[]{"cad_octree_transition_rebuild.cjs","cad_octree_snapped_audit.cjs","cad_octree_warped_rebuild.cjs","cad_octree_native_route.cjs","mesh-parser.js"})
+                {
+                    using var stream=typeof(NativeCartesianMesh).Assembly.GetManifestResourceStream("FoamLens.NativeOctree."+asset)
+                        ??throw new InvalidOperationException("Packaged octree source missing: "+asset);
+                    using var file=File.Create(Path.Combine(octreeDir,asset));await stream.CopyToAsync(file,token);
+                }
+            }
             var stagingNonce=await CreateStagingChallengeAsync(dir,token);
             var stagingInputs=await HashStagingInputs(dir,token);
             var manifest=StagingManifest(stagingInputs);
@@ -881,7 +936,7 @@ internal static class NativeCartesianMesh
             var expectedRegionInput=split?await File.ReadAllTextAsync(Path.Combine(dir,"expected-regions.txt"),token):null;
             var translated=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"wslpath","-a",dir),TimeSpan.FromSeconds(15),token);
             var linux=RequireTranslatedPath(translated);
-            var run=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"/bin/bash","-lc",Script,"foamlens-blockmesh",linux,version,utility,split?"split":"single",manifest,stagingNonce),TimeSpan.FromSeconds(split?2600:snappy?1040:520),token);
+            var run=await NativeCadSurfaceCheck.RunProcessAsync(wsl,dir,WslArgs(distribution,"/bin/bash","-lc",Script,"foamlens-blockmesh",linux,version,utility,split?"split":"single",manifest,stagingNonce,reconstruct?root.GetProperty("snappy").GetProperty("maxCells").GetInt32().ToString(CultureInfo.InvariantCulture):""),TimeSpan.FromSeconds(split?2600:reconstruct?1360:snappy?1040:520),token);
             await VerifyStagingReceiptAsync(dir,stagingInputs,stagingNonce,token);
             string Output(string p)=>RequireStagedOutputPath(dir,p);
             string Clean(string s)=>s.Replace(linux,"<temporary case>",StringComparison.Ordinal).Replace(dir,"<temporary case>",StringComparison.OrdinalIgnoreCase);
@@ -905,6 +960,39 @@ internal static class NativeCartesianMesh
             }
             int? Exit(string name){var p=Output(Path.Combine(dir,name));return File.Exists(p)&&new FileInfo(p).Length<32&&int.TryParse(File.ReadAllText(p),out var x)?x:null;}
             var bm=snappy?Exit("snappyHexMesh.exit"):Exit("generation.exit");var cm=Exit("checkMesh.exit");
+            var octreeStatus=reconstruct?(await Small("octree-reconstruction.status",64))?.Trim()??"not-run":"not-requested";
+            if(octreeStatus is not ("not-requested" or "not-run" or "not-needed" or "rejected" or "promoted"))throw new InvalidOperationException("Invalid reconstruction status.");
+            JsonElement? octreeReceipt=null;
+            if(octreeStatus=="promoted")
+            {
+                if(await ReportedQuality("checkMesh.log",cm)!="mesh-ok-reported")throw new InvalidOperationException("Reconstruction promotion has no complete native success.");
+                var receiptFile=new FileInfo(Output(Path.Combine(dir,"octree-reconstruction.json")));
+                if(!receiptFile.Exists||receiptFile.Length>24*1024*1024)throw new InvalidOperationException("Missing or oversized reconstruction lineage.");
+                using var doc=JsonDocument.Parse(await File.ReadAllTextAsync(receiptFile.FullName,token));
+                var receipt=doc.RootElement;
+                if(receipt.GetProperty("schema").GetString()!="foamlens/native-octree-reconstruction/1"||
+                   receipt.GetProperty("outputCells").GetInt32()>root.GetProperty("snappy").GetProperty("maxCells").GetInt32()||
+                   receipt.GetProperty("qualityCertified").GetBoolean()||receipt.GetProperty("solverReady").GetBoolean())
+                    throw new InvalidOperationException("Invalid native reconstruction receipt.");
+                async Task VerifyHashes(string folder,JsonElement hashes)
+                {
+                    var allowed=new HashSet<string>(new[]{"points","faces","owner","neighbour","boundary","cellZones","faceZones","pointZones","cellLevel","pointLevel","level0Edge","refinementHistory"},StringComparer.Ordinal);
+                    var seen=new HashSet<string>(StringComparer.Ordinal);
+                    foreach(var entry in hashes.EnumerateObject())
+                    {
+                        if(!allowed.Contains(entry.Name)||!seen.Add(entry.Name))throw new InvalidOperationException("Invalid reconstruction file identity.");
+                        using var stream=File.OpenRead(Output(Path.Combine(dir,folder,entry.Name)));
+                        var digest=Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream,token)).ToLowerInvariant();
+                        if(digest!=entry.Value.GetString())throw new InvalidOperationException("Reconstruction mesh hash mismatch: "+entry.Name);
+                    }
+                    if(!MeshNames.Take(5).All(seen.Contains))throw new InvalidOperationException("Incomplete reconstruction mesh hashes.");
+                }
+                await VerifyHashes("constant/polyMesh",receipt.GetProperty("outputHashes"));
+                await VerifyHashes("octree-original/polyMesh",receipt.GetProperty("sourceHashes"));
+                using(var originalLog=File.OpenRead(Output(Path.Combine(dir,"octree-original","checkMesh.log"))))
+                    if(Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(originalLog,token)).ToLowerInvariant()!=receipt.GetProperty("originalNativeCheckSha256").GetString())throw new InvalidOperationException("Original native log hash mismatch.");
+                octreeReceipt=receipt.Clone();
+            }
             var detected=(await Small("detected-version.txt",128))?.Trim();
             var files=new Dictionary<string,string>();long total=0;string? exportError=null;
             // Defect sets are optional evidence, not a proof that no defects exist.
@@ -1010,8 +1098,8 @@ internal static class NativeCartesianMesh
                     if(n>0)requestedSurfaceLayers["flSurface_"+cfg.GetProperty("id").GetInt32().ToString("D3",CultureInfo.InvariantCulture)]=n;
                 }
             string? layerFaceField=null;
-            string layerFaceFieldStatus=requestedSurfaceLayers.Count==0?"not-requested":"unavailable";
-            if(requestedSurfaceLayers.Count>0&&bm==0&&exportError==null){
+            string layerFaceFieldStatus=requestedSurfaceLayers.Count==0?"not-requested":octreeStatus=="promoted"?"source-topology-only":"unavailable";
+            if(requestedSurfaceLayers.Count>0&&octreeStatus!="promoted"&&bm==0&&exportError==null){
                 var zero=Path.Combine(dir,"0");
                 if(Directory.Exists(zero)&&(File.GetAttributes(zero)&FileAttributes.ReparsePoint)==0){
                     var field=new FileInfo(Path.Combine(zero,"nSurfaceLayers"));
@@ -1032,8 +1120,8 @@ internal static class NativeCartesianMesh
             }
             // Optional original cell levels from the same isolated mesh.
             // Preserve primary mesh, metrics and requested layer evidence first.
-            string refinementLevelStatus=snappy?"unavailable":"not-applicable";
-            if(snappy&&files.Count>0)
+            string refinementLevelStatus=snappy?octreeStatus=="promoted"?"source-lineage-only":"unavailable":"not-applicable";
+            if(snappy&&octreeStatus!="promoted"&&files.Count>0)
             {
                 try
                 {
@@ -1058,7 +1146,8 @@ internal static class NativeCartesianMesh
                 catch(IOException){refinementLevelStatus="unreadable";}
                 catch(UnauthorizedAccessException){refinementLevelStatus="unreadable";}
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy,requestedSurfaceLayers,layerStageEnabled=requestedSurfaceLayers.Count>0,layerFaceField,layerFaceFieldStatus,refinementLevelStatus };
+            if(octreeReceipt is JsonElement octreeProof&&Encoding.UTF8.GetByteCount(octreeProof.GetRawText())>exportLimit-total){exportError="Native reconstruction lineage exceeds bounded transfer limit.";files.Clear();nativeSets.Clear();octreeReceipt=null;}
+            return new { octreeReconstructionRequested=reconstruct,octreeReconstructionStatus=octreeStatus,octreeReconstructionReceipt=octreeReceipt,octreeReconstructionLog=reconstruct?await Small("octree-reconstruction.log",24000):null,octreeOriginalCheckLog=octreeStatus=="promoted"?await Small("octree-original/checkMesh.log",48000):null,schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy,requestedSurfaceLayers,layerStageEnabled=requestedSurfaceLayers.Count>0,layerFaceField,layerFaceFieldStatus,refinementLevelStatus };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
