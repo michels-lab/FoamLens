@@ -231,3 +231,18 @@ console.log('FoamLens CAD surface PASS: OBJ groups/negative indices, closed/open
  assert.throws(()=>restoreBatch(storeZip([...batch.files.slice(0,-1),{name:'manifest.json',data:JSON.stringify(manifest)}])),/Absolute region dimensions/);
  console.log('Actual 200001-facet parser and serialized absolute staging bounds PASS');
 }
+
+{
+ const vertices=['v 2 1 0','v 1 1 0','v 1 2 0','v 0 2 0','v 0 0 0','v 2 0 0'].join('\n');
+ const concave=vertices+'\nf 1 2 3 4 5 6',reverse=vertices+'\nf 6 5 4 3 2 1';
+ for(const text of [concave,reverse]){
+  const r=parseObj(text);assert.equal(r.triangles.length,4);assert(Math.abs(summary(r.triangles).area-3)<1e-12);
+  const signs=r.triangles.map(t=>{const [a,b,c]=t.vertices;return Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))});
+  assert(signs.every(s=>s===signs[0]&&s!==0),'All original winding must be preserved');
+ }
+ assert.throws(()=>parseObj('v 0 0 0\nv 2 2 0\nv 0 2 0\nv 2 0 0\nf 1 2 3 4'),/self-intersecting/i);
+ assert.throws(()=>parseObj('v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 3 4'),/Nonplanar/);
+ const collinear=parseObj('v 0 0 0\nv 1 0 0\nv 2 0 0\nv 2 1 0\nv 0 1 0\nf 1 2 3 4 5');
+ assert.equal(collinear.triangles.length,3);assert.equal(summary(collinear.triangles).area,2);
+ console.log('Concave OBJ face triangulation, orientation, collinear boundary and invalid polygon rejection PASS');
+}
