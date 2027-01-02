@@ -450,14 +450,14 @@ test('201 source samples are independent of irregular render delays; exact times
  assert.match(field,/if\(!options.scientificExport&&window.FoamLensPerformance/);
  assert.match(source,/await fvLoadFrame\(index,\{scientificExport:true\}\)/);
 });
-test('production MP4 and WebM muxers preserve 201 real compressed synthetic frames at exactly 30 FPS',async t=>{
+for(const [width,height] of [[256,144],[1920,1080]])test('production MP4 and WebM muxers preserve 201 real compressed synthetic '+width+'x'+height+' frames at exactly 30 FPS',async t=>{
  if(cp.spawnSync('ffprobe',['-version']).status!==0||cp.spawnSync('ffmpeg',['-version']).status!==0){t.skip('FFmpeg unavailable; native decoder checks remain required');return}
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'foamlens-fixed-clock-'));
  const run=(command,args)=>{const p=cp.spawnSync(command,args,{maxBuffer:20*1024*1024});assert.equal(p.status,0,String(p.stderr));return p.stdout};
  try{
   for(const [ext,codec] of [['mp4','libx264'],['webm','libvpx']]){
    const original=path.join(dir,'input.'+ext),target=path.join(dir,'output.'+ext);
-   run('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=256x144:rate=30','-frames:v','201','-c:v',codec,...(ext==='mp4'?['-profile:v','baseline','-bf','0']:['-lag-in-frames','0']),'-g','60','-y',original]);
+   run('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size='+width+'x'+height+':rate=30','-frames:v','201','-c:v',codec,...(ext==='mp4'?['-profile:v','baseline','-bf','0']:['-lag-in-frames','0','-deadline','realtime','-cpu-used','6']),'-threads','4','-g','60','-y',original]);
    const packets=JSON.parse(run('ffprobe',['-v','error','-select_streams','v:0','-show_packets','-show_entries','packet=pos,size,flags','-of','json',original])).packets;
    let bytes=fs.readFileSync(original),samples;
    // IVF has exact VP8 packet byte boundaries independent of EBML block headers.
@@ -467,17 +467,19 @@ test('production MP4 and WebM muxers preserve 201 real compressed synthetic fram
    }else samples=packets.map(x=>({data:bytes.subarray(Number(x.pos),Number(x.pos)+Number(x.size)),type:x.flags.includes('K')?'key':'delta'}));
    assert.equal(samples.length,201);
    let blob;
-   if(ext==='mp4'){const pos=bytes.indexOf('avcC');assert(pos>4);const description=bytes.subarray(pos+4,pos-4+bytes.readUInt32BE(pos-4));blob=fixedClock.vaOfflineMp4(samples,description,256,144,30)}
-   else blob=fixedClock.vaOfflineWebm(samples,256,144,30);
-   const proof=ext==='mp4'?await mp4Proof(blob,201,()=>{},30):await fixedClock.vaVerifyFixedWebm(blob,201,256,144,30);
+   if(ext==='mp4'){const pos=bytes.indexOf('avcC');assert(pos>4);const description=bytes.subarray(pos+4,pos-4+bytes.readUInt32BE(pos-4));blob=fixedClock.vaOfflineMp4(samples,description,width,height,30)}
+   else blob=fixedClock.vaOfflineWebm(samples,width,height,30);
+   const proof=ext==='mp4'?await mp4Proof(blob,201,()=>{},30):await fixedClock.vaVerifyFixedWebm(blob,201,width,height,30);
    assert.equal(proof.containerSampleCount,201);assert.equal(proof.containerClockVerified,true);
    fs.writeFileSync(target,Buffer.from(await blob.arrayBuffer()));
    const probe=JSON.parse(run('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_streams','-show_format','-show_packets','-show_entries','stream=width,height,nb_read_frames,r_frame_rate:format=duration:packet=pts_time','-of','json',target]));
-   assert.deepEqual([probe.streams[0].width,probe.streams[0].height,probe.streams[0].nb_read_frames],[256,144,'201']);
+   assert.deepEqual([probe.streams[0].width,probe.streams[0].height,probe.streams[0].nb_read_frames],[width,height,'201']);
    fixedClock.vaRequirePlaybackDuration(Number(probe.format.duration),201,30);
    for(let i=0;i<201;i++)assert(Math.abs(Number(probe.packets[i].pts_time)-i/30)<.000002);
    const decoded=uri=>run('ffmpeg',['-v','error','-xerror','-i',uri,'-f','framemd5','-']).toString().split('\n').filter(x=>/^\d/.test(x)).map(x=>x.split(',').at(-1).trim());
-   assert.deepEqual(decoded(target),decoded(original),'Every decoded sample must retain the original content and order');
+   const originalFrames=decoded(original),exportedFrames=decoded(target);
+   assert.equal(originalFrames.length,201);assert.equal(new Set(originalFrames).size,201,'Synthetic witness must contain 201 distinct images');
+   assert.deepEqual(exportedFrames,originalFrames,'Every decoded sample must retain the original content and order');
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 });
