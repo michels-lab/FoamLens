@@ -395,7 +395,44 @@ test('immediate native save receipts cannot be overwritten by a stale encoding m
 
 // Direct regression for the owner's 201-sample/30 FPS case. The source
 // samples here are synthetic; no private CFD video is checked into Git.
-const fixedClock=new Function(source.slice(source.indexOf('function vaOfflineClock('),source.indexOf('async function vaExport(options={})'))+';return {vaOfflineClock,vaOfflineMp4,vaOfflineWebm,vaRequirePlaybackDuration,vaOfflineEncoder}')();
+const fixedClock=new Function(source.slice(source.indexOf('function vaOfflineClock('),source.indexOf('async function vaExport(options={})'))+';return {vaOfflineClock,vaOfflineMp4,vaOfflineWebm,vaRequirePlaybackDuration,vaOfflineEncoder,vaVerifyFixedWebm}')();
+const mp4Proof=new Function(source.slice(source.indexOf('async function vaMp4VideoSampleEvidence('),source.indexOf('// Verify the real encoder output'))+';return vaVerifyMp4Exact')();
+test('background export yields to posted tasks with no visibility-driven timer',async()=>{
+ const body=source.slice(source.indexOf('function vaDelay('),source.indexOf('// Resolve the frozen physical timestamp'));
+ const posted=new Function('MessageChannel','setTimeout',body+';return vaDelay')(require('node:worker_threads').MessageChannel,()=>{throw Error('timer must not own a zero-delay sample')});
+ await Promise.all(Array.from({length:201},()=>posted(0)));
+ const fallback=new Function('MessageChannel','setTimeout',body+';return vaDelay')(undefined,(resolve,ms)=>{assert.equal(ms,0);resolve()});
+ await fallback(0);
+});
+test('serialized MP4 verifies the actual clock, payload and fast-start index',async()=>{
+ const samples=Array.from({length:201},(_,i)=>({data:Uint8Array.of(i,42,63),type:i===0?'key':'delta'}));
+ const blob=fixedClock.vaOfflineMp4(samples,Uint8Array.of(1,2,3),256,144,30);
+ const raw=Buffer.from(await blob.arrayBuffer());
+ assert(raw.indexOf('moov')<raw.indexOf('mdat'));
+ const proof=await mp4Proof(blob,201,()=>{},30);
+ assert.equal(proof.containerSampleCount,201);assert.equal(proof.containerClockVerified,true);
+ for(const [name,offset] of [['stts',16],['mdhd',16],['stco',12],['stsz',16],['mdat',-4]]){
+  const bad=Buffer.from(raw);bad[bad.indexOf(name)+offset]^=1;
+  await assert.rejects(mp4Proof(new Blob([bad]),201,()=>{},30),/MP4/,'corrupt '+name);
+ }
+ await assert.rejects(mp4Proof(blob,200,()=>{},30),/sample count/);
+ await assert.rejects(mp4Proof(blob,201,()=>{},24),/clock/);
+});
+test('serialized WebM rejects missing, duplicate-clock and truncated source frames',async()=>{
+ const samples=Array.from({length:201},(_,i)=>({data:Uint8Array.of(i,42,63),type:i===0?'key':'delta'}));
+ const blob=fixedClock.vaOfflineWebm(samples,256,144,30),proof=await fixedClock.vaVerifyFixedWebm(blob,201,256,144,30);
+ assert.equal(proof.containerSampleCount,201);assert.equal(proof.containerClockVerified,true);
+ await assert.rejects(fixedClock.vaVerifyFixedWebm(blob,202,256,144,30),/WebM/);
+ await assert.rejects(fixedClock.vaVerifyFixedWebm(blob,201,128,144,30),/WebM/);
+ await assert.rejects(fixedClock.vaVerifyFixedWebm(blob.slice(0,blob.size-1),201,256,144,30),/WebM/);
+ const raw=Buffer.from(await blob.arrayBuffer()),tag=Buffer.from([0x1f,0x43,0xb6,0x75]),second=raw.indexOf(tag,raw.indexOf(tag)+4);
+ assert(second>0);
+ const stamp=raw.indexOf(0xe7,second+4);assert(stamp>second);
+ raw[stamp+2]^=1;
+ await assert.rejects(fixedClock.vaVerifyFixedWebm(new Blob([raw]),201,256,144,30),/timestamp/);
+ let calls=0;
+ await assert.rejects(fixedClock.vaVerifyFixedWebm(blob,201,256,144,30,()=>{if(++calls===2)throw Error('cancelled')}),/cancelled/);
+});
 test('201 source samples are independent of irregular render delays; exact timestamp and duration',()=>{
  const clocks=Array.from({length:201},(_,i)=>fixedClock.vaOfflineClock(i,30));
  assert.equal(clocks[0].timestamp,0);
@@ -432,6 +469,8 @@ test('production MP4 and WebM muxers preserve 201 real compressed synthetic fram
    let blob;
    if(ext==='mp4'){const pos=bytes.indexOf('avcC');assert(pos>4);const description=bytes.subarray(pos+4,pos-4+bytes.readUInt32BE(pos-4));blob=fixedClock.vaOfflineMp4(samples,description,256,144,30)}
    else blob=fixedClock.vaOfflineWebm(samples,256,144,30);
+   const proof=ext==='mp4'?await mp4Proof(blob,201,()=>{},30):await fixedClock.vaVerifyFixedWebm(blob,201,256,144,30);
+   assert.equal(proof.containerSampleCount,201);assert.equal(proof.containerClockVerified,true);
    fs.writeFileSync(target,Buffer.from(await blob.arrayBuffer()));
    const probe=JSON.parse(run('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_streams','-show_format','-show_packets','-show_entries','stream=width,height,nb_read_frames,r_frame_rate:format=duration:packet=pts_time','-of','json',target]));
    assert.deepEqual([probe.streams[0].width,probe.streams[0].height,probe.streams[0].nb_read_frames],[256,144,'201']);
