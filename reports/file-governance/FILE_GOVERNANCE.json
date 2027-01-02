@@ -27,7 +27,7 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "977169cfea3b047672a383a62092ca73479400a63859fbe628dd5f9859ba24c8",
+  "inventory_fingerprint": "617771ee266fe12c056069ae9dd6e324b98b114b96294103c15ac4f864b86a2d",
   "evidence_fingerprint": "f18407b2ab24e34a3829cf5ddf8a083b5f0323ad71af0a4b9ed077d41cab79c5",
   "files": [
     {
@@ -511,7 +511,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "96e8fde6ae347ebcff03c2f43b6f3e4e2bc56491"
+      "blob": "b6759749c6be00958e4ef7488cb757d33c3802d9"
     },
     {
       "path": ".github/workflows/granada-scientific-case-health.yml",
@@ -4480,14 +4480,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a9aec337a297df593db3911e7a5791c483fc4847"
+      "blob": "7848906918502c415cdcb1412e22ae8b6aa700e0"
     },
     {
       "path": "tools/thermal_sampled_profile_analysis.test.cjs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1e0c4f2d814139a1ff0b6dc38947598d74779590"
+      "blob": "51db4cf3091c4266322381d469082767434d66fb"
     },
     {
       "path": "tools/verify_environment_review.py",
