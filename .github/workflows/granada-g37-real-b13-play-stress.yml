@@ -48,6 +48,14 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/v24-granada-g6-export-preflight.js'
       - 'desktop/src/FoamLensDesktop/FoamLensDesktop.csproj'
       - 'desktop/installer/FoamLens.iss'
+      # The complete desktop source, package and regression scope can
+      # invalidate exact-main native evidence, including newly added modules.
+      # Keep explicit legacy triggers for audit compatibility.
+      - 'desktop/src/**'
+      - 'desktop/installer/**'
+      - 'desktop/tests/**'
+      - '.github/workflows/build-foamlens-desktop.yml'
+      - 'tools/native-quality/**'
   workflow_dispatch:
 permissions:
   contents: read

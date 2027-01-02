@@ -124,7 +124,9 @@ test('G40 main automatically checks relevant original Field changes, not metadat
    'desktop/src/FoamLensDesktop/frontend/v32-granada-field-cameras.js',
    'desktop/src/FoamLensDesktop/frontend/v33-granada-wide-play-cascade-guard.js'
  ])assert.ok(push.includes("'"+file+"'"),'missing science/Field watcher '+file);
- assert.doesNotMatch(push,/\*\*|\.md'/,'do not trigger huge native test for all metadata/documentation changes');
+ // Product-scoped globs are required for future source changes; a global
+ // or documentation glob remains forbidden by the same authoritative guard.
+ fullProductReentryGuard(wf);
  assert.match(wf,/run-id: \$\{\{ env\.G37_B13_FIXTURE_RUN_ID \}\}/,'must use original independently produced real fixture');
  assert.match(wf,/completedAttempts\.Count -ne 6/,'must never drop six real native attempts');
 });
@@ -308,4 +310,27 @@ test('G37 progress-lineage QA branch has a native push trigger and explicit sour
  const push=wf.split('  push:')[1].split('  workflow_dispatch:')[0];
  assert.ok(push.includes('      - '+branch+'\n')||push.includes('      - '+branch+'\r\n'));
  assert.ok(wf.includes("'refs/heads/"+branch+"'"));
+});
+
+function fullProductReentryGuard(workflow){
+ const push=workflow.split('  push:')[1]?.split('  workflow_dispatch:')[0]||'';
+ const paths=push.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.startsWith("- '")).map(l=>l.slice(3,-1));
+ const scopes=['desktop/src/**','desktop/installer/**','desktop/tests/**','.github/workflows/build-foamlens-desktop.yml','tools/native-quality/**'];
+ for(const scope of scopes)assert.ok(paths.includes(scope),'missing complete native product trigger '+scope);
+ for(const p of paths){
+  assert.ok(!/[*?\[\]]/.test(p)||scopes.includes(p),'unbounded or unapproved trigger '+p);
+  assert.ok(!/\.md$/i.test(p),'documentation-only trigger '+p);
+ }
+ // No exclusions can remove a newly introduced scientific module from
+ // the complete source/package scope.
+ assert.ok(!paths.some(p=>p.startsWith('!')),'product trigger exclusions are not allowed');
+ const match=file=>paths.some(p=>p===file||p.endsWith('/**')&&file.startsWith(p.slice(0,-2)));
+ for(const file of ['desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js','desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js','desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js','desktop/src/FoamLensDesktop/NativeCartesianMesh.cs','desktop/src/FoamLensDesktop/frontend/future-module.js','desktop/installer/future-package.iss','desktop/tests/future-science.cjs','tools/native-quality/future-check.C'])assert.ok(match(file),'uncovered native input '+file);
+ for(const file of ['docs/audits/FILE_GOVERNANCE_LOG.md','reports/file-governance/SUMMARY.json','.michelslab/project-progress.json','desktop/README.md'])assert.ok(!match(file),'metadata-only drift must not launch full private native stress');
+}
+test('G37 exact-main stress is retriggered by all existing and future desktop product inputs, not report-only churn',()=>fullProductReentryGuard(wf));
+test('negative: any removed full product trigger or added exclusion fails closed',()=>{
+ for(const scope of ['desktop/src/**','desktop/installer/**','desktop/tests/**','.github/workflows/build-foamlens-desktop.yml','tools/native-quality/**'])assert.throws(()=>fullProductReentryGuard(wf.replace("      - '"+scope+"'","      # omitted scope")),/missing complete native product trigger/);
+ assert.throws(()=>fullProductReentryGuard(wf.replace("      - 'desktop/src/**'","      - 'desktop/src/**'\n      - '!desktop/src/FoamLensDesktop/frontend/**'")),/exclusions|unbounded/);
+ for(const bad of ['**','desktop/**','docs/**','reports/**','README.md'])assert.throws(()=>fullProductReentryGuard(wf.replace("      - 'desktop/src/**'","      - 'desktop/src/**'\n      - '"+bad+"'")),/unbounded|documentation-only/);
 });
