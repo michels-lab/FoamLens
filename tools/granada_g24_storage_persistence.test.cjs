@@ -91,3 +91,12 @@ test('G24 runs on current main and tolerates only report-only drift',()=>{
   assert.match(workflow,/git diff --quiet \$env:G24_MAIN_SHA \$remote -- desktop\/src\/FoamLensDesktop desktop\/installer tools\/generate_windows_icon\.py/);
   assert.doesNotMatch(workflow,/ls-remote origin refs\/heads\/main/);
 });
+
+test('concurrency isolates unrelated pull requests and main; same-ref supersession retained',()=>{
+ const check=w=>assert(w.includes('  group: foamlens-g24-real-webview2-lifecycle-${{ github.ref }}\n  cancel-in-progress: true'),'storage acceptance must be isolated by triggering ref');
+ check(workflow);
+ assert.throws(()=>check(workflow.replace('foamlens-g24-real-webview2-lifecycle-${{ github.ref }}','foamlens-g24-real-webview2-lifecycle')),/isolated by triggering ref/);
+ const key=ref=>'foamlens-g24-real-webview2-lifecycle-${{ github.ref }}'.replace('${{ github.ref }}',ref);
+ assert.notEqual(key('refs/pull/516/merge'),key('refs/pull/517/merge'));
+ assert.notEqual(key('refs/heads/main'),key('refs/pull/516/merge'));
+});
