@@ -40,10 +40,27 @@ function parseProfile(source,line){
  }
  ensure(values.length>0&&values.length<=line.n,'Invalid original sample count');return values;
 }
+// Discover exact common on-disk write-time spellings; no silent
+// intersection of groups or dropping of incomplete time directories.
+function discoverTimes(groups,readDirectories){
+ ensure(groups.length&&new Set(groups).size===groups.length,'Invalid time groups');
+ const catalogs=groups.map(group=>{
+  const entries=readDirectories(group).filter(x=>x.isDirectory()).map(x=>x.name);
+  const map=new Map();
+  for(const name of entries){
+   if(!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(name))continue;
+   const t=Number(name);ensure(Number.isFinite(t)&&t>=0&&!map.has(t),'Duplicate/nonfinite original time '+group+'/'+name);map.set(t,name)
+  }
+  ensure(map.size>1,'Insufficient original time directories: '+group);return map
+ });
+ const times=[...catalogs[0].keys()].sort((a,b)=>a-b);
+ for(let i=1;i<catalogs.length;i++)ensure(catalogs[i].size===times.length&&times.every(t=>catalogs[i].has(t)),'Selected groups have different original time coverage');
+ return {times,byGroup:new Map(groups.map((g,i)=>[g,catalogs[i]]))};
+}
 async function analyze({times,lines,load}){
  ensure(Array.isArray(times)&&times.length>1&&times.every((t,i)=>Number.isFinite(t)&&(!i||t>times[i-1])),'Explicit increasing physical times required');
  ensure(lines.length&&new Set(lines.map(x=>x.group+'/'+x.name)).size===lines.length,'Duplicate declared line');
- const samples=[],history=[],sources=[],integral=[],maxGap=[];let previous=null,previousMax=null;
+ const samples=[],history=[],sources=[],integral=[],correction=[],maxGap=[];let previous=null,previousMax=null;
  for(const time of times){
   const frame=[];
   // Deliberately only the selected original times, not inferred missing frames.
@@ -55,14 +72,14 @@ async function analyze({times,lines,load}){
    for(const row of raw)frame.push({...row,group:line.group,line:line.name,id:line.group+'/'+line.name+'/'+row.axisCoordinateM});
   }
   ensure(new Set(frame.map(v=>v.id)).size===frame.length,'Duplicate sampled identity');
-  if(!samples.length){for(const v of frame){samples.push({id:v.id,group:v.group,line:v.line,xyzM:v.xyzM});integral.push(0);maxGap.push(0)}}
+  if(!samples.length){for(const v of frame){samples.push({id:v.id,group:v.group,line:v.line,xyzM:v.xyzM});integral.push(0);correction.push(0);maxGap.push(0)}}
   else ensure(frame.length===samples.length&&frame.every((v,i)=>v.id===samples[i].id&&v.xyzM.every((q,j)=>q===samples[i].xyzM[j])),'Original sample coordinates/order changed');
   let max=-Infinity,min=Infinity;for(const v of frame){max=Math.max(max,v.temperatureK);min=Math.min(min,v.temperatureK)}
   const exact=frame.filter(v=>v.temperatureK===max),near=frame.filter(v=>max-v.temperatureK<=1);
   history.push({timeS:time,sampledMaxK:max,sampledMinK:min,exactSampleCount:exact.length,unique:exact.length===1?{id:exact[0].id,xyzM:exact[0].xyzM}:null,exactLocations:exact.length<=20?exact.map(v=>({id:v.id,xyzM:v.xyzM})):null,within1KSampleCount:near.length});
   for(let i=0;i<frame.length;i++){
    const gap=max-frame[i].temperatureK;maxGap[i]=Math.max(maxGap[i],gap);
-   if(previous){const before=previousMax-previous[i].temperatureK;integral[i]+=(time-history.at(-2).timeS)*(before*before+gap*gap)/2}
+   if(previous){const before=previousMax-previous[i].temperatureK;const term=(time-history.at(-2).timeS)*(before*before+gap*gap)/2,y=term-correction[i],sum=integral[i]+y;correction[i]=(sum-integral[i])-y;integral[i]=sum}
   }
   previous=frame;previousMax=max;
  }
@@ -87,20 +104,23 @@ async function analyze({times,lines,load}){
  }
  return {schema:'foamlens/sampled-profile-thermal-reference/1',timesS:times,sampleRows:samples.length,profileCount:lines.length,history,candidates,bestTieCount,sources,scope:'Only recorded line-interpolated samples at explicit original times. Not a full-volume maximum, a cell-centre optimizer, a physical installation certificate, or an experimental validation.',metric:'Trapezoidal integral of squared deficit from the maximum of the sampled rows, divided by selected time duration, then square root.'}
 }
-module.exports={parseLines,parseProfile,analyze};
+module.exports={parseLines,parseProfile,discoverTimes,analyze};
 if(require.main===module){
  const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),[root,...args]=process.argv.slice(2);
  (async()=>{
-  const groupArgs=args.filter(x=>x.startsWith('--groups=')),raw=args.filter(x=>!x.startsWith('--groups='));
-  ensure(root&&raw.length>1&&groupArgs.length<=1,'Usage: case-directory original-time original-time [...] [--groups=horizontalProfiles,verticalProfiles]');
+  const groupArgs=args.filter(x=>x.startsWith('--groups=')),all=args.filter(x=>x==='--all-times'),raw=args.filter(x=>!x.startsWith('--groups=')&&x!=='--all-times');
+  ensure(root&&groupArgs.length<=1&&(all.length===1&&raw.length===0||all.length===0&&raw.length>1),'Usage: case-directory (original-time original-time [...] | --all-times) [--groups=horizontalProfiles,verticalProfiles]');
   const groups=[['additional3DProfiles','additional3DProfiles'],['horizontalProfiles','lineProfiles'],['verticalProfiles','lineProfiles']];
   const chosen=groupArgs.length?groupArgs[0].slice(9).split(','):groups.map(x=>x[0]);
   ensure(chosen.length&&new Set(chosen).size===chosen.length&&chosen.every(g=>groups.some(x=>x[0]===g)),'Invalid explicit profile groups');
   const configs=new Map(),hash=text=>crypto.createHash('sha256').update(text,'utf8').digest('hex');
   const lines=groups.filter(([g])=>chosen.includes(g)).flatMap(([group,name])=>{if(!configs.has(name))configs.set(name,fs.readFileSync(path.join(root,'system',name),'utf8'));return parseLines(configs.get(name),group)});
-  const times=raw.map(Number),timeNames=new Map(times.map((t,i)=>[t,raw[i]]));
   ensure(raw.every(x=>/^\d+(?:\.\d+)?$/.test(x)),'Invalid original time directory spelling');
-  const result=await analyze({times,lines,load:async(t,l)=>{const relative=path.join('postProcessing','metal',l.group,timeNames.get(t),l.name+'.xy');const text=fs.readFileSync(path.join(root,relative),'utf8');return{text,sourceId:crypto.createHash('sha256').update(text,'utf8').digest('hex')}}});
-  console.log(JSON.stringify({...result,configs:[...configs].map(([name,text])=>({path:'system/'+name,sha256:hash(text)}))},null,2))
+  const explicit=raw.map(Number),timeNames=new Map(explicit.map((t,i)=>[t,raw[i]]));
+  const catalog=all.length?discoverTimes(chosen,g=>fs.readdirSync(path.join(root,'postProcessing','metal',g),{withFileTypes:true})):
+   {times:explicit,byGroup:new Map(chosen.map(g=>[g,timeNames]))};
+  const times=catalog.times;
+  const result=await analyze({times,lines,load:async(t,l)=>{const relative=path.join('postProcessing','metal',l.group,catalog.byGroup.get(l.group).get(t),l.name+'.xy');const text=fs.readFileSync(path.join(root,relative),'utf8');return{text,sourceId:crypto.createHash('sha256').update(text,'utf8').digest('hex')}}});
+  console.log(JSON.stringify({...result,timeSelection:all.length?'all-present-original-write-times':'explicit-original-times',configs:[...configs].map(([name,text])=>({path:'system/'+name,sha256:hash(text)}))},null,2))
  })().catch(e=>{console.error(e.message);process.exitCode=1})
 }
