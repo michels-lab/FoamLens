@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {fixture}=require('./cad_octree_transition_rebuild.test.cjs');
 const {faceShape,loadCore,serialize}=require('./cad_octree_transition_rebuild.cjs');
 const {audit}=require('./cad_octree_snapped_audit.cjs');
-const {triangles,kernel,rebuild,nativeVolumes}=require('./cad_octree_warped_rebuild.cjs');
+const {triangles,qualityTriangles,triangleQuality,kernel,rebuild,nativeVolumes}=require('./cad_octree_warped_rebuild.cjs');
 const ms=loadCore(fs,path);
 for(const offset of [0,1e6]){
  const m=fixture(offset),a=rebuild(m,[0],200,ms);
@@ -25,6 +25,15 @@ for(const offset of [0,1e6]){
 const concave=[[0,0,0],[2,0,0],[2,2,.1],[1,1,0],[0,2,0]],ids=[0,1,2,3,4],shape=faceShape(concave,ids);
 assert.equal(shape.convex,false);assert.equal(shape.planar,false);
 assert.equal(triangles(concave,ids,shape).length,3);
+// Nearly collinear boundary vertex after snapping: the ear-only split
+// produces a sliver; one shared face point preserves the oriented ring.
+const near=[[0,0,0],[.5,-.00001,.00001],[1,0,0],[1,1,0],[0,1,0]],nearIds=[0,1,2,3,4],nearShape=faceShape(near,nearIds);
+const ear=triangles(near,nearIds,nearShape);
+const copy=near.map(v=>v.slice()),fan=qualityTriangles(copy,nearIds,nearShape);
+assert.equal(fan.length,5);assert.equal(copy.length,6);
+assert(Math.min(...fan.map(t=>triangleQuality(copy,t)))>0.035);
+assert(Math.min(...fan.map(t=>triangleQuality(copy,t)))>Math.min(...ear.map(t=>triangleQuality(near,t))));
+assert.deepEqual(copy.slice(0,5),near);
 const cube=fixture(),rings=cube.cells[0].map(f=>cube.owner[f]===0?cube.faces[f]:cube.faces[f].slice().reverse());
 const k=kernel(cube.points,rings,[-2,-2,-2]);assert(k.point.every(v=>v>0&&v<1));assert(k.relativeMargin>0);
 const optimum=kernel(cube.points,rings,[-2,-2,-2],true);
