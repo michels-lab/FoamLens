@@ -27,7 +27,7 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
-async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false)
+async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false, string? refinementMode=null)
 {
     var dir=Path.Combine(output,name);
     Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
@@ -40,7 +40,7 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
         var tool=Path.GetFullPath(Path.Combine(output,"..","tools","cad_conformal_request.cjs"));
         var start=new ProcessStartInfo("node"){RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};
         start.ArgumentList.Add(tool);
-        if(direct)start.ArgumentList.Add("direct");
+        if(direct)start.ArgumentList.Add("direct");else if(refinementMode is not null)start.ArgumentList.Add(refinementMode);
         using var proc=Process.Start(start)??throw new InvalidOperationException("Unable to start production refinement planner");
         var stdout=proc.StandardOutput.ReadToEndAsync();var stderr=proc.StandardError.ReadToEndAsync();
         await proc.StandardInput.WriteAsync(input.GetRawText());proc.StandardInput.Close();
@@ -236,6 +236,23 @@ byte[] SmallCube(float offset)
     }
     return data;
 }
+// Scoped extraction of the uniform controls from #386. The original
+// strict and diagnostic local-refinement scenarios above remain untouched.
+if(suite!="core")await Scenario("snappy-uniform-background",async()=>{
+    var cfg=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=false,stlBase64=Convert.ToBase64String(stream.ToArray())}});
+    var dir=await Run("snappy-uniform-background","snappyHexMesh",false,cfg,refinementMode:"uniform");
+    int cells=Cells(dir);if(cells!=3584)throw new InvalidOperationException("Expected 3584 aligned external cells, got "+cells);
+    CheckLog(dir,"checkMesh.log");
+    return new{cells,backgroundCells=4096,originalBackgroundCells=512,localRefinement=0,quality="Mesh OK",snap=false};
+});
+if(suite!="core")await Scenario("snappy-uniform-unaligned-explicit",async()=>{
+    var cfg=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=true,explicitFeatures=true,transitionLayers=3,stlBase64=Convert.ToBase64String(SmallCube(.143f))}});
+    var dir=await Run("snappy-uniform-unaligned-explicit","snappyHexMesh",false,cfg,refinementMode:"uniform");
+    int cells=Cells(dir);if(cells<=0||cells>=4096)throw new InvalidOperationException("Expected retained subset of uniform background");
+    if(File.ReadAllText(Path.Combine(dir,"surfaceFeatures.exit")).Trim()!="0")throw new InvalidOperationException("Explicit feature extraction failed");
+    CheckLog(dir,"checkMesh.log");
+    return new{cells,backgroundCells=4096,originalBackgroundCells=512,localRefinement=0,quality="Mesh OK",snap=true,explicitFeatures=true};
+});
 if(suite!="core")await Scenario("snappy-multi",async()=>{
 var multi=await Run("snappy-multi","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.125f))},new{stlBase64=Convert.ToBase64String(SmallCube(.5f))}}}}));
 var multiCells=Cells(multi);if(multiCells<=0||multiCells==512)throw new InvalidOperationException("Multi-surface snappy did not produce a different mesh");
