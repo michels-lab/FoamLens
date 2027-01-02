@@ -4,6 +4,7 @@
 
 ## Producto, desarrollo y gobernanza
 - [README principal](../README.md)
+- [Auditoría de presentación premium del repositorio](audits/2026-12-30-repository-presentation.md) — procedencia de imagen y estado de revisión visual.
 - [AGENTS](../AGENTS.md) — instrucciones de desarrollo, no robots residentes
 - [Gobierno Michel's Lab](../MICHELS_LAB_PROJECT.md)
 - [Registro de pertenencia/estándares](../.michelslab/project.yml)

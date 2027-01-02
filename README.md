@@ -1,16 +1,24 @@
-# FoamLens
+<div align="center">
 
-**Scientific analysis and post-processing for OpenFOAM — from raw case data to clear, reproducible engineering insight.**
+<h1>FoamLens</h1>
+<p>Scientific analysis and post-processing for OpenFOAM — from raw case data to clear, reproducible engineering insight.</p>
+<p><strong>Windows desktop · Local web · English / Español</strong></p>
+<p><a href="https://github.com/michels-lab/FoamLens/releases/latest"><strong>Download latest release</strong></a> · <a href="docs/DOCUMENTATION_INDEX.md">Documentation</a> · <a href="docs/PROJECT_PROGRESS.md">Project status</a></p>
+<p>A scientific tool by <strong>Michel's Lab</strong>.</p>
+<p><img src="docs/assets/presentation/readme-hero.png" alt="Simulation to insight — official FoamLens mark and real MasterProject C14-3DA temperature samples at 9.9 seconds" width="1280"></p>
+
+</div>
+
+<!-- Repository presentation: keep this landing page current and concise.
+     Put detailed release history in CHANGELOG.md and technical evidence in docs/GIT_AUDIT_LOG.md.
+     Verify the stable version and asset URLs against GitHub Releases before changing them.
+     Use only authentic, public-safe product media; never commit private QA captures. -->
+
+---
 
 FoamLens helps researchers and engineers discover, inspect, compare, analyze, and export OpenFOAM simulation data in a focused desktop workspace. It brings 3D field visualization, spatial profiles, time-series analysis, solver diagnostics, and scientific exports together without requiring a separate plotting script for every task.
 
-<p align="left">
-  <a href="https://github.com/michels-lab/FoamLens/releases/latest"><strong>Download latest release</strong></a>
-  &nbsp;·&nbsp;
-  <a href="docs/DOCUMENTATION_INDEX.md">Documentation</a>
-  &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">Changelog</a>
-</p>
+## Download for Windows
 
 **Latest stable release: [FoamLens Desktop v1.8.40](https://github.com/michels-lab/FoamLens/releases/tag/v1.8.40) · Windows · 29 December 2026**
 
@@ -29,7 +37,7 @@ Compare the resulting hash with the value in the matching `.sha256` file. The [r
 
 ---
 
-## What you can do
+## Explore, analyze and export
 
 - **Discover OpenFOAM data.** Import case folders and inspect regions, physical times, fields, dimensions, boundary patches, dictionaries, solver logs, and `postProcessing` outputs in the Data Catalog.
 - **Explore 3D fields.** Inspect scalar and vector data associated with cells, internal faces, and points; navigate physical time; use slices, iso-surfaces, probes, glyphs, and streamlines.
@@ -39,6 +47,24 @@ Compare the resulting hash with the value in the matching `.sha256` file. The [r
 - **Work in your language and preferred theme.** Use the English or Spanish interface, light or dark appearance, and locally persisted visual preferences.
 
 FoamLens keeps distinct data types in their appropriate workspaces. It preserves source context and does not invent missing numeric boundary values or silently treat incompatible datasets as equivalent.
+
+## Real engineering examples
+
+FoamLens was developed for real OpenFOAM workflows. These portfolio figures use existing [MasterProject](https://github.com/michels-lab/MasterProject) research data. They are independently rendered from the identified public sources, not screenshots of FoamLens or claims of scientific acceptance.
+
+![Case A C14-3DA: native sample positions in 3D and horizontal temperature profiles at 9.9 seconds](docs/assets/presentation/masterproject-case-a-temperature.png)
+
+*Case A · C14-3DA · 9.9 s · 16 native sampling lines, 1,220 recorded points. Temperature in kelvin; no volumetric field reconstructed.*
+
+![Case B C3D-05: actual QuickCup mold and metal domain STEP geometry](docs/assets/presentation/masterproject-case-b-cad.png)
+
+*Case B · C3D-05 · original CAD geometry. Component colors identify mold and metal, not temperature. [Source and provenance](docs/audits/2026-12-30-repository-presentation.md).*
+
+## A look inside FoamLens
+
+![FoamLens native Windows QA Home screen, showing the local OpenFOAM analysis workspace and its three entry actions](docs/assets/presentation/home-v1.8.40.png)
+
+*Authentic Home screen from the installed Windows v1.8.40 QA capture (December 29, 2026). The frontend identifies itself as v51; this screenshot is not a demonstration of scientific validation or of a particular published binary.*
 
 ## Choose your edition
 
@@ -69,13 +95,14 @@ The web edition processes simulation data locally in the browser.
 - [Development audit](docs/GIT_AUDIT_LOG.md) — source changes, CI evidence, published binaries, and owner acceptance kept distinct.
 - [Infrastructure audit](docs/INFRASTRUCTURE_AUDIT.md) — infrastructure and workflow findings.
 - [Changelog](CHANGELOG.md) — detailed historical release and change record.
-- [Issues](https://github.com/michels-lab/FoamLens/issues) · [Discussions and pull requests](https://github.com/michels-lab/FoamLens/pulls) · [GitHub Actions](https://github.com/michels-lab/FoamLens/actions)
+- [Repository presentation audit](docs/audits/2026-12-30-repository-presentation.md) — branding provenance and documentation-only change scope.
+- [Issues](https://github.com/michels-lab/FoamLens/issues) · [Pull requests](https://github.com/michels-lab/FoamLens/pulls) · [GitHub Actions](https://github.com/michels-lab/FoamLens/actions)
 
 A merged source change does not, by itself, mean that it is included in a published installer. Check the release page for distributed versions and the audit log for validation evidence.
 
 ## About FoamLens
 
-Created by **Michel Armando Duarte Flores**, Materials Engineer working in metallurgical engineering research.
+Created by **Michel Armando Duarte Flores**, Materials Engineer working in metallurgical engineering research, as part of **Michel's Lab — TOOLS WITH IDENTITY.**
 
 - GitHub: [@realmichelduarte](https://github.com/realmichelduarte)
 - LinkedIn: [Michel A. Duarte Flores](https://www.linkedin.com/in/realmichelduart/)
