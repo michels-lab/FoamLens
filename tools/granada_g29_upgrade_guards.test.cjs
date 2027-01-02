@@ -80,8 +80,8 @@ test('negative: original Windows read-only automatic $Host regression',()=>{
 });
 
 test('concurrency isolates unrelated pull requests and main; same-ref supersession retained',()=>{
- const check=w=>assert(w.includes('  group: foamlens-g29-real-cross-version-upgrade-${{ github.ref }}\n  cancel-in-progress: true'),'storage acceptance must be isolated by triggering ref');
- check(workflow);
+ const check=w=>assert(w.replace(/\r\n/g,'\n').includes('  group: foamlens-g29-real-cross-version-upgrade-${{ github.ref }}\n  cancel-in-progress: true'),'storage acceptance must be isolated by triggering ref');
+ check(workflow);check(workflow.replace(/\r?\n/g,'\r\n'));
  assert.throws(()=>check(workflow.replace('foamlens-g29-real-cross-version-upgrade-${{ github.ref }}','foamlens-g29-real-cross-version-upgrade')),/isolated by triggering ref/);
  const key=ref=>'foamlens-g29-real-cross-version-upgrade-${{ github.ref }}'.replace('${{ github.ref }}',ref);
  assert.notEqual(key('refs/pull/516/merge'),key('refs/pull/517/merge'));
