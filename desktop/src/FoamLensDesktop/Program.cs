@@ -1488,6 +1488,40 @@ internal sealed class FoamLensForm : Form
                 meshAuditSurfaceJson);
 
 
+            // Both thermal engines must coexist in the actual concatenated
+            // embedded frontend. This exercises WebView2, not a Node mock.
+            var hotspotSurfaceJson = await _web.CoreWebView2.ExecuteScriptAsync(
+                """
+                (() => {
+                  const api=window.FoamLensThermalHotspot,old=window.FoamLensThermalAnalysis,
+                    panel=document.getElementById('flHotspotPanel'),legacy=document.getElementById('thTools');
+                  if(!api||!old||!panel||!legacy||panel===legacy)return{ok:false,reason:'Thermal panels or isolated APIs missing'};
+                  const controls=['flHotspotCase','flHotspotRegion','flHotspotTemp','flHotspotRun',
+                    'flHotspotRadius','flHotspotOverlay','flHotspotSectionRun','flHotspotMap','flHotspotJson'];
+                  const unique=controls.every(id=>panel.querySelector('#'+id)&&document.querySelectorAll('#'+id).length===1);
+                  const legacyUnique=['thRole','thRun','thStatus'].every(id=>legacy.querySelector('#'+id)&&document.querySelectorAll('#'+id).length===1);
+                  const mesh={cellCenters:[0,0,0,1,0,0,2,0,0]};
+                  const m=api.maximum(mesh,[900,890,800],10,[1,3,2]);
+                  const q=api.placementIndex(mesh,new Uint8Array([1,1,1]),new Float64Array([0,5,10]))([1,0,0],1);
+                  const legacyPairs=old.thPairs([0,1],[300,310]);
+                  const ok=unique&&legacyUnique&&panel.closest('#generalAnalysisModules')!==null&&
+                    m.temperatureK===900&&m.uniqueCellId===0&&m.nearMaxVolumeM3===4&&
+                    m.nearMaxVolumeCentroidM[0]===.75&&q.sampleCount===3&&q.worstRmseK===10&&
+                    legacyPairs.length===2&&legacyPairs[1][1]===310&&
+                    typeof window.FoamLensThermalHotspotMarkup==='function';
+                  return{ok,unique,legacyUnique,maximum:m.temperatureK,volume:m.nearMaxVolumeM3,
+                    centroid:m.nearMaxVolumeCentroidM,placement:q};
+                })()
+                """);
+            using (var hotspotJson = JsonDocument.Parse(hotspotSurfaceJson))
+            {
+                if (!hotspotJson.RootElement.TryGetProperty("ok", out var hotspotOk) || !hotspotOk.GetBoolean())
+                    throw new InvalidOperationException(
+                        "FoamLens packaged thermal hotspot and legacy analysis WebView2 smoke failed: " +
+                        hotspotSurfaceJson);
+            }
+            Log("FoamLens packaged thermal hotspot WebView2 smoke passed: " + hotspotSurfaceJson);
+
             // Confirm the CAD surface inspector is usable inside the real packaged WebView2.
             // STL surfaces have no implied physical units, and are not volume meshes.
             var cadSurfaceJson = await _web.CoreWebView2.ExecuteScriptAsync(
