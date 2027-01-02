@@ -7,6 +7,13 @@ function pfNumber(raw){
   if(typeof raw!=='string'||!raw.trim()||!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))return NaN;
   const v=Number(raw);return Number.isFinite(v)?v:NaN
 }
+function pfDimensionless(raw){
+  if(typeof raw!=='string')return false;
+  const m=raw.trim().match(/^\[([^\[\]]+)\]$/);
+  if(!m)return false;
+  const values=m[1].trim().split(/\s+/).map(pfNumber);
+  return values.length===7&&values.every(v=>v===0)
+}
 function pfVec3(points,id){
   const i=3*id,a=[pfNumber(points[i]),pfNumber(points[i+1]),pfNumber(points[i+2])];
   return a.every(Number.isFinite)?a:null
@@ -15,7 +22,7 @@ function pfCross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a
 function pfDot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
 function pfMeshGeometry(mesh,limits={}){
   const invalid=reason=>({ok:false,reason,cellVolumes:[],faceAreas:[],faceCentroids:[],totalVolumeM3:null});
-  const cells=Number(mesh?.cellCount),faces=Number(mesh?.faceCount),
+  const cells=pfNumber(mesh?.cellCount),faces=pfNumber(mesh?.faceCount),
     pts=mesh?.points||[],offset=mesh?.faceOffsets||[],ids=mesh?.facePoints||[],
     owners=mesh?.owners||[],neighbors=mesh?.neighbours||[],centers=mesh?.cellCenters||[];
   if(!Number.isSafeInteger(cells)||cells<=0||!Number.isSafeInteger(faces)||faces<=0)
@@ -27,26 +34,28 @@ function pfMeshGeometry(mesh,limits={}){
     return invalid('Incomplete or inconsistent OpenFOAM polyMesh topology');
   const size=(mesh.boundsMin&&mesh.boundsMax)?Math.hypot(...[0,1,2].map(k=>mesh.boundsMax[k]-mesh.boundsMin[k])):NaN;
   if(!Number.isFinite(size)||size<=0)return invalid('Invalid physical mesh extent');
+  const cellFaceStarts=new Uint32Array(cells+1);
   const volumes=new Float64Array(cells),absolute=new Float64Array(cells),
     areaClosure=new Float64Array(3*cells),areaScale=new Float64Array(cells),
     faceAreas=new Float64Array(faces),faceCentroids=new Float64Array(3*faces);
   const err=(face,reason)=>invalid('Source face '+face+': '+reason);
   for(let fi=0;fi<faces;fi++){
-    const start=Number(offset[fi]),end=Number(offset[fi+1]),owner=Number(owners[fi]),
-      neighbor=fi<neighbors.length?Number(neighbors[fi]):-1;
+    const start=pfNumber(offset[fi]),end=pfNumber(offset[fi+1]),owner=pfNumber(owners[fi]),
+      neighbor=fi<neighbors.length?pfNumber(neighbors[fi]):-1;
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>ids.length||end-start<3||end<=start)
       return err(fi,'invalid point range');
     if(!Number.isSafeInteger(owner)||owner<0||owner>=cells||
        (fi<neighbors.length&&(!Number.isSafeInteger(neighbor)||neighbor<0||neighbor>=cells||neighbor===owner)))
       return err(fi,'invalid owner/neighbour relation');
-    const ring=[];
+    cellFaceStarts[owner+1]++;if(neighbor>=0)cellFaceStarts[neighbor+1]++;
+    const ring=[],seenVertices=new Set();
     for(let i=start;i<end;i++){
-      const id=Number(ids[i]),p=Number.isSafeInteger(id)&&id>=0&&id*3+2<pts.length?pfVec3(pts,id):null;
-      if(!p)return err(fi,'non-finite or out-of-range vertex');
-      ring.push(p)
+      const id=pfNumber(ids[i]),p=Number.isSafeInteger(id)&&id>=0&&id*3+2<pts.length?pfVec3(pts,id):null;
+      if(!p||seenVertices.has(id))return err(fi,'non-finite, repeated or out-of-range vertex');
+      seenVertices.add(id);ring.push(p)
     }
-    const c=[0,0,0];for(const p of ring)for(let j=0;j<3;j++)c[j]+=p[j]/ring.length;
-    faceCentroids.set(c,3*fi);
+    const origin=ring[0],c=[0,0,0];for(const p of ring)for(let j=0;j<3;j++)c[j]+=(p[j]-origin[j])/ring.length;
+    for(let j=0;j<3;j++)c[j]+=origin[j];
     const n=[0,0,0];let fa=0;
     for(let k=0;k<ring.length;k++){
       const a=ring[k],b=ring[(k+1)%ring.length],cross=pfCross(a.map((v,j)=>v-c[j]),b.map((v,j)=>v-c[j]));
@@ -59,15 +68,50 @@ function pfMeshGeometry(mesh,limits={}){
         volumes[cell]+=volume;absolute[cell]+=Math.abs(volume)
       }
     }
-    if(!(fa>0))return err(fi,'zero-area face');
+    if(!(fa>0)||!Number.isFinite(fa))return err(fi,'zero or nonfinite face area');
     faceAreas[fi]=Math.hypot(...n);
-    if(!(faceAreas[fi]>0))return err(fi,'face orientation cancels into zero area vector');
+    if(!(faceAreas[fi]>0)||!Number.isFinite(faceAreas[fi]))return err(fi,'face orientation cancels into zero or nonfinite area vector');
+    const unit=n.map(x=>x/faceAreas[fi]),moment=[0,0,0];
+    for(let k=0;k<ring.length;k++){
+      const a=ring[k].map((v,j)=>v-c[j]),b=ring[(k+1)%ring.length].map((v,j)=>v-c[j]);
+      const weight=pfDot(pfCross(a,b),unit)*.5/faceAreas[fi];
+      for(let j=0;j<3;j++)moment[j]+=(a[j]+b[j])*(weight/3)
+    }
+    const centroid=c.map((v,j)=>v+moment[j]);if(!centroid.every(Number.isFinite))return err(fi,'nonfinite face centroid');
+    faceCentroids.set(centroid,3*fi);
     for(const [cell,sign] of [[owner,1],...(neighbor>=0?[[neighbor,-1]]:[])]){
       areaScale[cell]+=faceAreas[fi];for(let j=0;j<3;j++)areaClosure[3*cell+j]+=n[j]*sign
     }
   }
+  // Numeric area closure alone accepts duplicated or disconnected shells.
+  // Build compact cell->face incidence once, then check each oriented edge
+  // exactly twice with opposite directions and a single connected shell.
+  for(let i=1;i<cellFaceStarts.length;i++)cellFaceStarts[i]+=cellFaceStarts[i-1];
+  const cellFaces=new Uint32Array(cellFaceStarts[cells]),cursor=cellFaceStarts.slice(0,cells);
+  for(let fi=0;fi<faces;fi++){
+    const owner=pfNumber(owners[fi]);cellFaces[cursor[owner]++]=fi;
+    if(fi<neighbors.length){const neighbor=pfNumber(neighbors[fi]);cellFaces[cursor[neighbor]++]=fi}
+  }
   let sum=0,minVolume=Infinity;
   for(let cell=0;cell<cells;cell++){
+    const from=cellFaceStarts[cell],to=cellFaceStarts[cell+1],count=to-from;
+    if(count<4)return invalid('Cell '+cell+' has fewer than four faces');
+    const edges=new Map(),parent=Int32Array.from({length:count},(_,i)=>i);
+    const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
+    for(let j=0;j<count;j++){
+      const fi=cellFaces[from+j],sign=pfNumber(owners[fi])===cell?1:-1,start=offset[fi],end=offset[fi+1];
+      for(let k=Number(start);k<Number(end);k++){
+        const a=pfNumber(ids[k]),b=pfNumber(ids[k+1===Number(end)?Number(start):k+1]),key=a<b?a+','+b:b+','+a,dir=(a<b?1:-1)*sign;
+        const prior=edges.get(key);
+        if(!prior)edges.set(key,{j,dir,paired:false});
+        else{
+          if(prior.paired||prior.j===j||prior.dir===dir)return invalid('Cell '+cell+' has a non-manifold or inconsistently oriented edge');
+          prior.paired=true;parent[root(j)]=root(prior.j)
+        }
+      }
+    }
+    for(const e of edges.values())if(!e.paired)return invalid('Cell '+cell+' has an open shell edge');
+    const first=root(0);for(let j=1;j<count;j++)if(root(j)!==first)return invalid('Cell '+cell+' has disconnected shell faces');
     const v=volumes[cell],a=absolute[cell],closure=Math.hypot(...[0,1,2].map(j=>areaClosure[3*cell+j]));
     if(!(v>Math.pow(size,3)*1e-21)||!(a>0)||v/a<.98)
       return invalid('Cell '+cell+' has nonpositive or inconsistent oriented tetrahedral volume; cannot claim measured volume');
@@ -79,7 +123,7 @@ function pfMeshGeometry(mesh,limits={}){
   return{ok:true,cellVolumes:volumes,faceAreas,faceCentroids,totalVolumeM3:sum,
     cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,
     sourceEvidence:'polyMesh vertices + owner/neighbour face orientations; signed tetrahedra around source cell centers',
-    geometryGuarantee:'numerically closed, consistently oriented cell shells under 1e-7 closure and 0.98 signed-volume tests',
+    geometryGuarantee:'closed connected oriented edge shells, plus 1e-7 area closure and 0.98 signed-volume tests',
     caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification'}
 }
 function pfConnectedCrossingFaces(mesh,geometry,crossed,axis){
@@ -141,7 +185,7 @@ function pfSnapshot(mesh,geometry,alpha,config={}){
   if(!Array.isArray(alpha)&&!ArrayBuffer.isView(alpha))
     return fail('Original phase-fraction cell values unavailable');
   if(alpha.length!==geometry.cells)return fail('Original alphaL count does not match source polyMesh cell count');
-  if(String(config.dimensions||'')!=='[0 0 0 0 0 0 0]')
+  if(!pfDimensionless(config.dimensions))
     return fail('OpenFOAM alphaL dimensionless physical exponents not verified from source field');
   const volumes={solid:0,mushy:0,liquid:0},counts={solid:0,mushy:0,liquid:0};
   let alphaWeighted=0,nonfinite=0;
@@ -167,7 +211,7 @@ function pfSnapshot(mesh,geometry,alpha,config={}){
   for(let fi=0;fi<neighbors.length;fi++){
     const owner=Number(owners[fi]),other=Number(neighbors[fi]),a=numeric[owner]-iso,b=numeric[other]-iso;
     if(a===0||b===0){ambiguousFaces++;continue}
-    if(a*b>=0)continue;
+    if((a<0)===(b<0))continue; // Avoid underflow of a*b for tiny phase fractions.
     const area=Number(areas[fi]);if(!(area>0))return fail('Interface face area unavailable');
     interfaceArea+=area;
     for(let j=0;j<3;j++)centroid[j]+=faceCentroids[3*fi+j]*area;
@@ -374,7 +418,7 @@ function pfExactFrameReceipt(group,region,time,frame){
     const part=String(a?.partition||'');
     if(seen.has(part)||!expected.has(part)||expected.get(part)!==a?.sourcePath||
        pfNumber(a?.time)!==time||String(a?.region||'')!==region||
-       !a?.supported||a.kind!=='scalar'||String(a.dimensions||'').replace(/\s+/g,'')!=='[0000000]')
+       !a?.supported||a.kind!=='scalar'||!pfDimensionless(a.dimensions))
       return fail('Loaded field time, path, partition or dimensionless scalar header does not match original source');
     seen.add(part);
     const valid=x=>{const n=pfNumber(x);return n>=0&&n<=1};
@@ -390,7 +434,7 @@ function pfExactFrameReceipt(group,region,time,frame){
     // volumes may be useful, but the front proxy must not claim completeness.
     const parts=frame.layout.parts||[];
     if(parts.length!==expected.size||new Set(parts.map(p=>String(p.partition||''))).size!==expected.size||
-      parts.some(p=>!expected.has(String(p.partition||''))||p.snapshot?.time!=null&&pfNumber(p.snapshot.time)>time))
+      parts.some(p=>!expected.has(String(p.partition||''))||p.snapshot?.time!=null&&(!Number.isFinite(pfNumber(p.snapshot.time))||pfNumber(p.snapshot.time)>time)))
       return fail('Loaded processor mesh correspondence differs from original fields');
   }
   return{ok:true,sourcePaths:[...paths],meshTime,partitionMode:frame.layout.mode,
@@ -417,7 +461,7 @@ function pfCurrent(){
   const value=pfEl('pfCase')?.value,c=Array.isArray(cases)?cases.find(x=>String(x.id)===value):null;
   const region=pfEl('pfRegion')?.value||'';
   return{c,region,groups:c?fvFieldGroups(c,region,'scalar','volume').filter(g=>
-    String(g.dimensions||'')==='[0 0 0 0 0 0 0]'&&Array.isArray(g.times)&&g.times.length):[]}
+    pfDimensionless(g.dimensions)&&Array.isArray(g.times)&&g.times.length):[]}
 }
 function pfOptions(el,values){
   const prev=el?.value;if(!el)return;
@@ -515,8 +559,8 @@ async function pfRun(){
       const frame=await fvLoadFrameData(c,g,region,t,'value',{includeBoundary:false});
       if(token!==pfToken)return;
       const receipt=pfExactFrameReceipt(g,region,t,frame);if(!receipt.ok)throw Error(receipt.reason);
-      const mesh=frame.mesh,parsed=frame.parsed,dimensions=String(parsed?.dimensions||g.dimensions||'');
-      if(frame.storage!=='volume'||dimensions!=='[0 0 0 0 0 0 0]')
+      const mesh=frame.mesh,parsed=frame.parsed,dimensions=String(frame.set[0].dimensions);
+      if(frame.storage!=='volume'||!pfDimensionless(dimensions)||parsed?.dimensions!=null&&!pfDimensionless(parsed.dimensions))
         throw new Error('Original source is not an explicitly dimensionless volume-cell phase-fraction field');
       let geometry=pfGeomCache.get(mesh);if(!geometry){geometry=pfMeshGeometry(mesh);if(geometry.ok)pfGeomCache.set(mesh,geometry)}
       const current=pfSnapshot(mesh,geometry,frame.fieldValues,{
