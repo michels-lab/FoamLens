@@ -326,7 +326,7 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  const base={schema:'foamlens/native-cartesian-mesh/1',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
  const opts={yieldFrame:async()=>{}};
  const good=await api.verify(base,null,opts);
- assert.equal(good.status,'verified');assert.equal(good.totalCells,1);assert.deepEqual(good.regions,[{region:null,cells:1,faces:6,points:8,internalFaces:0}]);assert.equal(good.qualityCertified,false);
+ assert.equal(good.status,'verified');assert.equal(good.totalCells,1);assert.deepEqual(good.regions,[{region:null,cells:1,faces:6,points:8,internalFaces:0,closedOrientedCells:1}]);assert.equal(good.qualityCertified,false);
  // Same valid metadata but actual owner/neighbour topology contradicts it.
  const wrong={...base,plannedCells:2};assert(api.receipt(wrong));await assert.rejects(()=>api.verify(wrong,null,opts),/cell count/);
  const malformed={...base,files:{...files,'constant/polyMesh/faces':files['constant/polyMesh/faces'].replace('4(0 3 2 1)','4(0 3 2 9)')}};
@@ -353,6 +353,8 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  const files=Object.fromEntries(Object.entries(cube).map(([k,v])=>['constant/polyMesh/'+k,v]));
  const base={schema:'foamlens/native-cartesian-mesh/1',generationUtility:'blockMesh',checkMeshExit:0,qualityStatus:'mesh-ok-reported',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
  const options={yieldFrame:async()=>{}};
+ const open={...base,files:{...files,'constant/polyMesh/faces':head('faces','faceList')+'1(4(0 1 2 3))','constant/polyMesh/owner':head('owner','labelList')+'1(0)','constant/polyMesh/boundary':head('boundary','polyBoundaryMesh')+'1(wall {type wall; nFaces 1; startFace 0;})'}};
+ const openReceipt=await api.verify(open,null,options);assert.equal(openReceipt.status,'rejected');assert.match(openReceipt.reason,/fewer than four faces/);
  const good={...base,topologyReceipt:await api.verify(base,null,options)};assert.equal(api.kind(good),'mesh');assert.deepEqual(api.entries(good),[]);
  const bad={...base,plannedCells:2};bad.topologyReceipt=await api.verify(bad,null,options);
  assert.equal(bad.topologyReceipt.status,'rejected');assert.equal(bad.topologyReceipt.totalCells,null);assert.equal(bad.topologyReceipt.qualityCertified,false);assert.equal(api.kind(bad),'diagnostic');assert.equal(api.entries(bad)[0].name,'DIAGNOSTIC_ONLY.txt');assert.equal(bad.files,files);
@@ -399,4 +401,43 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  for(const field of [layerFaceField.replace('6 (0','5 (0'),layerFaceField.replace('2 2','3 2'),layerFaceField.replace('nSurfaceLayers','thickness'),layerFaceField.replace('dimensions []','dimensions [0 1 0 0 0 0 0]')])assert.throws(()=>ms.generatedLayerCoverage({...report,layerFaceField:field}));
  assert.equal(ms.generatedLayerCoverage({...report,layerFaceFieldStatus:'unavailable'}),null);
  console.log('Native final wall layer coverage, actual areas and invalid field rejection PASS');
+}
+
+{
+ const report={generationUtility:'snappyHexMesh',refinementLevelStatus:'captured',files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2(0 1)'}};
+ const d=ms.generatedRefinement(report,null,two,[{name:'concaveCells',kind:'cellSet',values:[0]},{name:'lowWeightFaces',kind:'faceSet',values:[0,1]}]);
+ assert.deepEqual(d.levels,{0:1,1:1});assert.equal(d.transitionFaces,1);assert.equal(d.transitionCells,2);
+ assert.equal(d.concaveAtTransition,1);assert.equal(d.concaveCells,1);assert.deepEqual(d.defects.lowWeight,{total:2,atTransition:1,sameLevel:0,boundary:1});
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_transitionFaces').values,[0]);assert(d.sets.every(v=>v.derived===true));
+ assert.equal(ms.generatedRefinement(report,null,two).concaveAtTransition,null);
+ assert.equal(ms.generatedRefinement(report,'metal',two),null);
+ assert.equal(ms.generatedRefinement({...report,refinementLevelStatus:'unavailable'},null,two),null);
+ const same=ms.generatedRefinement({...report,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2{0}'}},null,two);
+ assert.equal(same.transitionFaces,0);
+ for(const invalid of ['1(0)','2(0 -1)','2(0 1) trailing'])assert.throws(()=>ms.generatedRefinement({...report,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+invalid}},null,two));
+ assert.throws(()=>ms.generatedRefinement(report,null,two,[{name:'concaveCells',kind:'cellSet',values:[0,0]}]));
+ console.log('Native cellLevel transition localization and explicitly derived defect sets PASS');
+}
+
+{
+ const points=[[2,1,0],[1,1,0],[1,2,0],[0,2,0],[0,0,0],[2,0,0]];
+ for(const offset of [0,1e6,1e12]){
+  const shifted=points.map(p=>p.map(x=>x+offset));
+  for(const order of [[0,1,2,3,4,5],[5,4,3,2,1,0]]){
+   const geo=ms.faceGeometry({points:shifted,faces:[order]},0);
+   assert.equal(geo.area_m2,3);
+   const expected=offset+5/6;
+   assert(Math.abs(geo.centroid_m[0]-expected)<=Math.max(1e-12,Math.abs(offset)*Number.EPSILON));
+   assert(Math.abs(geo.centroid_m[1]-expected)<=Math.max(1e-12,Math.abs(offset)*Number.EPSILON));
+   assert.equal(geo.centroid_m[2],offset);
+  }
+ }
+ assert.equal(ms.verifyCellShells(m),1);
+ assert.equal(ms.verifyCellShells(two),2);
+ assert.throws(()=>ms.verifyCellShells({...m,cells:[[0]]}),/fewer than four/);
+ assert.throws(()=>ms.verifyCellShells({...m,cells:[[0,1,2,3,4]]}),/open shell/);
+ assert.throws(()=>ms.verifyCellShells(reverse),/inconsistent oriented edge/);
+ const disconnected={points:[...m.points,...m.points.map(p=>p.map(x=>x+2))],faces:[...m.faces,...m.faces.map(f=>f.map(i=>i+8))],owner:Array(12).fill(0),neighbour:[],cells:[Array.from({length:12},(_,i)=>i)]};
+ assert.throws(()=>ms.verifyCellShells(disconnected),/disconnected shell/);
+ console.log('Signed concave face centroid and closed connected oriented cell-shell gate PASS');
 }

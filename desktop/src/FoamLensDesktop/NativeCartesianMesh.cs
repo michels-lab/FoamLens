@@ -1000,7 +1000,7 @@ internal static class NativeCartesianMesh
                     if(data.Contains('\0') || !System.Text.RegularExpressions.Regex.IsMatch(data.Substring(0,Math.Min(data.Length,2048)),@"\bformat\s+ascii\s*;")){exportError="Only native ASCII mesh export is supported.";break;}
                     files["constant/polyMesh/"+name]=data;
                 }
-                if(exportError!=null)files.Clear();else{var captured=await ReadSets(mesh,exportLimit-total);nativeSets=captured.Sets;setWarnings=captured.Warnings;total+=captured.Bytes;var volumes=await ReadVolumes(null,exportLimit-total);nativeQualityFields=volumes.Fields;nativeVolumeStatus=volumes.Status;total+=volumes.Bytes;var quality=await ReadQuality(null,exportLimit-total);nativeMetrics=quality.Metrics;nativeMetricsStatus=quality.Status;nativeMetricsManifest=quality.Manifest;}
+                if(exportError!=null)files.Clear();else{var captured=await ReadSets(mesh,exportLimit-total);nativeSets=captured.Sets;setWarnings=captured.Warnings;total+=captured.Bytes;var volumes=await ReadVolumes(null,exportLimit-total);nativeQualityFields=volumes.Fields;nativeVolumeStatus=volumes.Status;total+=volumes.Bytes;var quality=await ReadQuality(null,exportLimit-total);nativeMetrics=quality.Metrics;nativeMetricsStatus=quality.Status;nativeMetricsManifest=quality.Manifest;total+=quality.Bytes;}
             }
             // Only read the field emitted by this isolated native run. Never infer layers from settings.
             var requestedSurfaceLayers=new Dictionary<string,int>(StringComparer.Ordinal);
@@ -1025,12 +1025,40 @@ internal static class NativeCartesianMesh
                                !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bclass\s+volScalarField\s*;")||
                                !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bobject\s+nSurfaceLayers\s*;"))
                                 layerFaceFieldStatus="unsupported-format";
-                            else{layerFaceField=data;layerFaceFieldStatus="captured";}
+                            else{layerFaceField=data;layerFaceFieldStatus="captured";total+=field.Length;}
                         }
                     }
                 }
             }
-            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy,requestedSurfaceLayers,layerStageEnabled=requestedSurfaceLayers.Count>0,layerFaceField,layerFaceFieldStatus };
+            // Optional original cell levels from the same isolated mesh.
+            // Preserve primary mesh, metrics and requested layer evidence first.
+            string refinementLevelStatus=snappy?"unavailable":"not-applicable";
+            if(snappy&&files.Count>0)
+            {
+                try
+                {
+                    var levelFile=new FileInfo(Output(Path.Combine(dir,"constant","polyMesh","cellLevel")));
+                    if(levelFile.Exists)
+                    {
+                        if((levelFile.Attributes&FileAttributes.ReparsePoint)!=0||levelFile.Length>exportLimit-total)
+                            refinementLevelStatus="transfer-budget-or-link";
+                        else
+                        {
+                            var data=await File.ReadAllTextAsync(levelFile.FullName,token);
+                            var header=data.Substring(0,Math.Min(data.Length,2048));
+                            if(data.Contains('\0')||!System.Text.RegularExpressions.Regex.IsMatch(header,@"\bformat\s+ascii\s*;")||
+                               !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bclass\s+labelList\s*;")||
+                               !System.Text.RegularExpressions.Regex.IsMatch(header,@"\bobject\s+cellLevel\s*;"))
+                                refinementLevelStatus="unsupported-format";
+                            else{files["constant/polyMesh/cellLevel"]=data;total+=levelFile.Length;refinementLevelStatus="captured";}
+                        }
+                    }
+                }
+                catch(InvalidOperationException){refinementLevelStatus="unsafe-output-path";}
+                catch(IOException){refinementLevelStatus="unreadable";}
+                catch(UnauthorizedAccessException){refinementLevelStatus="unreadable";}
+            }
+            return new { schema=gmsh?"foamlens/native-gmsh-mesh/1":snappy?"foamlens/native-snappy-mesh/1":"foamlens/native-cartesian-mesh/1",version=detected,requestedVersion=version,distribution,commandPlan=commands,preflightTools=preflight.Tools,stagingInputs=stagingInputs.Where(e=>e.Path!=StagingChallengeName).ToArray(),stagingChallengeVerified=true,stagingControlDict,expectedRegionInput,stagingIsolated=true,stagingVerified=true,stagingVerification="wsl-sha256-before-host-sha256-after",plannedCells=cells,generationUtility=utility,generationExit=bm,blockMeshExit=gmsh?(int?)null:snappy?Exit("blockMesh.exit"):bm,checkMeshExit=cm,qualityStatus=await ReportedQuality("checkMesh.log",cm),runnerExit=run.ExitCode,stdout=Clean(run.Stdout),stderr=Clean(run.Stderr),blockMeshLog=gmsh?null:await Small(snappy?"blockMesh.log":"generation.log",48000),snappyLog=snappy?await Small("generation.log",48000):null,surfaceCheckLog=snappy?await Small("surfaceCheck.log",48000):null,surfaceCheckExit=snappy?Exit("surfaceCheck.exit"):null,snappyDictionary=snappy?snappyInput.Dictionary:null,surfaceFeaturesDictionary=snappy?BuildSurfaceFeatures(root,snappyInput.Surfaces!.Keys):null,surfaceFeaturesExit=Exit("surfaceFeatures.exit"),surfaceFeaturesLog=await Small("surfaceFeatures.log",24000),gmshLog=gmsh?await Small("generation.log",48000):null,checkMeshLog=await Small("checkMesh.log",48000),splitRequested=split,splitExit,splitLog=await Small("splitMeshRegions.log",48000),splitError,regions,files,sets=nativeSets,setWarnings,nativeQualityFields,nativeVolumeStatus,nativeVolumeLog=await Small("nativeVolumes.log",12000),nativeMetrics,nativeMetricsStatus,nativeMetricsManifest,nativeMetricsLog=await Small("nativeQuality.log",12000),nativeQualityBuildLog=await Small("nativeQualityBuild.log",24000),exportError,dictionary=dict,originalCaseModified=false,meshGenerated=bm==0,qualityCertified=false,snappyDiagnosticOnly=snappy,requestedSurfaceLayers,layerStageEnabled=requestedSurfaceLayers.Count>0,layerFaceField,layerFaceFieldStatus,refinementLevelStatus };
         }
         finally{try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }

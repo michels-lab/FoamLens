@@ -56,3 +56,33 @@ for(const name of ['snappy','snappy-multi','snappy-advanced']){
  fs.writeFileSync(path.join(d,'geometric-evidence.json'),JSON.stringify(proof,null,2));
  console.log('NATIVE_CONFORMAL_PROOF',version,name,JSON.stringify(proof));
 }
+
+// Local-octree diagnostic: bind original cellLevel and native defect IDs to
+// the same parsed mesh. This is deliberately separate from strict Mesh OK
+// controls. It does not reclassify a rejected octree as accepted.
+{
+ const d=path.join(out,'snappy-refinement-diagnostic'),files={};
+ for(const f of ['points','faces','owner','neighbour','boundary','cellLevel']){
+  const p='constant/polyMesh/'+f;files[p]=read(d,p);
+ }
+ const r={schema:'foamlens/native-snappy-mesh/1',meshGenerated:true,originalCaseModified:false,generationExit:0,generationUtility:'snappyHexMesh',version,files,refinementLevelStatus:'captured',sets:{}};
+ const mesh=ms.fromNativeReport(r),log=read(d,'checkMesh.log');
+ const nativeConcave=log.match(/Concave cells \(using face planes\) found, number of cells:\s*(\d+)/);
+ const nativeCount=nativeConcave?Number(nativeConcave[1]):null;
+ for(const name of ['concaveCells','underdeterminedCells','lowWeightFaces']){
+  const file=path.join(d,'constant/polyMesh/sets',name);
+  if(fs.existsSync(file))r.sets[name]=fs.readFileSync(file,'utf8');
+ }
+ if(nativeCount!==null)r.nativeQualitySummary={concaveCells:nativeCount};
+ const captured=ms.generatedSets(r,null,mesh);
+ assert.deepEqual(captured.warnings,[]);
+ const evidence=ms.generatedRefinement(r,null,mesh,captured.sets);
+ assert(evidence&&evidence.transitionFaces>0&&evidence.qualityCertified===false);
+ assert.equal(Object.values(evidence.levels).reduce((n,x)=>n+x,0),mesh.cells.length);
+ if(nativeCount!==null&&nativeCount>0){
+  assert.equal(evidence.concaveCells,nativeCount);
+  assert(evidence.concaveAtTransition>0&&evidence.concaveAtTransition<=nativeCount);
+ }
+ fs.writeFileSync(path.join(d,'refinement-transition-evidence.json'),JSON.stringify(evidence,null,2));
+ console.log('NATIVE_TRANSITION_DIAGNOSTIC',version,JSON.stringify({transitionFaces:evidence.transitionFaces,transitionCells:evidence.transitionCells,concave:evidence.defects.concavity}));
+}

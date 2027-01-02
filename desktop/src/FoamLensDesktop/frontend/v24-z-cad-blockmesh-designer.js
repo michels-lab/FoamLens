@@ -110,9 +110,42 @@ function cmbClosedCuboid(bytes){
 // cuboids, resolve requested maximum pitches in a conformal tensor grid FIRST.
 // Keep the STL, original physical planes, point, layer and feature settings.
 // The extra projected refinement is intentional and budgeted.
+// Extracted scoped uniform-background alternative from Granada #386.
+// Unlike the octree route, every original block interval is subdivided by
+// the same factor. Geometry, authored planes, retained point and layer
+// controls remain unchanged; this is not a local-refinement equivalence.
+function cmbUniformNativeRequest(input,stls){
+ const cfg=input.snappy;
+ if(!cfg||input.splitRegions||!Array.isArray(input.zones)||input.zones.length)throw Error('Uniform background requires an unzoned snappy plan');
+ if(!Number.isSafeInteger(cfg.minLevel)||cfg.minLevel!==cfg.maxLevel||cfg.minLevel<1||cfg.minLevel>4)throw Error('Uniform background requires equal levels 1–4');
+ if(cfg.boxes?.length)throw Error('Uniform background does not support local refinement boxes');
+ if(!Array.isArray(stls)||stls.length<1||stls.length>8)throw Error('Select 1–8 original STL surfaces');
+ const ids=new Set(),rows=cfg.surfaceSettings||[];
+ for(const row of rows){
+  if(!Number.isInteger(row.id)||row.id<1||row.id>stls.length||ids.has(row.id)||row.minLevel!==cfg.minLevel||row.maxLevel!==cfg.maxLevel||!Number.isInteger(row.layers)||row.layers<0||row.layers>8||(cfg.snapEnabled===false&&row.layers>0))throw Error('Uniform surface overrides require unique IDs, matching uniform levels and snap for layers');
+  ids.add(row.id)
+ }
+ const axes=input.axes;
+ if(!Array.isArray(axes)||axes.length!==3||axes.some(a=>a.grading.some(g=>g!==1)))throw Error('Uniform background requires unit grading in every interval');
+ const textAxes=scale=>axes.map(a=>[String(a.points[0]),...a.counts.map((n,i)=>a.points[i+1]+' '+n*scale+' 1')].join('\n'));
+ const original=cmbPlan({axes:textAxes(1),patches:input.patches,zones:''});
+ const factor=2**cfg.minLevel,cells=original.cellCount*factor**3;
+ if(!Number.isSafeInteger(cfg.maxCells)||cfg.maxCells<1||cfg.maxCells>350000||!Number.isSafeInteger(cells)||cells>Math.min(200000,cfg.maxCells)||axes.some(a=>a.counts.some(n=>n*factor>10000)))throw Error('Uniform background exceeds native or selected cell budget');
+ if(!Array.isArray(cfg.inside)||cfg.inside.length!==3||cfg.inside.some((x,d)=>!Number.isFinite(x)||x<=axes[d].points[0]||x>=axes[d].points.at(-1)))throw Error('Retained point must be strictly inside the background');
+ const bounds=stls.map(cmbRecoveryStlBounds);
+ if(bounds.some(q=>q.min.some((x,d)=>x<=axes[d].points[0]||q.max[d]>=axes[d].points.at(-1))))throw Error('Every original STL surface must be strictly inside the domain');
+ const refined=cmbPlan({axes:textAxes(factor),patches:input.patches,zones:''});
+ if(refined.cellCount!==cells)throw Error('Uniform background cell count mismatch');
+ const axisEvidence=refined.axes.map(a=>a.counts.map((count,i)=>({lo:a.points[i],hi:a.points[i+1],count,actual:(a.points[i+1]-a.points[i])/count})));
+ const nominalPitchM=Math.min(...axisEvidence.flat().map(v=>v.actual));
+ const {surfaces,stlBase64,...originalSettings}=cfg;
+ return {payload:{...input,...cmbNativePayload(refined,input.version||'14',false),snappy:{...cfg,minLevel:0,maxLevel:0,surfaceSettings:rows.map(row=>({...row,minLevel:0,maxLevel:0}))}},
+  conformal:{schema:'foamlens/uniform-native-refinement/1',method:'uniform subdivision of original block intervals',originalCells:original.cellCount,backgroundCells:refined.cellCount,level:cfg.minLevel,originalAxes:axes,originalSettings,requestedSurfaces:bounds,nominalPitchM,axisEvidence,localOctree:false,qualityCertified:false}}
+}
 function cmbConformalNativeRequest(input,stls,mode='auto'){
  const raw=()=>({payload:input,conformal:null});
  if(mode==='direct')return cmbDirectWallRequest(input,stls);
+ if(mode==='uniform')return cmbUniformNativeRequest(input,stls);
  if(mode==='octree'||!input.snappy)return raw();
  if(!['auto','direct-base'].includes(mode))throw Error('Unknown refinement route');
  const directBase=mode==='direct-base';
@@ -478,7 +511,9 @@ async function flVerifyNativeMeshTopology(r,regionCells=null,{cancelled=()=>fals
  let total=0;
  for(const name of selected){
   await yieldFrame();check();
-  const row=(()=>{const m=parse(r,name);return {region:name,cells:m.cells.length,faces:m.faces.length,points:m.points.length,internalFaces:m.neighbour.length}})();
+  const m=parse(r,name);
+  for(let i=0;i<m.cells.length;i+=2048){if(i){await yieldFrame();check()}msCore.verifyCellShells(m,i,Math.min(i+2048,m.cells.length))}
+  const row={region:name,cells:m.cells.length,faces:m.faces.length,points:m.points.length,internalFaces:m.neighbour.length,closedOrientedCells:m.cells.length};
   if(![row.cells,row.faces,row.points].every(n=>Number.isSafeInteger(n)&&n>0)||!Number.isSafeInteger(row.internalFaces)||row.internalFaces<0||row.internalFaces>row.faces)throw Error('Invalid independently parsed topology');
   if(name!==null&&row.cells!==regionCells[name]||name===null&&r.schema!=='foamlens/native-snappy-mesh/1'&&row.cells!==r.plannedCells)throw Error('Independent parsed cell count differs from requested mesh');
   total+=row.cells;result.regions.push(row);
@@ -630,7 +665,7 @@ function cmbMount(){
     '<div class="cgTools"><label>'+tr('Zone name','Nombre de zona')+' <input id="cmbPaint" placeholder="metal / mold"></label><label>'+tr('Slice normal','Normal del corte')+' <select id="cmbNormal"><option value="2">Z (XY)</option><option value="1">Y (XZ)</option><option value="0">X (YZ)</option></select></label><label>'+tr('Layer','Capa')+' <select id="cmbLayer"></select></label></div>'+
     '<textarea id="cmbZones" rows="3" style="width:100%;box-sizing:border-box" placeholder="0 0 0 metal"></textarea>'+
     '<div class="cgTools"><button class="btn primary" id="cmbPreview" type="button">'+tr('Build plan / preview','Crear plan / vista previa')+'</button><button class="btn soft" id="cmbExport" disabled type="button">'+tr('Export blockMeshDict + plan ZIP','Exportar blockMeshDict + plan ZIP')+'</button></div>'+
-    '<p id="cmbStatus" class="cgNotice" aria-live="polite"></p><div id="cmbView"></div><div class="cgTools"><label>OpenFOAM Foundation <select id="cmbVersion"><option value="14">14</option><option value="13">13</option></select></label>'+flWslSelectionMarkup('cmb',tr)+'<button class="btn soft" id="cmbProbeEnvironment" type="button">'+tr('Check WSL tools','Comprobar herramientas WSL')+'</button><label><input type="checkbox" id="cmbSplit"> splitMeshRegions (cellZones)</label><label><input type="checkbox" id="cmbSnappy"> snappyHexMesh (CAD · diagnostic)</label><button class="btn primary" id="cmbNativeRun" type="button" disabled>'+tr('Run blockMesh + checkMesh in temporary WSL case','Ejecutar blockMesh + checkMesh en caso temporal WSL')+'</button><button class="btn soft" id="cmbNativeCancel" type="button" disabled>'+tr('Cancel','Cancelar')+'</button><button class="btn soft" id="cmbInspectNative" type="button" disabled>'+tr('Inspect generated mesh','Inspeccionar malla generada')+'</button><button class="btn soft" id="cmbNativeExport" type="button" disabled>'+tr('Export actual mesh / logs ZIP','Exportar malla real / logs ZIP')+'</button></div><p class="cgNotice">'+tr('Windows + default WSL, selected Foundation version installed. 200,000 cell and 24 MiB mesh transfer limits; optional explicit zone splitting; no solver or BC.','Windows + WSL predeterminado, versión Foundation seleccionada instalada. Límite de 200,000 celdas y 24 MiB de malla; separación explícita opcional; sin solver ni BC.')+'</p><div id="cmbSnappyControls" hidden><div class="cgTools"><label>'+tr('Refinement topology','Topología del refinamiento')+' <select id="cmbRefinementRoute"><option value="auto">'+tr('Conformal for exact cuboids','Conforme para cuboides exactos')+'</option><option value="direct">'+tr('Direct cuboid wall layers (blockMesh)','Capas directas de pared cúbica (blockMesh)')+'</option><option value="octree">'+tr('Original local octree (diagnostic)','Octree local original (diagnóstico)')+'</option></select></label></div><p class="cgNotice">'+tr('Conformal mode projects requested pitches onto shared planes; may refine extra cells within the budget. Unsupported geometries retain the original diagnostic route.','El modo conforme proyecta los pasos solicitados a planos compartidos; puede refinar celdas adicionales dentro del presupuesto. Otras geometrías conservan el modo de diagnóstico original.')+'</p><p class="cgNotice">'+tr('Diagnostic only: refined snappy meshes have not passed strict native quality acceptance. Results may be inspected and exported as evidence, never certified for solver use.','Solo diagnóstico: las mallas refinadas de snappy aún no pasan la aceptación nativa estricta. Se pueden inspeccionar y exportar como evidencia, no certificar para solver.')+'</p><p class="cgNotice">'+tr('Select a visible CAD surface in the Surface Inspector, confirm units, and expand the background bounds around it. Set the point of the retained region yourself. One selected surface or all visible surfaces (up to 8); optional local refinement and layers, no automatic CHT zoning.','Selecciona una superficie CAD visible, confirma unidades y amplía los límites del fondo. Define tú el punto de la región a conservar. Una superficie seleccionada o todas las visibles (hasta 8); refinamiento localizado y capas opcionales, sin zonificación CHT automática.')+'</p><div class="cgTools"><label><input type="checkbox" id="cmbAllSurfaces"> '+tr('Use all visible CAD parts','Usar todas las partes CAD visibles')+'</label><label>insidePoint [m] <input id="cmbInside" placeholder="X Y Z"></label><label>'+tr('Refinement min max','Refinamiento mín máx')+' <input id="cmbRefine" value="1 2"></label><label>maxGlobalCells <input id="cmbMaxCells" type="number" min="1" max="350000" value="200000"></label></div><details open><summary>'+tr('Advanced refinement and boundary layers','Refinamiento avanzado y capas de frontera')+'</summary><div class="cgTools"><label><input type="checkbox" id="cmbSnapEnabled" checked> '+tr('Snap to surface','Ajustar a superficie')+'</label><label>nCellsBetweenLevels <input id="cmbTransition" type="number" min="1" max="6" value="2"></label><label><input type="checkbox" id="cmbExplicitFeatures"> '+tr('Explicit sharp-edge snapping','Ajuste explícito de aristas vivas')+'</label></div><p class="cgNotice">'+tr('Disable snap for an explicit castellated-only diagnostic; layers then unavailable. Larger transition buffers can change cell count, not guarantee quality.','Desactiva snap para diagnóstico explícito solo castellated; sin capas. Una transición más amplia puede cambiar el número de celdas, no garantiza calidad.')+'</p><p class="cgNotice">'+tr('Box rows in meters: xmin ymin zmin xmax ymax zmax level. Up to 12 boxes.','Cajas en metros: xmin ymin zmin xmax ymax zmax nivel. Hasta 12 cajas.')+'</p><textarea id="cmbBoxes" rows="3" style="width:100%;box-sizing:border-box" placeholder="0.01 0.01 0.01 0.02 0.02 0.02 2"></textarea><div class="cgTools"><button class="btn soft" id="cmbSurfaceList" type="button">'+tr('Show current surface IDs','Mostrar IDs de superficies actuales')+'</button></div><p id="cmbSurfaceNames" class="cgNotice"></p><p class="cgNotice">'+tr('Override rows: surface ID minLevel maxLevel layers. Unlisted surfaces use global levels and zero layers. Recheck IDs after changing visible parts.','Filas: ID de superficie nivelMín nivelMáx capas. Las demás usan niveles globales y cero capas. Revisa los IDs al cambiar partes visibles.')+'</p><textarea id="cmbSurfaceSettings" rows="3" style="width:100%;box-sizing:border-box" placeholder="1 1 2 0"></textarea><label>'+tr('Layer expansion / final relative thickness / minimum relative thickness','Expansión / espesor relativo final / espesor relativo mínimo')+' <input id="cmbLayers" value="1.2 0.3 0.1"></label><p class="cgNotice">'+tr('Snappy layers are requested, not guaranteed. Direct mode builds physical bands relative to the finest projected pitch, skips snapping and verifies every column; one exact cuboid only.','Snappy solicita capas sin garantizarlas. El modo directo construye bandas físicas relativas al menor paso proyectado, omite snap y verifica cada columna; solo un cuboide exacto.')+'</p></details></div><p id="cmbCommandPreview" class="cgNotice"></p><p id="cmbEnvironmentStatus" class="cgNotice" aria-live="polite"></p><p id="cmbNativeStatus" class="cgNotice" aria-live="polite"></p><pre id="cmbNativeLogs" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>';
+    '<p id="cmbStatus" class="cgNotice" aria-live="polite"></p><div id="cmbView"></div><div class="cgTools"><label>OpenFOAM Foundation <select id="cmbVersion"><option value="14">14</option><option value="13">13</option></select></label>'+flWslSelectionMarkup('cmb',tr)+'<button class="btn soft" id="cmbProbeEnvironment" type="button">'+tr('Check WSL tools','Comprobar herramientas WSL')+'</button><label><input type="checkbox" id="cmbSplit"> splitMeshRegions (cellZones)</label><label><input type="checkbox" id="cmbSnappy"> snappyHexMesh (CAD · diagnostic)</label><button class="btn primary" id="cmbNativeRun" type="button" disabled>'+tr('Run blockMesh + checkMesh in temporary WSL case','Ejecutar blockMesh + checkMesh en caso temporal WSL')+'</button><button class="btn soft" id="cmbNativeCancel" type="button" disabled>'+tr('Cancel','Cancelar')+'</button><button class="btn soft" id="cmbInspectNative" type="button" disabled>'+tr('Inspect generated mesh','Inspeccionar malla generada')+'</button><button class="btn soft" id="cmbNativeExport" type="button" disabled>'+tr('Export actual mesh / logs ZIP','Exportar malla real / logs ZIP')+'</button></div><p class="cgNotice">'+tr('Windows + default WSL, selected Foundation version installed. 200,000 cell and 24 MiB mesh transfer limits; optional explicit zone splitting; no solver or BC.','Windows + WSL predeterminado, versión Foundation seleccionada instalada. Límite de 200,000 celdas y 24 MiB de malla; separación explícita opcional; sin solver ni BC.')+'</p><div id="cmbSnappyControls" hidden><div class="cgTools"><label>'+tr('Refinement topology','Topología del refinamiento')+' <select id="cmbRefinementRoute"><option value="auto">'+tr('Conformal for exact cuboids','Conforme para cuboides exactos')+'</option><option value="direct">'+tr('Direct cuboid wall layers (blockMesh)','Capas directas de pared cúbica (blockMesh)')+'</option><option value="uniform">'+tr('Uniform background (any staged surface; diagnostic)','Fondo uniforme (cualquier superficie preparada; diagnóstico)')+'</option><option value="octree">'+tr('Original local octree (diagnostic)','Octree local original (diagnóstico)')+'</option></select></label></div><p class="cgNotice">'+tr('Conformal mode projects requested pitches onto shared planes; may refine extra cells within the budget. Unsupported geometries retain the original diagnostic route. Uniform background is an explicit alternative without local boxes: equal levels, unit grading, 8^level more cells; no quality guarantee.','El modo conforme proyecta los pasos solicitados a planos compartidos; puede refinar celdas adicionales dentro del presupuesto. Otras geometrías conservan el modo de diagnóstico original. El fondo uniforme es una alternativa explícita sin cajas locales: niveles iguales, gradación unitaria, 8^nivel más celdas; no garantiza calidad.')+'</p><p class="cgNotice">'+tr('Diagnostic only: refined snappy meshes have not passed strict native quality acceptance. Results may be inspected and exported as evidence, never certified for solver use.','Solo diagnóstico: las mallas refinadas de snappy aún no pasan la aceptación nativa estricta. Se pueden inspeccionar y exportar como evidencia, no certificar para solver.')+'</p><p class="cgNotice">'+tr('Select a visible CAD surface in the Surface Inspector, confirm units, and expand the background bounds around it. Set the point of the retained region yourself. One selected surface or all visible surfaces (up to 8); optional local refinement and layers, no automatic CHT zoning.','Selecciona una superficie CAD visible, confirma unidades y amplía los límites del fondo. Define tú el punto de la región a conservar. Una superficie seleccionada o todas las visibles (hasta 8); refinamiento localizado y capas opcionales, sin zonificación CHT automática.')+'</p><div class="cgTools"><label><input type="checkbox" id="cmbAllSurfaces"> '+tr('Use all visible CAD parts','Usar todas las partes CAD visibles')+'</label><label>insidePoint [m] <input id="cmbInside" placeholder="X Y Z"></label><label>'+tr('Refinement min max','Refinamiento mín máx')+' <input id="cmbRefine" value="1 2"></label><label>maxGlobalCells <input id="cmbMaxCells" type="number" min="1" max="350000" value="200000"></label></div><details open><summary>'+tr('Advanced refinement and boundary layers','Refinamiento avanzado y capas de frontera')+'</summary><div class="cgTools"><label><input type="checkbox" id="cmbSnapEnabled" checked> '+tr('Snap to surface','Ajustar a superficie')+'</label><label>nCellsBetweenLevels <input id="cmbTransition" type="number" min="1" max="6" value="2"></label><label><input type="checkbox" id="cmbExplicitFeatures"> '+tr('Explicit sharp-edge snapping','Ajuste explícito de aristas vivas')+'</label></div><p class="cgNotice">'+tr('Disable snap for an explicit castellated-only diagnostic; layers then unavailable. Larger transition buffers can change cell count, not guarantee quality.','Desactiva snap para diagnóstico explícito solo castellated; sin capas. Una transición más amplia puede cambiar el número de celdas, no garantiza calidad.')+'</p><p class="cgNotice">'+tr('Box rows in meters: xmin ymin zmin xmax ymax zmax level. Up to 12 boxes.','Cajas en metros: xmin ymin zmin xmax ymax zmax nivel. Hasta 12 cajas.')+'</p><textarea id="cmbBoxes" rows="3" style="width:100%;box-sizing:border-box" placeholder="0.01 0.01 0.01 0.02 0.02 0.02 2"></textarea><div class="cgTools"><button class="btn soft" id="cmbSurfaceList" type="button">'+tr('Show current surface IDs','Mostrar IDs de superficies actuales')+'</button></div><p id="cmbSurfaceNames" class="cgNotice"></p><p class="cgNotice">'+tr('Override rows: surface ID minLevel maxLevel layers. Unlisted surfaces use global levels and zero layers. Recheck IDs after changing visible parts.','Filas: ID de superficie nivelMín nivelMáx capas. Las demás usan niveles globales y cero capas. Revisa los IDs al cambiar partes visibles.')+'</p><textarea id="cmbSurfaceSettings" rows="3" style="width:100%;box-sizing:border-box" placeholder="1 1 2 0"></textarea><label>'+tr('Layer expansion / final relative thickness / minimum relative thickness','Expansión / espesor relativo final / espesor relativo mínimo')+' <input id="cmbLayers" value="1.2 0.3 0.1"></label><p class="cgNotice">'+tr('Snappy layers are requested, not guaranteed. Direct mode builds physical bands relative to the finest projected pitch, skips snapping and verifies every column; one exact cuboid only.','Snappy solicita capas sin garantizarlas. El modo directo construye bandas físicas relativas al menor paso proyectado, omite snap y verifica cada columna; solo un cuboide exacto.')+'</p></details></div><p id="cmbCommandPreview" class="cgNotice"></p><p id="cmbEnvironmentStatus" class="cgNotice" aria-live="polite"></p><p id="cmbNativeStatus" class="cgNotice" aria-live="polite"></p><pre id="cmbNativeLogs" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>';
   anchor.insertAdjacentElement('afterend',panel);
   const el=id=>document.getElementById(id);let plan=null,nativeReport=null,nativeTask=null,nativeSurface=null,revision=0,confirmedSurfaces=null;
   const input=()=>({axes:['X','Y','Z'].map(a=>el('cmb'+a).value),patches:Array.from({length:6},(_,i)=>el('cmbPatch'+i).value.trim()),zones:el('cmbZones').value});
@@ -668,7 +703,7 @@ function cmbMount(){
     catch(e){r.layerCoverage=null;r.layerCoverageStatus='rejected: '+String(e?.message||e).slice(0,200)}
    }
    nativeReport=r;nativeSurface=surface;const count=Object.keys(r.files||{}).length;el('cmbNativeStatus').textContent='Foundation '+(r.version||'—')+' · '+r.generationUtility+' exit '+(r.generationExit??'—')+' · checkMesh exit '+(r.checkMeshExit??'—')+' ('+(r.qualityStatus||'undetermined')+') · '+count+' mesh files'+flRegionStatus(r)+' · '+(r.exportError||cgUi('Review logs; no quality certification.','Revisa logs; sin certificación de calidad.'));
-   if(conformal)el('cmbNativeStatus').textContent+=' · '+tr('Conformal projection','Proyección conforme')+' '+conformal.originalCells+' → '+conformal.backgroundCells+' · '+conformal.nominalPitchM+' m';
+   if(conformal)el('cmbNativeStatus').textContent+=' · '+(conformal.schema==='foamlens/uniform-native-refinement/1'?tr('Uniform background','Fondo uniforme'):tr('Conformal projection','Proyección conforme'))+' '+conformal.originalCells+' → '+conformal.backgroundCells+' · '+conformal.nominalPitchM+' m';
    if(direct){
     const q=r.structuredWallEvidence;
     el('cmbNativeStatus').textContent+=' · '+tr('Direct wall columns','Columnas directas de pared')+': '+(q?q.faces+' · '+q.layers.map(v=>'L'+v.layer+': '+v.minM.toPrecision(5)+'–'+v.maxM.toPrecision(5)+' m').join(' | '):r.structuredWallStatus||'unverified');
@@ -683,7 +718,7 @@ function cmbMount(){
    el('cmbNativeLogs').textContent=[r.stderr,r.stdout,r.blockMeshLog,r.surfaceCheckLog,r.snappyLog,r.checkMeshLog,r.splitLog].filter(Boolean).join('\n\n');
   }catch(e){if(token===undefined||token===revision)el('cmbNativeStatus').textContent=e.message}finally{nativeTask=null;buttons()}};
   el('cmbInspectNative').onclick=()=>{try{window.FoamLensLoadGeneratedMesh(nativeReport,nativeReport.generationUtility);}catch(e){el('cmbNativeStatus').textContent=e.message}};
-  el('cmbNativeExport').onclick=()=>{if(!nativeReport)return;const {files,dictionary,blockMeshLog,checkMeshLog,snappyDictionary,snappyLog,surfaceCheckLog,...meta}=flMeshReportMeta(nativeReport);try{const entries=[{name:'system/blockMeshDict',data:dictionary},{name:'report.json',data:JSON.stringify(meta,null,2)}];if(typeof nativeReport.stagingControlDict==='string')entries.push({name:'system/controlDict',data:nativeReport.stagingControlDict});if(typeof nativeReport.expectedRegionInput==='string')entries.push({name:'expected-regions.txt',data:nativeReport.expectedRegionInput});if(blockMeshLog)entries.push({name:'blockMesh.log',data:blockMeshLog});if(snappyDictionary)entries.push({name:'system/snappyHexMeshDict',data:snappyDictionary});if(nativeReport.surfaceFeaturesDictionary)entries.push({name:'system/surfaceFeaturesDict',data:nativeReport.surfaceFeaturesDictionary});if(nativeReport.surfaceFeaturesLog)entries.push({name:'surfaceFeatures.log',data:nativeReport.surfaceFeaturesLog});if(nativeSurface){for(const v of nativeSurface)entries.push({name:(nativeReport.structuredWallPlan?'source-reference/':'constant/geometry/')+v.file,data:v.bytes});entries.push({name:'surface-source.json',data:JSON.stringify(nativeSurface.map(({bytes,...v})=>({...v,exportUnit:'m'})),null,2)})}if(nativeReport.structuredWallEvidence)entries.push({name:'direct-wall-columns.csv',data:msCore.structuredWallCsv(nativeReport.structuredWallEvidence)});if(snappyLog)entries.push({name:'snappyHexMesh.log',data:snappyLog});if(nativeReport.layerCoverage&&typeof nativeReport.layerFaceField==='string'){entries.push({name:'0/nSurfaceLayers',data:nativeReport.layerFaceField},{name:'layer-coverage.csv',data:msCore.layerCoverageCsv(nativeReport.layerCoverage)})}if(surfaceCheckLog)entries.push({name:'surfaceCheck.log',data:surfaceCheckLog});if(checkMeshLog)entries.push({name:'checkMesh.log',data:checkMeshLog});if(flHasNativeMesh(nativeReport)){for(const [name,data] of Object.entries(files||{})){if(!/^constant\/polyMesh\/(points|faces|owner|neighbour|boundary|cellZones|faceZones|pointZones)$/.test(name)||typeof data!=='string')throw Error('Invalid native mesh file');entries.push({name,data})}entries.push(...flSetEntries(nativeReport.sets,'constant/polyMesh'),...flMeshRegionEntries(nativeReport))}entries.push(...flNativeTopologyDiagnosticEntries(nativeReport));cgDownloadZip(flNativeExportKind(nativeReport)==='diagnostic'?'FoamLens-native-DIAGNOSTIC.zip':'FoamLens-native-cartesian-mesh.zip',cgStoreZip(entries))}catch(e){el('cmbNativeStatus').textContent=e.message}};
+  el('cmbNativeExport').onclick=()=>{if(!nativeReport)return;const {files,dictionary,blockMeshLog,checkMeshLog,snappyDictionary,snappyLog,surfaceCheckLog,...meta}=flMeshReportMeta(nativeReport);try{const entries=[{name:'system/blockMeshDict',data:dictionary},{name:'report.json',data:JSON.stringify(meta,null,2)}];if(typeof nativeReport.stagingControlDict==='string')entries.push({name:'system/controlDict',data:nativeReport.stagingControlDict});if(typeof nativeReport.expectedRegionInput==='string')entries.push({name:'expected-regions.txt',data:nativeReport.expectedRegionInput});if(blockMeshLog)entries.push({name:'blockMesh.log',data:blockMeshLog});if(snappyDictionary)entries.push({name:'system/snappyHexMeshDict',data:snappyDictionary});if(nativeReport.surfaceFeaturesDictionary)entries.push({name:'system/surfaceFeaturesDict',data:nativeReport.surfaceFeaturesDictionary});if(nativeReport.surfaceFeaturesLog)entries.push({name:'surfaceFeatures.log',data:nativeReport.surfaceFeaturesLog});if(nativeSurface){for(const v of nativeSurface)entries.push({name:(nativeReport.structuredWallPlan?'source-reference/':'constant/geometry/')+v.file,data:v.bytes});entries.push({name:'surface-source.json',data:JSON.stringify(nativeSurface.map(({bytes,...v})=>({...v,exportUnit:'m'})),null,2)})}if(nativeReport.structuredWallEvidence)entries.push({name:'direct-wall-columns.csv',data:msCore.structuredWallCsv(nativeReport.structuredWallEvidence)});if(snappyLog)entries.push({name:'snappyHexMesh.log',data:snappyLog});if(nativeReport.layerCoverage&&typeof nativeReport.layerFaceField==='string'){entries.push({name:'0/nSurfaceLayers',data:nativeReport.layerFaceField},{name:'layer-coverage.csv',data:msCore.layerCoverageCsv(nativeReport.layerCoverage)})}if(surfaceCheckLog)entries.push({name:'surfaceCheck.log',data:surfaceCheckLog});if(checkMeshLog)entries.push({name:'checkMesh.log',data:checkMeshLog});if(flHasNativeMesh(nativeReport)){for(const [name,data] of Object.entries(files||{})){if(!/^constant\/polyMesh\/(points|faces|owner|neighbour|boundary|cellZones|faceZones|pointZones|cellLevel)$/.test(name)||typeof data!=='string')throw Error('Invalid native mesh file');entries.push({name,data})}entries.push(...flSetEntries(nativeReport.sets,'constant/polyMesh'),...flMeshRegionEntries(nativeReport))}entries.push(...flNativeTopologyDiagnosticEntries(nativeReport));cgDownloadZip(flNativeExportKind(nativeReport)==='diagnostic'?'FoamLens-native-DIAGNOSTIC.zip':'FoamLens-native-cartesian-mesh.zip',cgStoreZip(entries))}catch(e){el('cmbNativeStatus').textContent=e.message}};
   const draw=()=>{
     if(!plan)return;const axis=Number(el('cmbNormal').value),layers=el('cmbLayer'),old=Number(layers.value)||0;
     layers.innerHTML=Array.from({length:plan.dims[axis]},(_,i)=>'<option value="'+i+'">'+i+'</option>').join('');layers.value=String(Math.min(old,plan.dims[axis]-1));
@@ -775,6 +810,34 @@ const msCore=(()=>{
   const points=native(f.points,'points',['vectorField','pointField'],r=>vec(r.list())),faces=native(f.faces,'faces',['faceList'],r=>{const n=id(r.take()),v=labels(r.list(),points.length,3);if(n!==v.length)fail('Face size mismatch');return v}),owner=native(f.owner,'owner',['labelList'],r=>id(r.take())),neighbour=native(f.neighbour,'neighbour',['labelList'],r=>id(r.take())),patches=native(f.boundary,'boundary',['polyBoundaryMesh'],r=>{const name=word(r.take()),d=r.dict();return {name,type:word(d.type),start:id(d.startFace),count:id(d.nFaces)}});
   if(!points.length||!faces.length||owner.length!==faces.length||neighbour.length>faces.length)fail('Inconsistent topology lengths');let cursor=neighbour.length;const names=new Set();for(const p of patches){if(names.has(p.name)||p.start!==cursor||p.count>faces.length-cursor)fail('Invalid boundary range');names.add(p.name);cursor+=p.count}if(cursor!==faces.length)fail('Incomplete boundary');
   let max=-1;for(const x of owner)max=Math.max(max,x);for(const x of neighbour)max=Math.max(max,x);if(max>=faces.length*2||max>=5000000)fail('Cell ID out of range');const cells=Array.from({length:max+1},()=>[]);for(let i=0;i<faces.length;i++){cells[owner[i]].push(i);if(i<neighbour.length){if(neighbour[i]===owner[i])fail('Same owner and neighbour');cells[neighbour[i]].push(i)}}if(cells.some(a=>!a.length))fail('Noncontiguous cell IDs');return {points,faces,owner,neighbour,patches,cells,units:'m',geometryVerified:false};
+ }
+ // A structurally parseable owner/neighbour list is not evidence of a
+ // closed cell. Check oriented edges and face connectivity before accepting
+ // a generated snapshot. This is topology only, not geometric quality.
+ function verifyCellShells(m,first=0,last=m.cells.length){
+  for(let i=first;i<last;i++){
+   const faces=m.cells[i];
+   if(faces.length<4)fail('Cell '+i+': fewer than four faces');
+   const edges=new Map(),adjacency=faces.map(()=>[]);
+   for(let j=0;j<faces.length;j++){
+    const fi=faces[j],ids=m.faces[fi],direction=m.owner[fi]===i?1:-1;
+    if(new Set(ids).size!==ids.length)fail('Cell '+i+': repeated face vertex');
+    for(let k=0;k<ids.length;k++){
+     const a=ids[k],b=ids[(k+1)%ids.length],key=a<b?a+','+b:b+','+a,sign=(a<b?1:-1)*direction;
+     const e=edges.get(key);
+     if(!e)edges.set(key,{face:j,sign,paired:false});
+     else{
+      if(e.paired||e.face===j||e.sign===sign)fail('Cell '+i+': non-manifold or inconsistent oriented edge');
+      e.paired=true;adjacency[e.face].push(j);adjacency[j].push(e.face)
+     }
+    }
+   }
+   for(const e of edges.values())if(!e.paired)fail('Cell '+i+': open shell edge');
+   const visited=new Set([0]),queue=[0];
+   for(let j=0;j<queue.length;j++)for(const next of adjacency[queue[j]])if(!visited.has(next)){visited.add(next);queue.push(next)}
+   if(visited.size!==faces.length)fail('Cell '+i+': disconnected shell faces');
+  }
+  return last-first
  }
  function readSet(source,name,m){const r=reader(source);r.expect('FoamFile');const h=r.dict();if(!['faceSet','cellSet','pointSet'].includes(h.class))fail('Unsupported set');const v=native(source,name,[h.class],r=>id(r.take())),limit={faceSet:m.faces.length,cellSet:m.cells.length,pointSet:m.points.length}[h.class];if(v.some(x=>x>=limit)||new Set(v).size!==v.length)fail('Set IDs inconsistent with selected mesh');return {name,kind:h.class,values:v}}
  function locate(m,kind,i){if(!Number.isSafeInteger(i)||i<0)fail('Invalid ID');if(kind==='pointSet'){if(!m.points[i])fail('Point ID out of range');return {point:m.points[i],faces:[],vertices:[i]}}const faces=kind==='faceSet'?(m.faces[i]?[i]:null):kind==='cellSet'?m.cells[i]:null;if(!faces)fail('ID out of range');const vertices=[...new Set(faces.flatMap(f=>m.faces[f]))];return {point:mul(vertices.map(v=>m.points[v]).reduce(add,[0,0,0]),1/vertices.length),faces,vertices}}
@@ -909,10 +972,15 @@ const msCore=(()=>{
  function metricThreshold(q,lo,hi){if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi)fail('Invalid inclusive threshold');return q.values.filter(x=>x.value>=lo&&x.value<=hi)}
 
  function faceGeometry(m,i){
-  const ids=m.faces[i];if(!ids)fail('Unknown face');const p=ids.map(j=>m.points[j]),o=p[0];let a=[0,0,0],weighted=[0,0,0],sum=0;
-  for(let j=1;j<p.length-1;j++){const av=mul(cross(sub(p[j],o),sub(p[j+1],o)),.5),w=norm(av);a=add(a,av);sum+=w;weighted=add(weighted,mul(mul(add(add(o,p[j]),p[j+1]),1/3),w))}
+  const ids=m.faces[i];if(!ids)fail('Unknown face');const p=ids.map(j=>m.points[j]),o=p[0],q=p.map(v=>sub(v,o));let a=[0,0,0],sum=0;
+  for(let j=1;j<q.length-1;j++){const av=mul(cross(q[j],q[j+1]),.5);a=add(a,av);sum+=norm(av)}
   const area=norm(a);if(!(area>0)||!Number.isFinite(area)||!(sum>0)||!Number.isFinite(sum)||area<sum*1e-12)fail('Degenerate face geometry');
-  const centroid=mul(weighted,1/sum);if(centroid.some(x=>!Number.isFinite(x)))fail('Invalid face centroid');
+  // Signed projected triangle moments correctly subtract the portions of a
+  // fan lying outside a concave polygon. Local coordinates avoid cancellation
+  // at large offsets. For warped faces this is a projected-area convention.
+  const normal=mul(a,1/area);let weighted=[0,0,0];
+  for(let j=1;j<q.length-1;j++){const w=dot(mul(cross(q[j],q[j+1]),.5),normal)/area;weighted=add(weighted,mul(add(q[j],q[j+1]),w/3))}
+  const centroid=add(o,weighted);if(centroid.some(x=>!Number.isFinite(x)))fail('Invalid face centroid');
   return {area_m2:area,centroid_m:centroid,triangleArea_m2:sum};
  }
  function parseSpatialPipeline(source){
@@ -1228,12 +1296,83 @@ const msCore=(()=>{
   if(raw.length===4&&raw[0]==='nonuniform'&&raw[1]==='List<scalar>'&&id(raw[2])===p.count&&Array.isArray(raw[3])&&raw[3].length===p.count)return i=>validate(raw[3][i]);
   fail('Native layer field count does not match final patch')
  }
+ // Derived sets are topological diagnostics, not native defect sets.
+ function generatedRefinement(r,region,m,nativeSets=[]){
+  if(region||r?.generationUtility!=='snappyHexMesh'||r.refinementLevelStatus!=='captured')return null;
+  const source=r.files?.['constant/polyMesh/cellLevel'];if(typeof source!=='string')fail('Missing captured cellLevel');
+  const levels=native(source,'cellLevel',['labelList'],q=>id(q.take()));
+  if(levels.length!==m.cells.length)fail('Refinement levels differ from generated cell count');
+  const coarse=new Set(),fine=new Set(),all=new Set(),transitionFaces=[];
+  const hist={},levelRows=new Map(),pairs=new Map();
+  for(const l of levels){
+   hist[l]=(hist[l]||0)+1;
+   if(!levelRows.has(l))levelRows.set(l,{level:l,cells:0,transitionCells:0,concaveCells:null,concaveAtTransition:null,underdeterminedCells:null,underdeterminedAtTransition:null});
+   levelRows.get(l).cells++
+  }
+  const pairKey=i=>{
+   const a=levels[m.owner[i]];
+   if(i>=m.neighbour.length)return a+':boundary';
+   const b=levels[m.neighbour[i]];
+   return Math.min(a,b)+':'+Math.max(a,b)
+  };
+  for(let i=0;i<m.faces.length;i++){
+   const key=pairKey(i),a=m.owner[i],b=i<m.neighbour.length?m.neighbour[i]:null;
+   if(!pairs.has(key))pairs.set(key,{levelA:levels[a],levelB:b===null?null:levels[b],faces:0,lowWeightFaces:null});
+   const p=pairs.get(key);
+   if(p.levelB!==null&&p.levelA>p.levelB)[p.levelA,p.levelB]=[p.levelB,p.levelA];
+   p.faces++;
+   if(b===null||levels[a]===levels[b])continue;
+   transitionFaces.push(i);all.add(a);all.add(b);
+   coarse.add(levels[a]<levels[b]?a:b);fine.add(levels[a]<levels[b]?b:a)
+  }
+  for(const cell of all)levelRows.get(levels[cell]).transitionCells++;
+  const checkedSet=(name,kind,limit,expected)=>{
+   const found=nativeSets.filter(v=>v.name===name);
+   if(!found.length)return null; // absent is unknown, not zero
+   if(found.length!==1||found[0].kind!==kind||!Array.isArray(found[0].values))fail('Invalid native defect set '+name);
+   const v=found[0].values;
+   if(new Set(v).size!==v.length||v.some(i=>!Number.isSafeInteger(i)||i<0||i>=limit)||expected!=null&&v.length!==expected)fail('Native defect set differs from receipt: '+name);
+   return v
+  };
+  const concave=checkedSet('concaveCells','cellSet',m.cells.length,r.nativeQualitySummary?.concaveCells);
+  const under=checkedSet('underdeterminedCells','cellSet',m.cells.length,r.nativeQualitySummary?.underdeterminedCells);
+  const low=checkedSet('lowWeightFaces','faceSet',m.faces.length,null);
+  const values=s=>[...s].sort((a,b)=>a-b);
+  const sets=[{name:'FoamLens_transitionFaces',kind:'faceSet',values:transitionFaces},{name:'FoamLens_coarseTransitionCells',kind:'cellSet',values:values(coarse)},{name:'FoamLens_fineTransitionCells',kind:'cellSet',values:values(fine)}];
+  const cellBreakdown=(native,field,atField,setName)=>{
+   if(native===null)return null;
+   for(const row of levelRows.values()){row[field]=0;row[atField]=0}
+   const overlap=[],outside=[];
+   for(const id of native){const row=levelRows.get(levels[id]);row[field]++;if(all.has(id)){row[atField]++;overlap.push(id)}else outside.push(id)}
+   sets.push({name:setName,kind:'cellSet',values:values(overlap)},{name:setName.replace('AtTransition','OutsideTransition'),kind:'cellSet',values:values(outside)});
+   return {total:native.length,atTransition:overlap.length,outsideTransition:outside.length}
+  };
+  const concavity=cellBreakdown(concave,'concaveCells','concaveAtTransition','FoamLens_concaveAtTransition');
+  const underdetermined=cellBreakdown(under,'underdeterminedCells','underdeterminedAtTransition','FoamLens_underdeterminedAtTransition');
+  let faceWeight=null;
+  if(low!==null){
+   for(const row of pairs.values())row.lowWeightFaces=0;
+   const transition=[],sameLevel=[],boundary=[];
+   for(const i of low){
+    pairs.get(pairKey(i)).lowWeightFaces++;
+    if(i>=m.neighbour.length)boundary.push(i);
+    else if(levels[m.owner[i]]!==levels[m.neighbour[i]])transition.push(i);
+    else sameLevel.push(i)
+   }
+   sets.push({name:'FoamLens_lowWeightAtTransition',kind:'faceSet',values:values(transition)},{name:'FoamLens_lowWeightSameLevel',kind:'faceSet',values:values(sameLevel)},{name:'FoamLens_lowWeightBoundary',kind:'faceSet',values:values(boundary)});
+   faceWeight={total:low.length,atTransition:transition.length,sameLevel:sameLevel.length,boundary:boundary.length}
+  }
+  return {levels:hist,transitionFaces:transitionFaces.length,transitionCells:all.size,concaveCells:concavity?.total??null,concaveAtTransition:concavity?.atTransition??null,
+   defects:{concavity,underdetermined,lowWeight:faceWeight},levelRows:[...levelRows.values()].sort((a,b)=>a.level-b.level),
+   facePairRows:[...pairs.values()].sort((a,b)=>a.levelA-b.levelA||(a.levelB??-1)-(b.levelB??-1)),
+   sets:sets.filter(v=>v.values.length).map(v=>({...v,derived:true})),qualityCertified:false,method:'Native cellLevel + owner/neighbour and validated same-mesh defect sets; diagnostic association, not causation or certification'};
+ }
  function generatedSets(r,region,m){
   const sub=region?r.regions?.[region]:r,sets=[],warnings=[...(sub?.setWarnings||[])];
   for(const [name,data] of Object.entries(sub?.sets||{})){try{if(!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))fail('Invalid set name');sets.push(readSet(data,name,m))}catch(e){warnings.push(name+': '+e.message)}}
   return {sets,warnings};
  }
- return {structuredWallEvidence,structuredWallCsv,generatedLayerCoverage,layerCoverageCsv,blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,edges,key};
+ return {structuredWallEvidence,structuredWallCsv,generatedLayerCoverage,layerCoverageCsv,blockDict,editArc,exportBlockDict,poly,readSet,locate,patchMatch,qualityCSV,cellGeometry,geometricMetric,metricHistogram,qualityMap,metricColor,nativeQualityField,qualityFacePolygons,metricThreshold,faceGeometry,parseSpatialPipeline,spatialSelect,fieldTopology,fieldRows,nativeTable,xyzTable,xyzSelect,timeSummary,xyzFluxPair,overlayPoints,overlayMatches,overlayProject,fromNativeReport,generatedMetric,generatedVolume,generatedSets,generatedRefinement,verifyCellShells,edges,key};
 })();
 /* FOAMLENS_MESH_STUDIO_CORE_END */
 
@@ -1375,7 +1514,7 @@ function msMount(){
   if(token!==revision[slot])return;models[slot]={name:dir,data,sets};opts(el(slot==='a'?'msPatchA':'msPatchB'),data.patches.map(p=>[p.name,p.name]));el('msMode').value=slot;status('Loaded '+dir+' · '+sets.length+' sets; source association by same folder and IDs, not run hash. '+errors.join(' | '));redraw(true)
  }catch(e){if(token===revision[slot])status(e.message)}}
  function generatedData(region){if(!genCache.has(region))genCache.set(region,msCore.fromNativeReport(generatedReceipt,region));return genCache.get(region)}
- function showGenerated(region){const r=generatedReceipt;if(!r)throw Error('No generated snapshot');const data=generatedData(region),captured=msCore.generatedSets(r,region,data);models.generated={name:generatedLabel+' · Foundation '+r.version+' · '+(region||'combined'),data,sets:captured.sets,nativeRegion:region||null,nativeMetricsStatus:(region?r.regions[region]:r).nativeMetricsStatus||'not-run',nativeVolume:null,nativeVolumeStatus:(region?r.regions[region]:r).nativeVolumeStatus||'not-run'};try{models.generated.nativeVolume=msCore.generatedVolume(r,region,data)}catch(e){if(models.generated.nativeVolumeStatus==='captured')models.generated.nativeVolumeStatus=e.message}el('msMode').value='generated';panel.open=true;redraw(true);status('Native snapshot · '+(region||'combined')+' · checkMesh exit '+((region?r.regions[region].checkMeshExit:r.checkMeshExit)??'—')+' ('+((region?r.regions[region].qualityStatus:r.qualityStatus)||'undetermined')+') · '+captured.sets.length+' native defect sets · '+(captured.warnings.length?captured.warnings.join(' | '):'absence of sets is not quality certification')+' · A/B retained');panel.scrollIntoView({block:'nearest'})}
+ function showGenerated(region){const r=generatedReceipt;if(!r)throw Error('No generated snapshot');const data=generatedData(region),captured=msCore.generatedSets(r,region,data);let refinement=null;try{refinement=msCore.generatedRefinement(r,region,data,captured.sets)}catch(e){captured.warnings.push('cellLevel: '+e.message)}const nativeSetCount=captured.sets.length;if(refinement){const names=new Set(captured.sets.map(v=>v.name));for(const v of refinement.sets){if(!names.has(v.name)){captured.sets.push(v);names.add(v.name)}else captured.warnings.push('Derived set name collision: '+v.name)}}models.generated={name:generatedLabel+' · Foundation '+r.version+' · '+(region||'combined'),data,sets:captured.sets,refinement,nativeRegion:region||null,nativeMetricsStatus:(region?r.regions[region]:r).nativeMetricsStatus||'not-run',nativeVolume:null,nativeVolumeStatus:(region?r.regions[region]:r).nativeVolumeStatus||'not-run'};try{models.generated.nativeVolume=msCore.generatedVolume(r,region,data)}catch(e){if(models.generated.nativeVolumeStatus==='captured')models.generated.nativeVolumeStatus=e.message}el('msMode').value='generated';panel.open=true;redraw(true);status('Native snapshot · '+(region||'combined')+' · checkMesh exit '+((region?r.regions[region].checkMeshExit:r.checkMeshExit)??'—')+' ('+((region?r.regions[region].qualityStatus:r.qualityStatus)||'undetermined')+') · '+nativeSetCount+' native defect sets · '+(refinement?refinement.transitionFaces+' refinement-interface faces · '+refinement.transitionCells+' transition cells · '+(refinement.concaveAtTransition===null?'concavity overlap unavailable':refinement.concaveAtTransition+'/'+refinement.concaveCells+' concave cells touch transitions')+' · derived sets available · ':r.refinementLevelStatus&&r.refinementLevelStatus!=='not-applicable'?'cellLevel '+r.refinementLevelStatus+' · ':'')+(captured.warnings.length?captured.warnings.join(' | '):'absence of sets is not quality certification')+' · A/B retained');panel.scrollIntoView({block:'nearest'})}
  window.FoamLensLoadGeneratedMesh=(r,label)=>{const names=Object.keys(r.regions||{});if(names.length){const sum=names.reduce((n,k)=>n+r.regions[k].expectedCells,0);if(sum!==r.plannedCells)throw Error('Incomplete region cell count coverage');msCore.fromNativeReport(r,names[0])}else msCore.fromNativeReport(r);generatedReceipt=r;generatedLabel=label;genCache.clear();el('msRegionControls').hidden=!names.length;opts(el('msGeneratedRegion'),names.map(k=>[k,k+' ('+r.regions[k].expectedCells+')']));el('msGeneratedInterface').hidden=names.length<2;for(const id of ['msGenA','msGenB'])opts(el(id),names.map(k=>[k,k]));if(names.length>=2){el('msGenB').selectedIndex=1;refreshGenPatches()}else clearGenPair();showGenerated(names[0])};
  function clearGenPair(){generatedPair=null;el('msGenResult').textContent='';el('msGenExport').disabled=true}
  function refreshGenPatches(){clearGenPair();try{for(const side of ['A','B']){const name=el('msGen'+side).value,m=generatedData(name);opts(el('msGenPatch'+side),m.patches.map(p=>[p.name,p.name+' ('+p.count+')']))}}catch(e){el('msGenResult').textContent=e.message}}
