@@ -246,3 +246,19 @@ console.log('FoamLens CAD surface PASS: OBJ groups/negative indices, closed/open
  assert.equal(collinear.triangles.length,3);assert.equal(summary(collinear.triangles).area,2);
  console.log('Concave OBJ face triangulation, orientation, collinear boundary and invalid polygon rejection PASS');
 }
+
+{
+ const make=(name,shift)=>exportAsciiStl([{vertices:[[shift,0,0],[shift+1,0,0],[shift,1,0]]}],name,1);
+ const first=make('metal',0),second=make('mold',2),repeat=make('metal',4);
+ const parseText=x=>parseStl(new TextEncoder().encode(x));
+ const combined=parseText(first+second+repeat);
+ assert.deepStrictEqual(combined.triangles.map(t=>t.part),['metal','mold','metal [2]']);
+ assert.deepStrictEqual(summary(combined.triangles).parts.map(t=>t.name),['metal','mold','metal [2]']);
+ assert.throws(()=>parseText(first.replace('endsolid metal','')),/incomplete/);
+ assert.throws(()=>parseText(first.replace('endsolid metal','endsolid wrong')),/label differs/);
+ assert.throws(()=>parseText(first.replace('  outer loop\n','')),/outside facet loop/);
+ assert.throws(()=>parseText(first.replace('  endloop\n','')),/Incomplete STL facet loop/);
+ assert.throws(()=>exportAsciiStl([{vertices:[[0,0,0],[1,0,0],[2,0,0]]}],'bad',1),/degenerates/);
+ assert.throws(()=>exportAsciiStl([{vertices:[[1e308,0,0],[0,1,0],[0,0,1]]}],'bad',10),/Non-finite/);
+ console.log('Named ASCII STL regions, complete facets and shared validated exporters PASS');
+}
