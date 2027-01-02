@@ -4,16 +4,20 @@ on:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'
       - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
       - 'desktop/tests/thermal-hotspot.test.cjs'
+      - 'desktop/tests/thermal-hotspot-real-fixture.cjs'
       - 'tools/thermal_hotspot_foundation_fixture.cjs'
       - '.github/workflows/granada-thermal-hotspot.yml'
   pull_request:
     paths:
       - 'desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'
       - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
+      - 'desktop/src/FoamLensDesktop/frontend/index.html'
       - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
       - 'desktop/tests/thermal-hotspot.test.cjs'
+      - 'desktop/tests/thermal-hotspot-real-fixture.cjs'
       - 'tools/thermal_hotspot_foundation_fixture.cjs'
       - '.github/workflows/granada-thermal-hotspot.yml'
   workflow_dispatch:
@@ -75,3 +79,36 @@ jobs:
           path: thermal-native-evidence/
           if-no-files-found: warn
           retention-days: 7
+
+  private-real-thermal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      QUICKCUP_FIXTURE_TOKEN: ${{ secrets.QUICKCUP_FIXTURE_TOKEN }}
+    steps:
+      - name: Explicit unavailable fixture receipt
+        if: ${{ env.QUICKCUP_FIXTURE_TOKEN == '' }}
+        run: echo "Private thermal fixture unavailable; no real-case validation claimed."
+      - uses: actions/checkout@v4
+        if: ${{ env.QUICKCUP_FIXTURE_TOKEN != '' }}
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: ${{ env.QUICKCUP_FIXTURE_TOKEN != '' }}
+        with:
+          node-version: '22'
+      - name: Checkout existing private regression fixture (read-only)
+        if: ${{ env.QUICKCUP_FIXTURE_TOKEN != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: realmichelduarte/QuickCup-Solidification
+          ref: foamlens-real-fixture-b13
+          token: ${{ env.QUICKCUP_FIXTURE_TOKEN }}
+          persist-credentials: false
+          path: quickcup-thermal-private
+          sparse-checkout: cases_controlled_buoyancy/B13_prghPressure_airGapOF14
+      - name: Independently check all actual B13 original thermal fields and eligible candidate ranking
+        if: ${{ env.QUICKCUP_FIXTURE_TOKEN != '' }}
+        shell: bash
+        run: node desktop/tests/thermal-hotspot-real-fixture.cjs quickcup-thermal-private/cases_controlled_buoyancy/B13_prghPressure_airGapOF14
+      # No upload-artifact or data-bearing log for this private case.
