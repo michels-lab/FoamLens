@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 637,
-  "classified_files_total": 633,
+  "tracked_files_total": 638,
+  "classified_files_total": 634,
   "docs_content_inspected": 178,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -16,7 +16,7 @@
     "index": 7,
     "license": 1,
     "source": 174,
-    "test": 166,
+    "test": 167,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "d9c0f970682c4decaf2bdeba6888c4b93a786fba52ece8cb24a8e7cfacb7871b",
-  "evidence_fingerprint": "5405cd4f7cd9116428543451fc9ac42fec86a0d9b8bcfd812f10dcc8c3b29fc5",
+  "inventory_fingerprint": "ae62e60d74d2af588de6efdda2c0ca51d750185cd00661d124552b41a017ab4d",
+  "evidence_fingerprint": "a43847c48d74fe14a65bfd6c088d446da602862a20f2695958bae04b945f42e9",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -525,7 +525,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "11d8ed01c24759950b222f912845976c08db799e"
+      "blob": "04476d7f29f9b01501b06374e97a8d89d65bead9"
     },
     {
       "path": ".github/workflows/granada-thermocouple-xyz.yml",
@@ -2262,6 +2262,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "ebd6f2647edf3d8a3abd9895d22d59502a42e8db"
+    },
+    {
+      "path": "desktop/tests/thermal-hotspot-real-fixture.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "de5ce360fcc9cc9e5a2e97876f6d9c774cf00133"
     },
     {
       "path": "desktop/tests/thermal-hotspot.test.cjs",
@@ -4464,11 +4471,11 @@
   ],
   "findings": [
     {
-      "id": "2c630e69f4fedd85",
+      "id": "4ac75ebd2fb42b83",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "29 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs",
+      "observation": "30 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
