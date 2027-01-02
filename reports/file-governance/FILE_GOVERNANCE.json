@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 641,
-  "classified_files_total": 637,
+  "tracked_files_total": 644,
+  "classified_files_total": 640,
   "docs_content_inspected": 179,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -15,20 +15,20 @@
     "document": 172,
     "index": 7,
     "license": 1,
-    "source": 175,
+    "source": 177,
     "test": 168,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 72
+    "workflow": 73
   },
   "finding_counts": {
     "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "2a053d36ea70eb9b2a7b48a66f548238209d02061b444c0de556258b917338a9",
-  "evidence_fingerprint": "c22ad3d5735bd989a2c08f754cbcbe96b4647a7073dd34cabf58a0cf4bf628f9",
+  "inventory_fingerprint": "977169cfea3b047672a383a62092ca73479400a63859fbe628dd5f9859ba24c8",
+  "evidence_fingerprint": "f18407b2ab24e34a3829cf5ddf8a083b5f0323ad71af0a4b9ed077d41cab79c5",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -505,6 +505,13 @@
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
       "blob": "cc918e5686e98e0d6614889c8d9e2a6b866906a4"
+    },
+    {
+      "path": ".github/workflows/granada-sampled-thermal-profiles.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "96e8fde6ae347ebcff03c2f43b6f3e4e2bc56491"
     },
     {
       "path": ".github/workflows/granada-scientific-case-health.yml",
@@ -4469,6 +4476,20 @@
       "blob": "1c8ce5eb255514f33c7ea70776850ad9107f76a3"
     },
     {
+      "path": "tools/thermal_sampled_profile_analysis.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "a9aec337a297df593db3911e7a5791c483fc4847"
+    },
+    {
+      "path": "tools/thermal_sampled_profile_analysis.test.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "1e0c4f2d814139a1ff0b6dc38947598d74779590"
+    },
+    {
       "path": "tools/verify_environment_review.py",
       "role": "source",
       "purpose": "code/test implementation",
@@ -4492,11 +4513,11 @@
   ],
   "findings": [
     {
-      "id": "e0e49a25e922d272",
+      "id": "b127d2c7d8756002",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: desktop/tests/animation-avi-fallback.test.cjs",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/tests/animation-avi-fallback.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },

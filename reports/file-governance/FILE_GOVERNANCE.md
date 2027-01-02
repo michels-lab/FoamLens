@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 641; classified: 637; readable documents: 179; above read cap: 2; findings: 3.
+Tracked: 644; classified: 640; readable documents: 179; above read cap: 2; findings: 3.
 
 ## File roles
 
@@ -19,16 +19,16 @@ Tracked: 641; classified: 637; readable documents: 179; above read cap: 2; findi
 | document | 172 |
 | index | 7 |
 | license | 1 |
-| source | 175 |
+| source | 177 |
 | test | 168 |
 | text_metadata | 1 |
 | unknown | 2 |
 | web_ui | 2 |
-| workflow | 72 |
+| workflow | 73 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: desktop/tests/animation-avi-fallback.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID e0e49a25e922d272)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/tests/animation-avi-fallback.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID b127d2c7d8756002)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
