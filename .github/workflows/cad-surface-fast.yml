@@ -12,6 +12,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
+      - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
@@ -42,6 +43,7 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
+      - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
@@ -82,6 +84,8 @@ jobs:
         run: node tools/cad_conformal_request.test.cjs
       - name: Local 2-to-1 transition topology, per-source volume and negative guards
         run: node tools/cad_octree_transition_rebuild.test.cjs
+      - name: Native face centre convention and exact defect witnesses
+        run: node tools/cad_octree_snapped_audit.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
