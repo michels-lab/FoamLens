@@ -85,7 +85,7 @@ async function analyze({times,lines,load}){
  }
  const duration=times.at(-1)-times[0],ranked=samples.map((s,i)=>({...s,rmseK:Math.sqrt(integral[i]/duration),maxDeficitK:maxGap[i]})).sort((a,b)=>a.rmseK-b.rmseK||a.maxDeficitK-b.maxDeficitK||a.id.localeCompare(b.id));
  ensure(ranked.every(x=>Number.isFinite(x.rmseK)&&Number.isFinite(x.maxDeficitK)),'Nonfinite thermal rank');
- const best=ranked[0],bestTieCount=ranked.filter(x=>x.rmseK===best.rmseK&&x.maxDeficitK===best.maxDeficitK).length;
+ const best=ranked[0],bestTiedCandidates=ranked.filter(x=>x.rmseK===best.rmseK&&x.maxDeficitK===best.maxDeficitK).map(x=>({id:x.id,xyzM:x.xyzM,rmseK:x.rmseK,maxDeficitK:x.maxDeficitK})),bestTieCount=bestTiedCandidates.length;
  const candidates=ranked.slice(0,10);for(const c of candidates)c.temperaturesK=[];
  // Re-read each selected candidate's original line from the same source.
  const sourceByKey=new Map(sources.map(x=>[x.time+'/'+x.group+'/'+x.line,x]));
@@ -102,7 +102,7 @@ async function analyze({times,lines,load}){
    ensure(hit,'Candidate source coordinate missing on repeat read');c.temperaturesK.push(hit.temperatureK)
   }
  }
- return {schema:'foamlens/sampled-profile-thermal-reference/1',timesS:times,sampleRows:samples.length,profileCount:lines.length,history,candidates,bestTieCount,sources,scope:'Only recorded line-interpolated samples at explicit original times. Not a full-volume maximum, a cell-centre optimizer, a physical installation certificate, or an experimental validation.',metric:'Trapezoidal integral of squared deficit from the maximum of the sampled rows, divided by selected time duration, then square root.'}
+ return {schema:'foamlens/sampled-profile-thermal-reference/1',timesS:times,sampleRows:samples.length,profileCount:lines.length,history,candidates,bestTieCount,bestTiedCandidates,sources,scope:'Only recorded line-interpolated samples at explicit original times. Not a full-volume maximum, a cell-centre optimizer, a physical installation certificate, or an experimental validation.',metric:'Trapezoidal integral of squared deficit from the maximum of the sampled rows, divided by selected time duration, then square root.'}
 }
 module.exports={parseLines,parseProfile,discoverTimes,analyze};
 if(require.main===module){
