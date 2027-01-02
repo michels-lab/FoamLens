@@ -93,8 +93,8 @@ test('G24 runs on current main and tolerates only report-only drift',()=>{
 });
 
 test('concurrency isolates unrelated pull requests and main; same-ref supersession retained',()=>{
- const check=w=>assert(w.includes('  group: foamlens-g24-real-webview2-lifecycle-${{ github.ref }}\n  cancel-in-progress: true'),'storage acceptance must be isolated by triggering ref');
- check(workflow);
+ const check=w=>assert(w.replace(/\r\n/g,'\n').includes('  group: foamlens-g24-real-webview2-lifecycle-${{ github.ref }}\n  cancel-in-progress: true'),'storage acceptance must be isolated by triggering ref');
+ check(workflow);check(workflow.replace(/\r?\n/g,'\r\n'));
  assert.throws(()=>check(workflow.replace('foamlens-g24-real-webview2-lifecycle-${{ github.ref }}','foamlens-g24-real-webview2-lifecycle')),/isolated by triggering ref/);
  const key=ref=>'foamlens-g24-real-webview2-lifecycle-${{ github.ref }}'.replace('${{ github.ref }}',ref);
  assert.notEqual(key('refs/pull/516/merge'),key('refs/pull/517/merge'));
