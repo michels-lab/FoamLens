@@ -389,7 +389,10 @@ function flHotspotInstall(){
  window.addEventListener('resize',()=>{if(el.open&&flHotspotReport)flHotspotDraw(flHotspotReport)});
  flHotspotRefresh()
 }
-if(typeof window!=='undefined')window.FoamLensThermalHotspotMarkup=flHotspotFieldMarkup;
+if(typeof window!=='undefined'){
+ window.FoamLensThermalHotspotMarkup=flHotspotFieldMarkup;
+ window.FoamLensThermalHotspot=Object.freeze({maximum:flHotspotMax,placementIndex:flHotspotRadiusIndex,analyze:flHotspotAnalyze,overlayData:flHotspotOverlayData})
+}
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',flHotspotInstall,{once:true});else flHotspotInstall()}
 
 })();
