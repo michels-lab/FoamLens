@@ -9,6 +9,13 @@ function chNumber(value){
   if(typeof value!=='string'||!value.trim()||!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return NaN;
   const n=Number(value);return Number.isFinite(n)?n:NaN
 }
+function chValidDimensions(raw){
+  if(typeof raw!=='string')return false;
+  const m=raw.trim().match(/^\[([^\[\]]+)\]$/);
+  if(!m)return false;
+  const v=m[1].trim().split(/\s+/).map(chNumber);
+  return v.length===7&&v.every(Number.isFinite)
+}
 function chValidPairs(s){
   if(!Array.isArray(s?.t)||!Array.isArray(s?.y)||s.t.length!==s.y.length||!s.t.length)return null;
   const rows=[];
@@ -48,18 +55,18 @@ function chRuntime(text='',name=''){
  const sourceFile=String(name||'').slice(0,150);
  if(typeof text!=='string')return{recognized:false,completion:'unknown',fatal:false,events:[],sourceFile};
  const events=[],segments=[],ranks=new Set();
- let recognized=false,hasEnd=false,hasRankEnd=false,fatal=false,nondecreasingTime=true,observedTimes=0,timeStart=null,segmentCount=0,eventsOmitted=0,segment=null;
+ let recognized=false,hasEnd=false,hasRankEnd=false,fatal=false,nondecreasingTime=true,observedTimes=0,timeStart=null,segmentCount=0,eventsOmitted=0,invalidClockCount=0,segment=null;
  function add(kind,line,i,rank){if(events.length===35){events.shift();eventsOmitted++}events.push({kind,line:i+1,rank,text:line.slice(0,230)})}
  function begin(i,reason){
   if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
-  segment={index:++segmentCount,startLine:i+1,reason,lastLine:i+1,timeStart:null,timeLast:null,observedTimes:0,progressLines:0,rankProgressLines:0,lastProgressLine:0,endLine:null,rankEnds:0,fatalEvents:0,nondecreasingTime:true};
+  segment={index:++segmentCount,startLine:i+1,reason,lastLine:i+1,timeStart:null,timeLast:null,observedTimes:0,progressLines:0,rankProgressLines:0,lastProgressLine:0,endLine:null,rankEnds:0,fatalEvents:0,invalidClockCount:0,nondecreasingTime:true};
  }
  function processLine(raw,i){
   const parsed=chRuntimeLine(raw),{line,rank}=parsed,global=rank===null||rank===0;
   const startup=/^(?:Exec\s*:|Create\s+time\b)/i.test(line);
-  const time=/^Time\s*=\s*([+\deE.-]+)\s*$/.exec(line);
+  const time=/^Time\s*=\s*(.*?)\s*$/.exec(line);
   const t=time?chNumber(time[1]):NaN;
-  const progress=Number.isFinite(t)||/^(?:Courant\s+Number|Solving\s+for\s+|ExecutionTime\s*=|Time\s*step\s*=)/i.test(line);
+  const progress=!!time||/^(?:Courant\s+Number|Solving\s+for\s+|ExecutionTime\s*=|Time\s*step\s*=)/i.test(line);
   const ended=/^End\s*$/i.test(line);
   const fatalLine=/\bFOAM\s+FATAL\s+(?:IO\s+)?ERROR\b|^(?:Floating\s+point\s+exception|Segmentation\s+fault)\b/i.test(line);
   const abortLine=/\bFOAM\s+aborting\b|\b(?:received|caught|terminated by)\s+(?:signal\s+)?SIG(?:SEGV|FPE)\b/i.test(line)||/^SIG(?:SEGV|FPE)\b/.test(line);
@@ -70,6 +77,7 @@ function chRuntime(text='',name=''){
   else if(global&&startup&&(segment.progressLines||segment.rankProgressLines||segment.endLine!==null||segment.fatalEvents))begin(i,'explicit-restart');
   else if(global&&progress&&segment.endLine!==null)begin(i,'progress-after-end');
   segment.lastLine=i+1;
+  if(time&&global&&!Number.isFinite(t)){invalidClockCount++;segment.invalidClockCount++;add('invalid-time',line,i,rank)}
   if(Number.isFinite(t)&&global){
    if(segment.timeLast!==null&&t<segment.timeLast){segment.nondecreasingTime=false;nondecreasingTime=false;add('backward-time',line,i,rank)}
    if(segment.timeStart===null)segment.timeStart=t;if(timeStart===null)timeStart=t;
@@ -95,9 +103,9 @@ function chRuntime(text='',name=''){
   offset=newline+1;
  }
  if(segment){segments.push(segment);if(segments.length>32)segments.shift()}
- function status(q){return q.fatalEvents?'failed':!q.progressLines||q.endLine===null||q.endLine<q.lastProgressLine?'not-demonstrated':'explicit-end-reported'}
+ function status(q){return q.fatalEvents?'failed':q.invalidClockCount?'invalid-clock':!q.progressLines||q.endLine===null||q.endLine<q.lastProgressLine?'not-demonstrated':'explicit-end-reported'}
  const last=segments.at(-1),latestCompletion=last?status(last):'unknown',endAfterProgress=latestCompletion==='explicit-end-reported';
- return{recognized,completion:!recognized?'unknown':fatal?'failed':latestCompletion,fatal,hasEnd,hasRankEnd,endAfterProgress,events,eventsOmitted,nondecreasingTime,observedTimes,timeStart,timeLast:last?.timeLast??null,sourceFile,
+ return{recognized,completion:!recognized?'unknown':fatal?'failed':invalidClockCount?'invalid-clock':latestCompletion,fatal,invalidClockCount,hasEnd,hasRankEnd,endAfterProgress,events,eventsOmitted,nondecreasingTime,observedTimes,timeStart,timeLast:last?.timeLast??null,sourceFile,
   segmentCount,segmentsOmitted:Math.max(0,segmentCount-segments.length),segments:segments.map(q=>({...q,completion:status(q)})),latestCompletion,ranks:[...ranks].sort((a,b)=>a-b),
   limitations:['User-selected run log is not cryptographically bound to the selected case.','Only unprefixed and explicit rank-0 clocks/end markers are authoritative; other rank failures remain evidence.','An End marker does not independently prove physical validity or completion at the configured endTime.']}
 }
@@ -281,9 +289,10 @@ function chAudit(input={}){
   else if(!runtime.recognized)record('completion','Solver run completion','insufficient-information',
     'Selected text does not contain recognized OpenFOAM runtime lines.',runtime.sourceFile?[runtime.sourceFile]:[]);
   else {
-    const failed=runtime.completion==='failed'||runtime.nondecreasingTime===false;
+    const failed=runtime.completion==='failed'||runtime.completion==='invalid-clock'||runtime.nondecreasingTime===false;
     const ended=runtime.completion==='explicit-end-reported';
     const details=(runtime.completion==='failed'?'Original user-selected log contains a fatal/abort event, including rank-prefixed failures.':
+      runtime.completion==='invalid-clock'?'Original log contains invalid authoritative physical time entries ('+(runtime.invalidClockCount||0)+'); completion cannot be certified.':
       runtime.nondecreasingTime===false?'Solver time decreased within a recognized execution segment.':
       ended?'Original user-selected log reports an authoritative terminal End marker (run-log evidence only).':
       'OpenFOAM execution evidence found, but the final segment lacks an authoritative terminal End after progress.')+
@@ -372,12 +381,14 @@ function chAudit(input={}){
     mesh.sourceFile?[mesh.sourceFile]:[],
     'The checkMesh report is user-selected and not cryptographically bound to the case. Mesh OK is not CFD validation.');
   const untyped=fields.filter(f=>!String(f.dimensions||'').trim()||!String(f.fieldClass||'').trim()),
+    malformedDimensions=fields.filter(f=>String(f.dimensions||'').trim()&&!chValidDimensions(f.dimensions)),
     missingBoundary=fields.filter(f=>!(f.boundaries||[]).length);
   if(!fields.length)record('dimensions','Field dimensions and BC metadata','insufficient-information',
     'No source field headers loaded for checking original dimensions or boundary metadata.');
   else record('dimensions','Field dimensions and BC metadata',
-    untyped.length||missingBoundary.length?'warning':'verified',
+    malformedDimensions.length?'error':untyped.length||missingBoundary.length?'warning':'verified',
     'Fields lacking class/dimension header: '+untyped.length+'/'+fields.length+
+    '. Malformed dimensional exponent vectors: '+malformedDimensions.length+'/'+fields.length+
     '. Fields without parsed patch declarations: '+missingBoundary.length+'/'+fields.length+
     '. Presence of metadata does NOT validate physical correctness of BC or thermophysical properties.',
     paths(fields.flatMap(f=>f.records||[])),'Review thermophysicalProperties, turbulenceProperties and patch values in source files.');
@@ -423,7 +434,7 @@ function chAudit(input={}){
     checks,counts,coverage:{analyzed:checks.filter(s=>['verified','warning','error'].includes(s.status)).length,
       total:checks.length},overall:'not-certified',
     postrunTimeline,
-    runtimeEvidence:runtime?{sourceFile:runtime.sourceFile,completion:runtime.completion,latestCompletion:runtime.latestCompletion??null,segmentCount:runtime.segmentCount??null,segmentsOmitted:runtime.segmentsOmitted??null,segments:runtime.segments??[],ranks:runtime.ranks??[],observedTimes:runtime.observedTimes??null,latestTime_s:runtimeEnd,configuredEndTime_s:configuredEnd,endMismatch:!!endMismatch,fatal:runtime.fatal===true,nondecreasingTime:runtime.nondecreasingTime??null,events:runtime.events??[],eventsOmitted:runtime.eventsOmitted??0,originalCaseBindingVerified:false}:null,
+    runtimeEvidence:runtime?{sourceFile:runtime.sourceFile,completion:runtime.completion,latestCompletion:runtime.latestCompletion??null,segmentCount:runtime.segmentCount??null,segmentsOmitted:runtime.segmentsOmitted??null,segments:runtime.segments??[],ranks:runtime.ranks??[],observedTimes:runtime.observedTimes??null,latestTime_s:runtimeEnd,configuredEndTime_s:configuredEnd,endMismatch:!!endMismatch,fatal:runtime.fatal===true,invalidClockCount:runtime.invalidClockCount??null,nondecreasingTime:runtime.nondecreasingTime??null,events:runtime.events??[],eventsOmitted:runtime.eventsOmitted??0,originalCaseBindingVerified:false}:null,
     sourceInventory:{timeDirectories:distinctTimes.length,fieldGroups:fields.length,logSeries:rawLogs.length,
       dictionaryEntries:dictionary.length,regions:regions.slice(0,100)},
     limitations:[
