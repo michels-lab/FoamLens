@@ -120,6 +120,43 @@ function flHotspotMeshDigest(mesh){
   return flHotspotDigest(mesh[k])
  })].join('|')
 }
+// Conservative clearance to original material boundary: distance to a
+// face's axis-aligned enclosure is never larger than distance to that face.
+// Rejecting a candidate may be conservative for oblique faces. No claim of
+// drill access through the mold or continuous installation certification.
+function flHotspotBoundaryIndex(mesh){
+ const first=mesh.neighbours.length,end=mesh.faceCount,offset=mesh.faceOffsets,ids=mesh.facePoints,points=mesh.points;
+ if(!Number.isSafeInteger(first)||!Number.isSafeInteger(end)||first>=end||offset.length!==end+1)throw Error('Original material boundary unavailable');
+ const n=end-first,lo=new Float64Array(3*n),hi=new Float64Array(3*n),faces=Array.from({length:n},(_,i)=>i);
+ for(let i=0;i<n;i++){
+  const f=first+i,a=offset[f],b=offset[f+1];if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b>ids.length||b-a<3)throw Error('Invalid original boundary face');
+  for(let d=0;d<3;d++){lo[3*i+d]=Infinity;hi[3*i+d]=-Infinity}
+  for(let j=a;j<b;j++){
+   const id=ids[j];if(!Number.isSafeInteger(id)||id<0||3*id+2>=points.length)throw Error('Invalid original boundary vertex');
+   for(let d=0;d<3;d++){const v=points[3*id+d],k=3*i+d;if(!Number.isFinite(v))throw Error('Invalid original boundary coordinates');lo[k]=Math.min(lo[k],v);hi[k]=Math.max(hi[k],v)}
+  }
+ }
+ function build(list){
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  for(const i of list)for(let d=0;d<3;d++){min[d]=Math.min(min[d],lo[3*i+d]);max[d]=Math.max(max[d],hi[3*i+d])}
+  const node={min,max};if(list.length<=24){node.ids=list;return node}
+  const spans=max.map((x,d)=>x-min[d]),axis=spans.indexOf(Math.max(...spans));
+  list.sort((a,b)=>(lo[3*a+axis]*.5+hi[3*a+axis]*.5)-(lo[3*b+axis]*.5+hi[3*b+axis]*.5)||a-b);
+  const mid=list.length>>1;node.left=build(list.slice(0,mid));node.right=build(list.slice(mid));return node
+ }
+ const root=build(faces);
+ const distance=(p,min,max)=>Math.hypot(Math.max(min[0]-p[0],p[0]-max[0],0),Math.max(min[1]-p[1],p[1]-max[1],0),Math.max(min[2]-p[2],p[2]-max[2],0));
+ return p=>{
+  if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite))throw Error('Invalid candidate clearance position');
+  let nearest=Infinity;
+  function visit(node,bound){
+   if(bound>=nearest)return;
+   if(node.ids){for(const i of node.ids){const k=3*i,v=Math.hypot(Math.max(lo[k]-p[0],p[0]-hi[k],0),Math.max(lo[k+1]-p[1],p[1]-hi[k+1],0),Math.max(lo[k+2]-p[2],p[2]-hi[k+2],0));nearest=Math.min(nearest,v)}}
+   else{const a=distance(p,node.left.min,node.left.max),b=distance(p,node.right.min,node.right.max);if(a<=b){visit(node.left,a);visit(node.right,b)}else{visit(node.right,b);visit(node.left,a)}}
+  }
+  visit(root,distance(p,root.min,root.max));if(!Number.isFinite(nearest))throw Error('Nonfinite boundary clearance');return nearest
+ }
+}
 function flHotspotRadiusIndex(mesh,verified,rmse){
  const ids=[];for(let i=0;i<verified.length;i++)if(verified[i])ids.push(i);
  const points=mesh.cellCenters;
@@ -150,10 +187,11 @@ function flHotspotRadiusIndex(mesh,verified,rmse){
   visit(root);return {sampleCount:count,worstRmseK:count?worst:null,worstCellId:worstCell}
  }
 }
-async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phaseRole=null,phaseLimit=.05,uncertaintyRadiusM=0,progress=()=>{},check=()=>{},yieldWork=async()=>{}}){
+async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phaseRole=null,phaseLimit=.05,uncertaintyRadiusM=0,minClearanceM=0,progress=()=>{},check=()=>{},yieldWork=async()=>{}}){
  times=flHotspotTimes(times);if(times.length<2)throw Error('Select at least two original physical times');
  const duration=times.at(-1)-times[0];
  if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(deltaK)||deltaK<0||!Number.isSafeInteger(topCount)||topCount<1||topCount>100)throw Error('Invalid time interval, near-maximum band or displayed candidate count');
+ if(!Number.isFinite(minClearanceM)||minClearanceM<0)throw Error('Invalid minimum boundary clearance in metres');
  if(!Number.isFinite(uncertaintyRadiusM)||uncertaintyRadiusM<0)throw Error('Invalid placement uncertainty radius in metres');
  if(box&&(!Array.isArray(box)||box.length!==2||box.some(p=>p.length!==3||!p.every(Number.isFinite))||box[0].some((x,i)=>x>box[1][i])))throw Error('Invalid physical candidate box');
  if(phaseRole!==null&&(!['liquidFraction','solidFraction'].includes(phaseRole)||!Number.isFinite(phaseLimit)||phaseLimit<0||phaseLimit>=1))throw Error('Declare original phase role and valid liquid threshold');
@@ -198,7 +236,8 @@ async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contai
   previous=row;progress(k+1,times.length,'scan');await yieldWork();check()
  }
  const phaseAt=i=>!phaseRole?null:({status:finalLiquid[i]?'right-censored':!Number.isFinite(lastLiquid[i])?'left-censored':(!initialLiquid[i]||crossings[i]>1)?'observed-remelting-then-solid':'observed-final-crossing',lastAboveThresholdS:Number.isFinite(lastLiquid[i])?lastLiquid[i]:null,firstSubsequentAtOrBelowS:Number.isFinite(firstSolid[i])?firstSolid[i]:null,observedDownCrossings:crossings[i]});
- const rmse=new Float64Array(mesh.cellCount),verified=new Uint8Array(mesh.cellCount),worstRmse=new Float64Array(mesh.cellCount).fill(NaN),radiusSamples=new Uint32Array(mesh.cellCount),best=[],lateCandidates=[];let candidateCount=0,verifiedCount=0,lateLower=-Infinity,lateUpper=-Infinity,lateId=null,lateCount=0,rightCensored=0,eligibleRightCensored=0,eligibleObservedCrossings=0;
+ const rmse=new Float64Array(mesh.cellCount),verified=new Uint8Array(mesh.cellCount),worstRmse=new Float64Array(mesh.cellCount).fill(NaN),radiusSamples=new Uint32Array(mesh.cellCount),clearance=minClearanceM?new Float64Array(mesh.cellCount).fill(NaN):null,best=[],lateCandidates=[];let candidateCount=0,verifiedCount=0,lateLower=-Infinity,lateUpper=-Infinity,lateId=null,lateCount=0,rightCensored=0,eligibleRightCensored=0,eligibleObservedCrossings=0,clearanceRejected=0;
+ const boundary=minClearanceM?flHotspotBoundaryIndex(mesh):null;
  for(let i=0;i<mesh.cellCount;i++){
   if(i&&i%16384===0){progress(i,mesh.cellCount,'ranking');await yieldWork();check()}
   const v=sum[i]+comp[i];if(!Number.isFinite(v)||v<0)throw Error('Invalid accumulated deficit');rmse[i]=Math.sqrt(v);
@@ -213,10 +252,12 @@ async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contai
  for(let i=0;i<mesh.cellCount;i++){
   if(i&&i%4096===0){progress(i,mesh.cellCount,'robust ranking');await yieldWork();check()}
   if(!eligible[i]||!verified[i])continue;
-  const p=flHotspotXYZ(mesh,i),robust=query?query(p,uncertaintyRadiusM):{sampleCount:1,worstRmseK:rmse[i],worstCellId:i};
+  const p=flHotspotXYZ(mesh,i);
+  if(boundary){clearance[i]=boundary(p);if(clearance[i]<minClearanceM){clearanceRejected++;continue}}
+  const robust=query?query(p,uncertaintyRadiusM):{sampleCount:1,worstRmseK:rmse[i],worstCellId:i};
   if(!robust.sampleCount||!Number.isFinite(robust.worstRmseK))throw Error('Placement screening lost the nominal cell');
   worstRmse[i]=robust.worstRmseK;radiusSamples[i]=robust.sampleCount;
-  const candidate={cellId:i,xyzM:p,rmseK:rmse[i],maxDeficitK:maxGap[i],phase:phaseAt(i),placement:{...robust,radiusM:uncertaintyRadiusM,additionalSampleCount:robust.sampleCount-1,coverage:robust.sampleCount>1?'discrete-neighbor-centers':'nominal-center-only'}};
+  const candidate={cellId:i,xyzM:p,rmseK:rmse[i],maxDeficitK:maxGap[i],boundaryClearanceLowerBoundM:clearance?clearance[i]:null,phase:phaseAt(i),placement:{...robust,radiusM:uncertaintyRadiusM,additionalSampleCount:robust.sampleCount-1,coverage:robust.sampleCount>1?'discrete-neighbor-centers':'nominal-center-only'}};
   const score=candidate.placement.worstRmseK;
   let at=best.findIndex(x=>score<x.placement.worstRmseK||score===x.placement.worstRmseK&&(candidate.rmseK<x.rmseK||candidate.rmseK===x.rmseK&&(candidate.maxDeficitK<x.maxDeficitK||candidate.maxDeficitK===x.maxDeficitK&&candidate.cellId<x.cellId)));
   if(at<0)at=best.length;if(at<topCount){best.splice(at,0,candidate);if(best.length>topCount)best.pop()}
@@ -230,7 +271,7 @@ async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contai
    if(j<0)j=lateCandidates.length;if(j<topCount){lateCandidates.splice(j,0,candidate);if(lateCandidates.length>topCount)lateCandidates.pop()}
   }
  }
- if(!best.length)throw Error('No eligible source cell center passed containment; adjust candidate box or inspect mesh');
+ if(!best.length)throw Error('No eligible source cell center passed containment and requested boundary clearance; adjust candidate box or inspect mesh');
  // Second pass uses the same exact original frames. Retain curves only for
  // the displayed candidates, not a cells-by-time matrix.
  const curves=[...new Map([...best,...lateCandidates].map(b=>[b.cellId,b])).values()];
@@ -240,16 +281,16 @@ async function flHotspotAnalyze({times,load,deltaK=1,topCount=10,box=null,contai
   if(!flHotspotSameMesh(mesh,f.mesh)||flHotspotMeshDigest(f.mesh)!==meshDigest||f.path!==receipts[k].temperaturePath||flHotspotDigest(f.values)!==receipts[k].temperatureDigest||(phaseRole&&(f.phase?.path!==receipts[k].phasePath||!flHotspotSameMesh(mesh,f.phase.mesh)||flHotspotMeshDigest(f.phase.mesh)!==meshDigest||flHotspotDigest(f.phase.values)!==receipts[k].phaseDigest)))throw Error('Source changed between ranking and curve extraction; rerun');
   for(const b of curves){b.temperaturesK.push(f.values[b.cellId]);const p=rows[k].uniqueXYZM;b.distanceToUniqueMaximumM.push(p?Math.hypot(...p.map((v,j)=>v-b.xyzM[j])):null)}progress(k+1,times.length,'curves');await yieldWork();check()
  }
- return {schema:'foamlens/thermal-hotspot/1',meshDigest,times,rows,receipts,candidates:best,lateCandidates,eligibleRightCensored,eligibleObservedCrossings,phaseRankingStatus:!phaseRole?'not-requested':rightCensored?'provisional-region-not-fully-below-threshold':lateCandidates.length?'observed-final-brackets':'no-observed-crossings',candidateCount,verifiedCount,cellCount:mesh.cellCount,deltaK,box,uncertaintyRadiusM,rankingCriterion:uncertaintyRadiusM?'minimize worst sampled-neighbor RMSE, then nominal RMSE':'minimize nominal RMSE',phaseRole,phaseLimit:phaseRole?phaseLimit:null,
+ return {schema:'foamlens/thermal-hotspot/1',meshDigest,times,rows,receipts,candidates:best,lateCandidates,eligibleRightCensored,eligibleObservedCrossings,phaseRankingStatus:!phaseRole?'not-requested':rightCensored?'provisional-region-not-fully-below-threshold':lateCandidates.length?'observed-final-brackets':'no-observed-crossings',candidateCount,verifiedCount,clearanceRejected,clearanceEligibleCount:verifiedCount-clearanceRejected,cellCount:mesh.cellCount,deltaK,box,uncertaintyRadiusM,minClearanceM,rankingCriterion:uncertaintyRadiusM?'minimize worst sampled-neighbor RMSE, then nominal RMSE':'minimize nominal RMSE',phaseRole,phaseLimit:phaseRole?phaseLimit:null,
   latestObservedCrossing:lateId===null?null:{representativeCellId:lateId,cellId:lateId,xyzM:flHotspotXYZ(mesh,lateId),sameBracketCellCount:lateCount,...phaseAt(lateId)},rightCensoredCells:rightCensored,
-  method:'Original cell-centered Tmax; exact ties have no unique XYZ. Near-max region is all original cells within deltaK of Tmax; measured cell-volume sum and volume-weighted center are reported when source geometry is available, alongside unweighted center mean. Hot components use original internal-face adjacency; largest component is null for equal-weight ties. Consecutive hot-set overlap is measured on unchanged original cells, not a material trajectory or component identity. Fixed source cell centers ranked by trapezoidal time-weighted squared temperature deficit, no temporal interpolation of fields. Optional placement radius ranks by worst RMSE of containment-verified discrete cell centers within the sphere (including nominal), not a continuous uncertainty bound or proof of installation access. Phase crossing is a bracket between original outputs, not exact solidification time. Late-candidate ranking is separate: latest observed final crossing bracket, then thermal score; right-censored positions remain unresolved.',
-  map:{mesh,rmse,maxGap,eligible,verified,worstRmse,radiusSamples,phaseAt}}
+  method:'Original cell-centered Tmax; exact ties have no unique XYZ. Near-max region is all original cells within deltaK of Tmax; measured cell-volume sum and volume-weighted center are reported when source geometry is available, alongside unweighted center mean. Hot components use original internal-face adjacency; largest component is null for equal-weight ties. Consecutive hot-set overlap is measured on unchanged original cells, not a material trajectory or component identity. Fixed source cell centers ranked by trapezoidal time-weighted squared temperature deficit, no temporal interpolation of fields. Optional placement radius ranks by worst RMSE of containment-verified discrete cell centers within the sphere (including nominal), not a continuous uncertainty bound or proof of installation access. Optional clearance uses the minimum distance to original boundary face enclosures, a conservative lower bound, not an exact surface distance or a mold insertion-path guarantee. Phase crossing is a bracket between original outputs, not exact solidification time. Late-candidate ranking is separate: latest observed final crossing bracket, then thermal score; right-censored positions remain unresolved.',
+  map:{mesh,rmse,maxGap,eligible,verified,worstRmse,radiusSamples,clearance,phaseAt}}
 }
 function* flHotspotMapCsv(report){
- yield 'cell_id,x_m,y_m,z_m,rmse_K,max_deficit_K,in_candidate_box,containment_verified,worst_sampled_rmse_K,placement_sample_count,phase_status,last_above_s,first_at_or_below_s,observed_downcrossings\n';
+ yield 'cell_id,x_m,y_m,z_m,rmse_K,max_deficit_K,in_candidate_box,containment_verified,worst_sampled_rmse_K,placement_sample_count,boundary_clearance_lower_bound_m,phase_status,last_above_s,first_at_or_below_s,observed_downcrossings\n';
  let chunk='';
  for(let i=0;i<report.cellCount;i++){
-  const a=report.map.phaseAt(i);chunk+=[i,...flHotspotXYZ(report.map.mesh,i),report.map.rmse[i],report.map.maxGap[i],report.map.eligible[i],report.map.verified[i],Number.isFinite(report.map.worstRmse[i])?report.map.worstRmse[i]:'',report.map.radiusSamples[i],a?.status??'',a?.lastAboveThresholdS??'',a?.firstSubsequentAtOrBelowS??'',a?.observedDownCrossings??''].join(',')+'\n';
+  const a=report.map.phaseAt(i);chunk+=[i,...flHotspotXYZ(report.map.mesh,i),report.map.rmse[i],report.map.maxGap[i],report.map.eligible[i],report.map.verified[i],Number.isFinite(report.map.worstRmse[i])?report.map.worstRmse[i]:'',report.map.radiusSamples[i],Number.isFinite(report.map.clearance?.[i])?report.map.clearance[i]:'',a?.status??'',a?.lastAboveThresholdS??'',a?.firstSubsequentAtOrBelowS??'',a?.observedDownCrossings??''].join(',')+'\n';
   if(chunk.length>=65536){yield chunk;chunk=''}
  }
  if(chunk)yield chunk
@@ -322,8 +363,8 @@ function flHotspotRefresh(scope='cases'){
  const g=flHotspotCurrent().g;
  try{const t=flHotspotTimes(g?.times);flHotspotEl('flHotspotFrom').value=t[0];flHotspotEl('flHotspotTo').value=t.at(-1);flHotspotEl('flHotspotStatus').textContent=t.length+' '+flHotspotUi('original times available','tiempos originales disponibles')}catch{flHotspotEl('flHotspotFrom').value='';flHotspotEl('flHotspotTo').value='';flHotspotEl('flHotspotStatus').textContent=flHotspotUi('Select a temperature volume field','Selecciona un campo volumétrico de temperatura')}
 }
-function flHotspotConfig(){const x=flHotspotCurrent(),raw=flHotspotEl('flHotspotBox').value.trim(),nums=raw?raw.split(',').map(flHotspotNumber):null;if(nums&&(nums.length!==6||!nums.every(Number.isFinite)))throw Error('Candidate box: xmin,ymin,zmin,xmax,ymax,zmax in metres');return {...x,from:flHotspotNumber(flHotspotEl('flHotspotFrom').value),to:flHotspotNumber(flHotspotEl('flHotspotTo').value),deltaK:flHotspotNumber(flHotspotEl('flHotspotBand').value),phaseLimit:flHotspotNumber(flHotspotEl('flHotspotLimit').value),uncertaintyRadiusM:flHotspotNumber(flHotspotEl('flHotspotRadius').value)*.001,box:nums?[nums.slice(0,3),nums.slice(3)]:null}}
-function flHotspotKey(q){return JSON.stringify([q.c?.id,q.region,q.g?.name,q.phaseName,q.role,q.from,q.to,q.deltaK,q.phaseLimit,q.uncertaintyRadiusM,q.box])}
+function flHotspotConfig(){const x=flHotspotCurrent(),raw=flHotspotEl('flHotspotBox').value.trim(),nums=raw?raw.split(',').map(flHotspotNumber):null;if(nums&&(nums.length!==6||!nums.every(Number.isFinite)))throw Error('Candidate box: xmin,ymin,zmin,xmax,ymax,zmax in metres');return {...x,from:flHotspotNumber(flHotspotEl('flHotspotFrom').value),to:flHotspotNumber(flHotspotEl('flHotspotTo').value),deltaK:flHotspotNumber(flHotspotEl('flHotspotBand').value),phaseLimit:flHotspotNumber(flHotspotEl('flHotspotLimit').value),uncertaintyRadiusM:flHotspotNumber(flHotspotEl('flHotspotRadius').value)*.001,minClearanceM:flHotspotNumber(flHotspotEl('flHotspotClearance').value)*.001,box:nums?[nums.slice(0,3),nums.slice(3)]:null}}
+function flHotspotKey(q){return JSON.stringify([q.c?.id,q.region,q.g?.name,q.phaseName,q.role,q.from,q.to,q.deltaK,q.phaseLimit,q.uncertaintyRadiusM,q.minClearanceM,q.box])}
 function flHotspotBound(b){const now=flHotspotConfig();return now.c===b.c&&now.g===b.g&&now.phase===b.phase&&now.c.volumeFieldInventory===b.inventory&&now.c.meshInventory===b.meshInventory&&now.c.discoveryModel===b.discovery&&flHotspotKey(now)===b.key}
 async function flHotspotRun(){
  flHotspotInvalidate();const token=flHotspotRunId,status=flHotspotEl('flHotspotStatus');flHotspotEl('flHotspotCancel').disabled=false;
@@ -342,7 +383,7 @@ async function flHotspotRun(){
   // Validate closed source polyhedra once through the existing scientific geometry engine before screening.
   let checkedMesh=null,geometry=null;
   const verifiedLoad=async t=>{const f=await load(t);if(!checkedMesh){geometry=pfMeshGeometry(f.mesh,{volumeOnly:true});if(!geometry.ok)throw Error('Source geometry: '+geometry.reason);checkedMesh=f.mesh}f.cellVolumes=geometry.cellVolumes;return f};
-  const report=await flHotspotAnalyze({times,load:verifiedLoad,deltaK:q.deltaK,box:q.box,phaseRole:q.phase?q.role:null,phaseLimit:q.phaseLimit,uncertaintyRadiusM:q.uncertaintyRadiusM,contains:(_,i)=>geometry.cellCenterContainment[i]===1,check,yieldWork:()=>new Promise(resolve=>setTimeout(resolve,0)),progress:(i,n,stage)=>{status.textContent=stage+' '+i+'/'+n}});
+  const report=await flHotspotAnalyze({times,load:verifiedLoad,deltaK:q.deltaK,box:q.box,phaseRole:q.phase?q.role:null,phaseLimit:q.phaseLimit,uncertaintyRadiusM:q.uncertaintyRadiusM,minClearanceM:q.minClearanceM,contains:(_,i)=>geometry.cellCenterContainment[i]===1,check,yieldWork:()=>new Promise(resolve=>setTimeout(resolve,0)),progress:(i,n,stage)=>{status.textContent=stage+' '+i+'/'+n}});
   check();report.source={caseId:q.c.id,caseName:q.c.name,region:q.region,temperatureField:q.g.name,phaseField:q.phase?.name??null,sourceTimeCount:q.g.times.length,capturedAt:new Date().toISOString()};
   flHotspotReport=report;flHotspotBinding=b;flHotspotRender(report);if(flHotspotEl('flHotspotOverlay')?.checked&&typeof fvRender==='function')fvRender();for(const id of ['flHotspotJson','flHotspotCsv','flHotspotMap'])flHotspotEl(id).disabled=false;status.textContent=flHotspotUi('Analysis complete. Numerical screening only; verify installation access and sensor uncertainty.','Análisis completo. Cribado numérico; verifica acceso de instalación e incertidumbre del sensor.');
  }catch(e){if(token===flHotspotRunId)status.textContent=String(e?.message||e)}finally{if(token===flHotspotRunId)flHotspotEl('flHotspotCancel').disabled=true}
@@ -351,11 +392,12 @@ function flHotspotRender(r){
  const target=flHotspotEl('flHotspotResults');target.replaceChildren();
  const note=document.createElement('p');note.textContent=r.verifiedCount+'/'+r.candidateCount+' '+flHotspotUi('candidate centers passed containment.','centros candidatos pasaron contención.')+' '+(r.phaseRole?(' · '+r.rightCensoredCells+' '+flHotspotUi('cells still above liquid threshold at end','celdas aún por encima del umbral al final')):'');target.appendChild(note);
  const criteria=document.createElement('p');criteria.textContent=r.uncertaintyRadiusM?flHotspotUi('Ranked by worst sampled RMSE within placement radius. One sample means no resolved neighboring uncertainty; this is not continuous coverage.','Orden por peor RMSE muestreado dentro del radio de colocación. Una muestra significa que no se resolvió la incertidumbre vecinal; no es cobertura continua.'):flHotspotUi('Ranked by nominal RMSE.','Orden por RMSE nominal.');target.appendChild(criteria);
+ if(r.minClearanceM){const p=document.createElement('p');p.textContent=r.clearanceEligibleCount+' '+flHotspotUi('centers meet conservative boundary clearance; rejected: ','centros cumplen separación conservadora a frontera; rechazados: ')+r.clearanceRejected+'. '+flHotspotUi('Not a mold access certificate.','No certifica acceso por el molde.');target.appendChild(p)}
  const regionTitle=document.createElement('h4');regionTitle.textContent=flHotspotUi('Connected hot regions','Regiones calientes conectadas');target.appendChild(regionTitle);
  const picker=document.createElement('select'),details=document.createElement('p');picker.setAttribute('aria-label',flHotspotUi('Hot-region physical time','Tiempo físico de región caliente'));for(const row of r.rows){const opt=document.createElement('option');opt.value=String(row.timeS);opt.textContent=row.timeS+' s';picker.appendChild(opt)}
  const describe=()=>{const row=r.rows.find(x=>x.timeS===Number(picker.value)),v=row?.hotRegions;if(!v){details.textContent='';return}const overlap=v.overlapWithPrevious;details.textContent=v.componentCount+' '+flHotspotUi('face-connected regions','regiones conectadas por caras')+' · '+v.exactMaximumComponentCount+' '+flHotspotUi('regions containing an exact maximum','regiones con máximo exacto')+' · '+(v.largest?flHotspotUi('largest center XYZ [m]: ','centro de región mayor XYZ [m]: ')+v.largest.centerM.map(x=>x.toPrecision(7)).join(', '):flHotspotUi('largest region tied','empate entre regiones mayores'))+' · '+flHotspotUi('Overlap with previous hot set: ','Solapamiento con zona caliente anterior: ')+(overlap?(100*(overlap.volumeJaccard??overlap.cellJaccard)).toFixed(2)+'%':'—')+'. '+flHotspotUi('Overlap is not a material trajectory.','El solapamiento no es una trayectoria material.')};picker.onchange=describe;target.append(picker,details);describe();
- const table=document.createElement('table'),head=document.createElement('tr');for(const v of ['Cell','X [m]','Y [m]','Z [m]','RMSE [K]','Worst sampled RMSE [K]','Placement samples','Max ΔT [K]','Phase bracket [s]']){const td=document.createElement('th');td.textContent=v;head.appendChild(td)}table.appendChild(head);
- for(const b of r.candidates){const tr=document.createElement('tr');for(const v of [b.cellId,...b.xyzM,b.rmseK,b.placement.worstRmseK,b.placement.sampleCount,b.maxDeficitK,b.phase?b.phase.status+' · '+(b.phase.lastAboveThresholdS??'—')+' → '+(b.phase.firstSubsequentAtOrBelowS??'—'):'—']){const td=document.createElement('td');td.textContent=typeof v==='number'?v.toPrecision(8):v;tr.appendChild(td)}table.appendChild(tr)}target.appendChild(table);
+ const table=document.createElement('table'),head=document.createElement('tr');for(const v of ['Cell','X [m]','Y [m]','Z [m]','RMSE [K]','Worst sampled RMSE [K]','Placement samples','Boundary clearance ≥ [mm]','Max ΔT [K]','Phase bracket [s]']){const td=document.createElement('th');td.textContent=v;head.appendChild(td)}table.appendChild(head);
+ for(const b of r.candidates){const tr=document.createElement('tr');for(const v of [b.cellId,...b.xyzM,b.rmseK,b.placement.worstRmseK,b.placement.sampleCount,b.boundaryClearanceLowerBoundM===null?'—':b.boundaryClearanceLowerBoundM*1000,b.maxDeficitK,b.phase?b.phase.status+' · '+(b.phase.lastAboveThresholdS??'—')+' → '+(b.phase.firstSubsequentAtOrBelowS??'—'):'—']){const td=document.createElement('td');td.textContent=typeof v==='number'?v.toPrecision(8):v;tr.appendChild(td)}table.appendChild(tr)}target.appendChild(table);
  if(r.phaseRole){
   const label=document.createElement('h4');label.textContent=flHotspotUi('Separate late-solidification ranking','Clasificación independiente de solidificación tardía');target.appendChild(label);
   const info=document.createElement('p');info.textContent=r.eligibleObservedCrossings+' '+flHotspotUi('eligible observed crossings','cruces observados elegibles')+' · '+r.eligibleRightCensored+' '+flHotspotUi('eligible positions unresolved at final time','posiciones elegibles no resueltas al tiempo final')+'. '+flHotspotUi('Later bracket first, then thermal score; no blended weights.','Primero intervalo más tardío, luego criterio térmico; sin pesos combinados.');target.appendChild(info);
@@ -425,6 +467,7 @@ function flHotspotInstall(){
  '<p class="smallnote">'+flHotspotUi('Original reconstructed static mesh; cell-center screening using closed oriented shells and conservative face half-spaces, not a sensor-installation certificate.','Malla original reconstruida y fija; cribado de centros con envolventes cerradas y semiespacios orientados conservadores, no certificación de instalación del sensor.')+'</p>'+
  '<div class="extGrid2"><label>'+flHotspotUi('Case','Caso')+' <select id="flHotspotCase"></select></label><label>'+flHotspotUi('Material region','Región material')+' <select id="flHotspotRegion"></select></label><label>'+flHotspotUi('Temperature field [K]','Campo de temperatura [K]')+' <select id="flHotspotTemp"></select></label><label>'+flHotspotUi('Optional phase field','Campo de fase opcional')+' <select id="flHotspotPhase"></select></label><label>'+flHotspotUi('Phase role','Rol de fase')+' <select id="flHotspotRole"><option value="">—</option><option value="liquidFraction">αL</option><option value="solidFraction">αS</option></select></label><label>'+flHotspotUi('Liquid threshold','Umbral líquido')+' <input id="flHotspotLimit" value=".05" type="number" step="any"></label><label>'+flHotspotUi('From [s]','Desde [s]')+' <input id="flHotspotFrom" type="number" step="any"></label><label>'+flHotspotUi('To [s]','Hasta [s]')+' <input id="flHotspotTo" type="number" step="any"></label><label>'+flHotspotUi('Near-max band [K]','Banda cercana al máximo [K]')+' <input id="flHotspotBand" value="1" type="number" step="any"></label></div>'+
  '<label>'+flHotspotUi('Placement uncertainty radius [mm] (0: nominal only)','Radio de incertidumbre de colocación [mm] (0: solo nominal)')+' <input id="flHotspotRadius" type="number" min="0" step="any" value="0"></label>'+
+ '<label>'+flHotspotUi('Minimum nominal boundary clearance [mm] (0: disabled; include sensor radius and placement tolerance)','Separación nominal mínima de frontera [mm] (0: desactivada; incluye radio del sensor y tolerancia de colocación)')+' <input id="flHotspotClearance" type="number" min="0" step="any" value="0"></label>'+
  '<label>'+flHotspotUi('Optional candidate box in m (xmin,ymin,zmin,xmax,ymax,zmax)','Caja candidata opcional en m (xmin,ymin,zmin,xmax,ymax,zmax)')+' <input id="flHotspotBox"></label>'+
  '<label><input id="flHotspotOverlay" type="checkbox"> '+flHotspotUi('Show source-matched path and top 3 thermocouples in Field view A (annotations, no depth occlusion)','Mostrar trayectoria y 3 termopares en vista A de Field, si coincide la fuente (anotaciones sin oclusión)')+'</label>'+
  '<div class="extActions"><button id="flHotspotRefresh" class="btn soft">'+flHotspotUi('Refresh cases','Actualizar casos')+'</button><button id="flHotspotRun" class="btn primary">'+flHotspotUi('Analyze hotspot and positions','Analizar punto caliente y posiciones')+'</button><button id="flHotspotCancel" class="btn soft" disabled>'+flHotspotUi('Cancel','Cancelar')+'</button><button id="flHotspotJson" class="btn soft" disabled>JSON</button><button id="flHotspotCsv" class="btn soft" disabled>'+flHotspotUi('History CSV','CSV historial')+'</button><button id="flHotspotMap" class="btn soft" disabled>'+flHotspotUi('All-cell CSV','CSV todas las celdas')+'</button></div><p id="flHotspotStatus" aria-live="polite" class="smallnote"></p><div id="flHotspotResults"></div>'+
@@ -433,7 +476,7 @@ function flHotspotInstall(){
  host.appendChild(el);flHotspotEl('flHotspotRefresh').onclick=()=>flHotspotRefresh();flHotspotEl('flHotspotRun').onclick=()=>void flHotspotRun();flHotspotEl('flHotspotCancel').onclick=()=>flHotspotInvalidate(flHotspotUi('Cancelled','Cancelado'));
  for(const id of ['flHotspotCase','flHotspotRegion'])flHotspotEl(id).onchange=()=>flHotspotRefresh(id==='flHotspotCase'?'regions':'fields');
  flHotspotEl('flHotspotTemp').onchange=()=>flHotspotRefresh('fields');
- for(const id of ['flHotspotPhase','flHotspotRole','flHotspotLimit','flHotspotFrom','flHotspotTo','flHotspotBand','flHotspotRadius','flHotspotBox'])flHotspotEl(id).addEventListener('input',()=>flHotspotInvalidate(flHotspotUi('Inputs changed; rerun','Parámetros cambiados; vuelve a calcular')));
+ for(const id of ['flHotspotPhase','flHotspotRole','flHotspotLimit','flHotspotFrom','flHotspotTo','flHotspotBand','flHotspotRadius','flHotspotClearance','flHotspotBox'])flHotspotEl(id).addEventListener('input',()=>flHotspotInvalidate(flHotspotUi('Inputs changed; rerun','Parámetros cambiados; vuelve a calcular')));
  for(const [id,kind] of [['flHotspotJson','json'],['flHotspotCsv','csv'],['flHotspotMap','map']])flHotspotEl(id).onclick=()=>flHotspotExport(kind);
  flHotspotEl('flHotspotSectionRun').onclick=flHotspotDrawSection;
  for(const id of ['flHotspotSectionAxis','flHotspotSectionPosition'])flHotspotEl(id).addEventListener('change',()=>{const c=flHotspotEl('flHotspotSection');c.getContext('2d')?.clearRect(0,0,c.width,c.height);flHotspotEl('flHotspotSectionMeta').textContent=flHotspotUi('Draw updated section','Dibuja el corte actualizado')});
