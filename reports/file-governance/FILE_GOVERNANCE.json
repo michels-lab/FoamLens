@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "9b092f8888dd0b574bb68a70758f238b4a88903d957a5e5a6ef77c15ab73ff49",
-  "evidence_fingerprint": "5d6345a735a0d0230755399d9f0027fb70fad5d1cb8feeb9e5cd5488eddb76c5",
+  "inventory_fingerprint": "2a053d36ea70eb9b2a7b48a66f548238209d02061b444c0de556258b917338a9",
+  "evidence_fingerprint": "c22ad3d5735bd989a2c08f754cbcbe96b4647a7073dd34cabf58a0cf4bf628f9",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -630,7 +630,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "a348d9f9523ca2ae5ec498ecb83c377b4042752d"
+      "blob": "333fbc240f18d0cbc2abff0bd30278b25f147315"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1379,7 +1379,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e9e51025ba1d39058c97d593c0225fdbb0e5648c"
+      "blob": "c1afcf8336265fd82267aa5d1c0d466403ca1bca"
     },
     {
       "path": "desktop/tests/animation-scientific-annotations.test.cjs",
@@ -2485,7 +2485,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "0384467cdf66f6dcfd74bbb8132d15fc0b865527"
+      "blob": "5560782901fadadcab6d1b6d8fd1468b2640bb84"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3367,7 +3367,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "33b3e7134dbfd0792295e7635fa1206c02c122a2"
+      "blob": "a959d6c987e74445b02a59a607e8e88821bd50f3"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4492,11 +4492,11 @@
   ],
   "findings": [
     {
-      "id": "cf05afb985d3fb28",
+      "id": "e0e49a25e922d272",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "11 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, desktop/src/FoamLensDesktop/NativeOpenFoamFieldList.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/animation-avi-fallback.test.cjs",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: desktop/tests/animation-avi-fallback.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
