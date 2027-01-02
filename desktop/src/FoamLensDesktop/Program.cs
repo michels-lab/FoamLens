@@ -26,6 +26,7 @@ internal static class Program
         if (args.Any(arg => string.Equals(arg, "--temporal-cache-self-test", StringComparison.OrdinalIgnoreCase)))
         {
             NativeTemporalCache.RunSelfTestAsync().GetAwaiter().GetResult();
+            NativeOpenFoamFieldList.SelfTest();
             NativeCaseCatalog.RunSelfTestAsync().GetAwaiter().GetResult();
             FoamLensForm.RunTemporalRecordCacheSelfTestAsync().GetAwaiter().GetResult();
             FoamLensForm.RunFieldRecordCacheSelfTestAsync().GetAwaiter().GetResult();
@@ -6686,13 +6687,12 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         const int prefixLimit = 512 * 1024;
         var totalBytes = new FileInfo(path).Length;
         var prefix = new StringBuilder(Math.Min(prefixLimit, 32 * 1024));
-        var scalarValues = new List<double>();
-        var componentValues = new List<double[]>();
+        NativeOpenFoamFieldList? list = null;
         var nextProgress = Stopwatch.StartNew();
         string format = "ascii", fieldClass = "", objectName = Path.GetFileName(path), dimensions = "", kind = "unknown";
         int? declaredCount = null;
         var valuesStarted = false;
-        var closed = false;
+
 
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
             bufferSize: 65536, useAsync: true);
@@ -6706,11 +6706,13 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
 
             if (!valuesStarted)
             {
+                string remainingLine = "";
                 if (prefix.Length < prefixLimit)
                 {
                     var fragment = raw + Environment.NewLine;
                     var take = Math.Min(fragment.Length, prefixLimit - prefix.Length);
                     if (take > 0) prefix.Append(fragment.AsSpan(0, take));
+                    if (take < fragment.Length) remainingLine = fragment[take..];
                 }
 
                 var text = prefix.ToString();
@@ -6735,7 +6737,7 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
                 if (uniform.Success)
                 {
                     var valueText = uniform.Groups[1].Value.Trim();
-                    if (kind == "scalar" && double.TryParse(valueText, NumberStyles.Float, CultureInfo.InvariantCulture, out var scalar))
+                    if (kind == "scalar" && NativeOpenFoamFieldList.TryNumber(valueText, out var scalar))
                         return OpenFoamFieldParseResult.FromUniformScalar(format, fieldClass, objectName, dimensions, scalar, totalBytes, stream.Position);
                     var componentCount = OpenFoamFieldComponentCount(kind);
                     if (kind != "scalar" && componentCount > 0 && TryParseComponentTuple(valueText, componentCount, out var components))
@@ -6751,12 +6753,15 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
                 if (nonuniform.Success)
                 {
                     declaredCount = int.TryParse(nonuniform.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) ? count : null;
+                    if (!declaredCount.HasValue || declaredCount.Value < 1)
+                        return OpenFoamFieldParseResult.Unsupported("invalid-declared-count", format, fieldClass, objectName, dimensions, kind, totalBytes, stream.Position);
                     valuesStarted = true;
-                    var remainder = text[(nonuniform.Index + nonuniform.Length)..];
+                    list = new NativeOpenFoamFieldList(kind, declaredCount.Value);
+                    var remainder = text[(nonuniform.Index + nonuniform.Length)..] + remainingLine;
                     foreach (var valueLine in remainder.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
                     {
-                        if (ParseOpenFoamFieldValueLine(valueLine, kind, declaredCount, scalarValues, componentValues, out closed))
-                            break;
+                        list.Consume(valueLine);
+                        if (list.Done) break;
                     }
                     prefix.Clear();
                 }
@@ -6767,12 +6772,10 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
             }
             else
             {
-                ParseOpenFoamFieldValueLine(line, kind, declaredCount, scalarValues, componentValues, out closed);
+                list!.Consume(line);
             }
 
-            var parsedCount = kind == "scalar" ? scalarValues.Count : componentValues.Count;
-            if (valuesStarted && ((declaredCount.HasValue && parsedCount >= declaredCount.Value) || closed))
-                break;
+            if (list?.Done == true) break;
 
             if (nextProgress.ElapsedMilliseconds >= 120)
             {
@@ -6783,21 +6786,10 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
 
         ct.ThrowIfCancellationRequested();
         var bytesRead = Math.Min(stream.Position, totalBytes);
-        var countParsed = kind == "scalar" ? scalarValues.Count : componentValues.Count;
-        if (countParsed == 0)
-        {
-            var reason = kind == "scalar" ? "no-scalar-values"
-                : kind == "vector" ? "no-vector-values" : "no-component-values";
-            return OpenFoamFieldParseResult.Unsupported(reason, format, fieldClass, objectName, dimensions, kind, totalBytes, bytesRead);
-        }
-
-        if (declaredCount.HasValue)
-        {
-            if (kind != "scalar" && componentValues.Count > declaredCount.Value)
-                componentValues.RemoveRange(declaredCount.Value, componentValues.Count - declaredCount.Value);
-            if (kind == "scalar" && scalarValues.Count > declaredCount.Value)
-                scalarValues.RemoveRange(declaredCount.Value, scalarValues.Count - declaredCount.Value);
-        }
+        if (list == null || !list.Closed || list.Error != null || list.Count != declaredCount || list.Count == 0)
+            return OpenFoamFieldParseResult.Unsupported(list?.Error ?? "internalField-list-not-closed", format, fieldClass, objectName, dimensions, kind, totalBytes, bytesRead);
+        var scalarValues = list.Scalars;
+        var componentValues = list.Components;
 
         var vectorPayload = kind == "vector" ? componentValues.ToArray() : null;
         var genericPayload = kind is "tensor" or "symmTensor" or "sphericalTensor" ? componentValues.ToArray() : null;
@@ -6808,61 +6800,13 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
             vectorPayload,
             null, genericPayload, OpenFoamFieldComponentCount(kind),
             kind == "scalar" ? scalarValues.Count : componentValues.Count,
-            declaredCount, totalBytes, bytesRead, closed);
+            declaredCount, totalBytes, bytesRead, list.Closed);
     }
 
     private static string? FoamHeaderValue(string text, string key)
     {
         var match = Regex.Match(text, $@"\b{Regex.Escape(key)}\s+([^;\s]+)\s*;", RegexOptions.IgnoreCase);
         return match.Success ? match.Groups[1].Value : null;
-    }
-
-    private static bool ParseOpenFoamFieldValueLine(
-        string raw, string kind, int? declaredCount,
-        List<double> scalarValues, List<double[]> componentValues, out bool closed)
-    {
-        closed = false;
-        var line = Regex.Replace(raw ?? "", @"//.*$", "").Trim();
-        if (line.Length == 0) return false;
-        if (Regex.IsMatch(line, @"^\)\s*;?"))
-        {
-            closed = true;
-            return true;
-        }
-
-        if (kind == "scalar")
-        {
-            foreach (Match match in Regex.Matches(line, @"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"))
-            {
-                if (double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    scalarValues.Add(value);
-                if (declaredCount.HasValue && scalarValues.Count >= declaredCount.Value) return true;
-            }
-            return false;
-        }
-
-        var expected = OpenFoamFieldComponentCount(kind);
-        if (expected <= 0) return false;
-        var foundTuple = false;
-        foreach (Match match in Regex.Matches(line, @"\([^()]*\)"))
-        {
-            foundTuple = true;
-            if (!TryParseComponentTuple(match.Value, expected, out var components))
-                continue;
-            componentValues.Add(components);
-            if (declaredCount.HasValue && componentValues.Count >= declaredCount.Value) return true;
-        }
-
-        if (kind == "sphericalTensor" && !foundTuple)
-        {
-            foreach (Match match in Regex.Matches(line, @"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"))
-            {
-                if (double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    componentValues.Add(new[] { value });
-                if (declaredCount.HasValue && componentValues.Count >= declaredCount.Value) return true;
-            }
-        }
-        return false;
     }
 
     private static int OpenFoamFieldComponentCount(string kind) => kind switch
@@ -6889,7 +6833,7 @@ window.__foamLensSmokeImportNativeRefs=async function(refs,options={}){
         components = new double[expectedCount];
         for (var i = 0; i < expectedCount; i++)
         {
-            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out components[i]))
+            if (!NativeOpenFoamFieldList.TryNumber(parts[i], out components[i]))
             {
                 components = Array.Empty<double>();
                 return false;
