@@ -153,16 +153,27 @@ function rebuild(m,seed,limit,ms){
  const getTri=f=>{if(!tri.has(f))tri.set(f,qualityTriangles(workingPoints,m.faces[f],shape[f]));return tri.get(f)};
  const parts=f=>split.has(f)?getTri(f):[m.faces[f]];
  const orient=(c,f,ids)=>m.owner[f]===c?ids:ids.slice().reverse();
- const enqueue=c=>{if(c!==undefined){selected.add(c);if(!queued.has(c)){queue.push(c);queued.add(c)}}};
+ // Maintain the exact projected count incrementally. Repeated whole-set
+ // counting inside the growing closure was quadratic in transition cells.
+ let projectedCount=m.cells.length;
+ for(const c of selected)projectedCount+=m.cells[c].length-1;
+ const count=()=>projectedCount;
+ const enqueue=c=>{if(c!==undefined){
+  if(!selected.has(c)){selected.add(c);projectedCount+=m.cells[c].reduce((n,f)=>n+parts(f).length,0)-1}
+  if(!queued.has(c)){queue.push(c);queued.add(c)}
+ }}
  const splitFace=f=>{
   if(split.has(f))return;
   // A warped physical boundary would change CAD shape. This prototype
   // explicitly rejects that case. Planar polygon subdivision is allowed.
   ensure(f<m.neighbour.length||shape[f].planar,'Warped CAD boundary cannot be rebuilt');
   ensure(m.faces[f].length>3,'Cannot subdivide an existing triangle');
-  getTri(f);split.add(f);enqueue(m.owner[f]);enqueue(m.neighbour[f]);
+  const pieces=getTri(f),delta=pieces.length-1;
+  for(const c of [m.owner[f],m.neighbour[f]])if(c!==undefined&&selected.has(c))projectedCount+=delta;
+  split.add(f);enqueue(m.owner[f]);enqueue(m.neighbour[f]);
+  ensure(count()<=limit,'Reconstruction exceeds original cell budget');
  };
- const count=()=>m.cells.length-selected.size+[...selected].reduce((sum,c)=>sum+m.cells[c].reduce((n,f)=>n+parts(f).length,0),0);
+ ensure(count()<=limit,'Reconstruction exceeds original cell budget');
  for(let q=0;q<queue.length;q++){
   const c=queue[q];queued.delete(c);
   for(const f of m.cells[c])if(!shape[f].convex||shape[f].collinear)splitFace(f);
@@ -188,6 +199,7 @@ function rebuild(m,seed,limit,ms){
   ensure(count()<=limit,'Reconstruction exceeds original cell budget');
  }
  const n=count(),points=workingPoints,sourceOf=[],assigned=[],top=new Map();
+ ensure(n===m.cells.length-selected.size+[...selected].reduce((sum,c)=>sum+m.cells[c].reduce((k,f)=>k+parts(f).length,0),0),'Incremental cell budget accounting mismatch');
  for(let c=0;c<m.cells.length;c++){
   if(!selected.has(c)){assigned[c]=sourceOf.length;sourceOf.push(c);continue}
   top.set(c,points.length);points.push(apex.get(c));
