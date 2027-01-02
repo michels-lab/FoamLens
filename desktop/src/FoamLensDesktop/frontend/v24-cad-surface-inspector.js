@@ -91,12 +91,17 @@ function cgSummary(triangles){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],parts=new Map();
   for(const tri of triangles){for(const v of tri.vertices){for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],cgNumber(v[k]));hi[k]=Math.max(hi[k],v[k])}}parts.set(tri.part,(parts.get(tri.part)||0)+1)}
   const diagonal=cgNorm(cgSub(hi,lo)),tol=Math.max(diagonal*1e-9,1e-12);
-  const pointKey=v=>v.map(x=>Math.round(x/tol)).join(',');
-  const edges=new Map();let area=0,signedVolume=0,degenerate=0;
+  const pointKey=v=>v.map((x,k)=>Math.round((x-lo[k])/tol)).join(',');
+  const edges=new Map();let area=0,signedVolume=0,volumeCorrection=0,degenerate=0;
+  if(!Number.isFinite(diagonal))throw Error('Non-finite CAD bounds');
   for(const tri of triangles){
     const [a,b,c]=tri.vertices,normal=cgCross(cgSub(b,a),cgSub(c,a)),ar=cgNorm(normal)*.5;
     if(ar<=tol*tol){degenerate++;continue}
-    area+=ar;signedVolume+=cgDot(a,cgCross(b,c))/6;
+    // Translation-invariant signed tetrahedron integral; avoid catastrophic
+    // cancellation when a small closed surface is far from the global origin.
+    const term=cgDot(cgSub(a,lo),cgCross(cgSub(b,lo),cgSub(c,lo)))/6;
+    const next=signedVolume+term;volumeCorrection+=Math.abs(signedVolume)>=Math.abs(term)?(signedVolume-next)+term:(term-next)+signedVolume;signedVolume=next;
+    area+=ar;if(!Number.isFinite(area)||!Number.isFinite(signedVolume)||!Number.isFinite(volumeCorrection))throw Error('Non-finite CAD surface metrics');
     const key=[pointKey(a),pointKey(b),pointKey(c)];
     for(let j=0;j<3;j++){
       const x=key[j],y=key[(j+1)%3],first=x<y?x:y,second=x<y?y:x,e=first+'|'+second;
@@ -114,7 +119,7 @@ function cgSummary(triangles){
   return {triangles:triangles.length,parts:[...parts].map(([name,count])=>({name,count})),
     bounds:{min:lo,max:hi,size:hi.map((x,k)=>x-lo[k])},area,degenerate,
     boundaryEdges,nonManifoldEdges,orientationConflicts,closedWinding:closed,
-    enclosedVolumeEstimate:closed?Math.abs(signedVolume):null,
+    enclosedVolumeEstimate:closed&&Number.isFinite(signedVolume+volumeCorrection)?Math.abs(signedVolume+volumeCorrection):null,
     toleranceSourceUnits:tol,
     limitations:['Surface only: not an OpenFOAM polyMesh or proof of CFD-ready meshing.',
       'STL/OBJ coordinates have no independently verified physical unit.',
@@ -143,8 +148,13 @@ function cgBinaryStl(triangles,scale,name){
   view.setUint32(80,triangles.length,true);
   triangles.forEach((tri,i)=>{
     if(!Array.isArray(tri.vertices)||tri.vertices.length!==3)throw Error('Invalid triangle');
-    const v=tri.vertices.map(p=>p.map(x=>cgNumber(x)*scale));
-    const n=cgCross(cgSub(v[1],v[0]),cgSub(v[2],v[0])),mag=cgNorm(n),normal=mag?n.map(x=>x/mag):[0,0,0];
+    const v=tri.vertices.map(p=>{
+      if(!Array.isArray(p)||p.length!==3)throw Error('Invalid triangle vertex');
+      return p.map(x=>{const f=Math.fround(cgNumber(x)*scale);if(!Number.isFinite(f))throw Error('STL coordinate outside float32 range');return f})
+    });
+    const n=cgCross(cgSub(v[1],v[0]),cgSub(v[2],v[0])),mag=cgNorm(n);
+    if(!(mag>0)||!Number.isFinite(mag))throw Error('CAD facet degenerates at binary STL precision; review source geometry, origin and scale');
+    const normal=n.map(x=>x/mag);
     const base=84+i*50;
     const put=(at,x)=>{
       if(!Number.isFinite(x)||Math.abs(x)>3.402823466e38)throw Error('STL coordinate outside float32 range');
@@ -217,10 +227,15 @@ function cgVisibleRegionBatch(models){
       if(hasWarnings)topologyWarnings++;
       const name='surfaces/model'+String(mi+1).padStart(3,'0')+
         '_region'+String(pi+1).padStart(3,'0')+'_'+cgSafeName(part).slice(0,40)+'.stl';
-      files.push({name,data:cgBinaryStl(triangles,scale,part)});
+      const data=cgBinaryStl(triangles,scale,part);
+      // The manifest must describe the exact bytes exported, while retaining
+      // original topology separately for diagnosis of quantization changes.
+      const delivered=cgSummary(cgParseStl(data,part+'.stl').triangles);
+      if(sum.closedWinding&&!delivered.closedWinding)throw Error('Binary STL precision changed closed surface topology');
+      files.push({name,data});
       regions.push({sourceFile:m.name,sourceFormat:m.format,sourceBytes:m.bytes,part,outputFile:name,
         sourceUnitConfirmedByUser:m.unit,sourceToMeterScale:scale,outputCoordinates:'meters',
-        boundsMeters:sum.bounds.size.map(x=>x*scale),areaSquareMeters:sum.area*scale*scale,
+        boundsMeters:delivered.bounds.size,areaSquareMeters:delivered.area,
         sourceTopology:sum,topologyWarningsPresent:hasWarnings})
     }
   }
