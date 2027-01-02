@@ -8,6 +8,10 @@ const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=
 const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a);
 const ensure=(v,m)=>{if(!v)throw Error(m)};
 const EPS=1e-10,edgeKey=(a,b)=>a<b?a+','+b:b+','+a;
+function triangleQuality(points,t){
+ const a=sub(points[t[1]],points[t[0]]),b=sub(points[t[2]],points[t[0]]),c=sub(b,a);
+ return norm(cross(a,b))/(dot(a,a)+dot(b,b)+dot(c,c));
+}
 function triangles(points,ids,shape){
  if(ids.length===3)return [ids.slice()];
  const o=points[ids[0]],q=ids.map(i=>sub(points[i],o)),normal=shape.normal;
@@ -40,6 +44,36 @@ function triangles(points,ids,shape){
  ensure([...edges.values()].every(e=>e[0]===2&&e[1]===0),'Triangulation is not conformal');
  ensure(norm(sub(vector,mul(shape.normal,shape.area)))<=1e-9*shape.area,'Original face area vector changed');
  return out;
+}
+// A face with almost-collinear edge nodes is not well served by a
+// vertex-only triangulation. Insert one shared interior face point only
+// when it improves the minimum triangle quality. Its fan is an explicit
+// common surface for both original cells, never an independent owner fan.
+function qualityTriangles(points,ids,shape){
+ const ear=triangles(points,ids,shape);
+ if(ids.length<4)return ear;
+ const quality=t=>t.reduce((s,x)=>Math.min(s,triangleQuality(points,x)),Infinity);
+ const before=quality(ear),o=points[ids[0]],ring=ids.map(i=>sub(points[i],o));
+ const mean=add(o,mul(ring.reduce(add,[0,0,0]),1/ring.length));
+ const candidates=[mean,shape.center];
+ let best=null,score=before;
+ for(const center of candidates){
+  const p=sub(center,o);
+  if(ring.some((x,i)=>dot(cross(sub(ring[(i+1)%ring.length],x),sub(p,x)),shape.normal)<=EPS*shape.scale*shape.scale))continue;
+  const index=points.length;points.push(center);
+  const fan=ids.map((x,i)=>[x,ids[(i+1)%ids.length],index]),q=quality(fan);
+  points.pop();
+  if(q>score*1.05){best=center;score=q}
+ }
+ // Avoid adding face points to well-shaped quads: limit use to the
+ // almost-collinear/skinny regime. Selection is a design heuristic, not
+ // a weakened mesh acceptance criterion.
+ if(!best||before>=0.035)return ear;
+ const index=points.length;points.push(best);
+ const fan=ids.map((x,i)=>[x,ids[(i+1)%ids.length],index]);
+ const vector=fan.reduce((v,t)=>add(v,mul(cross(sub(points[t[1]],points[t[0]]),sub(points[t[2]],points[t[0]])),.5)),[0,0,0]);
+ ensure(norm(sub(vector,mul(shape.normal,shape.area)))<=1e-9*shape.area,'Shared fan area vector changed');
+ return fan;
 }
 // Exact small-dimensional active-constraint enumeration in normalized
 // local coordinates: maximize the radius of a ball inside all oriented
@@ -115,7 +149,8 @@ function rebuild(m,seed,limit,ms){
  ms.verifyCellShells(m);
  const selected=new Set(seed),split=new Set(),shape=m.faces.map(ids=>faceShape(m.points,ids)),tri=new Map(),apex=new Map(),margin=new Map(),queue=[...selected],queued=new Set(queue);
  ensure(queue.length&&queue.every(c=>Number.isSafeInteger(c)&&c>=0&&c<m.cells.length),'Invalid native seed IDs');
- const getTri=f=>{if(!tri.has(f))tri.set(f,triangles(m.points,m.faces[f],shape[f]));return tri.get(f)};
+ const workingPoints=m.points.map(v=>v.slice());
+ const getTri=f=>{if(!tri.has(f))tri.set(f,qualityTriangles(workingPoints,m.faces[f],shape[f]));return tri.get(f)};
  const parts=f=>split.has(f)?getTri(f):[m.faces[f]];
  const orient=(c,f,ids)=>m.owner[f]===c?ids:ids.slice().reverse();
  const enqueue=c=>{if(c!==undefined){selected.add(c);if(!queued.has(c)){queue.push(c);queued.add(c)}}};
@@ -135,24 +170,24 @@ function rebuild(m,seed,limit,ms){
   // Even unsplit warped faces must admit the same interior point on
   // every triangle of a valid explicit projected surface representation.
   const rings=m.cells[c].flatMap(f=>(shape[f].planar&&!split.has(f)?[m.faces[f]]:getTri(f)).map(ids=>orient(c,f,ids)));
-  const vertices=[...new Set(rings.flat())],o=m.points[vertices[0]],mean=add(o,mul(vertices.map(i=>sub(m.points[i],o)).reduce(add,[0,0,0]),1/vertices.length));
-  let k;try{k=kernel(m.points,rings,mean)}catch(e){
+  const vertices=[...new Set(rings.flat())],o=workingPoints[vertices[0]],mean=add(o,mul(vertices.map(i=>sub(workingPoints[i],o)).reduce(add,[0,0,0]),1/vertices.length));
+  let k;try{k=kernel(workingPoints,rings,mean)}catch(e){
    throw Error('Cell '+c+': '+e.message+'; source rings='+JSON.stringify(m.cells[c].map(f=>({f,xyz:m.faces[f].map(i=>m.points[i]),triangulation:getTri(f)}))))
   }
-  const badTriangle=point=>m.cells[c].some(f=>parts(f).some(ids=>ids.length===3&&!pyramidPass(m.points,orient(c,f,ids),point)));
+  const badTriangle=point=>m.cells[c].some(f=>parts(f).some(ids=>ids.length===3&&!pyramidPass(workingPoints,orient(c,f,ids),point)));
   if(badTriangle(k.point)){
-   const optimal=kernel(m.points,rings,mean,true);
+   const optimal=kernel(workingPoints,rings,mean,true);
    if(!badTriangle(optimal.point)||optimal.relativeMargin>k.relativeMargin)k=optimal;
   }
   apex.set(c,k.point);margin.set(c,k.relativeMargin);
   for(const f of m.cells[c])for(const ids of parts(f)){
-   if(pyramidPass(m.points,orient(c,f,ids),k.point))continue;
-   ensure(!split.has(f)&&ids.length>3,'Cell '+c+' has invalid pyramid on source face '+f+'; witness='+JSON.stringify({ring:ids.map(i=>m.points[i]),source:m.faces[f].map(i=>m.points[i]),apex:k.point,relativeMargin:k.relativeMargin,score:pyramidScore(m.points,orient(c,f,ids),k.point)}));
+   if(pyramidPass(workingPoints,orient(c,f,ids),k.point))continue;
+   ensure(!split.has(f)&&ids.length>3,'Cell '+c+' has invalid pyramid on source face '+f+'; witness='+JSON.stringify({ring:ids.map(i=>workingPoints[i]),source:m.faces[f].map(i=>m.points[i]),apex:k.point,relativeMargin:k.relativeMargin,score:pyramidScore(workingPoints,orient(c,f,ids),k.point)}));
    splitFace(f);
   }
   ensure(count()<=limit,'Reconstruction exceeds original cell budget');
  }
- const n=count(),points=m.points.map(v=>v.slice()),sourceOf=[],assigned=[],top=new Map();
+ const n=count(),points=workingPoints,sourceOf=[],assigned=[],top=new Map();
  for(let c=0;c<m.cells.length;c++){
   if(!selected.has(c)){assigned[c]=sourceOf.length;sourceOf.push(c);continue}
   top.set(c,points.length);points.push(apex.get(c));
@@ -179,7 +214,12 @@ function rebuild(m,seed,limit,ms){
   ensure([...edges.values()].every(e=>e.done),'Open rebuilt shell');
  }
  ensure(sourceOf.length===n,'Unexpected output cell count');
- const mesh=pack(points,records,m.patches,n);ms.verifyCellShells(mesh);
+ // Triangulations used only for kernel checks may introduce unused
+ // virtual face points. Compact new points but retain all original IDs.
+ const used=new Set(records.flatMap(r=>r.ids)),remap=new Map(),compact=m.points.map(v=>v.slice());
+ for(let i=m.points.length;i<points.length;i++)if(used.has(i)){remap.set(i,compact.length);compact.push(points[i])}
+ for(const r of records)r.ids=r.ids.map(i=>i<m.points.length?i:remap.get(i));
+ const mesh=pack(compact,records,m.patches,n);ms.verifyCellShells(mesh);
  const old=nativeVolumes(m),v=nativeVolumes(mesh),after=new Float64Array(old.length);
  for(let c=0;c<n;c++)after[sourceOf[c]]+=v[c];
  const total=a=>a.reduce((sum,x)=>sum+x,0),before=total(old),end=total(after);
@@ -194,7 +234,7 @@ function rebuild(m,seed,limit,ms){
   ensure(Math.abs(a-b)<=1e-9*Math.max(a,b,1e-30),'CAD boundary area changed');
  }
  const check=audit(mesh,[]);ensure(!check.outside.length,'Independent cell-plane rejects remain: '+check.outside.length);
- return {mesh,receipt:{schema:'foamlens/experimental-warped-transition/1',sourceCells:m.cells.length,outputCells:n,seedCells:seed.length,rebuiltCells:selected.size,splitFaces:split.size,warpedSplitFaces:[...split].filter(f=>!shape[f].planar).length,domainError,maxSourceVolumeChange,meanSourceVolumeChange,minimumRelativeKernelMargin:[...margin.values()].reduce((a,b)=>Math.min(a,b),Infinity),sourceOf,qualityCertified:false,solverReady:false}};
+ return {mesh,receipt:{schema:'foamlens/experimental-warped-transition/1',sourceCells:m.cells.length,outputCells:n,seedCells:seed.length,rebuiltCells:selected.size,splitFaces:split.size,warpedSplitFaces:[...split].filter(f=>!shape[f].planar).length,sharedFacePoints:compact.length-m.points.length-selected.size,domainError,maxSourceVolumeChange,meanSourceVolumeChange,minimumRelativeKernelMargin:[...margin.values()].reduce((a,b)=>Math.min(a,b),Infinity),sourceOf,qualityCertified:false,solverReady:false}};
 }
 function run(){
  const fs=require('node:fs'),path=require('node:path'),[sourceRaw,targetRaw,limitRaw]=process.argv.slice(2);
@@ -214,5 +254,5 @@ function run(){
  fs.writeFileSync(path.join(target,'warped-rebuild-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
  console.log('WARPED_REBUILD '+JSON.stringify({...receipt,sourceOf:undefined}));
 }
-module.exports={triangles,kernel,maxMargin,pyramidScore,pyramidPass,nativeVolumes,rebuild};
+module.exports={triangles,qualityTriangles,triangleQuality,kernel,maxMargin,pyramidScore,pyramidPass,nativeVolumes,rebuild};
 if(require.main===module)run();
