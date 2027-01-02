@@ -232,6 +232,45 @@ jobs:
             if ! grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$dst/checkMesh.log" || grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$dst/checkMesh.log"; then failed=1; fi
           done
           test "$failed" = 0
+      - name: Validate reconstructed two-material zones and matching interface after native split
+        if: matrix.suite == 'native-rebuild'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -eo pipefail
+          . "/opt/openfoam$FOAM_VERSION/etc/bashrc"
+          test "$WM_PROJECT_VERSION" = "$FOAM_VERSION"
+          target="$GITHUB_WORKSPACE/cad-native-evidence/reconstructed-zone-fixture"
+          node tools/cad_octree_native_route.test.cjs "$target"
+          checkMesh -case "$target" -allTopology -allGeometry -writeSets -writeSurfaces > "$target/checkMesh.log" 2>&1
+          cat "$target/checkMesh.log"
+          grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$target/checkMesh.log"
+          ! grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$target/checkMesh.log"
+          if [ "$FOAM_VERSION" = 14 ]; then
+            splitMeshRegions -case "$target" -cellZones all -noFields > "$target/splitMeshRegions.log" 2>&1
+          else
+            splitMeshRegions -case "$target" -cellZonesOnly > "$target/splitMeshRegions.log" 2>&1
+          fi
+          for region in metal mold; do
+            checkMesh -case "$target" -region "$region" -allTopology -allGeometry > "$target/checkMesh.$region.log" 2>&1
+            cat "$target/checkMesh.$region.log"
+            grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$target/checkMesh.$region.log"
+            ! grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$target/checkMesh.$region.log"
+          done
+          node - "$target" <<'NODE'
+          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          const ms=require('./tools/cad_octree_transition_rebuild.cjs').loadCore(fs,path),root=process.argv[2];
+          const read=region=>ms.poly(Object.fromEntries(['points','faces','owner','neighbour','boundary'].map(n=>[n,fs.readFileSync(path.join(root,'constant',region,'polyMesh',n),'utf8')])));
+          const A=read('metal'),B=read('mold');
+          assert.equal(ms.verifyCellShells(A),17);assert.equal(ms.verifyCellShells(B),4);
+          const matched=[];
+          for(const a of A.patches)for(const b of B.patches)if(a.count&&b.count){const r=ms.patchMatch(A,a.name,B,b.name);if(r.conformalGeometryReported)matched.push(r)}
+          assert.equal(matched.length,1);assert.equal(matched[0].matched,4);assert.equal(matched[0].opposite,4);
+          assert(Math.abs(matched[0].areaVectorMagnitudeA_m2-1)<1e-10);
+          for(const [m,v] of [[A,1],[B,.5]])assert(Math.abs(m.cells.reduce((sum,_,i)=>sum+ms.cellGeometry(m,i).volume_m3,0)-v)<1e-10);
+          console.log('NATIVE_RECONSTRUCTED_ZONES '+JSON.stringify({metal:A.cells.length,mold:B.cells.length,interfaceFaces:matched[0].matched,interfaceAreaM2:matched[0].areaVectorMagnitudeA_m2}));
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
