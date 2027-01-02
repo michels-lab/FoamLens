@@ -82,6 +82,11 @@ async function run(){
  // Cell 1 deficit [10,0,20], squared trapezoids (50 + 600)/4.
  assert.equal(r.candidates[0].cellId,1);assert(Math.abs(r.candidates[0].rmseK-Math.sqrt(162.5))<1e-12);
  assert.deepEqual(r.candidates[0].temperaturesK,[890,860,740]);assert.equal(r.rightCensoredCells,1);
+ assert.equal(r.lateCandidates[0].cellId,0);assert.equal(r.candidates[0].cellId,1);
+ assert.equal(r.phaseRankingStatus,'provisional-region-not-fully-below-threshold');assert.equal(r.eligibleRightCensored,1);assert.equal(r.eligibleObservedCrossings,2);
+ assert.deepEqual(r.lateCandidates[0].temperaturesK,[900,850,700]);
+ const fullySolid=await api.flHotspotAnalyze({...cfg,load:async t=>{const f=await load(t);if(t===4)f.phase.values=[0,0,0];return f}});
+ assert.equal(fullySolid.phaseRankingStatus,'observed-final-brackets');assert.equal(fullySolid.eligibleRightCensored,0);assert.equal(fullySolid.lateCandidates[0].phase.firstSubsequentAtOrBelowS,4);
  assert.equal(r.latestObservedCrossing.cellId,0);assert.equal(r.latestObservedCrossing.lastAboveThresholdS,1);
  assert.equal(r.latestObservedCrossing.firstSubsequentAtOrBelowS,4);
  const box=await api.flHotspotAnalyze({...cfg,box:[[0,0,0],[0,0,0]]});assert.equal(box.candidates[0].cellId,0);
