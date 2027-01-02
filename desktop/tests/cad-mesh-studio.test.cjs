@@ -400,3 +400,19 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert.equal(ms.generatedLayerCoverage({...report,layerFaceFieldStatus:'unavailable'}),null);
  console.log('Native final wall layer coverage, actual areas and invalid field rejection PASS');
 }
+
+{
+ const report={generationUtility:'snappyHexMesh',refinementLevelStatus:'captured',files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2(0 1)'}};
+ const d=ms.generatedRefinement(report,null,two,[{name:'concaveCells',kind:'cellSet',values:[0]},{name:'lowWeightFaces',kind:'faceSet',values:[0,1]}]);
+ assert.deepEqual(d.levels,{0:1,1:1});assert.equal(d.transitionFaces,1);assert.equal(d.transitionCells,2);
+ assert.equal(d.concaveAtTransition,1);assert.equal(d.concaveCells,1);assert.deepEqual(d.defects.lowWeight,{total:2,atTransition:1,sameLevel:0,boundary:1});
+ assert.deepEqual(d.sets.find(v=>v.name==='FoamLens_transitionFaces').values,[0]);assert(d.sets.every(v=>v.derived===true));
+ assert.equal(ms.generatedRefinement(report,null,two).concaveAtTransition,null);
+ assert.equal(ms.generatedRefinement(report,'metal',two),null);
+ assert.equal(ms.generatedRefinement({...report,refinementLevelStatus:'unavailable'},null,two),null);
+ const same=ms.generatedRefinement({...report,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+'2{0}'}},null,two);
+ assert.equal(same.transitionFaces,0);
+ for(const invalid of ['1(0)','2(0 -1)','2(0 1) trailing'])assert.throws(()=>ms.generatedRefinement({...report,files:{'constant/polyMesh/cellLevel':head('cellLevel','labelList')+invalid}},null,two));
+ assert.throws(()=>ms.generatedRefinement(report,null,two,[{name:'concaveCells',kind:'cellSet',values:[0,0]}]));
+ console.log('Native cellLevel transition localization and explicitly derived defect sets PASS');
+}
