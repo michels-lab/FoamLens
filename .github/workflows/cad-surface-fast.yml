@@ -11,6 +11,7 @@ on:
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
+      - 'tools/cad_octree_snapped_audit.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
@@ -40,6 +41,7 @@ on:
       - 'desktop/src/FoamLensDesktop/NativeCartesianMesh.cs'
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
+      - 'tools/cad_octree_snapped_audit.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
       - 'tools/cad_conformal_request.test.cjs'
@@ -119,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         version: ['13', '14']
-        suite: ['core', 'snappy', 'transition']
+        suite: ['core', 'snappy', 'transition', 'snapped-audit']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -181,6 +183,16 @@ jobs:
           test "$code" = 0
           grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$target_dir/checkMesh.log"
           ! grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$target_dir/checkMesh.log"
+      - name: Diagnose all four ORIGINAL snapped octree scenarios without changing mesh
+        if: matrix.suite == 'snapped-audit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for case in snappy-octree-strict snappy-multi-octree-strict snappy-advanced-octree-strict snappy-noncuboid-strict; do
+            node tools/cad_octree_snapped_audit.cjs "$GITHUB_WORKSPACE/cad-native-evidence/$case" || failed=1
+          done
+          test "$failed" = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
