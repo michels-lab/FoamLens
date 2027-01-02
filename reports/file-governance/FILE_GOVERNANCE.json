@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 632,
-  "classified_files_total": 628,
+  "tracked_files_total": 636,
+  "classified_files_total": 632,
   "docs_content_inspected": 178,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -15,20 +15,20 @@
     "document": 171,
     "index": 7,
     "license": 1,
-    "source": 172,
-    "test": 164,
+    "source": 174,
+    "test": 165,
     "text_metadata": 1,
     "unknown": 2,
     "web_ui": 2,
-    "workflow": 71
+    "workflow": 72
   },
   "finding_counts": {
     "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "508d7375d08f81d0eff7433d3b6de195f379a9099a4dc128d624ac8c61f1f29c",
-  "evidence_fingerprint": "0912a97c9d79287e95e99dc4e2829761fc853174d3a2858e41df300ba8976992",
+  "inventory_fingerprint": "fbf798af6b9756f805ec83832b2f98d8948f8b66a7da32b1a4627b3b2675da96",
+  "evidence_fingerprint": "9636be66c2401c8ee24aafd54e653303928d69e148da34ff1dc6aac0c39f9f5f",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -77,7 +77,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "e2b268f741a0543c729602c957ee34fc74d65ade"
+      "blob": "ba6c034fb2b407b6b017c0eaff37556280039773"
     },
     {
       "path": ".github/workflows/build-store-msix.yml",
@@ -521,6 +521,13 @@
       "blob": "e6f50ab812051e5bb376da634b1e7d05dbad01b1"
     },
     {
+      "path": ".github/workflows/granada-thermal-hotspot.yml",
+      "role": "workflow",
+      "purpose": "GitHub Actions automation",
+      "certainty": "rule",
+      "blob": "11d8ed01c24759950b222f912845976c08db799e"
+    },
+    {
       "path": ".github/workflows/granada-thermocouple-xyz.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
@@ -798,7 +805,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cac0128ec18ba01723de8b47162e0202fb6eb408"
+      "blob": "0e2a676ab1048f4184f832de9d0a16da46c398f6"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -994,7 +1001,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7648a9f4e14d8c32bc23769cf8127823ab2d32e2"
+      "blob": "1736c98039d297f03ff1dbe8b0782d07421e9329"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-isosurface.js",
@@ -1120,7 +1127,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "138d6056c981641733f7304931608bc162a91dfe"
+      "blob": "1b6e5fffdcc3a304efe51bc2edaaebaaef17e1f9"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v21-analysis-scope.js",
@@ -1148,7 +1155,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0ee0e5115275a087e2b1613ca726319cc4a31d4c"
+      "blob": "a27f505309dad2cbbccef1b1b7565f4faa92b670"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-checkmesh-region-evidence.js",
@@ -1240,6 +1247,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "21ec1f0f6ce951cb42624e1320bae8689e686c16"
+    },
+    {
+      "path": "desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "955836408f662ee9f0d3046d8f20cc3f785cd9e5"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
@@ -1456,7 +1470,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "46bcc1ac2833170d724d9eaa48a8801bf7c0ca0c"
+      "blob": "0793de992d73c16a4be68d17c29e1f0966e833c8"
     },
     {
       "path": "desktop/tests/capability-ui.test.cjs",
@@ -1876,7 +1890,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "711fb9f9fed9f2314c68f4d1f95c706bed326374"
+      "blob": "e92ecef8f06383e3879eaabdd7035b9f5b3c7e7a"
     },
     {
       "path": "desktop/tests/momentum-mechanisms.test.cjs",
@@ -2241,6 +2255,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "ebd6f2647edf3d8a3abd9895d22d59502a42e8db"
+    },
+    {
+      "path": "desktop/tests/thermal-hotspot.test.cjs",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "20bce8ce5c684b80d6d8bd5156a458a81b11c01b"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-loader.spec.cjs",
@@ -4406,6 +4427,13 @@
       "blob": "1b6563c49dd3211cb1b34e72bdd9b68292bf4dd1"
     },
     {
+      "path": "tools/thermal_hotspot_foundation_fixture.cjs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "1c8ce5eb255514f33c7ea70776850ad9107f76a3"
+    },
+    {
       "path": "tools/verify_environment_review.py",
       "role": "source",
       "purpose": "code/test implementation",
@@ -4429,11 +4457,11 @@
   ],
   "findings": [
     {
-      "id": "2fdea5c294121746",
+      "id": "247c7b3f6d461b02",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/tests/multiregion-energy-conservation.spec.cjs, desktop/tests/solidification-front-proxy.spec.cjs",
+      "observation": "19 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-field-view.js",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
