@@ -279,7 +279,7 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
   (document,{},catalog,()=> 'timeseries',state,(...args)=>downloads.push(args));
  const e=id=>document.getElementById(id);
  ui.setParsed({fileName:'sensor.csv',table:{headers:['time_s','T'],rows:[[0,299],[1,309],[2,319]]}});
- e('tcExperimentalUnit').value='K';e('tcTimeColumn').value='';e('tcTempColumn').value='1';
+ e('tcExperimentalUnit').value='K';e('tcExperimentalTimeUnit').value='s';e('tcTimeColumn').value='';e('tcTempColumn').value='1';
  assert.equal(ui.read(),null,'Unselected column must not become column zero');
  e('tcTimeColumn').value='0'; const experimental=ui.read();assert(experimental);
  ui.setSources(catalog);e('tcSim').value='0';e('tcSensitivityRadius').value='.1';
@@ -292,6 +292,7 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  sourceRecord.y[1]-=1;
  const altBound=bind();alternateRecord.y[1]+=1;ui.seed(report,altBound);ui.export('csv');assert.equal(downloads.length,1);
  alternateRecord.y[1]-=1;
+ const clockBound=bind();e('tcExperimentalTimeUnit').value='ms';ui.seed(report,clockBound);ui.export('json');assert.equal(downloads.length,1);e('tcExperimentalTimeUnit').value='s';
  const controlsBound=bind();e('tcSensitivityRadius').value='.2';ui.seed(report,controlsBound);ui.export('json');assert.equal(downloads.length,1);
  e('tcSensitivityRadius').value='.1';
  const expBound=bind();ui.setParsed({fileName:'sensor.csv',table:{headers:['time_s','T'],rows:[[0,299],[1,999],[2,319]]}});
@@ -328,4 +329,30 @@ console.log('Granada #152 Thermocouple XYZ PASS: containment, Kelvin conversion,
  ])assert(!api.compare(bad,exp,cfg).valid,'Contradictory or incomplete native history must fail closed');
  assert.notEqual(api.family(live),api.family(sim),'Legacy identity lacks association; not silently equivalent');
  console.log('Current exact JSON Field history identity and original coverage proof PASS');
+}
+
+{
+ const sensor=[.19,.3,.4],cfg={...config,targetXYZ:sensor,coordinateUnit:'m',
+  location:api.locate(mesh,sensor,contains,()=>[0]),maxOffsetM:.02,
+  locateAlternative:xyz=>api.locate(mesh,xyz,contains,()=>[0])};
+ const exact=history('sensor-colocated',sensor,[0,1,2],[299,309,319]);
+ const sensitivity=api.sensitivity(sim,[sim,exact],exp,cfg);
+ assert.equal(sensitivity.results.length,1);
+ assert.equal(sensitivity.results[0].distanceFromSensorM,0);
+ assert.equal(sensitivity.results[0].rmseK,0);
+ assert.equal(sensitivity.results[0].deltaRMSEK,-1);
+ assert(!api.compare(sim,exp,{...cfg,location:{...cfg.location,pointM:[sensor[0]+5e-10,.3,.4]}}).valid);
+ for(const [timeUnit,times] of [['s',[0,1,2]],['ms',[0,1000,2000]],['min',[0,1/60,2/60]],['h',[0,1/3600,2/3600]]]){
+  const x=api.compare(sim,{...exp,t:times,timeUnit},config);
+  assert(x.valid,x.reason);near(x.metrics.rmse,1);
+  assert.deepEqual(x.rows.map(r=>r.timeS),[0,1,2]);
+  assert.equal(x.experimentalEvidence.timeUnit,timeUnit);
+ }
+ const shift=api.compare(sim,{...exp,t:[1000,2000,3000],timeUnit:'ms'},{...config,timeShiftS:-1});
+ assert(shift.valid,shift.reason);assert.equal(shift.commonTime.start,0);
+ for(const bad of [{...exp,timeUnit:'minutes'},{...exp,timeUnit:''},{...exp,t:[0,1e-323,2],timeUnit:'ms'},{...exp,t:[0,1,1e308],timeUnit:'h'}])assert(!api.compare(sim,bad,config).valid);
+ assert(api.compare({...sim,field:{...sim.field,dimensions:'[0 0 0 1.0 0e0 0 0]'}},exp,config).valid);
+ assert(!api.compare({...sim,field:{...sim.field,dimensions:'[0 0 0 10 0 0]'}},exp,config).valid);
+ assert(source.includes('id="tcExperimentalTimeUnit"'));assert(source.includes("tcEl('tcExperimentalTimeUnit').value=''"));
+ console.log('Explicit experimental time units, exact containment and colocated sensitivity PASS');
 }
