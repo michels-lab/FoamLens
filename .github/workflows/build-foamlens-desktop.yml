@@ -472,6 +472,10 @@ jobs:
         shell: pwsh
         run: node desktop/tests/solidification-front-role-window.spec.cjs
 
+      - name: Test source-backed thermal hotspot and fixed thermocouple optimization
+        shell: pwsh
+        run: node desktop/tests/thermal-hotspot.test.cjs
+
       - name: Test general Thermal Analysis
         shell: pwsh
         run: node desktop/tests/thermal-analysis.test.cjs
