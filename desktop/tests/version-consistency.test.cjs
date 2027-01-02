@@ -25,9 +25,16 @@ assert(project.includes('<AssemblyVersion>'+desktopVersion+'.0</AssemblyVersion>
   'Desktop native assembly version must match the project release version');
 assert(project.includes('<FileVersion>'+desktopVersion+'.0</FileVersion>'),
   'Desktop Windows file version must match the project release version');
-assert(readme.split(/\r?\n/,1)[0]==='# FoamLens Desktop v'+desktopVersion&&
-  readme.includes('**FoamLens Desktop v'+desktopVersion+' with frontend v51**'),
-  'Desktop README version and frontend must match the native product release');
+// Source identity has one authority: the native project. The README
+// deliberately does not duplicate the moving candidate version. Historical
+// published release paragraphs may retain their actual published versions.
+function verifyDesktopReadme(text){
+  assert.strictEqual(text.split(/\r?\n/,1)[0],'# FoamLens Desktop','Desktop source heading must not pin a candidate version');
+  assert(text.includes('The native source version is defined in [`FoamLensDesktop.csproj`](src/FoamLensDesktop/FoamLensDesktop.csproj); the packaged frontend identity is **v51**.'),'Desktop README must identify the authoritative native source and frontend');
+}
+verifyDesktopReadme(readme);
+assert.throws(()=>verifyDesktopReadme(readme.replace('# FoamLens Desktop','# FoamLens Desktop v'+desktopVersion)),/must not pin/);
+assert.throws(()=>verifyDesktopReadme(readme.replace('FoamLensDesktop.csproj','other.csproj')),/authoritative native source/);
 const publicReadme=fs.readFileSync(path.join(root,'..','README.md'),'utf8');
 // The public README describes published downloads, not the source candidate.
 // Keep native identity strict above; separately validate the published release
