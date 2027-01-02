@@ -9,9 +9,9 @@
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable; #528 full original source front reconstruction merged; shared cell identity/clock/ratio integrity candidate pending hosted native validation.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/528",
-  "source_head_sha": "ddaf13e11625a733917b65c00f7ebe9f81d8eeca",
+  "phase": "v1.8.40 stable; #530 background video/serialized clocks, #531 scientific raster recovery and #529 source-native cell identity merged after 46/46 PR workflows. Exact integrated source Windows and G23/G24/G29/G37 pending; Full HD regression #532 in validation.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/529",
+  "source_head_sha": "875a003f2ffa1359d85398fe541431e7c72c721b",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,7 +161,7 @@
       ]
     }
   ],
-  "next_step": "Validate exact original-cell integrity candidate on hosted Node/Windows/QuickCup; verify full source post-merge gates; retain CAD strict octree failure and post-release owner review.",
+  "next_step": "Complete the exact integrated main Windows, G23/G24/G29/G37 and applicable source gates; #532 Full HD video CI 3/5 green at observed checkpoint, merge only after passing. Then final stable version/publisher/independent public asset audit. No new milestone credited.",
   "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.",
   "last_granada": {
     "as_of": "2027-01-02",
@@ -327,32 +327,66 @@
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
   "source_base": "a8c46962aec4fbe6b5a3a5495140d78f324caf70",
-  "source_merge_sha": "dcb6f88c3835b9faab859f1ef60934b770802889",
+  "source_merge_sha": "58fb011a969e343edd37d098eb47857149883091",
   "master_sync": {
-    "status": "MASTER_SYNC_BLOCKED",
-    "repository": "michels-lab/Michel-Software-Standards",
-    "pull_request": 328,
-    "head_sha": "e426ca1fb80a387c6f7c8d8152f045943be77aad",
-    "validation_runs": [
+    "status": "PENDING_CURRENT_RECEIPT",
+    "previous_verified_master": "9d68e8cf7be6b571101ba00a837e784c8824ad3f"
+  },
+  "last_granada_continuation": {
+    "as_of": "2027-01-02",
+    "before": 53,
+    "after": 53,
+    "verified": 8,
+    "total": 15,
+    "source_merges": [
       {
-        "run": 52639517443,
-        "status": "failure",
-        "jobs": [
-          "verify-progress-contract",
-          "verify-connector-receipt"
-        ]
+        "pr": 530,
+        "head": "92ca637f00e27b05d127a28759bd0b32b97397a0",
+        "merge": "1e7d56f20927a32f2c06f893cce97b85d2de47f9",
+        "windows": 53273018518,
+        "workflows": 17
       },
       {
-        "run": 52639757372,
-        "status": "failure",
-        "jobs": [
-          "verify-progress-contract",
-          "verify-connector-receipt"
-        ]
+        "pr": 531,
+        "head": "1b4ff9687f1240636bf3d55054eece281497614d",
+        "merge": "c99503c7c36e678be5c4625cfebd6d97bbfea0bf",
+        "windows": 53273576869,
+        "workflows": 8
+      },
+      {
+        "pr": 529,
+        "head": "875a003f2ffa1359d85398fe541431e7c72c721b",
+        "merge": "58fb011a969e343edd37d098eb47857149883091",
+        "windows": 53273487062,
+        "workflows": 21
       }
     ],
-    "cause": "Exact validator error unavailable: GitHub connector job-log download returned 404 BlobNotFound; check-run annotation retrieval is not exposed.",
-    "next_action": "Inspect exact master job logs/annotations, reconcile the single-project receipt against current master main, and rerun canonical governance validation. Do not merge PR #328 until green.",
-    "updated_at": "2026-12-29"
+    "full_hd_regression": {
+      "pr": 532,
+      "head": "9f279088b56d7c4caadbea35ad34576d7f245c94",
+      "local_node": "44/44",
+      "hosted_ubuntu": "44/44, including 201 distinct decoded 1920x1080 images in AVC and VP8 at 30 FPS",
+      "hosted_windows": "source checks PASS; FFmpeg unavailable, two independent decoder cases skipped",
+      "video_workflow": 53274820483
+    },
+    "prior_g37": {
+      "run": 53271093006,
+      "result": "success"
+    },
+    "integrated_main": {
+      "sha": "58fb011a969e343edd37d098eb47857149883091",
+      "windows": 53275019986,
+      "g23": 53275020027,
+      "g24": 53275020010,
+      "g29": 53275020251,
+      "g37": 53275020004,
+      "result": "pending"
+    },
+    "prior_g23": {
+      "run": 53274514735,
+      "result": "failure: actual native reinstall/uninstall PASS; live source lineage correctly rejected newer changed main"
+    },
+    "release": "v1.8.40 stable; no publication",
+    "owner_review": "post-release pending"
   }
 }
