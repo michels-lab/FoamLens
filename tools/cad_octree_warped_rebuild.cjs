@@ -41,7 +41,31 @@ function triangles(points,ids,shape){
  ensure(norm(sub(vector,mul(shape.normal,shape.area)))<=1e-9*shape.area,'Original face area vector changed');
  return out;
 }
-function kernel(points,rings,initial){
+// Exact small-dimensional active-constraint enumeration in normalized
+// local coordinates: maximize the radius of a ball inside all oriented
+// face half-spaces. Only used for hard cells; no threshold relaxation.
+function maxMargin(planes){
+ let best=null,bestRadius=-Infinity;
+ function solve(rows){
+  const a=rows.map(p=>[...p.n,1,p.d]);
+  for(let j=0;j<4;j++){
+   let k=j;for(let i=j+1;i<4;i++)if(Math.abs(a[i][j])>Math.abs(a[k][j]))k=i;
+   if(Math.abs(a[k][j])<1e-12)return null;
+   [a[j],a[k]]=[a[k],a[j]];const d=a[j][j];for(let l=j;l<5;l++)a[j][l]/=d;
+   for(let i=0;i<4;i++)if(i!==j){const c=a[i][j];for(let l=j;l<5;l++)a[i][l]-=c*a[j][l]}
+  }
+  return a.map(row=>row[4])
+ }
+ for(let i=0;i<planes.length;i++)for(let j=i+1;j<planes.length;j++)for(let k=j+1;k<planes.length;k++)for(let l=k+1;l<planes.length;l++){
+  const v=solve([planes[i],planes[j],planes[k],planes[l]]);if(!v||v.some(x=>!Number.isFinite(x)))continue;
+  const x=v.slice(0,3),radius=v[3];
+  if(radius<=bestRadius||planes.some(p=>dot(p.n,x)+radius>p.d+1e-10))continue;
+  const verified=planes.reduce((s,p)=>Math.min(s,p.d-dot(p.n,x)),Infinity);
+  if(verified>bestRadius){best=x;bestRadius=verified}
+ }
+ return {x:best,radius:bestRadius};
+}
+function kernel(points,rings,initial,forceMaximum=false){
  const vertices=[...new Set(rings.flat())].map(i=>points[i]),origin=vertices[0];
  const scale=vertices.reduce((s,v)=>Math.max(s,norm(sub(v,origin))),0);
  ensure(scale>0&&Number.isFinite(scale),'Invalid kernel scale');
@@ -53,24 +77,29 @@ function kernel(points,rings,initial){
  // Find a strict common half-space interior, with fixed numerical margin.
  // If the intersection cannot be established, fail closed, never clip cells.
  const margin=1e-7;
- for(let i=0;i<4096;i++){
+ for(let i=0;!forceMaximum&&i<4096;i++){
   let worst=-Infinity,p=null;
   for(const a of planes){const e=dot(a.n,x)-a.d;if(e>worst){worst=e;p=a}}
   if(worst<=-margin)return {point:add(origin,mul(x,scale)),relativeMargin:-worst};
   x=sub(x,mul(p.n,worst+2*margin));
  }
- throw Error('No strict interior kernel established');
+ const optimum=maxMargin(planes);
+ if(optimum.x&&optimum.radius>=margin)return {point:add(origin,mul(optimum.x,scale)),relativeMargin:optimum.radius};
+ throw Error('No strict interior kernel established; maximum verified margin='+optimum.radius);
 }
-function pyramidPass(points,ring,apex){
+function pyramidScore(points,ring,apex){
  const p=ring.map(i=>points[i]).concat([apex]),local=ring.map((_,i)=>i);
  const faces=[local,...local.map((a,i)=>[local[(i+1)%local.length],a,local.length])];
  const f=faces.map(ids=>nativeFace(p,ids));
+ let worst=-Infinity;
  for(let i=0;i<f.length;i++)for(let j=0;j<f.length;j++)if(i!==j){
   const d=sub(f[j].center,f[i].center),len=norm(d);
-  if(!len||dot(f[i].normal,d)/len> -1e-6)return false
+  if(!len)return Infinity;
+  worst=Math.max(worst,dot(f[i].normal,d)/len)
  }
- return true;
+ return worst;
 }
+const pyramidPass=(points,ring,apex)=>pyramidScore(points,ring,apex)<=-1e-6;
 function nativeVolumes(m){
  const faces=m.faces.map(ids=>{const shape=faceShape(m.points,ids),f=nativeFace(m.points,ids);return {...f,area:shape.area}});
  return m.cells.map((ids,c)=>{
@@ -107,11 +136,18 @@ function rebuild(m,seed,limit,ms){
   // every triangle of a valid explicit projected surface representation.
   const rings=m.cells[c].flatMap(f=>(shape[f].planar&&!split.has(f)?[m.faces[f]]:getTri(f)).map(ids=>orient(c,f,ids)));
   const vertices=[...new Set(rings.flat())],o=m.points[vertices[0]],mean=add(o,mul(vertices.map(i=>sub(m.points[i],o)).reduce(add,[0,0,0]),1/vertices.length));
-  let k;try{k=kernel(m.points,rings,mean)}catch(e){throw Error('Cell '+c+': '+e.message)}
+  let k;try{k=kernel(m.points,rings,mean)}catch(e){
+   throw Error('Cell '+c+': '+e.message+'; source rings='+JSON.stringify(m.cells[c].map(f=>({f,xyz:m.faces[f].map(i=>m.points[i]),triangulation:getTri(f)}))))
+  }
+  const badTriangle=point=>m.cells[c].some(f=>parts(f).some(ids=>ids.length===3&&!pyramidPass(m.points,orient(c,f,ids),point)));
+  if(badTriangle(k.point)){
+   const optimal=kernel(m.points,rings,mean,true);
+   if(!badTriangle(optimal.point)||optimal.relativeMargin>k.relativeMargin)k=optimal;
+  }
   apex.set(c,k.point);margin.set(c,k.relativeMargin);
   for(const f of m.cells[c])for(const ids of parts(f)){
    if(pyramidPass(m.points,orient(c,f,ids),k.point))continue;
-   ensure(!split.has(f)&&ids.length>3,'Cell '+c+' has invalid pyramid on source face '+f);
+   ensure(!split.has(f)&&ids.length>3,'Cell '+c+' has invalid pyramid on source face '+f+'; witness='+JSON.stringify({ring:ids.map(i=>m.points[i]),source:m.faces[f].map(i=>m.points[i]),apex:k.point,relativeMargin:k.relativeMargin,score:pyramidScore(m.points,orient(c,f,ids),k.point)}));
    splitFace(f);
   }
   ensure(count()<=limit,'Reconstruction exceeds original cell budget');
@@ -178,5 +214,5 @@ function run(){
  fs.writeFileSync(path.join(target,'warped-rebuild-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
  console.log('WARPED_REBUILD '+JSON.stringify({...receipt,sourceOf:undefined}));
 }
-module.exports={triangles,kernel,pyramidPass,nativeVolumes,rebuild};
+module.exports={triangles,kernel,maxMargin,pyramidScore,pyramidPass,nativeVolumes,rebuild};
 if(require.main===module)run();
