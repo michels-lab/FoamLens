@@ -1,0 +1,90 @@
+name: Thermal original sampled-profile reference
+on:
+  push:
+    paths:
+      - 'tools/thermal_sampled_profile_analysis.cjs'
+      - 'tools/thermal_sampled_profile_analysis.test.cjs'
+      - '.github/workflows/granada-sampled-thermal-profiles.yml'
+  pull_request:
+    paths:
+      - 'tools/thermal_sampled_profile_analysis.cjs'
+      - 'tools/thermal_sampled_profile_analysis.test.cjs'
+      - '.github/workflows/granada-sampled-thermal-profiles.yml'
+  workflow_dispatch:
+jobs:
+  source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/thermal_sampled_profile_analysis.test.cjs
+  actual-public-profile-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read only the selected original public MasterProject profile files
+        uses: actions/checkout@v4
+        with:
+          repository: michels-lab/MasterProject
+          ref: 262beb816c1fd26abc70368efac55b68c3efcdf8
+          path: masterprofile-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/system/lineProfiles
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/0/line_y10mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/0/line_y20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/0/line_y30mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/verticalProfiles/0/line_x20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/2/line_y10mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/2/line_y20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/2/line_y30mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/verticalProfiles/2/line_x20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/5/line_y10mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/5/line_y20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/5/line_y30mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/verticalProfiles/5/line_x20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/10/line_y10mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/10/line_y20mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/horizontalProfiles/10/line_y30mm.xy
+            /cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful/postProcessing/metal/verticalProfiles/10/line_x20mm.xy
+      - name: Reproduce actual sampled C14 result without copying source data into FoamLens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C masterprofile-source rev-parse HEAD)" = "262beb816c1fd26abc70368efac55b68c3efcdf8"
+          node tools/thermal_sampled_profile_analysis.cjs "masterprofile-source/cases_3d/C3D_04_rounded_multiblock_pilot/C14_3D_A_faithful" 0 2 5 10 --groups=horizontalProfiles,verticalProfiles > "$RUNNER_TEMP/c14-sampled-reference.json"
+          node - "$RUNNER_TEMP/c14-sampled-reference.json" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          const r=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          assert.equal(r.profileCount,4);
+          assert.equal(r.sampleRows,290);
+          assert.equal(r.sources.length,16);
+          assert.deepEqual(r.history.map(x=>x.sampledMaxK),[1500,1499.89,1475.98,1471.05]);
+          assert.deepEqual(r.history.map(x=>x.exactSampleCount),[290,2,2,1]);
+          assert.equal(r.history[0].unique,null);
+          assert.deepEqual(r.history[3].unique.xyzM,[.0259,-.00575,.0259]);
+          assert.deepEqual(r.candidates[0].xyzM,[.0259,-.00375,.0259]);
+          assert.deepEqual(r.candidates[0].temperaturesK,[1500,1498.08,1474.22,1470.66]);
+          assert(Math.abs(r.candidates[0].rmseK-1.4477879679014185)<1e-12);
+          assert.equal(r.bestTieCount,1);
+          assert.equal(r.configs.length,1);
+          assert(r.sources.every(s=>/^[a-f0-9]{64}$/.test(s.sourceId)));
+          console.log('Original public C14 sampled reference PASS; no full-volume or installation claim');
+          NODE
+      # No source data or result JSON is uploaded or committed.
