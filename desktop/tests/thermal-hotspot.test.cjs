@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'),'utf8');
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
-const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex}')();
+const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex,flHotspotOverlayData,flHotspotOverlayMarkup}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 function cubeMesh(xPositions=[0,1,2],options={}){
  const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
@@ -90,6 +90,18 @@ async function run(){
  const group={name:'T',records:[{region:'metal',time:0,sourcePath:'T/0'}]},raw={sourcePath:'T/0',region:'metal',time:0,supported:true,kind:'scalar',dimensions:'[0 0 0 1 0 0 0]',uniform:false,values:T[0],count:3,declaredCount:3};
  const frame={mesh:m,layout:{mode:'reconstructed'},storage:'volume',set:[raw],fieldValues:T[0]};
  assert.equal(api.flHotspotFrame(group,'metal',0,frame,true).path,'T/0');assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,fieldValues:[1,2,3]},true),/altered/);assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,layout:{mode:'decomposed'}},true),/reconstructed/);
+ // Field annotations only follow the same case, region, field, mesh and
+ // exact physical output time; missing/tied frames break the path.
+ const bound={...r,source:{caseId:4,region:'metal',temperatureField:'T'}},state={caseId:4,region:'metal',fieldName:'T',fieldStorage:'volume',component:'value',mesh:m,fieldValues:T[1],time:1};
+ const data=api.flHotspotOverlayData(bound,state,true);assert.equal(data.timeS,1);assert.deepEqual(data.unique,[1,0,0]);assert.equal(data.segments[0].length,2);
+ for(const edit of [{time:1.00001},{region:'mold'},{caseId:5},{fieldName:'U'},{fieldStorage:'point'},{component:'x'},{fieldValues:null}])assert.equal(api.flHotspotOverlayData(bound,{...state,...edit},true),null);
+ assert.equal(api.flHotspotOverlayData(bound,state,false),null);
+ const split={...bound,rows:bound.rows.map((row,i)=>i===1?{...row,uniqueXYZM:null}:row)};
+ assert.deepEqual(api.flHotspotOverlayData(split,{...state,time:4},true).segments,[[[0,0,0]],[[2,0,0]]]);
+ const markup=api.flHotspotOverlayMarkup(data,p=>({inside:true,x:p[0]+20,y:p[1]+20}),100,100);
+ assert(markup.includes('Tmax 860.000 K'));assert(markup.includes('TC 1'));assert(markup.includes('<line'));
+ const fieldSrc=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-field-view.js'),'utf8');
+ assert(fieldSrc.includes('window.FoamLensThermalHotspotMarkup(fvState,project,w,h)'));
  // The nominal minimum is not necessarily robust under placement error.
  const m4=mesh(4),temps=[100,95,94,90],fixture={times:[0,1],contains:()=>true,load:async t=>({mesh:m4,path:'T/'+t,values:temps})};
  // A hot cell at 0 has a cold neighbor at 1; cell 2 has a better
