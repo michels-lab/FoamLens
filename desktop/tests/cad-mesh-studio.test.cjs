@@ -416,3 +416,26 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  assert.throws(()=>ms.generatedRefinement(report,null,two,[{name:'concaveCells',kind:'cellSet',values:[0,0]}]));
  console.log('Native cellLevel transition localization and explicitly derived defect sets PASS');
 }
+
+{
+ const points=[[2,1,0],[1,1,0],[1,2,0],[0,2,0],[0,0,0],[2,0,0]];
+ for(const offset of [0,1e6,1e12]){
+  const shifted=points.map(p=>p.map(x=>x+offset));
+  for(const order of [[0,1,2,3,4,5],[5,4,3,2,1,0]]){
+   const geo=ms.faceGeometry({points:shifted,faces:[order]},0);
+   assert.equal(geo.area_m2,3);
+   const expected=offset+5/6;
+   assert(Math.abs(geo.centroid_m[0]-expected)<=Math.max(1e-12,Math.abs(offset)*Number.EPSILON));
+   assert(Math.abs(geo.centroid_m[1]-expected)<=Math.max(1e-12,Math.abs(offset)*Number.EPSILON));
+   assert.equal(geo.centroid_m[2],offset);
+  }
+ }
+ assert.equal(ms.verifyCellShells(m),1);
+ assert.equal(ms.verifyCellShells(two),2);
+ assert.throws(()=>ms.verifyCellShells({...m,cells:[[0]]}),/fewer than four/);
+ assert.throws(()=>ms.verifyCellShells({...m,cells:[[0,1,2,3,4]]}),/open shell/);
+ assert.throws(()=>ms.verifyCellShells(reverse),/inconsistent oriented edge/);
+ const disconnected={points:[...m.points,...m.points.map(p=>p.map(x=>x+2))],faces:[...m.faces,...m.faces.map(f=>f.map(i=>i+8))],owner:Array(12).fill(0),neighbour:[],cells:[Array.from({length:12},(_,i)=>i)]};
+ assert.throws(()=>ms.verifyCellShells(disconnected),/disconnected shell/);
+ console.log('Signed concave face centroid and closed connected oriented cell-shell gate PASS');
+}
