@@ -40,14 +40,17 @@ function thSameMesh(a,b){
  return true
 }
 function thXYZ(mesh,i){return [mesh.cellCenters[3*i],mesh.cellCenters[3*i+1],mesh.cellCenters[3*i+2]]}
-function thMax(mesh,v,delta){
+function thMax(mesh,v,delta,volumes=null){
  let max=-Infinity;for(const x of v){if(!Number.isFinite(x)||x<0)throw Error('Invalid absolute temperature');if(x>max)max=x}
- let ties=0,first=-1,near=0,centroid=[0,0,0],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ let ties=0,first=-1,near=0,centroid=[0,0,0],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],volume=0,volumeCentroid=[0,0,0];
+ if(volumes&&volumes.length!==v.length)throw Error('Missing physical cell volumes');
  for(let i=0;i<v.length;i++){
   if(v[i]===max){if(first<0)first=i;ties++}
-  if(max-v[i]<=delta){const p=thXYZ(mesh,i);near++;for(let j=0;j<3;j++){if(!Number.isFinite(p[j]))throw Error('Invalid cell center');centroid[j]+=(p[j]-centroid[j])/near;lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j])}}
+  if(max-v[i]<=delta){const p=thXYZ(mesh,i);near++;for(let j=0;j<3;j++){if(!Number.isFinite(p[j]))throw Error('Invalid cell center');centroid[j]+=(p[j]-centroid[j])/near;lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j])}
+   if(volumes){const w=volumes[i];if(!Number.isFinite(w)||w<=0||!Number.isFinite(volume+w))throw Error('Invalid measured cell volume');volume+=w;for(let j=0;j<3;j++)volumeCentroid[j]+=(p[j]-volumeCentroid[j])*(w/volume)}
+  }
  }
- return {temperatureK:max,exactMaxCount:ties,uniqueCellId:ties===1?first:null,uniqueXYZM:ties===1?thXYZ(mesh,first):null,nearMaxCellCount:near,nearMaxCellCenterMeanM:centroid,nearMaxBoundsM:[lo,hi]}
+ return {temperatureK:max,exactMaxCount:ties,uniqueCellId:ties===1?first:null,uniqueXYZM:ties===1?thXYZ(mesh,first):null,nearMaxCellCount:near,nearMaxCellCenterMeanM:centroid,nearMaxBoundsM:[lo,hi],nearMaxVolumeM3:volumes?volume:null,nearMaxVolumeCentroidM:volumes?volumeCentroid:null}
 }
 function thDigest(v){
  // Noncryptographic repeat-read check, not authentication or a substitute for source provenance.
@@ -55,19 +58,19 @@ function thDigest(v){
  for(const x of v){bytes.setFloat64(0,x,true);for(let k=0;k<8;k++){const z=bytes.getUint8(k);a=Math.imul(a^z,16777619);b=Math.imul(b^z,2246822519)}}
  return (a>>>0).toString(16)+':'+(b>>>0).toString(16)+':'+v.length
 }
-async function thAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phaseRole=null,phaseLimit=.05,progress=()=>{},check=()=>{}}){
+async function thAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phaseRole=null,phaseLimit=.05,progress=()=>{},check=()=>{},yieldWork=async()=>{}}){
  times=thTimes(times);if(times.length<2)throw Error('Select at least two original physical times');
  const duration=times.at(-1)-times[0];
  if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(deltaK)||deltaK<0||!Number.isSafeInteger(topCount)||topCount<1||topCount>100)throw Error('Invalid time interval, near-maximum band or displayed candidate count');
  if(box&&(!Array.isArray(box)||box.length!==2||box.some(p=>p.length!==3||!p.every(Number.isFinite))||box[0].some((x,i)=>x>box[1][i])))throw Error('Invalid physical candidate box');
  if(phaseRole!==null&&(!['liquidFraction','solidFraction'].includes(phaseRole)||!Number.isFinite(phaseLimit)||phaseLimit<0||phaseLimit>=1))throw Error('Declare original phase role and valid liquid threshold');
- let mesh=null,sum,comp,prevGap,maxGap,lastLiquid,firstSolid,initialLiquid,finalLiquid,crossings,previousAlpha,eligible;
+ let mesh=null,volumes=null,sum,comp,prevGap,maxGap,lastLiquid,firstSolid,initialLiquid,finalLiquid,crossings,previousAlpha,eligible;
  const rows=[],receipts=[];let previous=null;
  function phaseValue(x){return phaseRole==='solidFraction'?1-x:x}
  for(let k=0;k<times.length;k++){
   check();const time=times[k],f=await load(time);check();
   if(!mesh){
-   mesh=f.mesh;const n=mesh.cellCount;
+   mesh=f.mesh;volumes=f.cellVolumes??null;const n=mesh.cellCount;
    if(!Number.isSafeInteger(n)||n<1||mesh.cellCenters?.length!==3*n||!mesh.cellCenters.every(Number.isFinite))throw Error('Invalid source cell centers');
    sum=new Float64Array(n);comp=new Float64Array(n);prevGap=new Float64Array(n);maxGap=new Float64Array(n);eligible=new Uint8Array(n);
    for(let i=0;i<n;i++){const p=thXYZ(mesh,i);eligible[i]=!box||p.every((v,j)=>v>=box[0][j]&&v<=box[1][j])?1:0}
@@ -75,7 +78,7 @@ async function thAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phas
   }else if(!thSameMesh(mesh,f.mesh))throw Error('Mesh coordinates or topology changed; fixed-cell thermocouple optimization requires an unchanged reconstructed mesh');
   if(f.values?.length!==mesh.cellCount||!f.path)throw Error('Incomplete temperature frame');
   if(phaseRole&&(!f.phase||!thSameMesh(mesh,f.phase.mesh)||f.phase.values?.length!==mesh.cellCount||!f.phase.path))throw Error('Missing matching original phase frame');
-  const row={timeS:time,...thMax(mesh,f.values,deltaK)};
+  const row={timeS:time,...thMax(mesh,f.values,deltaK,volumes)};
   row.displacementM=previous?.uniqueXYZM&&row.uniqueXYZM?Math.hypot(...row.uniqueXYZM.map((v,j)=>v-previous.uniqueXYZM[j])):null;
   row.apparentSpeedMPerS=row.displacementM===null?null:row.displacementM/(time-previous.timeS);
   if(row.apparentSpeedMPerS!==null&&!Number.isFinite(row.apparentSpeedMPerS))throw Error('Nonfinite apparent displacement rate');
@@ -98,13 +101,14 @@ async function thAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phas
    }
   }
   rows.push(row);receipts.push({timeS:time,temperaturePath:f.path,phasePath:f.phase?.path??null,meshTime:f.meshTime??null,meshPaths:f.meshPaths??null,temperatureDigest:thDigest(f.values),phaseDigest:f.phase?thDigest(f.phase.values):null});
-  previous=row;progress(k+1,times.length,'scan')
+  previous=row;progress(k+1,times.length,'scan');await yieldWork();check()
  }
  const phaseAt=i=>!phaseRole?null:({status:finalLiquid[i]?'right-censored':!Number.isFinite(lastLiquid[i])?'left-censored':!initialLiquid[i]?'observed-remelting-then-solid':'observed-final-crossing',lastAboveThresholdS:Number.isFinite(lastLiquid[i])?lastLiquid[i]:null,firstSubsequentAtOrBelowS:Number.isFinite(firstSolid[i])?firstSolid[i]:null,observedDownCrossings:crossings[i]});
- const rmse=new Float64Array(mesh.cellCount),best=[];let candidateCount=0,verifiedCount=0,lateLower=-Infinity,lateUpper=-Infinity,lateId=null,rightCensored=0;
+ const rmse=new Float64Array(mesh.cellCount),best=[];let candidateCount=0,verifiedCount=0,lateLower=-Infinity,lateUpper=-Infinity,lateId=null,lateCount=0,rightCensored=0;
  for(let i=0;i<mesh.cellCount;i++){
+  if(i&&i%16384===0){progress(i,mesh.cellCount,'ranking');await yieldWork();check()}
   const v=sum[i]+comp[i];if(!Number.isFinite(v)||v<0)throw Error('Invalid accumulated deficit');rmse[i]=Math.sqrt(v);
-  if(phaseRole){if(finalLiquid[i])rightCensored++;else if(Number.isFinite(firstSolid[i])&&(firstSolid[i]>lateUpper||firstSolid[i]===lateUpper&&lastLiquid[i]>lateLower)){lateId=i;lateLower=lastLiquid[i];lateUpper=firstSolid[i]}}
+  if(phaseRole){if(finalLiquid[i])rightCensored++;else if(Number.isFinite(firstSolid[i])&&(firstSolid[i]>lateUpper||firstSolid[i]===lateUpper&&lastLiquid[i]>lateLower)){lateId=i;lateLower=lastLiquid[i];lateUpper=firstSolid[i];lateCount=1}else if(Number.isFinite(firstSolid[i])&&firstSolid[i]===lateUpper&&lastLiquid[i]===lateLower)lateCount++}
   if(!eligible[i])continue;candidateCount++;
   const p=thXYZ(mesh,i);
   if(typeof contains!=='function'||!contains(mesh,i,p))continue;
@@ -116,15 +120,15 @@ async function thAnalyze({times,load,deltaK=1,topCount=10,box=null,contains,phas
  if(!best.length)throw Error('No eligible source cell center passed containment; adjust candidate box or inspect mesh');
  // Second pass uses the same exact original frames. Retain curves only for
  // the displayed candidates, not a cells-by-time matrix.
- for(const b of best)b.temperaturesK=[];
+ for(const b of best){b.temperaturesK=[];b.distanceToUniqueMaximumM=[]}
  for(let k=0;k<times.length;k++){
   check();const f=await load(times[k]);check();
   if(!thSameMesh(mesh,f.mesh)||f.path!==receipts[k].temperaturePath||thDigest(f.values)!==receipts[k].temperatureDigest||(phaseRole&&(f.phase?.path!==receipts[k].phasePath||thDigest(f.phase.values)!==receipts[k].phaseDigest)))throw Error('Source changed between ranking and curve extraction; rerun');
-  for(const b of best)b.temperaturesK.push(f.values[b.cellId]);progress(k+1,times.length,'curves')
+  for(const b of best){b.temperaturesK.push(f.values[b.cellId]);const p=rows[k].uniqueXYZM;b.distanceToUniqueMaximumM.push(p?Math.hypot(...p.map((v,j)=>v-b.xyzM[j])):null)}progress(k+1,times.length,'curves');await yieldWork();check()
  }
  return {schema:'foamlens/thermal-hotspot/1',times,rows,receipts,candidates:best,candidateCount,verifiedCount,cellCount:mesh.cellCount,deltaK,box,phaseRole,phaseLimit:phaseRole?phaseLimit:null,
-  latestObservedCrossing:lateId===null?null:{cellId:lateId,xyzM:thXYZ(mesh,lateId),...phaseAt(lateId)},rightCensoredCells:rightCensored,
-  method:'Original cell-centered Tmax; exact ties have no unique XYZ. Near-max centroid is unweighted cell-center mean, not physical volume centroid. Fixed source cell centers ranked by trapezoidal time-weighted squared temperature deficit, no temporal interpolation of fields. Phase crossing is a bracket between original outputs, not exact solidification time.',
+  latestObservedCrossing:lateId===null?null:{representativeCellId:lateId,cellId:lateId,xyzM:thXYZ(mesh,lateId),sameBracketCellCount:lateCount,...phaseAt(lateId)},rightCensoredCells:rightCensored,
+  method:'Original cell-centered Tmax; exact ties have no unique XYZ. Near-max region is all original cells within deltaK of Tmax; measured cell-volume sum and volume-weighted center are reported when source geometry is available, alongside unweighted center mean. Fixed source cell centers ranked by trapezoidal time-weighted squared temperature deficit, no temporal interpolation of fields. Phase crossing is a bracket between original outputs, not exact solidification time.',
   map:{mesh,rmse,maxGap,eligible,phaseAt}}
 }
 function* thMapCsv(report){
@@ -137,8 +141,8 @@ function* thMapCsv(report){
  if(chunk)yield chunk
 }
 function thHistoryCsv(report){
- const h=['time_s','Tmax_K','exact_max_count','unique_x_m','unique_y_m','unique_z_m','near_max_cell_count','near_mean_x_m','near_mean_y_m','near_mean_z_m','unique_displacement_m','apparent_speed_m_s',...report.candidates.map(c=>'cell_'+c.cellId+'_K')];
- return [h.join(','),...report.rows.map((r,i)=>[r.timeS,r.temperatureK,r.exactMaxCount,...(r.uniqueXYZM||['','','']),r.nearMaxCellCount,...r.nearMaxCellCenterMeanM,r.displacementM??'',r.apparentSpeedMPerS??'',...report.candidates.map(c=>c.temperaturesK[i])].join(','))].join('\n')+'\n'
+ const h=['time_s','Tmax_K','exact_max_count','unique_x_m','unique_y_m','unique_z_m','near_max_cell_count','near_mean_x_m','near_mean_y_m','near_mean_z_m','near_volume_m3','near_volume_centroid_x_m','near_volume_centroid_y_m','near_volume_centroid_z_m','unique_displacement_m','apparent_speed_m_s',...report.candidates.map(c=>'cell_'+c.cellId+'_K'),...report.candidates.map(c=>'cell_'+c.cellId+'_distance_to_unique_max_m')];
+ return [h.join(','),...report.rows.map((r,i)=>[r.timeS,r.temperatureK,r.exactMaxCount,...(r.uniqueXYZM||['','','']),r.nearMaxCellCount,...r.nearMaxCellCenterMeanM,r.nearMaxVolumeM3??'',...(r.nearMaxVolumeCentroidM||['','','']),r.displacementM??'',r.apparentSpeedMPerS??'',...report.candidates.map(c=>c.temperaturesK[i]),...report.candidates.map(c=>c.distanceToUniqueMaximumM[i]??'')].join(','))].join('\n')+'\n'
 }
 /* FOAMLENS_THERMAL_HOTSPOT_CORE_END */
 function thEl(id){return document.getElementById(id)}
@@ -179,9 +183,9 @@ async function thRun(){
    return f
   };
   // Validate closed source polyhedra once through the existing scientific geometry engine before screening.
-  let checkedMesh=null;
-  const verifiedLoad=async t=>{const f=await load(t);if(!checkedMesh){const geometry=pfMeshGeometry(f.mesh);if(!geometry.ok)throw Error('Source geometry: '+geometry.reason);checkedMesh=f.mesh}return f};
-  const report=await thAnalyze({times,load:verifiedLoad,deltaK:q.deltaK,box:q.box,phaseRole:q.phase?q.role:null,phaseLimit:q.phaseLimit,contains:(m,i,p)=>fvCellContainsPoint(m,i,p,0),check,progress:(i,n,stage)=>{status.textContent=stage+' '+i+'/'+n}});
+  let checkedMesh=null,geometry=null;
+  const verifiedLoad=async t=>{const f=await load(t);if(!checkedMesh){geometry=pfMeshGeometry(f.mesh);if(!geometry.ok)throw Error('Source geometry: '+geometry.reason);checkedMesh=f.mesh}f.cellVolumes=geometry.cellVolumes;return f};
+  const report=await thAnalyze({times,load:verifiedLoad,deltaK:q.deltaK,box:q.box,phaseRole:q.phase?q.role:null,phaseLimit:q.phaseLimit,contains:(m,i,p)=>fvCellContainsPoint(m,i,p,0),check,yieldWork:()=>new Promise(resolve=>setTimeout(resolve,0)),progress:(i,n,stage)=>{status.textContent=stage+' '+i+'/'+n}});
   check();report.source={caseId:q.c.id,caseName:q.c.name,region:q.region,temperatureField:q.g.name,phaseField:q.phase?.name??null,sourceTimeCount:q.g.times.length,capturedAt:new Date().toISOString()};
   thReport=report;thBinding=b;thRender(report);for(const id of ['thJson','thCsv','thMap'])thEl(id).disabled=false;status.textContent=thUi('Analysis complete. Numerical screening only; verify installation access and sensor uncertainty.','Análisis completo. Cribado numérico; verifica acceso de instalación e incertidumbre del sensor.');
  }catch(e){if(token===thRunId)status.textContent=String(e?.message||e)}finally{if(token===thRunId)thEl('thCancel').disabled=true}
@@ -191,7 +195,8 @@ function thRender(r){
  const note=document.createElement('p');note.textContent=r.verifiedCount+'/'+r.candidateCount+' '+thUi('candidate centers passed containment.','centros candidatos pasaron contención.')+' '+(r.phaseRole?(' · '+r.rightCensoredCells+' '+thUi('cells still above liquid threshold at end','celdas aún por encima del umbral al final')):'');target.appendChild(note);
  const table=document.createElement('table'),head=document.createElement('tr');for(const v of ['Cell','X [m]','Y [m]','Z [m]','RMSE [K]','Max ΔT [K]','Phase bracket [s]']){const td=document.createElement('th');td.textContent=v;head.appendChild(td)}table.appendChild(head);
  for(const b of r.candidates){const tr=document.createElement('tr');for(const v of [b.cellId,...b.xyzM,b.rmseK,b.maxDeficitK,b.phase?b.phase.status+' · '+(b.phase.lastAboveThresholdS??'—')+' → '+(b.phase.firstSubsequentAtOrBelowS??'—'):'—']){const td=document.createElement('td');td.textContent=typeof v==='number'?v.toPrecision(8):v;tr.appendChild(td)}table.appendChild(tr)}target.appendChild(table);
- if(r.latestObservedCrossing){const p=document.createElement('p');p.textContent=thUi('Latest observed final crossing (one representative; not unique): ','Último cruce final observado (un representante; no necesariamente único): ')+JSON.stringify(r.latestObservedCrossing);target.appendChild(p)}
+ if(r.latestObservedCrossing){const p=document.createElement('p');const a=r.latestObservedCrossing;p.textContent=thUi('Latest observed crossing bracket: ','Último intervalo de cruce observado: ')+a.lastAboveThresholdS+' → '+a.firstSubsequentAtOrBelowS+' s · '+a.sameBracketCellCount+' '+thUi('cell(s) share this bracket; representative XYZ [m]: ','celda(s) comparten el intervalo; XYZ representativo [m]: ')+a.xyzM.join(', ');target.appendChild(p)}
+ if(r.rightCensoredCells){const p=document.createElement('p');p.textContent=thUi('The last solidifying region cannot be determined: some cells are still above the threshold at the final output.','No se puede determinar la última región en solidificar: hay celdas por encima del umbral al final.');target.appendChild(p)}
  thDraw(r)
 }
 function thDraw(r){
@@ -204,7 +209,7 @@ function thDraw(r){
  const axis=thEl('thProjection').value==='xz'?[0,2]:thEl('thProjection').value==='yz'?[1,2]:[0,1],mesh=r.map.mesh,min=mesh.boundsMin,max=mesh.boundsMax;
  const span=axis.map(i=>max[i]-min[i]),scale=Math.min((cw-80)/(span[0]||1),(ch-55)/(span[1]||1)),px=p=>40+(p[axis[0]]-min[axis[0]])*scale,py=p=>ch-30-(p[axis[1]]-min[axis[1]])*scale;
  g.strokeStyle='#8494a6';g.strokeRect(40,ch-30-span[1]*scale,span[0]*scale,span[1]*scale);g.fillStyle='#8494a6';g.font='12px sans-serif';g.fillText('XYZ'[axis[0]]+' [m]',cw-45,ch-8);g.fillText('XYZ'[axis[1]]+' [m]',2,15);
- let previous=null;for(const row of r.rows){const p=row.uniqueXYZM;if(p){g.strokeStyle='#f05b48';if(previous){g.beginPath();g.moveTo(px(previous),py(previous));g.lineTo(px(p),py(p));g.stroke()}g.fillStyle='#f05b48';g.fillRect(px(p)-2,py(p)-2,4,4)}else{const q=row.nearMaxCellCenterMeanM;g.strokeStyle='#e8ad43';g.strokeRect(px(q)-3,py(q)-3,6,6)}previous=p}
+ let previous=null;for(const row of r.rows){const p=row.uniqueXYZM;if(p){g.strokeStyle='#f05b48';if(previous){g.beginPath();g.moveTo(px(previous),py(previous));g.lineTo(px(p),py(p));g.stroke()}g.fillStyle='#f05b48';g.fillRect(px(p)-2,py(p)-2,4,4)}else{const q=row.nearMaxVolumeCentroidM||row.nearMaxCellCenterMeanM;g.strokeStyle='#e8ad43';g.strokeRect(px(q)-3,py(q)-3,6,6)}previous=p}
  g.fillStyle='#18a8be';for(const b of r.candidates){g.beginPath();g.arc(px(b.xyzM),py(b.xyzM),4,0,Math.PI*2);g.fill()}
 }
 function thExport(kind){try{if(!thReport||!thBound(thBinding)){thInvalidate('Source changed; rerun');return}const r=thReport;let data,name,type;if(kind==='map'){data=[...thMapCsv(r)];name='FoamLens_thermal_cell_map.csv';type='text/csv'}else if(kind==='csv'){data=[thHistoryCsv(r)];name='FoamLens_hotspot_history.csv';type='text/csv'}else{const {map,...summary}=r;data=[JSON.stringify(summary,null,2)];name='FoamLens_hotspot_evidence.json';type='application/json'}const url=URL.createObjectURL(new Blob(data,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){thEl('thStatus').textContent=String(e?.message||e)}}
@@ -216,7 +221,7 @@ function thInstall(){
  '<div class="extGrid2"><label>'+thUi('Case','Caso')+' <select id="thCase"></select></label><label>'+thUi('Material region','Región material')+' <select id="thRegion"></select></label><label>'+thUi('Temperature field [K]','Campo de temperatura [K]')+' <select id="thTemp"></select></label><label>'+thUi('Optional phase field','Campo de fase opcional')+' <select id="thPhase"></select></label><label>'+thUi('Phase role','Rol de fase')+' <select id="thRole"><option value="">—</option><option value="liquidFraction">αL</option><option value="solidFraction">αS</option></select></label><label>'+thUi('Liquid threshold','Umbral líquido')+' <input id="thLimit" value=".05" type="number" step="any"></label><label>'+thUi('From [s]','Desde [s]')+' <input id="thFrom" type="number" step="any"></label><label>'+thUi('To [s]','Hasta [s]')+' <input id="thTo" type="number" step="any"></label><label>'+thUi('Near-max band [K]','Banda cercana al máximo [K]')+' <input id="thBand" value="1" type="number" step="any"></label></div>'+
  '<label>'+thUi('Optional candidate box in m (xmin,ymin,zmin,xmax,ymax,zmax)','Caja candidata opcional en m (xmin,ymin,zmin,xmax,ymax,zmax)')+' <input id="thBox"></label>'+
  '<div class="extActions"><button id="thRefresh" class="btn soft">'+thUi('Refresh cases','Actualizar casos')+'</button><button id="thRun" class="btn primary">'+thUi('Analyze hotspot and positions','Analizar punto caliente y posiciones')+'</button><button id="thCancel" class="btn soft" disabled>'+thUi('Cancel','Cancelar')+'</button><button id="thJson" class="btn soft" disabled>JSON</button><button id="thCsv" class="btn soft" disabled>'+thUi('History CSV','CSV historial')+'</button><button id="thMap" class="btn soft" disabled>'+thUi('All-cell CSV','CSV todas las celdas')+'</button></div><p id="thStatus" aria-live="polite" class="smallnote"></p><div id="thResults"></div>'+
- '<p class="smallnote">'+thUi('Red: Tmax; cyan/green/purple: first three ranked cell histories.','Rojo: Tmax; cian/verde/morado: primeras tres curvas candidatas.')+'</p><canvas id="thCurve" style="width:100%;height:230px"></canvas><label>'+thUi('Physical projection','Proyección física')+' <select id="thProjection"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label><p class="smallnote">'+thUi('Red: unique maxima; amber squares: nonunique near-max mean; cyan: fixed candidates. Bounding rectangle, not surface geometry.','Rojo: máximos únicos; cuadrados ámbar: media cercana al máximo no único; cian: candidatos fijos. Rectángulo envolvente, no geometría superficial.')+'</p><canvas id="thPath" style="width:100%;height:240px"></canvas>';
+ '<p class="smallnote">'+thUi('Red: Tmax; cyan/green/purple: first three ranked cell histories.','Rojo: Tmax; cian/verde/morado: primeras tres curvas candidatas.')+'</p><canvas id="thCurve" style="width:100%;height:230px"></canvas><label>'+thUi('Physical projection','Proyección física')+' <select id="thProjection"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label><p class="smallnote">'+thUi('Red: unique maxima; amber squares: nonunique near-max volume centroid (or center mean); cyan: fixed candidates. Bounding rectangle, not surface geometry.','Rojo: máximos únicos; cuadrados ámbar: centroide volumétrico del máximo no único (o media de centros); cian: candidatos fijos. Rectángulo envolvente, no geometría superficial.')+'</p><canvas id="thPath" style="width:100%;height:240px"></canvas>';
  host.appendChild(el);thEl('thRefresh').onclick=()=>thRefresh();thEl('thRun').onclick=()=>void thRun();thEl('thCancel').onclick=()=>thInvalidate(thUi('Cancelled','Cancelado'));
  for(const id of ['thCase','thRegion'])thEl(id).onchange=()=>thRefresh(id==='thCase'?'regions':'fields');
  thEl('thTemp').onchange=()=>thRefresh('fields');
