@@ -233,3 +233,24 @@ console.log('Cell history slab: exact cell-center selection, weighted bins, miss
  assert.equal(evo.rows[1].velocityStatus,'incomplete-processor-interface-coverage');
  console.log('Exact loaded phase source receipt, wrong clock/path/partition and incomplete processor front regression PASS');
 }
+
+{
+ const m=cubeMesh([0,1]),duplicate={...m,faceCount:m.faceCount*2,owners:[...m.owners,...m.owners],facePoints:[...m.facePoints,...m.facePoints],faceOffsets:[...m.faceOffsets,...m.faceOffsets.slice(1).map(v=>v+m.facePoints.length)]};
+ const bad=api.geometry(duplicate);assert(!bad.ok);assert.match(bad.reason,/non-manifold|oriented edge/);
+ assert(!api.geometry({...m,owners:[null,...m.owners.slice(1)]}).ok);
+ assert(!api.geometry({...m,facePoints:[null,...m.facePoints.slice(1)]}).ok);
+ assert(!api.geometry({...m,facePoints:[m.facePoints[1],...m.facePoints.slice(1)]}).ok);
+ const shifted={...m,points:m.points.map(x=>x+1e12),cellCenters:m.cellCenters.map(x=>x+1e12),boundsMin:m.boundsMin.map(x=>x+1e12),boundsMax:m.boundsMax.map(x=>x+1e12)};
+ const g=api.geometry(shifted);assert(g.ok,g.reason);near(g.totalVolumeM3,1);
+ const tinyMesh=cubeMesh([0,1,2]),tinyGeom=api.geometry(tinyMesh);
+ const tiny=api.snapshot(tinyMesh,tinyGeom,[0,2e-200],setup(0,{iso:1e-200}));
+ assert(tiny.ok,tiny.reason);assert.equal(tiny.front.crossedInternalFaces,1);
+ assert(api.snapshot(tinyMesh,tinyGeom,[0,1],setup(0,{dimensions:'[0 0.0 0e0 0 0 0 0]'})).ok);
+ assert(!api.snapshot(tinyMesh,tinyGeom,[0,1],setup(0,{dimensions:'[0000000]'})).ok);
+ const receipt=new Function(source.slice(first,last)+';return pfExactFrameReceipt')(),rec={region:'metal',time:0,partition:'',sourcePath:'0/alpha'};
+ const field={...rec,supported:true,kind:'scalar',uniform:true,uniformValue:.5};
+ const frame={mesh:{meshTime:null},layout:{mode:'reconstructed'},storage:'volume'};
+ assert(!receipt({records:[rec]},'metal',0,{...frame,set:[{...field,dimensions:'[0000000]'}]}).ok);
+ assert(receipt({records:[rec]},'metal',0,{...frame,set:[{...field,dimensions:'[0 0 0e0 0 0 0 0]'}]}).ok);
+ console.log('Solidification original shell integrity, exact exponent boundaries and tiny phase crossing PASS');
+}
