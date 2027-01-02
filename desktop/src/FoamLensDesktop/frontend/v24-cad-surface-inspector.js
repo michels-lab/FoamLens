@@ -53,6 +53,57 @@ function cgParseStl(input,sourceName='surface.stl'){
   }
   return {format,triangles,sourceName}
 }
+// Triangulate simple planar OBJ polygons without inventing geometry outside
+// a concave boundary. Work in a local normalized coordinate system; preserve
+// the original 3D vertices and winding in the emitted triangles.
+function cgTriangulatePolygon(poly,part){
+  if(poly.length===3)return [cgTriangle(poly[0],poly[1],poly[2],part)];
+  if(poly.length>4096)throw Error('OBJ polygon exceeds triangulation complexity limit; triangulate this face in CAD first');
+  const origin=poly[0],relative=poly.map(v=>cgSub(v,origin));
+  let scale=0;for(const v of relative)scale=Math.max(scale,...v.map(Math.abs));
+  if(!(scale>0)||!Number.isFinite(scale))throw Error('Invalid OBJ polygon extent');
+  const p=relative.map(v=>v.map(x=>x/scale)),normal=[0,0,0];
+  for(let i=0;i<p.length;i++){const n=cgCross(p[i],p[(i+1)%p.length]);for(let k=0;k<3;k++)normal[k]+=n[k]}
+  const mag=cgNorm(normal),eps=1e-12;
+  if(!(mag>eps))throw Error('Degenerate or self-intersecting OBJ polygon');
+  const unit=normal.map(x=>x/mag);
+  if(p.some(v=>Math.abs(cgDot(v,unit))>1e-9))throw Error('Nonplanar OBJ polygon; triangulate the original CAD face explicitly');
+  const drop=unit.map(Math.abs).indexOf(Math.max(...unit.map(Math.abs))),axes=[0,1,2].filter(k=>k!==drop);
+  const q=p.map(v=>axes.map(k=>v[k]));
+  const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const on=(a,b,c)=>Math.abs(turn(a,b,c))<=eps&&c[0]>=Math.min(a[0],b[0])-eps&&c[0]<=Math.max(a[0],b[0])+eps&&c[1]>=Math.min(a[1],b[1])-eps&&c[1]<=Math.max(a[1],b[1])+eps;
+  const cross=(a,b,c,d)=>{
+    const u=turn(a,b,c),v=turn(a,b,d),w=turn(c,d,a),z=turn(c,d,b);
+    return ((u>eps&&v< -eps||u< -eps&&v>eps)&&(w>eps&&z< -eps||w< -eps&&z>eps))||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)
+  };
+  let area=0;
+  for(let i=0;i<q.length;i++){
+    const j=(i+1)%q.length;
+    if(Math.hypot(q[i][0]-q[j][0],q[i][1]-q[j][1])<=eps)throw Error('Repeated OBJ polygon vertex');
+    area+=q[i][0]*q[j][1]-q[j][0]*q[i][1];
+    for(let k=i+1;k<q.length;k++){
+      const l=(k+1)%q.length;
+      if(i===k||j===k||i===l)continue;
+      if(cross(q[i],q[j],q[k],q[l]))throw Error('Self-intersecting OBJ polygon')
+    }
+  }
+  if(Math.abs(area)<=eps)throw Error('Degenerate OBJ polygon area');
+  const sign=Math.sign(area),indices=q.map((_,i)=>i),out=[];
+  const inside=(a,b,c,x)=>sign*turn(a,b,x)>=-eps&&sign*turn(b,c,x)>=-eps&&sign*turn(c,a,x)>=-eps;
+  while(indices.length>3){
+    let found=false;
+    for(let i=0;i<indices.length;i++){
+      const a=indices[(i+indices.length-1)%indices.length],b=indices[i],c=indices[(i+1)%indices.length];
+      if(sign*turn(q[a],q[b],q[c])<=eps)continue;
+      if(indices.some(k=>k!==a&&k!==b&&k!==c&&inside(q[a],q[b],q[c],q[k])))continue;
+      out.push(cgTriangle(poly[a],poly[b],poly[c],part));indices.splice(i,1);found=true;break
+    }
+    if(!found)throw Error('OBJ polygon cannot be triangulated without degeneracy')
+  }
+  const [a,b,c]=indices;
+  if(sign*turn(q[a],q[b],q[c])<=eps)throw Error('Degenerate final OBJ polygon triangle');
+  out.push(cgTriangle(poly[a],poly[b],poly[c],part));return out
+}
 function cgParseObj(text,sourceName='surface.obj'){
   if(typeof text!=='string'||text.length>32*1024*1024)throw new Error('OBJ missing or exceeds 32 MiB');
   const vertices=[],triangles=[],warnings=[],groups=new Set();
@@ -68,7 +119,7 @@ function cgParseObj(text,sourceName='surface.obj'){
     }else if(kind==='f'){
       const refs=parts.slice(1);
       if(refs.length<3)throw new Error('OBJ face with fewer than three vertices');
-      if(refs.length>3)warnings.push('Polygon fan triangulation assumes a simple convex polygon; verify shape in CAD.');
+      if(triangles.length+refs.length-2>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
       const poly=refs.map(token=>{
         const rawIdx=token.split('/')[0],idx=Number(rawIdx);
         if(!/^-?\d+$/.test(rawIdx)||!idx||!Number.isSafeInteger(idx))throw new Error('Invalid OBJ face index');
@@ -76,10 +127,7 @@ function cgParseObj(text,sourceName='surface.obj'){
         if(n<0||n>=vertices.length)throw new Error('OBJ face index outside vertex table');
         return vertices[n]
       });
-      for(let j=1;j<poly.length-1;j++){
-        triangles.push(cgTriangle(poly[0],poly[j],poly[j+1],part));
-        if(triangles.length>cgLimitTriangles)throw new Error('Geometry exceeds triangle safety limit');
-      }
+      for(const triangle of cgTriangulatePolygon(poly,part))triangles.push(triangle);
       faceCount++;groups.add(part);
     }
   }
