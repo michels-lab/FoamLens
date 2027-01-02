@@ -326,7 +326,7 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  const base={schema:'foamlens/native-cartesian-mesh/1',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
  const opts={yieldFrame:async()=>{}};
  const good=await api.verify(base,null,opts);
- assert.equal(good.status,'verified');assert.equal(good.totalCells,1);assert.deepEqual(good.regions,[{region:null,cells:1,faces:6,points:8,internalFaces:0}]);assert.equal(good.qualityCertified,false);
+ assert.equal(good.status,'verified');assert.equal(good.totalCells,1);assert.deepEqual(good.regions,[{region:null,cells:1,faces:6,points:8,internalFaces:0,closedOrientedCells:1}]);assert.equal(good.qualityCertified,false);
  // Same valid metadata but actual owner/neighbour topology contradicts it.
  const wrong={...base,plannedCells:2};assert(api.receipt(wrong));await assert.rejects(()=>api.verify(wrong,null,opts),/cell count/);
  const malformed={...base,files:{...files,'constant/polyMesh/faces':files['constant/polyMesh/faces'].replace('4(0 3 2 1)','4(0 3 2 9)')}};
@@ -353,6 +353,8 @@ stagingAndCancellationRegression(src,assert,require('node:crypto').webcrypto.sub
  const files=Object.fromEntries(Object.entries(cube).map(([k,v])=>['constant/polyMesh/'+k,v]));
  const base={schema:'foamlens/native-cartesian-mesh/1',generationUtility:'blockMesh',checkMeshExit:0,qualityStatus:'mesh-ok-reported',originalCaseModified:false,meshGenerated:true,generationExit:0,version:'14',requestedVersion:'14',plannedCells:1,splitRequested:false,files,regions:{}};
  const options={yieldFrame:async()=>{}};
+ const open={...base,files:{...files,'constant/polyMesh/faces':head('faces','faceList')+'1(4(0 1 2 3))','constant/polyMesh/owner':head('owner','labelList')+'1(0)','constant/polyMesh/boundary':head('boundary','polyBoundaryMesh')+'1(wall {type wall; nFaces 1; startFace 0;})'}};
+ const openReceipt=await api.verify(open,null,options);assert.equal(openReceipt.status,'rejected');assert.match(openReceipt.reason,/fewer than four faces/);
  const good={...base,topologyReceipt:await api.verify(base,null,options)};assert.equal(api.kind(good),'mesh');assert.deepEqual(api.entries(good),[]);
  const bad={...base,plannedCells:2};bad.topologyReceipt=await api.verify(bad,null,options);
  assert.equal(bad.topologyReceipt.status,'rejected');assert.equal(bad.topologyReceipt.totalCells,null);assert.equal(bad.topologyReceipt.qualityCertified,false);assert.equal(api.kind(bad),'diagnostic');assert.equal(api.entries(bad)[0].name,'DIAGNOSTIC_ONLY.txt');assert.equal(bad.files,files);
