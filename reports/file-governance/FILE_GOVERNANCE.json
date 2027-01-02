@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "f836e6fa2fdf7f8591e419a125c5e01c0e7739d7eaa485c8b9a134a014e36db7",
-  "evidence_fingerprint": "4817b7fdb2de4d3b09f456a451376d4cc04131645e5e8e1d82637b98081cc855",
+  "inventory_fingerprint": "508d7375d08f81d0eff7433d3b6de195f379a9099a4dc128d624ac8c61f1f29c",
+  "evidence_fingerprint": "0912a97c9d79287e95e99dc4e2829761fc853174d3a2858e41df300ba8976992",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -343,7 +343,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "cf74fc0ce0a24f83ee26ed940ed5b74c6048615b"
+      "blob": "7f4a32985ac39d41bd40ae8d997e6c4b0d79d085"
     },
     {
       "path": ".github/workflows/granada-g25-external-navigation-guard.yml",
@@ -371,7 +371,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "8b47bc33c6cd2c1ffa42daa83b17ecf5e84dd06f"
+      "blob": "ab445fc89dbc63e84c9c33592a9a99d5493b04d5"
     },
     {
       "path": ".github/workflows/granada-g30-real-native-offline.yml",
@@ -1211,7 +1211,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e84a38b2f7edaa157e8de438370a0df85c787d15"
+      "blob": "c3f9f80db233b71a752d89555b935cf3ed3f56e4"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-physics-evidence-explorer.js",
@@ -1904,7 +1904,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3751974f34df7d356e30194d372f814e2c6746c8"
+      "blob": "10a391e7a78bc89b0754be1bc85acbc6aab4f3f4"
     },
     {
       "path": "desktop/tests/multiregion-energy-loader.spec.cjs",
@@ -3899,7 +3899,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "00c49e5581f32bc85a8730241344cf6c9c39e0bc"
+      "blob": "982a6f75fd557964f0a8275cb640a9c3f4726649"
     },
     {
       "path": "tools/granada_g24_webview2_storage_probe/FoamLensG24StorageProbe.csproj",
@@ -4004,7 +4004,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8e0e995259b694cb6785ed87253295912f9f3cc9"
+      "blob": "3cf423cc3dd562237661bb0575e02957f3d9e3d3"
     },
     {
       "path": "tools/granada_g30_browser_network_probe/FoamLensG30BrowserNetworkProbe.csproj",
@@ -4429,11 +4429,11 @@
   ],
   "findings": [
     {
-      "id": "b8205ffe5693dc5c",
+      "id": "2fdea5c294121746",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/tests/solidification-front-proxy.spec.cjs",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/tests/multiregion-energy-conservation.spec.cjs, desktop/tests/solidification-front-proxy.spec.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
