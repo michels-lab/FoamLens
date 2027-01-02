@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v24-thermal-hotspot.js'),'utf8');
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
-const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax}')();
+const api=new Function(src.slice(start,end)+';return {flHotspotAnalyze,flHotspotFrame,flHotspotHistoryCsv,flHotspotMapCsv,flHotspotDimensions,flHotspotMax,flHotspotRadiusIndex}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 function cubeMesh(xPositions=[0,1,2],options={}){
  const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
@@ -90,6 +90,35 @@ async function run(){
  const group={name:'T',records:[{region:'metal',time:0,sourcePath:'T/0'}]},raw={sourcePath:'T/0',region:'metal',time:0,supported:true,kind:'scalar',dimensions:'[0 0 0 1 0 0 0]',uniform:false,values:T[0],count:3,declaredCount:3};
  const frame={mesh:m,layout:{mode:'reconstructed'},storage:'volume',set:[raw],fieldValues:T[0]};
  assert.equal(api.flHotspotFrame(group,'metal',0,frame,true).path,'T/0');assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,fieldValues:[1,2,3]},true),/altered/);assert.throws(()=>api.flHotspotFrame(group,'metal',0,{...frame,layout:{mode:'decomposed'}},true),/reconstructed/);
+ // The nominal minimum is not necessarily robust under placement error.
+ const m4=mesh(4),temps=[100,95,94,90],fixture={times:[0,1],contains:()=>true,load:async t=>({mesh:m4,path:'T/'+t,values:temps})};
+ // A hot cell at 0 has a cold neighbor at 1; cell 2 has a better
+ // surrounding neighborhood when the geometry is rearranged.
+ m4.cellCenters=[0,0,0,10,0,0,11,0,0,1,0,0];
+ const nominal=await api.flHotspotAnalyze(fixture),robust=await api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:1.01});
+ assert.equal(nominal.candidates[0].cellId,0);assert.equal(robust.candidates[0].cellId,1);
+ assert.equal(robust.candidates[0].placement.worstRmseK,6);assert.equal(robust.candidates[0].placement.sampleCount,2);
+ const boxed=await api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:1.01,box:[[0,0,0],[0,0,0]]});
+ assert.equal(boxed.candidates[0].placement.worstRmseK,10);assert.equal(boxed.candidates[0].placement.worstCellId,3);
+ const lone=await api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:.1});assert.equal(lone.candidates[0].placement.coverage,'nominal-center-only');
+ await assert.rejects(()=>api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:-1}),/uncertainty radius/);
+ // Spatial index must agree exactly with exhaustive physical distance queries,
+ // including ties and translated coordinates, not just nominal top candidates.
+ const k=mesh(257),verified=Uint8Array.from({length:257},(_,i)=>i%7!==0?1:0),scores=Float64Array.from({length:257},(_,i)=>(i*13)%41);
+ k.cellCenters=Array.from({length:771},(_,i)=>1e9+((Math.floor(i/3)*[17,31,47][i%3])%103)/10);
+ const lookup=api.flHotspotRadiusIndex(k,verified,scores);
+ for(const i of [1,23,64,129,256])for(const radius of [0,.7,3,100]){
+  const p=k.cellCenters.slice(i*3,i*3+3),hits=[];
+  for(let j=0;j<257;j++)if(verified[j]&&Math.hypot(...p.map((v,d)=>v-k.cellCenters[3*j+d]))<=radius)hits.push(j);
+  hits.sort((a,b)=>scores[b]-scores[a]||a-b);
+  assert.deepEqual(lookup(p,radius),{sampleCount:hits.length,worstRmseK:hits.length?scores[hits[0]]:null,worstCellId:hits[0]??null});
+ }
+ await assert.rejects(()=>api.flHotspotAnalyze({...cfg,phaseRole:'solidFraction',load:async t=>{const f=await load(t);f.phase.values=[null,0,0];return f}}),/phase fraction/);
+ // Execute the actual module and legacy thermal core in a shared scope;
+ // isolated new identifiers must not shadow the established engine.
+ const legacy=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v13-thermal-analysis.js'),'utf8');
+ const l=legacy.slice(legacy.indexOf('/* FOAMLENS_THERMAL_ANALYSIS_CORE_START */'),legacy.indexOf('/* FOAMLENS_THERMAL_ANALYSIS_CORE_END */'));
+ const old=new Function(l+'\n'+src+'\nreturn thPairs')();assert.deepEqual(old([0,1],[10,20]),[[0,10],[1,20]]);
  const big=mesh(100001),large=await api.flHotspotAnalyze({times:[0,2],contains:()=>true,load:async t=>({mesh:big,path:'T/'+t,values:Float64Array.from({length:big.cellCount},(_,i)=>400+i/1000+t)})});assert.equal(large.candidates[0].cellId,100000);assert.equal(large.candidates[0].rmseK,0);
  console.log('Thermal hotspot: original clocks, ties, fixed-cell ranking, phase censoring, source integrity and 100001-cell streaming PASS')
 }
