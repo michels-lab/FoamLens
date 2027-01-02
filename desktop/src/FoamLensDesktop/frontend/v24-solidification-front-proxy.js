@@ -34,7 +34,7 @@ function pfMeshGeometry(mesh,limits={}){
     return invalid('Source topology exceeds representable Uint32 incidence indices');
   if(limits.maxCells!==undefined&&(!Number.isSafeInteger(limits.maxCells)||limits.maxCells<1||cells>limits.maxCells))
     return invalid('Explicit source cell budget exceeded or invalid');
-  const workingBytes=56*cells+4+4*incidence+(volumeOnly?0:32*faces);
+  const workingBytes=56*cells+4+4*incidence+(volumeOnly?cells:32*faces);
   if(!Number.isSafeInteger(workingBytes)||limits.maxWorkingBytes!==undefined&&(!Number.isSafeInteger(limits.maxWorkingBytes)||limits.maxWorkingBytes<1||workingBytes>limits.maxWorkingBytes))
     return invalid('Source geometry typed-array working budget exceeded or invalid; no silent sampling');
   if(pts.length%3!==0||centers.length!==3*cells||offset.length!==faces+1||
@@ -42,12 +42,13 @@ function pfMeshGeometry(mesh,limits={}){
     return invalid('Incomplete or inconsistent OpenFOAM polyMesh topology');
   const size=(mesh.boundsMin&&mesh.boundsMax)?Math.hypot(...[0,1,2].map(k=>mesh.boundsMax[k]-mesh.boundsMin[k])):NaN;
   if(!Number.isFinite(size)||size<=0)return invalid('Invalid physical mesh extent');
-  let cellFaceStarts,volumes,absolute,areaClosure,areaScale,faceAreas,faceCentroids,cellFaces,cursor;
+  let cellFaceStarts,volumes,absolute,areaClosure,areaScale,faceAreas,faceCentroids,cellFaces,cursor,cellCenterContainment;
   try{
     cellFaceStarts=new Uint32Array(cells+1);
     volumes=new Float64Array(cells);absolute=new Float64Array(cells);
     areaClosure=new Float64Array(3*cells);areaScale=new Float64Array(cells);
     faceAreas=new Float64Array(volumeOnly?0:faces);faceCentroids=new Float64Array(volumeOnly?0:3*faces);
+    cellCenterContainment=new Uint8Array(volumeOnly?cells:0).fill(1);
   }catch(e){if(e instanceof RangeError)return invalid('Insufficient source geometry array capacity; no sampling');throw e}
   const err=(face,reason)=>invalid('Source face '+face+': '+reason);
   for(let fi=0;fi<faces;fi++){
@@ -87,7 +88,19 @@ function pfMeshGeometry(mesh,limits={}){
     if(!(fa>0)||!Number.isFinite(fa))return err(fi,'zero or nonfinite face area');
     const area=Math.hypot(...n);
     if(!(area>0)||!Number.isFinite(area))return err(fi,'face orientation cancels into zero or nonfinite area vector');
-    if(!volumeOnly){
+    if(volumeOnly){
+      // Conservative oriented-face half-space screen for the *source*
+      // cell center. Scale the normal first to avoid a dimensional fixed
+      // area threshold; no second JS adjacency structure is necessary.
+      const ux=n[0]/area,uy=n[1]/area,uz=n[2]/area;
+      const inside=(d,sign)=>{
+        const signed=sign*(d[0]*ux+d[1]*uy+d[2]*uz);
+        // Zero tolerance: an ambiguous center is not a verified candidate.
+        return Number.isFinite(signed)&&signed>=0
+      };
+      if(!inside(od,1))cellCenterContainment[owner]=0;
+      if(nd&&!inside(nd,-1))cellCenterContainment[neighbor]=0
+    }else{
       faceAreas[fi]=area;
       const unit=n.map(x=>x/area),moment=[0,0,0];
       for(let k=0;k<ring.length;k++){
@@ -141,10 +154,10 @@ function pfMeshGeometry(mesh,limits={}){
   }
   if(!Number.isFinite(sum)||!(sum>0))return invalid('Total physical source mesh volume is invalid');
   return{ok:true,cellVolumes:volumes,faceAreas,faceCentroids,totalVolumeM3:sum,
-    cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,volumeOnly,typedArrayWorkingBytes:workingBytes,
+    cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,volumeOnly,cellCenterContainment,typedArrayWorkingBytes:workingBytes,
     sourceEvidence:'polyMesh vertices + owner/neighbour face orientations; signed tetrahedra around source cell centers',
     geometryGuarantee:'closed connected oriented edge shells, plus 1e-7 area closure and 0.98 signed-volume tests',
-    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification'}
+    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification; volume-only center containment is a conservative oriented-face screen, not a physical installation certificate'}
 }
 function pfConnectedCrossingFaces(mesh,geometry,crossed,axis){
   // Edge connectivity on the original mesh, not proximity, and not temporal tracking.
