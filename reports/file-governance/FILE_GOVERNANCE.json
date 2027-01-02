@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "fbf798af6b9756f805ec83832b2f98d8948f8b66a7da32b1a4627b3b2675da96",
-  "evidence_fingerprint": "9636be66c2401c8ee24aafd54e653303928d69e148da34ff1dc6aac0c39f9f5f",
+  "inventory_fingerprint": "aa5feac8ba62fd17b26db3431c78095f23bc26c4edf0d48e13b5f89d9ff8a933",
+  "evidence_fingerprint": "9b60433119be92c986c6ef076426afc114063e808b29c74deb1a297861a27e49",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -763,7 +763,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a0d9aa34bb3be95b46ed763e5af34c9fdb8aea83"
+      "blob": "6d8d984447e9d28446895efcf1df5bf7fc200242"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCaseCatalog.cs",
@@ -1267,7 +1267,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d4712cb8cafe8f23a48e6af6e2a7411939fe406a"
+      "blob": "0110e83c409ee97e7038bd8795e51cc47375bc0b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v25-case-builder.js",
@@ -1421,7 +1421,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "32728a6ae01ef68ceb603ab79c4e8dbf14145bfd"
+      "blob": "f34de75ea4dc1ffd70284beb0c1b1df521d0615c"
     },
     {
       "path": "desktop/tests/cad-native-surfacecheck.test.cjs",
@@ -3605,7 +3605,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "06181d617700212ad35c58a671bead7233447b98"
+      "blob": "5141b71e05f2388e7ac198828ed7cebcbea180b2"
     },
     {
       "path": "tools/cad_conformal_request.cjs",
@@ -3619,7 +3619,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "14d2ef4da798ea63103a152f34372b3219e44b6f"
+      "blob": "67d2c3e76ece20f24740e0112f1dc12f058b72f4"
     },
     {
       "path": "tools/cad_direct_wall_evidence.cjs",
@@ -3633,7 +3633,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e4795445212c483ed062eacac74cc485fc88d0c5"
+      "blob": "7608d50ca370b88bbc33d35a925e9bd052a0b627"
     },
     {
       "path": "tools/cad_native_topology_receipt.cjs",
@@ -4457,11 +4457,11 @@
   ],
   "findings": [
     {
-      "id": "247c7b3f6d461b02",
+      "id": "40f2a4e3d2422e2f",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "19 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-field-view.js",
+      "observation": "25 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-thermal-hotspot.yml, desktop/src/FoamLensDesktop/NativeCartesianMesh.cs, desktop/src/FoamLensDesktop/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
