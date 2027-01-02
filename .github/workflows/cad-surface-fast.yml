@@ -12,6 +12,8 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
+      - 'tools/cad_octree_warped_rebuild.cjs'
+      - 'tools/cad_octree_warped_rebuild.test.cjs'
       - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
@@ -43,6 +45,8 @@ on:
       - 'tools/cad_native_openfoam_smoke.cs'
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
+      - 'tools/cad_octree_warped_rebuild.cjs'
+      - 'tools/cad_octree_warped_rebuild.test.cjs'
       - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
       - 'tools/cad_conformal_request.cjs'
@@ -86,6 +90,8 @@ jobs:
         run: node tools/cad_octree_transition_rebuild.test.cjs
       - name: Native face centre convention and exact defect witnesses
         run: node tools/cad_octree_snapped_audit.test.cjs
+      - name: Warped transition local kernel and conservative geometry guards
+        run: node tools/cad_octree_warped_rebuild.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
@@ -195,6 +201,26 @@ jobs:
           failed=0
           for case in snappy-octree-strict snappy-multi-octree-strict snappy-advanced-octree-strict snappy-noncuboid-strict; do
             node tools/cad_octree_snapped_audit.cjs "$GITHUB_WORKSPACE/cad-native-evidence/$case" || failed=1
+          done
+          test "$failed" = 0
+      - name: Attempt reconstruction on every original snapped case (strict native gate)
+        if: matrix.suite == 'snapped-audit'
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -eo pipefail
+          . "/opt/openfoam$FOAM_VERSION/etc/bashrc"
+          test "$WM_PROJECT_VERSION" = "$FOAM_VERSION"
+          failed=0
+          for case in snappy-octree-strict snappy-multi-octree-strict snappy-advanced-octree-strict snappy-noncuboid-strict; do
+            src="$GITHUB_WORKSPACE/cad-native-evidence/$case"
+            dst="$GITHUB_WORKSPACE/cad-native-evidence/$case-rebuilt"
+            echo "RECONSTRUCTION_CASE $case"
+            if ! node tools/cad_octree_warped_rebuild.cjs "$src" "$dst" 20000; then failed=1; continue; fi
+            if ! checkMesh -case "$dst" -allTopology -allGeometry -writeSets -writeSurfaces > "$dst/checkMesh.log" 2>&1; then failed=1; fi
+            cat "$dst/checkMesh.log"
+            if ! grep -Eq '^[[:space:]]*Mesh OK\.[[:space:]]*$' "$dst/checkMesh.log" || grep -Eq '^[[:space:]]*(\*\*\*|Failed [0-9]+ mesh checks)' "$dst/checkMesh.log"; then failed=1; fi
           done
           test "$failed" = 0
       - uses: actions/upload-artifact@v4
