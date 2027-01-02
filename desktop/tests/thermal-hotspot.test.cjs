@@ -96,6 +96,23 @@ async function run(){
  assert.equal(r.lateCandidates[0].cellId,0);assert.equal(r.candidates[0].cellId,1);
  assert.equal(r.phaseRankingStatus,'provisional-region-not-fully-below-threshold');assert.equal(r.eligibleRightCensored,1);assert.equal(r.eligibleObservedCrossings,2);
  assert.deepEqual(r.lateCandidates[0].temperaturesK,[900,850,700]);
+ // Nonuniform original intervals: a moving Tmax is not a fixed-cell cooling rate.
+ assert.deepEqual(r.rows.map(x=>x.maxEnvelopeCoolingRateKPerS),[null,40,100/3]);
+ assert.deepEqual(r.candidates[0].coolingRateKPerS,[null,30,40]);
+ assert.equal(r.candidates[0].maxIntervalCoolingRateKPerS,40);
+ assert.deepEqual(r.lateCandidates[0].coolingRateKPerS,[null,50,50]);
+ const csv=api.flHotspotHistoryCsv(r).trim().split('\n').map(x=>x.split(','));
+ assert.equal(new Set(csv[0]).size,csv[0].length);
+ for(const row of csv)assert.equal(row.length,csv[0].length);
+ for(const c of [...r.candidates,...r.lateCandidates]){
+  const j=csv[0].indexOf('cell_'+c.cellId+'_interval_cooling_K_s');
+  assert(j>=0);assert.equal(csv[1][j],'');assert.equal(Number(csv[2][j]),c.coolingRateKPerS[1]);
+ }
+ const reheating=await api.flHotspotAnalyze({times:[0,2,5],contains:()=>true,load:async t=>({mesh:mesh(1),path:'T/'+t,values:[500+2*t]})});
+ assert.deepEqual(reheating.candidates[0].coolingRateKPerS,[null,-2,-2]);
+ assert.equal(reheating.candidates[0].maxIntervalCoolingRateKPerS,-2);
+ assert.deepEqual(reheating.rows.map(x=>x.maxEnvelopeCoolingRateKPerS),[null,-2,-2]);
+
  const fullySolid=await api.flHotspotAnalyze({...cfg,load:async t=>{const f=await load(t);if(t===4)f.phase.values=[0,0,0];return f}});
  assert.equal(fullySolid.phaseRankingStatus,'observed-final-brackets');assert.equal(fullySolid.eligibleRightCensored,0);assert.equal(fullySolid.lateCandidates[0].phase.firstSubsequentAtOrBelowS,4);
  assert.equal(r.latestObservedCrossing.cellId,0);assert.equal(r.latestObservedCrossing.lastAboveThresholdS,1);
