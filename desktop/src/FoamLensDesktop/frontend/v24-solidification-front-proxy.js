@@ -27,17 +27,29 @@ function pfMeshGeometry(mesh,limits={}){
     owners=mesh?.owners||[],neighbors=mesh?.neighbours||[],centers=mesh?.cellCenters||[];
   if(!Number.isSafeInteger(cells)||cells<=0||!Number.isSafeInteger(faces)||faces<=0)
     return invalid('Source polyMesh cell and face counts unavailable');
-  if(cells>Math.min(400000,Math.max(1,Number(limits.maxCells)||400000))||faces>2400000)
-    return invalid('Mesh exceeds bounded 400k-cell / 2.4M-face source-only analysis; no silent sampling');
+  // Bound only by representable indices, explicit caller budgets and actual
+  // allocation failure, never by a fixed cell count or a sampled subset.
+  const incidence=faces+neighbors.length,volumeOnly=limits.volumeOnly===true;
+  if(cells>=0xffffffff||faces>0xffffffff||!Number.isSafeInteger(incidence)||incidence>0xffffffff)
+    return invalid('Source topology exceeds representable Uint32 incidence indices');
+  if(limits.maxCells!==undefined&&(!Number.isSafeInteger(limits.maxCells)||limits.maxCells<1||cells>limits.maxCells))
+    return invalid('Explicit source cell budget exceeded or invalid');
+  const workingBytes=56*cells+4+4*incidence+(volumeOnly?cells:32*faces);
+  if(!Number.isSafeInteger(workingBytes)||limits.maxWorkingBytes!==undefined&&(!Number.isSafeInteger(limits.maxWorkingBytes)||limits.maxWorkingBytes<1||workingBytes>limits.maxWorkingBytes))
+    return invalid('Source geometry typed-array working budget exceeded or invalid; no silent sampling');
   if(pts.length%3!==0||centers.length!==3*cells||offset.length!==faces+1||
      owners.length!==faces||neighbors.length>faces||offset[0]!==0||offset.at(-1)!==ids.length)
     return invalid('Incomplete or inconsistent OpenFOAM polyMesh topology');
   const size=(mesh.boundsMin&&mesh.boundsMax)?Math.hypot(...[0,1,2].map(k=>mesh.boundsMax[k]-mesh.boundsMin[k])):NaN;
   if(!Number.isFinite(size)||size<=0)return invalid('Invalid physical mesh extent');
-  const cellFaceStarts=new Uint32Array(cells+1);
-  const volumes=new Float64Array(cells),absolute=new Float64Array(cells),
-    areaClosure=new Float64Array(3*cells),areaScale=new Float64Array(cells),
-    faceAreas=new Float64Array(faces),faceCentroids=new Float64Array(3*faces);
+  let cellFaceStarts,volumes,absolute,areaClosure,areaScale,faceAreas,faceCentroids,cellFaces,cursor,cellCenterContainment;
+  try{
+    cellFaceStarts=new Uint32Array(cells+1);
+    volumes=new Float64Array(cells);absolute=new Float64Array(cells);
+    areaClosure=new Float64Array(3*cells);areaScale=new Float64Array(cells);
+    faceAreas=new Float64Array(volumeOnly?0:faces);faceCentroids=new Float64Array(volumeOnly?0:3*faces);
+    cellCenterContainment=new Uint8Array(volumeOnly?cells:0).fill(1);
+  }catch(e){if(e instanceof RangeError)return invalid('Insufficient source geometry array capacity; no sampling');throw e}
   const err=(face,reason)=>invalid('Source face '+face+': '+reason);
   for(let fi=0;fi<faces;fi++){
     const start=pfNumber(offset[fi]),end=pfNumber(offset[fi+1]),owner=pfNumber(owners[fi]),
@@ -57,37 +69,58 @@ function pfMeshGeometry(mesh,limits={}){
     const origin=ring[0],c=[0,0,0];for(const p of ring)for(let j=0;j<3;j++)c[j]+=(p[j]-origin[j])/ring.length;
     for(let j=0;j<3;j++)c[j]+=origin[j];
     const n=[0,0,0];let fa=0;
+    const ownerRef=pfVec3(centers,owner),neighborRef=neighbor>=0?pfVec3(centers,neighbor):null;
+    if(!ownerRef||neighbor>=0&&!neighborRef)return err(fi,'non-finite cell center');
+    const od=c.map((v,j)=>v-ownerRef[j]),nd=neighborRef?c.map((v,j)=>v-neighborRef[j]):null;
+    // det(a-ref,b-ref,c-ref) = dot(c-ref,cross(a-c,b-c)).
+    // Reuse the same oriented cross for both incident cells and face area.
     for(let k=0;k<ring.length;k++){
-      const a=ring[k],b=ring[(k+1)%ring.length],cross=pfCross(a.map((v,j)=>v-c[j]),b.map((v,j)=>v-c[j]));
-      for(let j=0;j<3;j++)n[j]+=cross[j]*.5;
-      fa+=Math.hypot(...cross)*.5;
-      for(const [cell,sign] of [[owner,1],...(neighbor>=0?[[neighbor,-1]]:[])]){
-        const ref=pfVec3(centers,cell);if(!ref)return err(fi,'non-finite cell center');
-        const volume=sign*pfDot(a.map((v,j)=>v-ref[j]),pfCross(b.map((v,j)=>v-ref[j]),c.map((v,j)=>v-ref[j])))/6;
-        if(!Number.isFinite(volume))return err(fi,'non-finite volume contribution');
-        volumes[cell]+=volume;absolute[cell]+=Math.abs(volume)
-      }
+      const a=ring[k],b=ring[(k+1)%ring.length],ax=a[0]-c[0],ay=a[1]-c[1],az=a[2]-c[2],bx=b[0]-c[0],by=b[1]-c[1],bz=b[2]-c[2];
+      const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;
+      n[0]+=x*.5;n[1]+=y*.5;n[2]+=z*.5;fa+=Math.hypot(x,y,z)*.5;
+      const ov=(od[0]*x+od[1]*y+od[2]*z)/6;
+      if(!Number.isFinite(ov))return err(fi,'non-finite volume contribution');
+      volumes[owner]+=ov;absolute[owner]+=Math.abs(ov);
+      if(nd){const nv=-(nd[0]*x+nd[1]*y+nd[2]*z)/6;
+        if(!Number.isFinite(nv))return err(fi,'non-finite volume contribution');
+        volumes[neighbor]+=nv;absolute[neighbor]+=Math.abs(nv)}
     }
     if(!(fa>0)||!Number.isFinite(fa))return err(fi,'zero or nonfinite face area');
-    faceAreas[fi]=Math.hypot(...n);
-    if(!(faceAreas[fi]>0)||!Number.isFinite(faceAreas[fi]))return err(fi,'face orientation cancels into zero or nonfinite area vector');
-    const unit=n.map(x=>x/faceAreas[fi]),moment=[0,0,0];
-    for(let k=0;k<ring.length;k++){
-      const a=ring[k].map((v,j)=>v-c[j]),b=ring[(k+1)%ring.length].map((v,j)=>v-c[j]);
-      const weight=pfDot(pfCross(a,b),unit)*.5/faceAreas[fi];
-      for(let j=0;j<3;j++)moment[j]+=(a[j]+b[j])*(weight/3)
+    const area=Math.hypot(...n);
+    if(!(area>0)||!Number.isFinite(area))return err(fi,'face orientation cancels into zero or nonfinite area vector');
+    if(volumeOnly){
+      // Conservative oriented-face half-space screen for the *source*
+      // cell center. Scale the normal first to avoid a dimensional fixed
+      // area threshold; no second JS adjacency structure is necessary.
+      const ux=n[0]/area,uy=n[1]/area,uz=n[2]/area;
+      const inside=(d,sign)=>{
+        const signed=sign*(d[0]*ux+d[1]*uy+d[2]*uz);
+        // Zero tolerance: an ambiguous center is not a verified candidate.
+        return Number.isFinite(signed)&&signed>=0
+      };
+      if(!inside(od,1))cellCenterContainment[owner]=0;
+      if(nd&&!inside(nd,-1))cellCenterContainment[neighbor]=0
+    }else{
+      faceAreas[fi]=area;
+      const unit=n.map(x=>x/area),moment=[0,0,0];
+      for(let k=0;k<ring.length;k++){
+        const a=ring[k].map((v,j)=>v-c[j]),b=ring[(k+1)%ring.length].map((v,j)=>v-c[j]);
+        const weight=pfDot(pfCross(a,b),unit)*.5/area;
+        for(let j=0;j<3;j++)moment[j]+=(a[j]+b[j])*(weight/3)
+      }
+      const centroid=c.map((v,j)=>v+moment[j]);if(!centroid.every(Number.isFinite))return err(fi,'nonfinite face centroid');
+      faceCentroids.set(centroid,3*fi)
     }
-    const centroid=c.map((v,j)=>v+moment[j]);if(!centroid.every(Number.isFinite))return err(fi,'nonfinite face centroid');
-    faceCentroids.set(centroid,3*fi);
-    for(const [cell,sign] of [[owner,1],...(neighbor>=0?[[neighbor,-1]]:[])]){
-      areaScale[cell]+=faceAreas[fi];for(let j=0;j<3;j++)areaClosure[3*cell+j]+=n[j]*sign
-    }
+    areaScale[owner]+=area;for(let j=0;j<3;j++)areaClosure[3*owner+j]+=n[j];
+    if(neighbor>=0){areaScale[neighbor]+=area;for(let j=0;j<3;j++)areaClosure[3*neighbor+j]-=n[j]}
+
   }
   // Numeric area closure alone accepts duplicated or disconnected shells.
   // Build compact cell->face incidence once, then check each oriented edge
   // exactly twice with opposite directions and a single connected shell.
   for(let i=1;i<cellFaceStarts.length;i++)cellFaceStarts[i]+=cellFaceStarts[i-1];
-  const cellFaces=new Uint32Array(cellFaceStarts[cells]),cursor=cellFaceStarts.slice(0,cells);
+  if(cellFaceStarts[cells]!==incidence)return invalid('Source incidence count overflow');
+  try{cellFaces=new Uint32Array(incidence);cursor=cellFaceStarts.slice(0,cells)}catch(e){if(e instanceof RangeError)return invalid('Insufficient source incidence array capacity');throw e}
   for(let fi=0;fi<faces;fi++){
     const owner=pfNumber(owners[fi]);cellFaces[cursor[owner]++]=fi;
     if(fi<neighbors.length){const neighbor=pfNumber(neighbors[fi]);cellFaces[cursor[neighbor]++]=fi}
@@ -115,16 +148,16 @@ function pfMeshGeometry(mesh,limits={}){
     const v=volumes[cell],a=absolute[cell],closure=Math.hypot(...[0,1,2].map(j=>areaClosure[3*cell+j]));
     if(!(v>Math.pow(size,3)*1e-21)||!(a>0)||v/a<.98)
       return invalid('Cell '+cell+' has nonpositive or inconsistent oriented tetrahedral volume; cannot claim measured volume');
-    if(closure>1e-7*areaScale[cell])
+    if(!Number.isFinite(closure)||!Number.isFinite(areaScale[cell])||closure>1e-7*areaScale[cell])
       return invalid('Cell '+cell+' has an open/inconsistently oriented face shell; volume not certified');
     sum+=v;minVolume=Math.min(minVolume,v)
   }
   if(!Number.isFinite(sum)||!(sum>0))return invalid('Total physical source mesh volume is invalid');
   return{ok:true,cellVolumes:volumes,faceAreas,faceCentroids,totalVolumeM3:sum,
-    cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,
+    cells,faces,internalFaces:neighbors.length,minCellVolumeM3:minVolume,volumeOnly,cellCenterContainment,typedArrayWorkingBytes:workingBytes,
     sourceEvidence:'polyMesh vertices + owner/neighbour face orientations; signed tetrahedra around source cell centers',
     geometryGuarantee:'closed connected oriented edge shells, plus 1e-7 area closure and 0.98 signed-volume tests',
-    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification'}
+    caveat:'Irregular/nonconvex/overlapping mesh cells and dynamic remeshing require independent native mesh-quality verification; volume-only center containment is a conservative oriented-face screen, not a physical installation certificate'}
 }
 function pfConnectedCrossingFaces(mesh,geometry,crossed,axis){
   // Edge connectivity on the original mesh, not proximity, and not temporal tracking.

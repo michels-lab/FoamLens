@@ -68,7 +68,7 @@ async function actualGeometry(){
  assert.throws(()=>api.flHotspotSlicePreview(r,'z',2,field.slice),/Invalid slice/);
  const native=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs'),'utf8');
  assert(native.includes('GetManifestResourceStream(BundleResource)'));
- assert(src.includes("flHotspotEl('generalAnalysisModules')"));assert(src.includes('fvLoadFrameData(q.c,q.g,q.region,t'));assert(src.includes('pfMeshGeometry(f.mesh)'));
+ assert(src.includes("flHotspotEl('generalAnalysisModules')"));assert(src.includes('fvLoadFrameData(q.c,q.g,q.region,t'));assert(src.includes('pfMeshGeometry(f.mesh,{volumeOnly:true})'));
  assert(!src.includes('fetch('));assert(!src.includes('cases.push('));
  console.log('Original polyMesh parser + closed unequal-volume geometry + containment + thermal source receipt integration PASS');
 }
