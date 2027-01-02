@@ -3,15 +3,15 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2026-12-31",
+  "as_of": "2027-01-01",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable; PR #514 scientific dimension/energy changes merged with 7/7 exact candidate workflows green; PR #515 phase/momentum, health and OCCT precision/scalability candidate in hosted validation; no new release.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/514",
-  "source_head_sha": "98a9e879259a0af2b1b76d093c19bd357fba8b2f",
+  "phase": "v1.8.40 stable; #515 science/CAD and #518 solidification source integrated; #516/#517 CAD and #519/#520/#521 thermocouple/storage CI/energy candidates pending applicable hosted validation.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/518",
+  "source_head_sha": "7a42a4ab5bab3c30b9b7caea5e9705356e053517",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,10 +161,10 @@
       ]
     }
   ],
-  "next_step": "Complete all applicable exact-head CI for #515, confirm post-merge #514 Windows/storage evidence or equivalent current-main reruns; preserve strict CAD octree failures, complete remaining scientific and physical evidence. No new milestone credited.",
-  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.",
+  "next_step": "Finish #520 scoped native G24/G29 QA, then reconcile cancelled jobs without cross-PR supersession; validate and merge independent #516/#517/#519/#521 on their exact candidate heads. Confirm postmerge #518 current-main Windows/storage, and native octree/physical science evidence. No new milestone credited.",
+  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.\n2027-01-01: #515 and #518 integrated, #515 postmerge Windows success. #516 and #517 CAD full actual Foundation 13/14 fast workflow success; storage jobs cancelled due global concurrency. #519 explicit time units and exact sensor comparison, #520 per-ref storage concurrency, #521 compensated regional/system energy residuals are candidates only. #518 postmerge Windows/storage still unverified. G24/G29 always build live main; successful PR-triggered run is not candidate artifact validation. Native octree and physical validation remain open. 8/15 (53%), v1.8.40 unchanged.",
   "last_granada": {
-    "as_of": "2026-12-31",
+    "as_of": "2027-01-01",
     "progress_before": 53,
     "progress_after": 53,
     "verified": 8,
@@ -187,6 +187,18 @@
         "head_sha": "98a9e879259a0af2b1b76d093c19bd357fba8b2f",
         "merge_sha": "39c0dccb7ed29a528eab5f9c46afa9b93abb1a24",
         "feature": "Exact numeric observable dimensions and scalable energy closure; 7/7 PR workflows successful."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/515",
+        "head_sha": "0a47ced247d36a6a6d36229263682ffe62511dc9",
+        "merge_sha": "caf40076d4df69a50f77696dda67469383c80ea6",
+        "feature": "Phase/Momentum dimensions/scalability, Case Health clocks, CAD STL precision; 9/9 PR workflows."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/518",
+        "head_sha": "7a42a4ab5bab3c30b9b7caea5e9705356e053517",
+        "merge_sha": "bb5fd7c9e96e489c214bbf5b6f35e3b5901174af",
+        "feature": "Original connected closed oriented solidification shells and phase crossing; 7/7 PR workflows (G24/G29 attest live original main, not candidate)."
       }
     ],
     "docs_and_ci_prs_merged": [
@@ -216,8 +228,8 @@
       }
     ],
     "exact_main_windows_build": {
-      "run": 52541265798,
-      "sha": "b292e5afa1d9dbb30e1ca4b613c4f2522958eb40",
+      "run": 53250003000,
+      "sha": "caf40076d4df69a50f77696dda67469383c80ea6",
       "result": "SUCCESS",
       "steps": 154,
       "failed_steps": 0,
@@ -266,7 +278,34 @@
     "latest_stable": "v1.8.40",
     "new_release": false,
     "owner_acceptance": "post-release review pending",
-    "progress": "8/15 (53%) unchanged"
+    "progress": "8/15 (53%) unchanged",
+    "current_candidates": [
+      {
+        "pr": 516,
+        "head": "0453bd57f7b845a5c17c4121951f85f403d84189",
+        "evidence": "6 success; G24/G29 cancelled"
+      },
+      {
+        "pr": 517,
+        "head": "9ad9956e6a6be4063780cf89509c7b0752271ab3",
+        "evidence": "CAD native fast workflow success; Windows in progress; G24/G29 cancelled"
+      },
+      {
+        "pr": 519,
+        "head": "fda2c2c190ab2ca0d3485a432cdc3b1ac5066138",
+        "evidence": "thermocouple science success; Windows pending; G24/G29 cancelled"
+      },
+      {
+        "pr": 520,
+        "head": "6b131396a25c14734ce05113f05be2a43abc4e96",
+        "evidence": "19 source guard tests via adapter; actual native CI pending"
+      },
+      {
+        "pr": 521,
+        "head": "f58a34b243ee0c0c889932dbfe263c8918eb58cc",
+        "evidence": "309 assertions via JS adapter; full hosted CI pending"
+      }
+    ]
   },
   "roadmap_v2": {
     "document": "docs/IMPLEMENTATION_ROADMAP_V2_2026-11-24.md",
@@ -314,8 +353,8 @@
     "release": "not published",
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
-  "source_base": "a8c46962aec4fbe6b5a3a5495140d78f324caf70",
-  "source_merge_sha": "39c0dccb7ed29a528eab5f9c46afa9b93abb1a24",
+  "source_base": "3bb1ffad64ef62960e3f3197d23ab1b9924c83dd",
+  "source_merge_sha": "bb5fd7c9e96e489c214bbf5b6f35e3b5901174af",
   "master_sync": {
     "status": "MASTER_SYNC_BLOCKED",
     "repository": "michels-lab/Michel-Software-Standards",
