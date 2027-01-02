@@ -1,6 +1,6 @@
 /* FoamLens CAD Surface Inspector: local, read-only STL/OBJ inspection.  Not a STEP or volume-mesh engine. */
 /* FOAMLENS_CAD_CORE_START */
-const cgLimitTriangles=200000;
+const cgLimitTriangles=300000;
 function cgNumber(n){
   // A CAD coordinate cannot arise from Number(null), Number('') or an
   // implicit JS hexadecimal/octal coercion. Accept genuine decimal/scientific
@@ -223,8 +223,7 @@ function cgVisibleRegionBatch(models){
       totalTriangles+=triangles.length;
       if(totalTriangles>300000||regions.length>=1000)throw Error('Batch geometry safety limit exceeded');
       const sum=cgSummary(triangles);
-      const hasWarnings=!!(sum.boundaryEdges||sum.nonManifoldEdges||sum.orientationConflicts||sum.degenerate);
-      if(hasWarnings)topologyWarnings++;
+      const sourceWarnings=!!(sum.boundaryEdges||sum.nonManifoldEdges||sum.orientationConflicts||sum.degenerate);
       const name='surfaces/model'+String(mi+1).padStart(3,'0')+
         '_region'+String(pi+1).padStart(3,'0')+'_'+cgSafeName(part).slice(0,40)+'.stl';
       const data=cgBinaryStl(triangles,scale,part);
@@ -232,10 +231,13 @@ function cgVisibleRegionBatch(models){
       // original topology separately for diagnosis of quantization changes.
       const delivered=cgSummary(cgParseStl(data,part+'.stl').triangles);
       if(sum.closedWinding&&!delivered.closedWinding)throw Error('Binary STL precision changed closed surface topology');
+      const hasWarnings=sourceWarnings||!!(delivered.boundaryEdges||delivered.nonManifoldEdges||delivered.orientationConflicts||delivered.degenerate);
+      if(hasWarnings)topologyWarnings++;
       files.push({name,data});
       regions.push({sourceFile:m.name,sourceFormat:m.format,sourceBytes:m.bytes,part,outputFile:name,
         sourceUnitConfirmedByUser:m.unit,sourceToMeterScale:scale,outputCoordinates:'meters',
         boundsMeters:delivered.bounds.size,areaSquareMeters:delivered.area,
+        boundsMinMeters:delivered.bounds.min,boundsMaxMeters:delivered.bounds.max,
         sourceTopology:sum,topologyWarningsPresent:hasWarnings})
     }
   }
@@ -309,8 +311,9 @@ function cgOpenFoamPrepare(models,target,roles=new Map()){
       !Array.isArray(sourceBounds.max)||sourceBounds.min.length!==3||
       sourceBounds.max.length!==3||!(scale>0&&Number.isFinite(scale)))
       throw Error('Original CAD physical bounds and source unit cannot be verified');
-    const min=sourceBounds.min.map(v=>v*scale),
-      max=sourceBounds.max.map(v=>v*scale);
+    // Use the serialized STL's actual extents, not the unrounded source.
+    const min=original.boundsMinMeters,max=original.boundsMaxMeters;
+    if(!Array.isArray(min)||!Array.isArray(max)||min.length!==3||max.length!==3)throw Error('Delivered STL physical bounds missing');
     if(!min.every(Number.isFinite)||!max.every(Number.isFinite)||
       min.some((v,i)=>v>max[i]))
       throw Error('Invalid finite physical CAD bounds');
@@ -563,13 +566,21 @@ function cgRestoreRegionBatch(input){
       throw Error('Region bounds missing from manifest');
     {
       for(let k=0;k<3;k++){
-        const expected=Number(region.boundsMeters[k]);
+        const expected=region.boundsMeters[k];
         if(!Number.isFinite(expected)||Math.abs(summary.bounds.size[k]-expected)>
            Math.max(1e-7,Math.abs(expected)*1e-5))
           throw Error('Region dimensions differ from the manifest in meters')
       }
     }
-    const originalArea=Number(region.areaSquareMeters),computedArea=summary.area;
+    // New manifests carry absolute delivered bounds; legacy archives retain
+    // size/area checks, but cannot claim an independently bound origin.
+    if(region.boundsMinMeters!==undefined||region.boundsMaxMeters!==undefined){
+      for(const [key,actual] of [['boundsMinMeters',summary.bounds.min],['boundsMaxMeters',summary.bounds.max]]){
+        const declared=region[key];
+        if(!Array.isArray(declared)||declared.length!==3||declared.some((v,k)=>!Number.isFinite(v)||v!==actual[k]))throw Error('Absolute region dimensions differ from delivered STL manifest');
+      }
+    }
+    const originalArea=region.areaSquareMeters,computedArea=summary.area;
     if(!Number.isFinite(originalArea)||originalArea<0||
        Math.abs(originalArea-computedArea)>Math.max(1e-9,Math.abs(originalArea)*2e-5))
       throw Error('Region surface area differs from the manifest in square meters');
