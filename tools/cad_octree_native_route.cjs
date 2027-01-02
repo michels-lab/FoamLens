@@ -47,17 +47,18 @@ function named(text,object){
 function listValue(a,kind){
  requireThat(Array.isArray(a)&&a.length>=3,'Missing native zone labels');
  const v=a.map(x=>x.v),nIndex=/^\d+$/.test(v[0])?0:1;
- if(nIndex)requireThat(v[0]==='List<'+kind+'>'||v[0]===kind+'List','Unexpected metadata list class');
+ const nativeKind=kind==='surfaceIndex'?'label':kind;
+ if(nIndex)requireThat(v[0]==='List<'+nativeKind+'>'||v[0]===nativeKind+'List','Unexpected metadata list class');
  const n=Number(v[nIndex]);requireThat(/^\d+$/.test(v[nIndex])&&Number.isSafeInteger(n)&&n<=5000000,'Invalid native list count');
  const open=v[nIndex+1],close=v.at(-1);let items=v.slice(nIndex+2,-1);
  if(open==='{'){requireThat(close==='}'&&items.length===1,'Invalid uniform metadata');items=Array(n).fill(items[0])}
  else requireThat(open==='('&&close===')'&&items.length===n,'Native metadata count mismatch');
  if(kind==='bool')return items.map(x=>{requireThat(['0','1','true','false'].includes(x),'Invalid flipMap value');return x==='1'||x==='true'});
- return items.map(x=>{requireThat(/^\d+$/.test(x)&&Number.isSafeInteger(Number(x)),'Invalid metadata label');return Number(x)});
+ return items.map(x=>{requireThat((/^\d+$/.test(x)||kind==='surfaceIndex'&&x==='-1')&&Number.isSafeInteger(Number(x)),'Invalid metadata label');return Number(x)});
 }
 function labelField(text,object,count){
  const c=cursor(text);c.header(object);const vals=[];while(c.peek()!==undefined){if(c.peek()===';'){c.take();break}vals.push(c.take())}c.end();
- const a=listValue(vals,'label');requireThat(a.length===count,'Refinement lineage length mismatch');return a;
+ const a=listValue(vals,object==='surfaceIndex'?'surfaceIndex':'label');requireThat(a.length===count,'Refinement lineage length mismatch');return a;
 }
 function boundaryText(text,source,target){
  const patches=named(text,'boundary'),edits=[];
@@ -117,17 +118,22 @@ function transferMetadata(source,target,receipt,raw,ms){
   requireThat(JSON.stringify(round)===JSON.stringify(result),'Native zone round-trip mismatch');
   zones[object]=result.map((z,i)=>({name:z.name,sourceCount:original[i].labels.length,outputCount:z.labels.length}));
  }
- const lineage={sourceOf,faceSource:target.faceSource,faceFlipped:target.faceFlipped,originalPointCount:source.points.length,sourceCellLevel:raw.cellLevel==null?null:labelField(raw.cellLevel,'cellLevel',source.cells.length),sourcePointLevel:raw.pointLevel==null?null:labelField(raw.pointLevel,'pointLevel',source.points.length)};
+ const lineage={sourceOf,faceSource:target.faceSource,faceFlipped:target.faceFlipped,originalPointCount:source.points.length,sourceCellLevel:raw.cellLevel==null?null:labelField(raw.cellLevel,'cellLevel',source.cells.length),sourcePointLevel:raw.pointLevel==null?null:labelField(raw.pointLevel,'pointLevel',source.points.length),sourceSurfaceIndex:raw.surfaceIndex==null?null:labelField(raw.surfaceIndex,'surfaceIndex',source.faces.length)};
+ // Foundation meshRefinement maintains intersections of original cell-centre
+ // segments with CAD surfaces and recomputes changed faces. New cell centres
+ // invalidate the cache, even if a face retained the same vertices. Preserve
+ // original signed labels and exact bytes, never emit a stale live cache.
+ const originalRefinementMetadata=Object.fromEntries(['cellLevel','pointLevel','level0Edge','refinementHistory','surfaceIndex'].filter(k=>raw[k]!=null).map(k=>[k,raw[k]]));
  // Never emit inherited levels as if they were valid native refinement
  // history: the rebuilt cells are not a restartable octree.
- return {files,lineage,zones,protectedFaceCount:protectedFaces.size,refinementRestartSupported:false};
+ return {files,lineage,zones,originalRefinementMetadata,protectedFaceCount:protectedFaces.size,refinementRestartSupported:false};
 }
 function run(source,target,limit){
  const started=process.hrtime.bigint();
  requireThat(Number.isSafeInteger(limit)&&limit>0&&limit<=350000,'Invalid original requested cell budget');
  requireThat(!fs.existsSync(target),'Target must be a new isolated directory');
  const poly=path.join(source,'constant','polyMesh'),read=(dir,name)=>{const p=path.join(dir,name),stat=fs.lstatSync(p);requireThat(stat.isFile()&&!stat.isSymbolicLink()&&stat.size<=48*1024*1024,'Unsafe or oversized native file '+name);return fs.readFileSync(p,'utf8')};
- const required=['points','faces','owner','neighbour','boundary'],optional=['cellZones','faceZones','pointZones','cellLevel','pointLevel','level0Edge','refinementHistory'];
+ const required=['points','faces','owner','neighbour','boundary'],optional=['cellZones','faceZones','pointZones','cellLevel','pointLevel','level0Edge','refinementHistory','surfaceIndex'];
  for(const entry of fs.readdirSync(poly,{withFileTypes:true})){
   requireThat(!entry.isSymbolicLink(),'Linked original topology metadata');
   if(entry.isDirectory()){requireThat(entry.name==='sets','Unsupported topology directory '+entry.name);continue}
@@ -148,7 +154,7 @@ function run(source,target,limit){
  for(const [name,value] of Object.entries(output))fs.writeFileSync(path.join(target,'constant','polyMesh',name),value);
  const {sourceOf,...summary}=receipt;
  const resources={elapsedMs:Number(process.hrtime.bigint()-started)/1e6,maxRssKiB:process.resourceUsage().maxRSS};
- const evidence={...summary,resources,schema:'foamlens/native-octree-reconstruction/1',lineage:meta.lineage,zones:meta.zones,protectedFaceCount:meta.protectedFaceCount,refinementRestartSupported:false,originalNativeCheckSha256:hash(log),sourceHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,hash(v)])),outputHashes:Object.fromEntries(Object.entries(output).map(([k,v])=>[k,hash(v)])),originalMetadataNotReused:['cellLevel','pointLevel','level0Edge','refinementHistory'].filter(k=>raw[k]!=null),qualityCertified:false,solverReady:false};
+ const evidence={...summary,resources,schema:'foamlens/native-octree-reconstruction/1',lineage:meta.lineage,zones:meta.zones,protectedFaceCount:meta.protectedFaceCount,refinementRestartSupported:false,originalNativeCheckSha256:hash(log),sourceHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,hash(v)])),outputHashes:Object.fromEntries(Object.entries(output).map(([k,v])=>[k,hash(v)])),originalRefinementMetadata:meta.originalRefinementMetadata,originalMetadataNotReused:Object.keys(meta.originalRefinementMetadata),qualityCertified:false,solverReady:false};
  fs.writeFileSync(path.join(target,'reconstruction-receipt.json'),JSON.stringify(evidence)+'\n');
  console.log('NATIVE_OCTREE_RECONSTRUCTION '+JSON.stringify({...summary,resources,zoneSummary:meta.zones,protectedFaceCount:meta.protectedFaceCount}));
 }

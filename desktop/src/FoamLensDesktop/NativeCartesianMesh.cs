@@ -976,7 +976,7 @@ internal static class NativeCartesianMesh
                     throw new InvalidOperationException("Invalid native reconstruction receipt.");
                 async Task VerifyHashes(string folder,JsonElement hashes)
                 {
-                    var allowed=new HashSet<string>(new[]{"points","faces","owner","neighbour","boundary","cellZones","faceZones","pointZones","cellLevel","pointLevel","level0Edge","refinementHistory"},StringComparer.Ordinal);
+                    var allowed=new HashSet<string>(new[]{"points","faces","owner","neighbour","boundary","cellZones","faceZones","pointZones","cellLevel","pointLevel","level0Edge","refinementHistory","surfaceIndex"},StringComparer.Ordinal);
                     var seen=new HashSet<string>(StringComparer.Ordinal);
                     foreach(var entry in hashes.EnumerateObject())
                     {
@@ -989,6 +989,12 @@ internal static class NativeCartesianMesh
                 }
                 await VerifyHashes("constant/polyMesh",receipt.GetProperty("outputHashes"));
                 await VerifyHashes("octree-original/polyMesh",receipt.GetProperty("sourceHashes"));
+                foreach(var entry in receipt.GetProperty("originalRefinementMetadata").EnumerateObject())
+                {
+                    if(entry.Name is not ("cellLevel" or "pointLevel" or "level0Edge" or "refinementHistory" or "surfaceIndex"))throw new InvalidOperationException("Invalid archived refinement metadata.");
+                    string digest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(entry.Value.GetString()??""))).ToLowerInvariant();
+                    if(digest!=receipt.GetProperty("sourceHashes").GetProperty(entry.Name).GetString())throw new InvalidOperationException("Archived refinement metadata hash mismatch.");
+                }
                 using(var originalLog=File.OpenRead(Output(Path.Combine(dir,"octree-original","checkMesh.log"))))
                     if(Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(originalLog,token)).ToLowerInvariant()!=receipt.GetProperty("originalNativeCheckSha256").GetString())throw new InvalidOperationException("Original native log hash mismatch.");
                 octreeReceipt=receipt.Clone();

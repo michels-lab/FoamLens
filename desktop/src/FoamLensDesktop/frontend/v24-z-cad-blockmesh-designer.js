@@ -790,8 +790,11 @@ function cmbMount(){
   }catch(e){el('cmbStatus').textContent=String(e.message)}};
   el('cmbExport').onclick=()=>{if(!plan)return;try{const current=cmbPlan(input());cgDownloadZip('FoamLens-cartesian-blockMesh-plan.zip',cgStoreZip([{name:'staging/system/blockMeshDict',data:cmbDictionary(current)},{name:'plan.json',data:JSON.stringify(current,null,2)+'\n'},{name:'README.txt',data:'Review installed version and patches. Run blockMesh and checkMesh only in a NEW case. Zones are not split regions or verified interfaces. No curved edges, CAD fit, BC, polyMesh or solver generated.\n'}]))}catch(e){invalidate();el('cmbStatus').textContent=String(e.message)}}
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cmbMount,{once:true});else cmbMount();
-window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload};
+// Mount after CAD becomes available, even if its host was attached later.
+// Idempotent original mount guards against duplicate controls.
+function cmbBindLifecycle(){cmbMount();for(const id of ['cgNav','cgLaunch']){const el=document.getElementById(id);if(el&&!el.dataset.cmbLifecycle){el.dataset.cmbLifecycle='1';el.addEventListener('click',cmbMount)}}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cmbBindLifecycle,{once:true});else cmbBindLifecycle();
+window.FoamLensCartesianBlockMesh={plan:cmbPlan,dictionary:cmbDictionary,slice:cmbSlice,nativePayload:cmbNativePayload,prepareNativeRequest:cmbConformalNativeRequest};
 
 
 /* FOAMLENS_MESH_STUDIO_CORE_START */

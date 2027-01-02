@@ -1566,18 +1566,22 @@ internal sealed class FoamLensForm : Form
             var octreeUiJson=await _web.CoreWebView2.ExecuteScriptAsync(
                 """
                 (() => {
+                  const nav=document.getElementById('cgNav'),api=window.FoamLensCartesianBlockMesh;
+                  nav?.click();
+                  const designer=document.getElementById('cmbDesigner');if(designer)designer.open=true;
                   const route=document.getElementById('cmbRefinementRoute'),snappy=document.getElementById('cmbSnappy'),
                     controls=document.getElementById('cmbSnappyControls'),preview=document.getElementById('cmbCommandPreview');
-                  if(!route||!snappy||!controls||!preview||typeof cmbConformalNativeRequest!=='function')return{ok:false,reason:'Native CAD route not mounted'};
+                  if(!route||!snappy||!controls||!preview||typeof api?.prepareNativeRequest!=='function')return{ok:false,reason:'Native CAD route not mounted',nav:!!nav,designer:!!designer,route:!!route,snappy:!!snappy,controls:!!controls,preview:!!preview,api:!!api,requestApi:typeof api?.prepareNativeRequest};
                   const old=route.value,was=snappy.checked;
                   snappy.checked=true;snappy.dispatchEvent(new Event('change'));
                   route.value='octree-rebuild';route.dispatchEvent(new Event('input'));
                   const visible=!controls.hidden&&route.value==='octree-rebuild',
                     command=preview.textContent.includes('Node 22+ reconstruction')&&preview.textContent.includes('strict checkMesh');
-                  const input={axes:[],zones:[],snappy:{inside:[1,2,3],maxCells:20000}},request=cmbConformalNativeRequest(input,[],'octree-rebuild');
+                  const input={axes:[],zones:[],snappy:{inside:[1,2,3],maxCells:20000}},request=api.prepareNativeRequest(input,[],'octree-rebuild');
                   const unchanged=JSON.stringify(request.payload.snappy)===JSON.stringify(input.snappy)&&request.payload.octreeReconstruction===true&&request.conformal===null;
                   route.value=old;route.dispatchEvent(new Event('input'));snappy.checked=was;snappy.dispatchEvent(new Event('change'));
-                  return{ok:visible&&command&&unchanged,visible,command,unchanged};
+                  const rendered=route.getBoundingClientRect().width>0;document.getElementById('cgClose')?.click();
+                  return{ok:visible&&command&&unchanged&&rendered,visible,command,unchanged,rendered};
                 })()
                 """);
             using(var octreeUi=JsonDocument.Parse(octreeUiJson))
