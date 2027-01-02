@@ -6,10 +6,10 @@ const api=new Function(src.slice(start,end)+';return {thAnalyze,thFrame,thHistor
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
 async function run(){
  const m=mesh(),times=[0,1,4],T=[[900,890,800],[850,860,830],[700,740,760]],A=[[1,1,1],[.1,.01,.8],[0,0,.1]];
- const load=async t=>{const i=times.indexOf(t);return {mesh:m,values:T[i],path:'T/'+t,phase:{mesh:m,values:A[i],path:'alpha/'+t}}};
+ const load=async t=>{const i=times.indexOf(t);return {mesh:m,cellVolumes:[1,3,2],values:T[i],path:'T/'+t,phase:{mesh:m,values:A[i],path:'alpha/'+t}}};
  const cfg={times,load,contains:()=>true,phaseRole:'liquidFraction',phaseLimit:.05,deltaK:10};
  const r=await api.thAnalyze(cfg);
- assert.deepEqual(r.rows.map(x=>x.uniqueCellId),[0,1,2]);assert.deepEqual(r.rows.map(x=>x.displacementM),[null,1,1]);
+ assert.deepEqual(r.rows.map(x=>x.uniqueCellId),[0,1,2]);assert.equal(r.rows[0].nearMaxVolumeM3,4);assert.deepEqual(r.rows[0].nearMaxVolumeCentroidM,[.75,0,0]);assert.deepEqual(r.candidates[0].distanceToUniqueMaximumM,[1,0,1]);assert.deepEqual(r.rows.map(x=>x.displacementM),[null,1,1]);
  // Cell 1 deficit [10,0,20], squared trapezoids (50 + 600)/4.
  assert.equal(r.candidates[0].cellId,1);assert(Math.abs(r.candidates[0].rmseK-Math.sqrt(162.5))<1e-12);
  assert.deepEqual(r.candidates[0].temperaturesK,[890,860,740]);assert.equal(r.rightCensoredCells,1);
