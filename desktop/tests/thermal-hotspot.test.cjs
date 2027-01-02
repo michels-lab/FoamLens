@@ -117,6 +117,21 @@ async function run(){
  assert(markup.includes('Tmax 860.000 K'));assert(markup.includes('TC 1'));assert(markup.includes('<line'));
  const fieldSrc=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v14-field-view.js'),'utf8');
  assert(fieldSrc.includes('window.FoamLensThermalHotspotMarkup(fvState,project,w,h)'));
+ // Original internal-face connectivity separates islands. Shared vertices
+ // or geometric proximity are deliberately insufficient to join regions.
+ const connected=mesh(4);connected.faceCount=3;connected.owners=[0,1,2];connected.neighbours=[1,2,3];
+ const cr=await api.flHotspotAnalyze({times:[0,1,2],deltaK:0,contains:()=>true,load:async time=>({mesh:connected,cellVolumes:[1,2,3,4],path:'T/'+time,values:[[100,0,100,0],[0,100,100,0],[0,0,0,100]][time]})});
+ const [c0,c1,c2]=cr.rows.map(x=>x.hotRegions);
+ assert.equal(c0.componentCount,2);assert.equal(c0.exactMaximumComponentCount,2);
+ assert.equal(c0.largest.cellCount,1);assert.equal(c0.largest.volumeM3,3);assert.deepEqual(c0.largest.centerM,[2,0,0]);
+ assert.equal(c1.componentCount,1);assert.equal(c1.largest.volumeM3,5);assert(Math.abs(c1.largest.centerM[0]-1.6)<1e-12);
+ assert.equal(c1.overlapWithPrevious.sharedCellCount,1);assert.equal(c1.overlapWithPrevious.cellJaccard,1/3);assert.equal(c1.overlapWithPrevious.volumeJaccard,.5);
+ assert.equal(c2.overlapWithPrevious.volumeJaccard,0);
+ const equal=await api.flHotspotAnalyze({times:[0,1],deltaK:0,contains:()=>true,load:async time=>({mesh:connected,path:'T/'+time,values:[100,0,100,0]})});
+ assert.equal(equal.rows[0].hotRegions.largestTieCount,2);assert.equal(equal.rows[0].hotRegions.largest,null);
+ const invalid={...connected,neighbours:[1,4,3]};
+ await assert.rejects(()=>api.flHotspotAnalyze({times:[0,1],contains:()=>true,load:async time=>({mesh:invalid,path:'T/'+time,values:[100,0,100,0]})}),/adjacency/);
+ assert(api.flHotspotHistoryCsv(cr).includes('hot_volume_jaccard'));
  // The nominal minimum is not necessarily robust under placement error.
  const m4=mesh(4),temps=[100,95,94,90],fixture={times:[0,1],contains:()=>true,load:async t=>({mesh:m4,path:'T/'+t,values:temps})};
  // A hot cell at 0 has a cold neighbor at 1; cell 2 has a better
