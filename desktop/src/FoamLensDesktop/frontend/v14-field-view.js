@@ -1946,6 +1946,7 @@ function fvPhysicalOverlayRender(canvas){
     for(const p of [a,b].filter(Boolean))markup+='<circle cx="'+p.x.toFixed(2)+'" cy="'+p.y.toFixed(2)+
       '" r="5.5" stroke="#ffd166" fill="#071420" stroke-width="2"/>';
   }
+  if(fvRegionPrimaryVisible()&&typeof window!=='undefined'&&typeof window.FoamLensThermalHotspotMarkup==='function')markup+=window.FoamLensThermalHotspotMarkup(fvState,project,w,h)||'';
   root.innerHTML=markup;
   if(note){
     note.hidden=!fvPhysicalMeasure.active&&!fvPhysicalMeasure.points.length;
