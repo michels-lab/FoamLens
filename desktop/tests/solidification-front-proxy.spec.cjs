@@ -258,8 +258,11 @@ console.log('Cell history slab: exact cell-center selection, weighted bins, miss
 {
  const m=cubeMesh([0,1,3,4]),full=api.geometry(m),volume=api.geometry(m,{volumeOnly:true});
  assert(full.ok&&volume.ok);assert.deepStrictEqual(Array.from(volume.cellVolumes),Array.from(full.cellVolumes));
+ assert.deepStrictEqual(Array.from(volume.cellCenterContainment),[1,1,1]);
+ const outside=cubeMesh([0,1]);outside.cellCenters[0]=-.001;
+ const outsideGeometry=api.geometry(outside,{volumeOnly:true});assert(outsideGeometry.ok,outsideGeometry.reason);assert.equal(outsideGeometry.cellCenterContainment[0],0);
  assert.equal(volume.faceAreas.length,0);assert.equal(volume.faceCentroids.length,0);
- assert.equal(full.typedArrayWorkingBytes-volume.typedArrayWorkingBytes,32*m.faceCount);
+ assert.equal(full.typedArrayWorkingBytes-volume.typedArrayWorkingBytes,32*m.faceCount-m.cellCount);
  assert(!api.geometry(m,{maxWorkingBytes:volume.typedArrayWorkingBytes-1,volumeOnly:true}).ok);
  assert(api.geometry(m,{maxWorkingBytes:volume.typedArrayWorkingBytes,volumeOnly:true}).ok);
  assert(!api.geometry({...m,owners:[null,...m.owners.slice(1)]},{volumeOnly:true}).ok);
