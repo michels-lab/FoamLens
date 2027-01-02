@@ -11,10 +11,11 @@ using FoamLensDesktop;
 var output=Path.GetFullPath(args[0]);
 var version=args[1];
 var suite=args.Length>2?args[2]:"all";
-if(suite is not ("all" or "core" or "snappy"))throw new ArgumentException("Invalid suite");
+if(suite is not ("all" or "core" or "snappy" or "transition" or "snapped-audit" or "native-rebuild"))throw new ArgumentException("Invalid suite");
 if(version is not ("13" or "14"))throw new ArgumentException("version");
 Directory.CreateDirectory(output);
-if(suite!="snappy"){
+bool runCore=suite is "all" or "core",runSnappy=suite is "all" or "snappy";
+if(runCore){
     var probe=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",output,new[]{"-lc",NativeCartesianMesh.ProbeScript(),"foamlens-wsl-probe","unused",version},TimeSpan.FromSeconds(30),CancellationToken.None);
     File.WriteAllText(Path.Combine(output,"environment-preflight.log"),probe.Stdout+"\n"+probe.Stderr);
     var lines=probe.Stdout.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
@@ -27,7 +28,7 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
-async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false, string? refinementMode=null)
+async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false, string? refinementMode=null,bool reconstruct=false)
 {
     var dir=Path.Combine(output,name);
     Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
@@ -79,9 +80,15 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
     var source=Path.GetFullPath(Path.Combine(output,"..","tools","native-quality"));
     var staged=Path.Combine(dir,"native-quality-src");
     foreach(var asset in new[]{"foamlensMeshQuality.C","Make/files","Make/options"}){var target=Path.Combine(staged,asset);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Path.Combine(source,asset),target,true);}
+    if(reconstruct){
+        var octreeDir=Path.Combine(dir,"native-octree-src");Directory.CreateDirectory(octreeDir);
+        foreach(var asset in new[]{"cad_octree_transition_rebuild.cjs","cad_octree_snapped_audit.cjs","cad_octree_warped_rebuild.cjs","cad_octree_native_route.cjs"})
+            File.Copy(Path.GetFullPath(Path.Combine(output,"..","tools",asset)),Path.Combine(octreeDir,asset));
+        File.Copy(Path.GetFullPath(Path.Combine(output,"..","desktop","src","FoamLensDesktop","frontend","v24-z-cad-blockmesh-designer.js")),Path.Combine(octreeDir,"mesh-parser.js"));
+    }
     var nonce=await NativeCartesianMesh.CreateStagingChallengeAsync(dir,CancellationToken.None);
     var inputs=await NativeCartesianMesh.HashStagingInputs(dir,CancellationToken.None);
-    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single",NativeCartesianMesh.StagingManifest(inputs),nonce},TimeSpan.FromMinutes(30),CancellationToken.None);
+    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single",NativeCartesianMesh.StagingManifest(inputs),nonce,reconstruct?input.GetProperty("snappy").GetProperty("maxCells").GetInt32().ToString(CultureInfo.InvariantCulture):""},TimeSpan.FromMinutes(30),CancellationToken.None);
     await NativeCartesianMesh.VerifyStagingReceiptAsync(dir,inputs,nonce,CancellationToken.None);
     File.WriteAllText(Path.Combine(dir,"runner.log"),run.Stdout+"\n"+run.Stderr);
     if(run.ExitCode!=0){
@@ -126,7 +133,7 @@ void CheckLog(string dir,string file)
 }
 var outcomes=new Dictionary<string,object>();
 async Task Scenario(string name,Func<Task<object>> action){try{outcomes[name]=new{passed=true,evidence=await action()};Console.WriteLine("PASS "+name);}catch(Exception e){outcomes[name]=new{passed=false,error=e.Message};Console.Error.WriteLine("FAIL "+name+": "+e);}}
-if(suite!="snappy")await Scenario("cartesian",async()=>{
+if(runCore)await Scenario("cartesian",async()=>{
 var cart=await Run("cartesian","blockMesh",true,JsonSerializer.SerializeToElement(new{axes,patches,zones}));
 foreach(var region in new[]{"metal","mold"}){
     if(Cells(cart,region)!=256)throw new InvalidOperationException("Wrong split Cartesian region cell count");
@@ -170,7 +177,7 @@ string ConformalGmsh()
     return string.Join("\n",new[]{"$MeshFormat","2.2 0 8","$EndMeshFormat","$PhysicalNames","3","2 1 \"fl_2_201\"","3 2 \"fl_3_101\"","3 3 \"fl_3_102\"","$EndPhysicalNames","$Nodes",nodes.Count.ToString(CultureInfo.InvariantCulture)}
         .Concat(nodes).Concat(new[]{"$EndNodes","$Elements",elements.Count.ToString(CultureInfo.InvariantCulture)}).Concat(elements).Concat(new[]{"$EndElements",""}));
 }
-if(suite!="snappy")await Scenario("gmsh",async()=>{
+if(runCore)await Scenario("gmsh",async()=>{
 var gmsh=await Run("gmsh","gmshToFoam",true,JsonSerializer.SerializeToElement(new{msh=ConformalGmsh()}));
 foreach(var region in new[]{"fl_3_101","fl_3_102"}){
     if(Cells(gmsh,region)!=8)throw new InvalidOperationException("Wrong Gmsh split region cell count");
@@ -194,7 +201,7 @@ using var stream=new MemoryStream();using(var bw=new BinaryWriter(stream,Encodin
 // A separate aligned, level-zero castellated control isolates cell
 // selection from refinement transitions and surface snapping. The three
 // existing strict snapped mesh scenarios below remain unchanged.
-if(suite!="core")await Scenario("snappy-aligned-control",async()=>{
+if(runSnappy)await Scenario("snappy-aligned-control",async()=>{
     var dir=await Run("snappy-aligned-control","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=0,maxLevel=0,maxCells=20000,snapEnabled=false,transitionLayers=2,stlBase64=Convert.ToBase64String(stream.ToArray())}}));
     int cells=Cells(dir);if(cells!=448)throw new InvalidOperationException("Aligned castellated control expected 448 external cells, got "+cells);
     CheckLog(dir,"checkMesh.log");
@@ -203,7 +210,7 @@ if(suite!="core")await Scenario("snappy-aligned-control",async()=>{
 // Repeat the original refinement with snapping disabled. This diagnostic
 // must produce a valid mesh snapshot and a determinate quality report;
 // its mesh-quality status is separate from the strict snapped scenarios.
-if(suite!="core")await Scenario("snappy-refinement-diagnostic",async()=>{
+if(runSnappy||suite=="transition")await Scenario("snappy-refinement-diagnostic",async()=>{
     var dir=await Run("snappy-refinement-diagnostic","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=false,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}),false);
     int cells=Cells(dir);if(cells<=0||cells==512)throw new InvalidOperationException("Castellated refinement diagnostic did not change mesh");
     string log=File.ReadAllText(Path.Combine(dir,"checkMesh.log"));string quality=NativeCartesianMesh.QualityStatus(0,log);
@@ -212,7 +219,7 @@ if(suite!="core")await Scenario("snappy-refinement-diagnostic",async()=>{
     Console.WriteLine("Diagnostic quality: "+quality);
     return new{cells,quality,snap=false,transitionLayers=3,qualityCertified=false};
 });
-if(suite!="core")await Scenario("snappy-explicit-recovery",async()=>{
+if(runSnappy)await Scenario("snappy-explicit-recovery",async()=>{
     var dir=await Run("snappy-explicit-recovery","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,explicitFeatures=true,transitionLayers=3,stlBase64=Convert.ToBase64String(stream.ToArray())}}),false);
     if(File.ReadAllText(Path.Combine(dir,"surfaceFeatures.exit")).Trim()!="0")throw new InvalidOperationException("Explicit feature extraction failed");
     int cells=Cells(dir);if(cells<=0||cells==512)throw new InvalidOperationException("Explicit recovery did not create a mesh");
@@ -221,7 +228,7 @@ if(suite!="core")await Scenario("snappy-explicit-recovery",async()=>{
     Console.WriteLine("Explicit feature recovery quality: "+quality);
     return new{cells,quality,qualityCertified=false};
 });
-if(suite!="core")await Scenario("snappy",async()=>{
+if(runSnappy)await Scenario("snappy",async()=>{
 var snappy=await Run("snappy","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray())}}));
 var snappyCells=Cells(snappy);if(snappyCells<=0||snappyCells==512)throw new InvalidOperationException("Snappy did not produce a different mesh");
 CheckLog(snappy,"checkMesh.log");
@@ -238,14 +245,14 @@ byte[] SmallCube(float offset)
 }
 // Scoped extraction of the uniform controls from #386. The original
 // strict and diagnostic local-refinement scenarios above remain untouched.
-if(suite!="core")await Scenario("snappy-uniform-background",async()=>{
+if(runSnappy)await Scenario("snappy-uniform-background",async()=>{
     var cfg=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=false,stlBase64=Convert.ToBase64String(stream.ToArray())}});
     var dir=await Run("snappy-uniform-background","snappyHexMesh",false,cfg,refinementMode:"uniform");
     int cells=Cells(dir);if(cells!=3584)throw new InvalidOperationException("Expected 3584 aligned external cells, got "+cells);
     CheckLog(dir,"checkMesh.log");
     return new{cells,backgroundCells=4096,originalBackgroundCells=512,localRefinement=0,quality="Mesh OK",snap=false};
 });
-if(suite!="core")await Scenario("snappy-uniform-unaligned-explicit",async()=>{
+if(runSnappy)await Scenario("snappy-uniform-unaligned-explicit",async()=>{
     var cfg=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,snapEnabled=true,explicitFeatures=true,transitionLayers=3,stlBase64=Convert.ToBase64String(SmallCube(.143f))}});
     var dir=await Run("snappy-uniform-unaligned-explicit","snappyHexMesh",false,cfg,refinementMode:"uniform");
     int cells=Cells(dir);if(cells<=0||cells>=4096)throw new InvalidOperationException("Expected retained subset of uniform background");
@@ -253,7 +260,7 @@ if(suite!="core")await Scenario("snappy-uniform-unaligned-explicit",async()=>{
     CheckLog(dir,"checkMesh.log");
     return new{cells,backgroundCells=4096,originalBackgroundCells=512,localRefinement=0,quality="Mesh OK",snap=true,explicitFeatures=true};
 });
-if(suite!="core")await Scenario("snappy-multi",async()=>{
+if(runSnappy)await Scenario("snappy-multi",async()=>{
 var multi=await Run("snappy-multi","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.125f))},new{stlBase64=Convert.ToBase64String(SmallCube(.5f))}}}}));
 var multiCells=Cells(multi);if(multiCells<=0||multiCells==512)throw new InvalidOperationException("Multi-surface snappy did not produce a different mesh");
 CheckLog(multi,"checkMesh.log");
@@ -261,7 +268,7 @@ var boundary=File.ReadAllText(Path.Combine(multi,"constant","polyMesh","boundary
 if(!boundary.Contains("flSurface_001")||!boundary.Contains("flSurface_002"))throw new InvalidOperationException("Both distinct CAD surface patches must be represented");
 return new{cells=multiCells,surfaces=2};});
 
-if(suite!="core")await Scenario("snappy-advanced",async()=>{
+if(runSnappy)await Scenario("snappy-advanced",async()=>{
 var advanced=await Run("snappy-advanced","snappyHexMesh",false,JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray()),boxes=new[]{new{min=new[]{.05,.05,.05},max=new[]{.23,.23,.23},level=2}},surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=2,layers=1}},layerSettings=new{expansionRatio=1.2,finalLayerThickness=.25,minThickness=.1}}}));
 var advancedCells=Cells(advanced);if(advancedCells<=0||advancedCells==512)throw new InvalidOperationException("Advanced snappy did not produce a different mesh");
 CheckLog(advanced,"checkMesh.log");
@@ -270,9 +277,77 @@ CheckLog(advanced,"checkMesh.log");
 var advancedLog=File.ReadAllText(Path.Combine(advanced,"generation.log"));
 if(!advancedLog.Contains("layer",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Layer stage diagnostics unavailable");
 return new{cells=advancedCells,layerCoverageCertified=false};});
+
+var singleRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray())}});
+var multiRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,surfaces=new[]{new{stlBase64=Convert.ToBase64String(SmallCube(.125f))},new{stlBase64=Convert.ToBase64String(SmallCube(.5f))}}}});
+var advancedRequest=JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(stream.ToArray()),boxes=new[]{new{min=new[]{.05,.05,.05},max=new[]{.23,.23,.23},level=2}},surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=2,layers=1}},layerSettings=new{expansionRatio=1.2,finalLayerThickness=.25,minThickness=.1}}});
+byte[] Octahedron()
+{
+    const float c=.5f,r=.27f;
+    using var mesh=new MemoryStream();
+    using(var bw=new BinaryWriter(mesh,Encoding.ASCII,true)){
+        bw.Write(new byte[80]);bw.Write((uint)8);
+        foreach(int sx in new[]{-1,1})foreach(int sy in new[]{-1,1})foreach(int sz in new[]{-1,1}){
+            float[] a={c+sx*r,c,c},b={c,c+sy*r,c},d={c,c,c+sz*r};
+            if(sx*sy*sz<0)(b,d)=(d,b);
+            float k=1f/MathF.Sqrt(3f);
+            bw.Write(sx*k);bw.Write(sy*k);bw.Write(sz*k);
+            foreach(var point in new[]{a,b,d})foreach(var x in point)bw.Write(x);
+            bw.Write((ushort)0);
+        }
+    }
+    return mesh.ToArray();
+}
+
+if(suite=="snapped-audit"){
+    async Task Original(string name,JsonElement req,bool planner=false)=>await Scenario(name,async()=>{
+        var dir=await Run(name,"snappyHexMesh",false,req,planner);
+        if(planner&&File.ReadAllText(Path.Combine(dir,"conformal-receipt.json")).Trim()!="null")throw new InvalidOperationException("Non-cuboid geometry projected");
+        var quality=NativeCartesianMesh.QualityStatus(int.Parse(File.ReadAllText(Path.Combine(dir,"checkMesh.exit")).Trim()),File.ReadAllText(Path.Combine(dir,"checkMesh.log")));
+        if(quality is not ("mesh-ok-reported" or "checks-failed"))throw new InvalidOperationException("Indeterminate native source quality");
+        return new{cells=Cells(dir),quality,route="original-octree",qualityCertified=false};
+    });
+    await Original("snappy-octree-strict",singleRequest);
+    await Original("snappy-multi-octree-strict",multiRequest);
+    await Original("snappy-advanced-octree-strict",advancedRequest);
+    await Original("snappy-noncuboid-strict",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(Octahedron())}}),true);
+}
+
+if(suite=="native-rebuild"){
+    async Task Integrated(string name,JsonElement req,bool allowAlreadyValid=false)=>await Scenario(name,async()=>{
+        var dir=await Run(name,"snappyHexMesh",false,req,false,reconstruct:true);
+        var status=File.ReadAllText(Path.Combine(dir,"octree-reconstruction.status")).Trim();
+        if(status!="promoted"&&!(allowAlreadyValid&&status=="not-needed")){
+            var log=Path.Combine(dir,"octree-reconstruction.log");
+            if(File.Exists(log))Console.Error.WriteLine(File.ReadAllText(log));
+            var failed=Path.Combine(dir,"reconstructed-case","checkMesh.log");
+            if(File.Exists(failed))Console.Error.WriteLine(File.ReadAllText(failed));
+            throw new InvalidOperationException("Native route did not promote: "+status);
+        }
+        CheckLog(dir,"checkMesh.log");
+        int count=Cells(dir);if(count>req.GetProperty("snappy").GetProperty("maxCells").GetInt32())throw new InvalidOperationException("Original budget exceeded");
+        if(status=="promoted"){
+            using var receipt=JsonDocument.Parse(File.ReadAllText(Path.Combine(dir,"octree-reconstruction.json")));
+            var proof=receipt.RootElement;
+            if(proof.GetProperty("outputCells").GetInt32()!=count||proof.GetProperty("lineage").GetProperty("sourceOf").GetArrayLength()!=count||
+                !Directory.Exists(Path.Combine(dir,"octree-original","polyMesh")))throw new InvalidOperationException("Native reconstruction lineage or original snapshot missing");
+            foreach(var entry in proof.GetProperty("outputHashes").EnumerateObject()){
+                string hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(dir,"constant","polyMesh",entry.Name)))).ToLowerInvariant();
+                if(hash!=entry.Value.GetString())throw new InvalidOperationException("Native promoted output hash changed");
+            }
+        }
+        return new{cells=count,status,sourceOwnedNativeRoute=true,qualityCertified=false};
+    });
+    await Integrated("native-octree-simple",singleRequest);
+    await Integrated("native-octree-multi",multiRequest);
+    await Integrated("native-octree-advanced",advancedRequest);
+    await Integrated("native-octree-octahedron",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(Octahedron())}}));
+    await Integrated("native-octree-offset-cube",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(SmallCube(.25f))}}),true);
+}
+
 // These cases exercise the SAME production JS planner and C# builder as
 // the Windows direct-wall route. No existing strict snappy gate is removed.
-if(suite!="snappy")foreach(int depth in new[]{1,2})await Scenario("direct-wall-"+depth,async()=>{
+if(runCore)foreach(int depth in new[]{1,2})await Scenario("direct-wall-"+depth,async()=>{
  var original=JsonSerializer.SerializeToElement(new{version,axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=100000,stlBase64=Convert.ToBase64String(stream.ToArray()),boxes=new[]{new{min=new[]{.05,.05,.05},max=new[]{.23,.23,.23},level=2}},surfaceSettings=new[]{new{id=1,minLevel=1,maxLevel=2,layers=depth}},layerSettings=new{expansionRatio=2,finalLayerThickness=.5,minThickness=.1}}});
  var name="direct-wall-"+depth;
  var dir=await Run(name,"blockMesh",false,original,direct:true);

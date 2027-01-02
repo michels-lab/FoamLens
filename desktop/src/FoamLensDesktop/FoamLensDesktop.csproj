@@ -40,6 +40,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../tools/cad_octree_transition_rebuild.cjs" LogicalName="FoamLens.NativeOctree.cad_octree_transition_rebuild.cjs" />
+    <EmbeddedResource Include="../../../tools/cad_octree_snapped_audit.cjs" LogicalName="FoamLens.NativeOctree.cad_octree_snapped_audit.cjs" />
+    <EmbeddedResource Include="../../../tools/cad_octree_warped_rebuild.cjs" LogicalName="FoamLens.NativeOctree.cad_octree_warped_rebuild.cjs" />
+    <EmbeddedResource Include="../../../tools/cad_octree_native_route.cjs" LogicalName="FoamLens.NativeOctree.cad_octree_native_route.cjs" />
+    <EmbeddedResource Include="frontend/v24-z-cad-blockmesh-designer.js" LogicalName="FoamLens.NativeOctree.mesh-parser.js" />
     <EmbeddedResource Include="../../../tools/native-quality/foamlensMeshQuality.C" LogicalName="FoamLens.NativeQuality.foamlensMeshQuality.C" />
     <EmbeddedResource Include="../../../tools/native-quality/Make/files" LogicalName="FoamLens.NativeQuality.Make/files" />
     <EmbeddedResource Include="../../../tools/native-quality/Make/options" LogicalName="FoamLens.NativeQuality.Make/options" />

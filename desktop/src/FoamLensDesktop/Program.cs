@@ -1556,6 +1556,40 @@ internal sealed class FoamLensForm : Form
             }
             Log("FoamLens CAD STL/OBJ WebView2 smoke passed: " + cadSurfaceJson);
 
+            // Real packaged route control and trusted source assets; WSL
+            // meshing itself runs independently in the Foundation fixture.
+            foreach(var asset in new[]{"cad_octree_transition_rebuild.cjs","cad_octree_snapped_audit.cjs","cad_octree_warped_rebuild.cjs","cad_octree_native_route.cjs","mesh-parser.js"})
+            {
+                using var octreeAsset=typeof(NativeCartesianMesh).Assembly.GetManifestResourceStream("FoamLens.NativeOctree."+asset);
+                if(octreeAsset is null||octreeAsset.Length==0)throw new InvalidOperationException("Missing packaged octree source: "+asset);
+            }
+            var octreeUiJson=await _web.CoreWebView2.ExecuteScriptAsync(
+                """
+                (() => {
+                  const nav=document.getElementById('cgNav'),api=window.FoamLensCartesianBlockMesh;
+                  nav?.click();
+                  const designer=document.getElementById('cmbDesigner');if(designer)designer.open=true;
+                  const route=document.getElementById('cmbRefinementRoute'),snappy=document.getElementById('cmbSnappy'),
+                    controls=document.getElementById('cmbSnappyControls'),preview=document.getElementById('cmbCommandPreview');
+                  if(!route||!snappy||!controls||!preview||typeof api?.prepareNativeRequest!=='function')return{ok:false,reason:'Native CAD route not mounted',nav:!!nav,designer:!!designer,route:!!route,snappy:!!snappy,controls:!!controls,preview:!!preview,api:!!api,requestApi:typeof api?.prepareNativeRequest};
+                  const old=route.value,was=snappy.checked;
+                  snappy.checked=true;snappy.dispatchEvent(new Event('change'));
+                  route.value='octree-rebuild';route.dispatchEvent(new Event('input'));
+                  const visible=!controls.hidden&&route.value==='octree-rebuild',
+                    command=preview.textContent.includes('Node 22+ reconstruction')&&preview.textContent.includes('strict checkMesh');
+                  const input={axes:[],zones:[],snappy:{inside:[1,2,3],maxCells:20000}},request=api.prepareNativeRequest(input,[],'octree-rebuild');
+                  const unchanged=JSON.stringify(request.payload.snappy)===JSON.stringify(input.snappy)&&request.payload.octreeReconstruction===true&&request.conformal===null;
+                  route.value=old;route.dispatchEvent(new Event('input'));snappy.checked=was;snappy.dispatchEvent(new Event('change'));
+                  const rendered=route.getBoundingClientRect().width>0;document.getElementById('cgClose')?.click();
+                  return{ok:visible&&command&&unchanged&&rendered,visible,command,unchanged,rendered};
+                })()
+                """);
+            using(var octreeUi=JsonDocument.Parse(octreeUiJson))
+                if(!octreeUi.RootElement.TryGetProperty("ok",out var octreeUiOk)||!octreeUiOk.GetBoolean())
+                    throw new InvalidOperationException("Packaged native octree route UI smoke failed: "+octreeUiJson);
+            Log("FoamLens packaged native octree route UI smoke passed: "+octreeUiJson);
+
+
             // Granada #154: the actual packaged WebView2 must expose scientific
             // observable comparison, without pretending that 2D/3D meshes match.
             var equivalentObservableJson = await _web.CoreWebView2.ExecuteScriptAsync(
