@@ -195,6 +195,18 @@ function* flHotspotMapCsv(report){
 }
 // Field uses actual world coordinates and its existing camera projection.
 // Do not draw a path across a nonunique maximum or an unavailable frame.
+// Reuse the Field reconstruction, translating before Float32 display
+// geometry is produced. Original positions and cell errors stay untouched.
+function flHotspotSlicePreview(report,axis,position,builder){
+ if(!['x','y','z'].includes(axis)||!Number.isFinite(position)||position<0||position>1||typeof builder!=='function')throw Error('Invalid slice preview parameters');
+ const m=report.map.mesh,origin=Array.from(m.boundsMin),span=Array.from(m.boundsMax,(v,i)=>v-origin[i]);
+ if(origin.length!==3||!origin.every(Number.isFinite)||span.some(v=>!Number.isFinite(v)||v<0)||span['xyz'.indexOf(axis)]<=0)throw Error('Invalid source bounds for section');
+ if(!report.map.previewMesh)report.map.previewMesh={...m,points:Float64Array.from(m.points,(v,i)=>v-origin[i%3]),cellCenters:Float64Array.from(m.cellCenters,(v,i)=>v-origin[i%3]),boundsMin:[0,0,0],boundsMax:span};
+ const geom=builder(report.map.previewMesh,report.map.rmse,axis,position),ai='xyz'.indexOf(axis);
+ if(geom.positions.length!==geom.values.length*3||geom.positions.length%9)throw Error('Malformed section geometry');
+ let lo=Infinity,hi=-Infinity;for(const v of report.map.rmse){if(!Number.isFinite(v))throw Error('Invalid original RMSE map');lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ return {geom,origin,span,axisIndex:ai,coordinateM:origin[ai]+span[ai]*position,range:[lo,hi]}
+}
 function flHotspotOverlayData(report,state,meshMatches){
  if(!report?.source||!state?.mesh||!state.fieldValues||!meshMatches||String(state.caseId)!==String(report.source.caseId)||String(state.region||'')!==String(report.source.region)||state.fieldName!==report.source.temperatureField||state.fieldStorage!=='volume'||state.component!=='value')return null;
  const i=report.times.indexOf(state.time);if(i<0)return null;
@@ -232,7 +244,7 @@ function flHotspotEl(id){return document.getElementById(id)}
 function flHotspotUi(en,es){return typeof flUi==='function'?flUi(en,es):en}
 let flHotspotRunId=0,flHotspotReport=null,flHotspotBinding=null;
 let flHotspotOverlayMeshCache=new WeakMap(),flHotspotOverlayValueCache=new WeakMap();
-function flHotspotInvalidate(note=''){flHotspotRunId++;flHotspotReport=null;flHotspotBinding=null;flHotspotOverlayMeshCache=new WeakMap();flHotspotOverlayValueCache=new WeakMap();for(const id of ['flHotspotJson','flHotspotCsv','flHotspotMap','flHotspotCancel'])if(flHotspotEl(id))flHotspotEl(id).disabled=true;if(flHotspotEl('flHotspotResults'))flHotspotEl('flHotspotResults').textContent='';for(const id of ['flHotspotCurve','flHotspotPath']){const c=flHotspotEl(id);if(c)c.getContext('2d')?.clearRect(0,0,c.width,c.height)}if(typeof fvRender==='function'&&typeof fvState!=='undefined'&&fvState.renderer)fvRender();if(note&&flHotspotEl('flHotspotStatus'))flHotspotEl('flHotspotStatus').textContent=note}
+function flHotspotInvalidate(note=''){flHotspotRunId++;flHotspotReport=null;flHotspotBinding=null;flHotspotOverlayMeshCache=new WeakMap();flHotspotOverlayValueCache=new WeakMap();for(const id of ['flHotspotJson','flHotspotCsv','flHotspotMap','flHotspotCancel'])if(flHotspotEl(id))flHotspotEl(id).disabled=true;if(flHotspotEl('flHotspotResults'))flHotspotEl('flHotspotResults').textContent='';for(const id of ['flHotspotCurve','flHotspotPath','flHotspotSection']){const c=flHotspotEl(id);if(c)c.getContext('2d')?.clearRect(0,0,c.width,c.height)}if(flHotspotEl('flHotspotSectionMeta'))flHotspotEl('flHotspotSectionMeta').textContent='';if(typeof fvRender==='function'&&typeof fvState!=='undefined'&&fvState.renderer)fvRender();if(note&&flHotspotEl('flHotspotStatus'))flHotspotEl('flHotspotStatus').textContent=note}
 function flHotspotOptions(el,items){const prev=el.value;el.replaceChildren();for(const [value,label] of items){const o=document.createElement('option');o.value=String(value);o.textContent=String(label);el.appendChild(o)}if(items.some(x=>String(x[0])===prev))el.value=prev}
 function flHotspotCurrent(){
  const c=cases.find(x=>String(x.id)===flHotspotEl('flHotspotCase').value),region=flHotspotEl('flHotspotRegion').value,groups=c?fvFieldGroups(c,region,'scalar','volume'):[];
@@ -300,6 +312,27 @@ function flHotspotDraw(r){
 function flHotspotExport(kind){try{if(!flHotspotReport||!flHotspotBound(flHotspotBinding)){flHotspotInvalidate('Source changed; rerun');return}const r=flHotspotReport;let data,name,type;if(kind==='map'){data=[...flHotspotMapCsv(r)];name='FoamLens_thermal_cell_map.csv';type='text/csv'}else if(kind==='csv'){data=[flHotspotHistoryCsv(r)];name='FoamLens_hotspot_history.csv';type='text/csv'}else{const {map,...summary}=r;data=[JSON.stringify(summary,null,2)];name='FoamLens_hotspot_evidence.json';type='application/json'}const url=URL.createObjectURL(new Blob(data,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){flHotspotEl('flHotspotStatus').textContent=String(e?.message||e)}}
 // This is an annotation only: no GPU buffer, source field, case or mesh is
 // overwritten. A different source or time never receives stale markers.
+function flHotspotDrawSection(){
+ const canvas=flHotspotEl('flHotspotSection'),meta=flHotspotEl('flHotspotSectionMeta');
+ try{
+  if(!flHotspotReport||!flHotspotBinding||!flHotspotBound(flHotspotBinding)||flHotspotMeshDigest(flHotspotReport.map.mesh)!==flHotspotReport.meshDigest)throw Error('Calculate current source evidence first');
+  const axis=flHotspotEl('flHotspotSectionAxis').value,position=flHotspotNumber(flHotspotEl('flHotspotSectionPosition').value),r=flHotspotSlicePreview(flHotspotReport,axis,position,fvBuildSliceGeometry);
+  const g=canvas.getContext('2d'),w=canvas.width=Math.max(300,canvas.clientWidth),h=canvas.height=300,d=[0,1,2].filter(i=>i!==r.axisIndex),span=d.map(i=>r.span[i]);
+  const scale=Math.min((w-100)/(span[0]||1),(h-60)/(span[1]||1)),x=v=>50+v*scale,y=v=>h-40-v*scale;
+  const [lo,hi]=r.range,p=r.geom.positions,values=r.geom.values;
+  let painted=0;for(let i=0;i<p.length;i+=9){
+   const v=values[i/3]/3+values[i/3+1]/3+values[i/3+2]/3;
+   if(!Number.isFinite(v))continue;
+   const color=fvColorMap(v,lo,hi,'viridis').map(c=>Math.round(c*255));
+   g.fillStyle='rgb('+color.join(',')+')';g.beginPath();g.moveTo(x(p[i+d[0]]),y(p[i+d[1]]));g.lineTo(x(p[i+3+d[0]]),y(p[i+3+d[1]]));g.lineTo(x(p[i+6+d[0]]),y(p[i+6+d[1]]));g.closePath();g.fill();painted++;
+  }
+  g.fillStyle='#8494a6';g.font='12px sans-serif';g.fillText('XYZ'[d[0]]+' [m] '+r.origin[d[0]].toPrecision(5)+' → '+(r.origin[d[0]]+span[0]).toPrecision(5),50,h-14);
+  g.fillText('XYZ'[d[1]]+' [m]',5,15);
+  for(let i=0;i<100;i++){const c=fvColorMap(lo+(hi-lo)*i/99,lo,hi,'viridis').map(v=>Math.round(v*255));g.fillStyle='rgb('+c.join(',')+')';g.fillRect(w-35,h-40-i*2,12,2.1)}
+  g.fillStyle='#8494a6';g.fillText(hi.toPrecision(4),w-44,h-245);g.fillText(lo.toPrecision(4),w-44,h-26);
+  meta.textContent=axis.toUpperCase()+' = '+r.coordinateM.toPrecision(10)+' m · '+painted+' '+flHotspotUi('triangles · interpolated nominal RMSE [K], not original cell evidence','triángulos · RMSE nominal interpolado [K], no evidencia original por celda');
+ }catch(e){canvas.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);meta.textContent=String(e?.message||e)}
+}
 function flHotspotFieldMarkup(state,project,w,h){
  try{
   if(!flHotspotEl('flHotspotOverlay')?.checked||!flHotspotReport||!flHotspotBinding||!flHotspotBound(flHotspotBinding))return '';
@@ -325,12 +358,15 @@ function flHotspotInstall(){
  '<label>'+flHotspotUi('Optional candidate box in m (xmin,ymin,zmin,xmax,ymax,zmax)','Caja candidata opcional en m (xmin,ymin,zmin,xmax,ymax,zmax)')+' <input id="flHotspotBox"></label>'+
  '<label><input id="flHotspotOverlay" type="checkbox"> '+flHotspotUi('Show source-matched path and top 3 thermocouples in Field view A (annotations, no depth occlusion)','Mostrar trayectoria y 3 termopares en vista A de Field, si coincide la fuente (anotaciones sin oclusión)')+'</label>'+
  '<div class="extActions"><button id="flHotspotRefresh" class="btn soft">'+flHotspotUi('Refresh cases','Actualizar casos')+'</button><button id="flHotspotRun" class="btn primary">'+flHotspotUi('Analyze hotspot and positions','Analizar punto caliente y posiciones')+'</button><button id="flHotspotCancel" class="btn soft" disabled>'+flHotspotUi('Cancel','Cancelar')+'</button><button id="flHotspotJson" class="btn soft" disabled>JSON</button><button id="flHotspotCsv" class="btn soft" disabled>'+flHotspotUi('History CSV','CSV historial')+'</button><button id="flHotspotMap" class="btn soft" disabled>'+flHotspotUi('All-cell CSV','CSV todas las celdas')+'</button></div><p id="flHotspotStatus" aria-live="polite" class="smallnote"></p><div id="flHotspotResults"></div>'+
- '<p class="smallnote">'+flHotspotUi('Red: Tmax; cyan/green/purple: first three ranked cell histories.','Rojo: Tmax; cian/verde/morado: primeras tres curvas candidatas.')+'</p><canvas id="flHotspotCurve" style="width:100%;height:230px"></canvas><label>'+flHotspotUi('Physical projection','Proyección física')+' <select id="flHotspotProjection"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label><p class="smallnote">'+flHotspotUi('Red: unique maxima; amber squares: nonunique near-max volume centroid (or center mean); cyan: fixed candidates. Bounding rectangle, not surface geometry.','Rojo: máximos únicos; cuadrados ámbar: centroide volumétrico del máximo no único (o media de centros); cian: candidatos fijos. Rectángulo envolvente, no geometría superficial.')+'</p><canvas id="flHotspotPath" style="width:100%;height:240px"></canvas>';
+ '<p class="smallnote">'+flHotspotUi('Red: Tmax; cyan/green/purple: first three ranked cell histories.','Rojo: Tmax; cian/verde/morado: primeras tres curvas candidatas.')+'</p><canvas id="flHotspotCurve" style="width:100%;height:230px"></canvas><label>'+flHotspotUi('Physical projection','Proyección física')+' <select id="flHotspotProjection"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label><p class="smallnote">'+flHotspotUi('Red: unique maxima; amber squares: nonunique near-max volume centroid (or center mean); cyan: fixed candidates. Bounding rectangle, not surface geometry.','Rojo: máximos únicos; cuadrados ámbar: centroide volumétrico del máximo no único (o media de centros); cian: candidatos fijos. Rectángulo envolvente, no geometría superficial.')+'</p><canvas id="flHotspotPath" style="width:100%;height:240px"></canvas>'+
+ '<div class="extGrid2"><label>'+flHotspotUi('RMSE section normal','Normal del corte RMSE')+' <select id="flHotspotSectionAxis"><option value="x">X</option><option value="y">Y</option><option value="z" selected>Z</option></select></label><label>'+flHotspotUi('Section fraction (0–1)','Fracción de corte (0–1)')+' <input id="flHotspotSectionPosition" type="number" min="0" max="1" step=".01" value=".5"></label></div><button id="flHotspotSectionRun" class="btn soft">'+flHotspotUi('Draw nominal RMSE section','Dibujar corte de RMSE nominal')+'</button><p id="flHotspotSectionMeta" class="smallnote" aria-live="polite"></p><canvas id="flHotspotSection" style="width:100%;height:300px"></canvas>';
  host.appendChild(el);flHotspotEl('flHotspotRefresh').onclick=()=>flHotspotRefresh();flHotspotEl('flHotspotRun').onclick=()=>void flHotspotRun();flHotspotEl('flHotspotCancel').onclick=()=>flHotspotInvalidate(flHotspotUi('Cancelled','Cancelado'));
  for(const id of ['flHotspotCase','flHotspotRegion'])flHotspotEl(id).onchange=()=>flHotspotRefresh(id==='flHotspotCase'?'regions':'fields');
  flHotspotEl('flHotspotTemp').onchange=()=>flHotspotRefresh('fields');
  for(const id of ['flHotspotPhase','flHotspotRole','flHotspotLimit','flHotspotFrom','flHotspotTo','flHotspotBand','flHotspotRadius','flHotspotBox'])flHotspotEl(id).addEventListener('input',()=>flHotspotInvalidate(flHotspotUi('Inputs changed; rerun','Parámetros cambiados; vuelve a calcular')));
  for(const [id,kind] of [['flHotspotJson','json'],['flHotspotCsv','csv'],['flHotspotMap','map']])flHotspotEl(id).onclick=()=>flHotspotExport(kind);
+ flHotspotEl('flHotspotSectionRun').onclick=flHotspotDrawSection;
+ for(const id of ['flHotspotSectionAxis','flHotspotSectionPosition'])flHotspotEl(id).addEventListener('change',()=>{const c=flHotspotEl('flHotspotSection');c.getContext('2d')?.clearRect(0,0,c.width,c.height);flHotspotEl('flHotspotSectionMeta').textContent=flHotspotUi('Draw updated section','Dibuja el corte actualizado')});
  flHotspotEl('flHotspotOverlay').onchange=()=>{if(typeof fvRender==='function')fvRender()};
  flHotspotEl('flHotspotProjection').onchange=()=>{if(flHotspotReport)flHotspotDraw(flHotspotReport)};
  el.addEventListener('toggle',()=>{if(el.open){if(flHotspotReport)flHotspotDraw(flHotspotReport);else if(!flHotspotEl('flHotspotCase').value)flHotspotRefresh()}});
