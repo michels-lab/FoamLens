@@ -123,6 +123,7 @@ function transferMetadata(source,target,receipt,raw,ms){
  return {files,lineage,zones,protectedFaceCount:protectedFaces.size,refinementRestartSupported:false};
 }
 function run(source,target,limit){
+ const started=process.hrtime.bigint();
  requireThat(Number.isSafeInteger(limit)&&limit>0&&limit<=350000,'Invalid original requested cell budget');
  requireThat(!fs.existsSync(target),'Target must be a new isolated directory');
  const poly=path.join(source,'constant','polyMesh'),read=(dir,name)=>{const p=path.join(dir,name),stat=fs.lstatSync(p);requireThat(stat.isFile()&&!stat.isSymbolicLink()&&stat.size<=48*1024*1024,'Unsafe or oversized native file '+name);return fs.readFileSync(p,'utf8')};
@@ -141,9 +142,10 @@ function run(source,target,limit){
  fs.copyFileSync(path.join(source,'system','controlDict'),path.join(target,'system','controlDict'));
  for(const [name,value] of Object.entries(output))fs.writeFileSync(path.join(target,'constant','polyMesh',name),value);
  const {sourceOf,...summary}=receipt;
- const evidence={...summary,schema:'foamlens/native-octree-reconstruction/1',lineage:meta.lineage,zones:meta.zones,protectedFaceCount:meta.protectedFaceCount,refinementRestartSupported:false,originalNativeCheckSha256:hash(log),sourceHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,hash(v)])),outputHashes:Object.fromEntries(Object.entries(output).map(([k,v])=>[k,hash(v)])),originalMetadataNotReused:['cellLevel','pointLevel','level0Edge','refinementHistory'].filter(k=>raw[k]!=null),qualityCertified:false,solverReady:false};
+ const resources={elapsedMs:Number(process.hrtime.bigint()-started)/1e6,maxRssKiB:process.resourceUsage().maxRSS};
+ const evidence={...summary,resources,schema:'foamlens/native-octree-reconstruction/1',lineage:meta.lineage,zones:meta.zones,protectedFaceCount:meta.protectedFaceCount,refinementRestartSupported:false,originalNativeCheckSha256:hash(log),sourceHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,hash(v)])),outputHashes:Object.fromEntries(Object.entries(output).map(([k,v])=>[k,hash(v)])),originalMetadataNotReused:['cellLevel','pointLevel','level0Edge','refinementHistory'].filter(k=>raw[k]!=null),qualityCertified:false,solverReady:false};
  fs.writeFileSync(path.join(target,'reconstruction-receipt.json'),JSON.stringify(evidence)+'\n');
- console.log('NATIVE_OCTREE_RECONSTRUCTION '+JSON.stringify({...summary,zoneSummary:meta.zones,protectedFaceCount:meta.protectedFaceCount}));
+ console.log('NATIVE_OCTREE_RECONSTRUCTION '+JSON.stringify({...summary,resources,zoneSummary:meta.zones,protectedFaceCount:meta.protectedFaceCount}));
 }
 module.exports={transferMetadata,readZones,zoneText,boundaryText,labelField,run};
 if(require.main===module){const [source,target,limit]=process.argv.slice(2);run(path.resolve(source),path.resolve(target),Number(limit))}
