@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "617771ee266fe12c056069ae9dd6e324b98b114b96294103c15ac4f864b86a2d",
-  "evidence_fingerprint": "f18407b2ab24e34a3829cf5ddf8a083b5f0323ad71af0a4b9ed077d41cab79c5",
+  "inventory_fingerprint": "1f3f3e4fd682e5ec4b43ad7fa7bb42caf792db36664721254ad1298dfc66c581",
+  "evidence_fingerprint": "bf5643ea3fc3fa0664589e1aa158e8a945cac280d2911e261d0384dec1f6bdb7",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1267,7 +1267,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8fae5637d3e4b29caf9d3620458ca76fe0fd6ac8"
+      "blob": "c7a2e6024b2ee63b1e24b0ea82c6c98786a3fa1f"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
@@ -2296,7 +2296,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1156fad5741b645c72bb54f0f197f2f9db5a6c30"
+      "blob": "b5a3d85ed10ea8bf8ce3c0c59450bcd7c03d8774"
     },
     {
       "path": "desktop/tests/thermocouple-xyz-loader.spec.cjs",
@@ -4513,11 +4513,11 @@
   ],
   "findings": [
     {
-      "id": "b127d2c7d8756002",
+      "id": "3a09615247b71cf0",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/tests/animation-avi-fallback.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/granada-sampled-thermal-profiles.yml, desktop/src/FoamLensDesktop/frontend/v24-thermal-hotspot.js, desktop/tests/animation-avi-fallback.test.cjs, desktop/tests/thermal-hotspot.test.cjs, tools/thermal_sampled_profile_analysis.cjs, tools/thermal_sampled_profile_analysis.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
