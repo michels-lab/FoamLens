@@ -169,6 +169,21 @@ async function run(){
  assert.equal(boxed.candidates[0].placement.worstRmseK,10);assert.equal(boxed.candidates[0].placement.worstCellId,3);
  const lone=await api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:.1});assert.equal(lone.candidates[0].placement.coverage,'nominal-center-only');
  await assert.rejects(()=>api.flHotspotAnalyze({...fixture,uncertaintyRadiusM:-1}),/uncertainty radius/);
+ // Exact thermal ties must survive the topCount display cap and remain
+ // individually identifiable in the full source-cell CSV.
+ {
+ const tiedMesh=mesh(12),tieCfg={times:[0,1],contains:(_,i)=>i!==11,topCount:2,load:async t=>({mesh:tiedMesh,path:'T/'+t,values:Array(12).fill(500-t)})};
+ const tie=await api.flHotspotAnalyze(tieCfg);
+ assert.equal(tie.bestTieCount,11);assert.equal(tie.displayedCoOptimalCount,2);
+ assert.deepEqual(tie.candidates.map(x=>x.exactCoOptimal),[true,true]);
+ const records=[...api.flHotspotMapCsv(tie)].join('').trim().split('\n');
+ assert.equal(records[0].split(',').at(-1),'exact_co_optimal');
+ assert.equal(records.slice(1).filter(x=>x.split(',').at(-1)==='1').length,11);
+ assert.equal(records.at(-1).split(',').at(-1),'0');
+ const robustTie=await api.flHotspotAnalyze({...fixture,topCount:1,uncertaintyRadiusM:1.01});
+ assert.equal(robustTie.bestTieCount,1);assert.equal(robustTie.candidates[0].exactCoOptimal,true);
+ assert.equal(robustTie.map.isOptimal(0),false);
+ }
  // Spatial index must agree exactly with exhaustive physical distance queries,
  // including ties and translated coordinates, not just nominal top candidates.
  const k=mesh(257),verified=Uint8Array.from({length:257},(_,i)=>i%7!==0?1:0),scores=Float64Array.from({length:257},(_,i)=>(i*13)%41);
