@@ -23,12 +23,11 @@
     "workflow": 71
   },
   "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "f67c3acdff464f579244057c2f23286a7e95933b06b2c103a6676aa203b91317",
-  "evidence_fingerprint": "e8ad620b72d435f92f0c00bc65e991e706769176253f4e8248fbbcdbab743f34",
+  "finding_total": 2,
+  "inventory_fingerprint": "8a801f7cd00ae15db69394f541a3b3dbf1fe4cf08346d252e4c05efa1cd8e2a4",
+  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -623,7 +622,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "62641efeedeb3bda738425cf0e94b23dbb6bd689"
+      "blob": "e5abdc3a8a882b507a6390324f44bc255bcbdf2a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -735,14 +734,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a068d36558ea5009e28980ad2b9dec749386bd0a"
+      "blob": "80bb30b2ccb7ecb11c43abcd30d20c1df1dad26a"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadOcctFreecad.py",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e1e04593334fa4bd7cc9e4ba67fd330a7bccf518"
+      "blob": "bebed8b22e52dbfeda660cb7b88e3f4500d4259e"
     },
     {
       "path": "desktop/src/FoamLensDesktop/NativeCadSurfaceCheck.cs",
@@ -1218,14 +1217,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4ba19302e786ed62010d1ebf538002742b6c44e6"
+      "blob": "4e495a4052dead4b6e530c0711a6cea1c552919c"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-scientific-case-health.js",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "23d53c40e9cad13363b7b44ec9c3096f82295d1d"
+      "blob": "d6803c9942cee771b8f03012b7bdc44ba83414c0"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-solidification-front-3d.js",
@@ -1421,7 +1420,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f93fb94b1bad1a6700d6e97ef54cc108d350301f"
+      "blob": "7fac747716ebb3d1ca20ea5eb6b4641ae68f9b7a"
     },
     {
       "path": "desktop/tests/cad-occt-native.test.cjs",
@@ -1981,7 +1980,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "26496b3cc64d3a9f03741cbef7a5d5ed0120f15b"
+      "blob": "82da67406b29e9d9b5aeb518779868ce4f4319b9"
     },
     {
       "path": "desktop/tests/physics-evidence-loader.spec.cjs",
@@ -2086,7 +2085,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c5596c337ed9609e6f98b5ac8f3549c3382d797a"
+      "blob": "3eecc8092428df50feaaecb001de93dd7e145d67"
     },
     {
       "path": "desktop/tests/scientific-fast-import.test.cjs",
@@ -2436,7 +2435,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "abc979942d4f7e5d9dc61226324ad14d73756781"
+      "blob": "57c093529e70af385769de9bf944fb92b9a56f4b"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3311,7 +3310,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "7f3d8281a16851a8013641ace5c6c52d9960a513"
+      "blob": "411753de14944885e99eb1b50bc6e98532ff3b88"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4428,15 +4427,6 @@
     }
   ],
   "findings": [
-    {
-      "id": "7bbf92b3da855fa6",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-equivalent-observables.js, desktop/src/FoamLensDesktop/frontend/v24-multiregion-energy.js, desktop/tests/equivalent-observables.test.cjs, desktop/tests/multiregion-energy-conservation.spec.cjs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
