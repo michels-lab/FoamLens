@@ -24,7 +24,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: foamlens-g24-real-webview2-lifecycle
+  # Supersede only runs of the same PR or main; unrelated candidates must not cancel this evidence.
+  group: foamlens-g24-real-webview2-lifecycle-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   guarded-source:
