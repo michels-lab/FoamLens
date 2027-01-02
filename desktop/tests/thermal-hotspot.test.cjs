@@ -4,7 +4,68 @@ const src=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/v
 const start=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_START */'),end=src.indexOf('/* FOAMLENS_THERMAL_HOTSPOT_CORE_END */');
 const api=new Function(src.slice(start,end)+';return {thAnalyze,thFrame,thHistoryCsv,thMapCsv,thDimensions,thMax}')();
 function mesh(n=3){return {cellCount:n,pointCount:1,faceCount:1,points:[0,0,0],faceOffsets:[0,1],facePoints:[0],owners:[0],neighbours:[],cellCenters:Array.from({length:3*n},(_,i)=>i%3===0?i/3:0),boundsMin:[0,0,0],boundsMax:[n,1,1]}}
+function cubeMesh(xPositions=[0,1,2],options={}){
+ const points=[],vertices=new Map(),faces=[],owners=[],neighbours=[],centers=[];
+ const id=(x,y,z)=>{
+  const key=[x,y,z].join(',');if(!vertices.has(key)){vertices.set(key,points.length/3);points.push(x,y,z)}
+  return vertices.get(key)
+ };
+ function face(v,owner,neighbor=null){
+  faces.push(v.map(x=>id(...x)));owners.push(owner);if(neighbor!==null)neighbours.push(neighbor)
+ }
+ const n=xPositions.length-1;
+ for(let i=0;i<n-1;i++){
+  const x=xPositions[i+1];
+  face([[x,0,0],[x,1,0],[x,1,1],[x,0,1]],i,i+1)
+ }
+ for(let i=0;i<n;i++){
+  const a=xPositions[i],b=xPositions[i+1];centers.push((a+b)/2,.5,.5);
+  if(i===0)face([[a,0,0],[a,0,1],[a,1,1],[a,1,0]],i);
+  if(i===n-1)face([[b,0,0],[b,1,0],[b,1,1],[b,0,1]],i);
+  face([[a,0,0],[b,0,0],[b,0,1],[a,0,1]],i);
+  if(!options.missingTop)face([[a,1,0],[a,1,1],[b,1,1],[b,1,0]],i);
+  face([[a,0,0],[a,1,0],[b,1,0],[b,0,0]],i);
+  face([[a,0,1],[b,0,1],[b,1,1],[a,1,1]],i)
+ }
+ if(options.reverseFace)faces[0].reverse();
+ const offsets=[0],facePoints=[];
+ for(const f of faces){facePoints.push(...f);offsets.push(facePoints.length)}
+ return{points,faceOffsets:offsets,facePoints,owners,neighbours,cellCenters:centers,
+  cellCount:n,faceCount:faces.length,pointCount:points.length/3,
+  boundsMin:[xPositions[0],0,0],boundsMax:[xPositions.at(-1),1,1]}
+}
+
+function core(file,tag,expr){
+ const s=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/frontend/'+file),'utf8'),a=s.indexOf('/* FOAMLENS_'+tag+'_CORE_START */'),b=s.indexOf('/* FOAMLENS_'+tag+'_CORE_END */');
+ assert(a>=0&&b>a);return new Function('const cases=[];const flUi=en=>en;'+s.slice(a,b)+';return '+expr)()
+}
+async function actualGeometry(){
+ const field=core('v14-field-view.js','FIELD_VIEW','{mesh:fvBuildMeshFromTexts,contains:fvCellContainsPoint}');
+ const geometry=core('v24-solidification-front-proxy.js','FRONT_PROXY','pfMeshGeometry');
+ const original=cubeMesh([0,1,3,4]),foam=(cls,obj,body)=>'FoamFile\n{\n format ascii;\n class '+cls+';\n object '+obj+';\n}\n'+body+'\n';
+ const points=Array.from({length:original.pointCount},(_,i)=>'('+original.points.slice(3*i,3*i+3).join(' ')+')');
+ const faces=Array.from({length:original.faceCount},(_,i)=>{const v=original.facePoints.slice(original.faceOffsets[i],original.faceOffsets[i+1]);return v.length+'('+v.join(' ')+')'});
+ const list=v=>v.length+'\n(\n'+v.join('\n')+'\n)';
+ const m=field.mesh(foam('vectorField','points',list(points)),foam('faceList','faces',list(faces)),foam('labelList','owner',list(original.owners)),foam('labelList','neighbour',list(original.neighbours)));
+ assert(m.supported);const g=geometry(m);assert(g.ok,g.reason);
+ for(const [i,v] of [1,2,1].entries())assert(Math.abs(g.cellVolumes[i]-v)<1e-12);
+ const temp=[[900,890,800],[850,860,830],[700,740,760]],times=[0,1,4];
+ const group={name:'T',records:times.map(t=>({region:'metal',time:t,sourcePath:'metal/T/'+t}))};
+ const load=async t=>{const values=temp[times.indexOf(t)],raw={sourcePath:'metal/T/'+t,region:'metal',time:t,supported:true,kind:'scalar',object:'T',dimensions:'[0 0 0 1 0 0 0]',uniform:false,values,count:3,declaredCount:3};
+ return {...api.thFrame(group,'metal',t,{mesh:m,layout:{mode:'reconstructed'},storage:'volume',set:[raw],fieldValues:values},true),cellVolumes:g.cellVolumes}};
+ const r=await api.thAnalyze({times,load,deltaK:10,contains:(m,i,p)=>field.contains(m,i,p,0)});
+ assert.equal(r.verifiedCount,3);assert.equal(r.candidates[0].cellId,1);
+ assert(r.candidates[0].xyzM.every((v,i)=>Math.abs(v-[2,.5,.5][i])<1e-12));assert(Math.abs(r.rows[0].nearMaxVolumeM3-3)<1e-12);
+ assert(Math.abs(r.rows[0].nearMaxVolumeCentroidM[0]-1.5)<1e-12);
+ assert(r.rows.every((row,i)=>Math.abs(row.uniqueXYZM[0]-[.5,2,3.5][i])<1e-12));assert(r.candidates[0].distanceToUniqueMaximumM.every((v,i)=>Math.abs(v-[1.5,0,1.5][i])<1e-12));
+ const native=fs.readFileSync(path.join(__dirname,'../src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs'),'utf8');
+ assert(native.includes('GetManifestResourceStream(BundleResource)'));
+ assert(src.includes("thEl('generalAnalysisModules')"));assert(src.includes('fvLoadFrameData(q.c,q.g,q.region,t'));assert(src.includes('pfMeshGeometry(f.mesh)'));
+ assert(!src.includes('fetch('));assert(!src.includes('cases.push('));
+ console.log('Original polyMesh parser + closed unequal-volume geometry + containment + thermal source receipt integration PASS');
+}
 async function run(){
+ await actualGeometry();
  const m=mesh(),times=[0,1,4],T=[[900,890,800],[850,860,830],[700,740,760]],A=[[1,1,1],[.1,.01,.8],[0,0,.1]];
  const load=async t=>{const i=times.indexOf(t);return {mesh:m,cellVolumes:[1,3,2],values:T[i],path:'T/'+t,phase:{mesh:m,values:A[i],path:'alpha/'+t}}};
  const cfg={times,load,contains:()=>true,phaseRole:'liquidFraction',phaseLimit:.05,deltaK:10};
