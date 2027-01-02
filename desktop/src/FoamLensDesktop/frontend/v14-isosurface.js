@@ -61,25 +61,45 @@ function fvBuildPointIsoSurfaceGeometry(mesh,pointValues,isoValue){
   }
   return{isoValue:iso,positions:new Float32Array(positions),triangleCount:positions.length/9,coverage:{examinedTetra,skippedTetra,plateauTetra,skippedCells},interpolation:'point-field vertices + affine cell-centre reconstruction + marching tetrahedra'}
 }
-function fvBuildIsoSurfaceGeometry(mesh,cellValues,isoValue){
+// One traversal engine for rendering and scientific aggregation. Analysis
+// consumes Float64 triangles in bounded cell batches, without a second huge
+// triangle-position array. A deduplication set is retained for exact parity.
+function fvCellIsoTraversal(mesh,cellValues,isoValue){
   const iso=fvIsoNumber(isoValue),min=mesh?.boundsMin||[0,0,0],max=mesh?.boundsMax||[1,1,1],diag=Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])||1,tol=diag*1e-9;
-  if(!Number.isFinite(iso))return{isoValue:iso,positions:new Float32Array(),triangleCount:0,interpolation:'invalid iso value'};
-  const pointValues=fvPointValuesFromCells(mesh,cellValues),cellFaces=fvCellFaces(mesh),pts=mesh?.points||[],centers=mesh?.cellCenters||[],positions=[],seen=new Set();let skippedTetra=0,plateauTetra=0,examinedTetra=0,skippedCells=0;
-  for(let c=0;c<cellFaces.length;c++){
-    const cv=fvIsoNumber(cellValues?.[c]),center=[Number(centers[3*c]),Number(centers[3*c+1]),Number(centers[3*c+2])];if(!Number.isFinite(cv)||!center.every(Number.isFinite)){skippedCells++;continue}
-    for(const fi of cellFaces[c]){
-      const face=fvMeshFacePoints(mesh,fi);if(face.length<3)continue;const p0=face[0];
-      for(let j=1;j<face.length-1;j++){
-        const ids=[p0,face[j],face[j+1]],vertices=[center,...ids.map(pi=>[Number(pts[3*pi]),Number(pts[3*pi+1]),Number(pts[3*pi+2])])],vals=[cv,...ids.map(pi=>fvIsoNumber(pointValues[pi]))];
-        examinedTetra++;if(!vals.every(Number.isFinite)||!vertices.every(p=>p.every(Number.isFinite))){skippedTetra++;continue}if(vals.every(v=>v===iso)){plateauTetra++;continue}
-        for(const tri of fvIsoTetra(vertices,vals,iso,tol)){
-          const key=tri.map(p=>fvIsoPointKey(p,tol)).sort().join('|');if(seen.has(key))continue;seen.add(key);
-          positions.push(...tri[0],...tri[1],...tri[2])
+  if(!Number.isFinite(iso))throw Error('Invalid iso value');
+  const pointValues=fvPointValuesFromCells(mesh,cellValues),cellFaces=fvCellFaces(mesh),pts=mesh?.points||[],centers=mesh?.cellCenters||[],seen=new Set();
+  const coverage={examinedTetra:0,skippedTetra:0,plateauTetra:0,skippedCells:0,skippedFaces:0};
+  let cursor=0,triangleCount=0;
+  return {isoValue:iso,coverage,get done(){return cursor>=cellFaces.length},get completedCells(){return cursor},get totalCells(){return cellFaces.length},get triangleCount(){return triangleCount},
+    step(maxCells,emit){
+      if(!Number.isSafeInteger(maxCells)||maxCells<1||typeof emit!=='function')throw Error('Invalid iso traversal batch');
+      const end=Math.min(cellFaces.length,cursor+maxCells);
+      for(;cursor<end;cursor++){
+        const c=cursor,cv=fvIsoNumber(cellValues?.[c]),center=[Number(centers[3*c]),Number(centers[3*c+1]),Number(centers[3*c+2])];
+        if(!Number.isFinite(cv)||!center.every(Number.isFinite)||!cellFaces[c]?.length){coverage.skippedCells++;continue}
+        for(const fi of cellFaces[c]){
+          const face=fvMeshFacePoints(mesh,fi);if(face.length<3){coverage.skippedFaces++;continue}
+          const p0=face[0];
+          for(let j=1;j<face.length-1;j++){
+            const ids=[p0,face[j],face[j+1]],vertices=[center,...ids.map(pi=>[Number(pts[3*pi]),Number(pts[3*pi+1]),Number(pts[3*pi+2])])],vals=[cv,...ids.map(pi=>fvIsoNumber(pointValues[pi]))];
+            coverage.examinedTetra++;if(!vals.every(Number.isFinite)||!vertices.every(p=>p.every(Number.isFinite))){coverage.skippedTetra++;continue}
+            if(vals.every(v=>v===iso)){coverage.plateauTetra++;continue}
+            for(const tri of fvIsoTetra(vertices,vals,iso,tol)){
+              const key=tri.map(p=>fvIsoPointKey(p,tol)).sort().join('|');if(seen.has(key))continue;
+              seen.add(key);emit(tri);triangleCount++
+            }
+          }
         }
       }
     }
   }
-  return{isoValue:iso,positions:new Float32Array(positions),triangleCount:positions.length/9,coverage:{examinedTetra,skippedTetra,plateauTetra,skippedCells},interpolation:'cell-to-point inverse-distance + cell-centre tetrahedralization + marching tetrahedra'}
+}
+function fvBuildIsoSurfaceGeometry(mesh,cellValues,isoValue){
+  const iso=fvIsoNumber(isoValue);
+  if(!Number.isFinite(iso))return{isoValue:iso,positions:new Float32Array(),triangleCount:0,interpolation:'invalid iso value'};
+  const traversal=fvCellIsoTraversal(mesh,cellValues,iso),positions=[];
+  while(!traversal.done)traversal.step(1024,tri=>positions.push(...tri[0],...tri[1],...tri[2]));
+  return{isoValue:iso,positions:new Float32Array(positions),triangleCount:traversal.triangleCount,coverage:traversal.coverage,interpolation:'cell-to-point inverse-distance + cell-centre tetrahedralization + marching tetrahedra'}
 }
 /* FOAMLENS_ISOSURFACE_CORE_END */
 

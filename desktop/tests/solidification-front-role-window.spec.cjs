@@ -49,11 +49,15 @@ test('explicit original time selection respects sorted distinct physical times',
  assert.equal(w.explicitlyExcludedTimes,3);
  assert.equal(w.fromIndex,1);assert.equal(w.toExclusive,4);
 });
-test('120-frame window is bounded and never silently sampled',()=>{
- const values=Array.from({length:200},(_,i)=>i/10);
+test('complete original clock has no fixed frame ceiling; optional budget rejects without sampling',()=>{
+ const values=Array.from({length:3008},(_,i)=>i/10);
+ assert.deepEqual(api.window(values,0,3008).times,values);
+ assert.equal(api.window(values,0,3008).maxFrames,null);
+ assert.equal(api.window(values,0,3008,200).ok,false);
+ assert.equal(api.window(values,0,3008,4000).ok,true);
  assert.equal(api.window(values,0,120).ok,true);
  assert.equal(api.window(values,80,200).ok,true);
- for(const [from,to] of [[0,121],[-1,10],[0,201],[40,40],[100,99],[0,1.5],['abc',10]]){
+ for(const [from,to] of [[-1,10],[0,3009],[40,40],[100,99],[0,1.5],['abc',10]]){
   const w=api.window(values,from,to);
   assert.equal(w.ok,false,'Invalid index window accepted: '+[from,to]);
   assert.equal(w.times.length,0);
@@ -66,7 +70,7 @@ test('bad physical time labels do not disappear silently',()=>{
 });
 test('original source UI keeps role confirmation, time indices and export bound to calculation',()=>{
  for(const fragment of ['id="pfRole"','id="pfFrom"','id="pfTo"',
-  'pfSourceTimeWindow(g.times,from,to,120)',
+  'pfSourceTimeWindow(g.times,from,to)',
   "pfEl('pfConfirmAlpha').checked=false",
   'params.role!==b.role','pfNumber(params.from)!==b.fromIndex',
   'pfNumber(params.to)!==b.toExclusive','!params.phaseRoleConfirmed',
@@ -76,4 +80,17 @@ test('original source UI keeps role confirmation, time indices and export bound 
   assert(source.includes(fragment),'Missing source evidence contract '+fragment)
  }
  assert(!source.includes('Directory.GetFiles(AppRoot, "v*-*.js")'));
+});
+
+test('sparse and nonrepresentable clocks cannot certify a complete source window',()=>{
+ const sparse=[0,1,2];delete sparse[1];assert.equal(api.window(sparse,0,2).ok,false);
+ const a=api.snapshot(mesh,geometry,[.2],cfg('liquidFraction',-1e308));
+ const b=api.snapshot(mesh,geometry,[.8],cfg('liquidFraction',1e308));
+ assert.equal(api.evolution([a,b],[-1e308,1e308]).ok,false);
+});
+test('large complete and incomplete source clocks preserve exact gaps without sampling',()=>{
+ const times=Array.from({length:3008},(_,i)=>i),frames=times.map(t=>api.snapshot(mesh,geometry,[.5],cfg('liquidFraction',t)));
+ const all=api.evolution(frames,times);assert(all.ok);assert.equal(all.rows.length,3008);
+ const missing=api.evolution(frames.filter(x=>x.timeS!==1600),times);assert(missing.ok);
+ const after=missing.rows.find(x=>x.timeS===1601);assert.equal(after.velocityStatus,'missing-original-snapshot-between');assert.equal(after.phaseVolumeRateM3PerS,null);
 });

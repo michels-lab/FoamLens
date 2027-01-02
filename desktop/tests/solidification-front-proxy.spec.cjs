@@ -157,10 +157,12 @@ assert.equal(reconstructed({triangleCount:0,positions:[]}).status,'no-triangles'
 assert.equal(reconstructed({triangleCount:1,positions:[0,0,0,1,0,0,2,0,0]}).status,'unavailable');
 assert.equal(reconstructed({triangleCount:1,positions:[0,0,0,1,0,0,NaN,1,0]}).status,'unavailable');
 assert.equal(reconstructed({triangleCount:1,positions:[0,0,0]}).status,'unavailable');
-assert(source.includes('fvBuildIsoSurfaceGeometry(mesh,values,cut)'));
+assert(source.includes('fvCellIsoTraversal(mesh,values,cut)'));
 assert(source.includes('params.reconstruct!==b.reconstruct'));
 assert(source.includes('Exact threshold cell value; plateau ambiguity'));
-assert(source.includes('reconstruct&&times.length>20'));
+assert(source.includes('await pfStreamReconstruction')&&!source.includes('reconstruct&&times.length>20'));
+assert.equal(reconstructed({triangleCount:0,positions:[],coverage:{skippedCells:1}}).status,'unavailable');
+assert.equal(reconstructed({triangleCount:1,positions:[0,0,0,2,0,0,0,2,0],coverage:{plateauTetra:1}}).status,'unavailable');
 console.log('Optional reconstructed surface metrics, invalid triangle and source-binding checks PASS');
 
 {
@@ -262,7 +264,7 @@ console.log('Cell history slab: exact cell-center selection, weighted bins, miss
  const outside=cubeMesh([0,1]);outside.cellCenters[0]=-.001;
  const outsideGeometry=api.geometry(outside,{volumeOnly:true});assert(outsideGeometry.ok,outsideGeometry.reason);assert.equal(outsideGeometry.cellCenterContainment[0],0);
  assert.equal(volume.faceAreas.length,0);assert.equal(volume.faceCentroids.length,0);
- assert.equal(full.typedArrayWorkingBytes-volume.typedArrayWorkingBytes,32*m.faceCount-m.cellCount);
+ assert.equal(full.typedArrayWorkingBytes-volume.typedArrayWorkingBytes,32*m.faceCount);
  assert(!api.geometry(m,{maxWorkingBytes:volume.typedArrayWorkingBytes-1,volumeOnly:true}).ok);
  assert(api.geometry(m,{maxWorkingBytes:volume.typedArrayWorkingBytes,volumeOnly:true}).ok);
  assert(!api.geometry({...m,owners:[null,...m.owners.slice(1)]},{volumeOnly:true}).ok);
@@ -270,3 +272,28 @@ console.log('Cell history slab: exact cell-center selection, weighted bins, miss
  assert(!api.geometry(cubeMesh([0,1,2],{reverseFace:true}),{volumeOnly:true}).ok);
  console.log('Source volume-only storage budget and unchanged topology safeguards PASS')
 }
+
+;(async()=>{
+ const frontend=path.dirname(file);
+ const field=fs.readFileSync(path.join(frontend,'v14-field-view.js'),'utf8');
+ const iso=fs.readFileSync(path.join(frontend,'v14-isosurface.js'),'utf8');
+ const helpers=field.slice(field.indexOf('function fvMeshFacePoints('),field.indexOf('function fvUniqueSlicePoint('));
+ const core=iso.slice(iso.indexOf('/* FOAMLENS_ISOSURFACE_CORE_START */'),iso.indexOf('/* FOAMLENS_ISOSURFACE_CORE_END */'));
+ const stream=new Function(helpers+core+source.slice(first,last)+';return{run:pfStreamReconstruction,render:fvBuildIsoSurfaceGeometry,metrics:pfReconstructedMetrics}')();
+ const m=cubeMesh([0,1,2]),progress=[];
+ const reconstructed=await stream.run(m,[0,1],.5,{batchCells:1,progress:(n,total)=>progress.push([n,total])});
+ const rendered=stream.metrics(stream.render(m,[0,1],.5));
+ assert.equal(reconstructed.status,'available',JSON.stringify(reconstructed));
+ near(reconstructed.areaM2,1);near(reconstructed.areaM2,rendered.areaM2);
+ reconstructed.centroidM.forEach((v,i)=>near(v,rendered.centroidM[i]));
+ assert.deepStrictEqual(progress,[[1,2],[2,2]]);
+ assert.equal((await stream.run(m,[.5,.5],.5)).status,'unavailable');
+ let cancelled=false;
+ await assert.rejects(stream.run(m,[0,1],.5,{batchCells:1,progress:()=>{cancelled=true},cancelled:()=>cancelled}),/cancelled/);
+ const large=cubeMesh(Array.from({length:20002},(_,i)=>i));
+ const largeResult=await stream.run(large,new Float64Array(large.cellCount).fill(.2),.5,{batchCells:2048});
+ assert.equal(largeResult.status,'no-triangles',JSON.stringify(largeResult));
+ assert.equal(largeResult.coverage.examinedTetra,large.cellCount*12);
+ assert.equal(largeResult.coverage.skippedTetra,0);
+ console.log('Shared renderer/analysis area parity, cancellation, plateau rejection and 20,001-cell complete traversal PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
