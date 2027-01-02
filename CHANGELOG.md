@@ -1,3 +1,12 @@
+## Desktop v1.8.41 — Scientific thermal screening, geometry and original-frame evidence (candidate)
+
+- Track original thermal maxima and connected near-hot regions, compare temporal overlap, screen physical thermocouple candidates using time-weighted temperature deficit, placement tolerance and conservative boundary clearance.
+- Retain independent late-phase rankings, interior slice preview and verified source/mesh/time binding; strengthen scalable original geometry and signed energy residuals.
+- Extend original-frame scientific video export and Full HD 201-frame regression; retain native B13 replay and storage/lifecycle safeguards.
+- Add a reproducible offline sampled-profile C14 reference (17 lines, 101 available write times), explicitly preserving tied probe locations. Not a replacement for full-volume or experimental validation.
+- Arbitrary snapped octree reconstruction remains experimental and is NOT included in this product candidate. No relaxation of original mesh quality thresholds.
+- Candidate source only: publication requires exact Windows artifacts, independent digest checks, all automated release gates and current-main provenance.
+
 ## Desktop v1.8.40 — Fixed-clock scientific animation and minimized rendering (2026-12-29)
 
 - Replace real-time MediaRecorder/canvas capture with original-frame WebCodecs encoding and exact MP4/WebM mux clocks; retain verified MJPEG AVI when Auto cannot encode.
