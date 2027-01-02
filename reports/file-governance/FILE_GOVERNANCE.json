@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 638,
-  "classified_files_total": 634,
-  "docs_content_inspected": 178,
+  "tracked_files_total": 639,
+  "classified_files_total": 635,
+  "docs_content_inspected": 179,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 10,
     "config": 10,
-    "document": 171,
+    "document": 172,
     "index": 7,
     "license": 1,
     "source": 174,
@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "873a16472035318e11aca13e97d7fd693dc52663846f9c809df8b80edd99c84d",
-  "evidence_fingerprint": "873f45bd017d7a0b41034098bc1489a4dad823433a6bd0d4fde734e9bbe9edca",
+  "inventory_fingerprint": "167128b7c69481e48b35dc82e76c43f94c8f301252151731b948fdf214ba068a",
+  "evidence_fingerprint": "c51117fd842e211e3f212415e0862069ae260e358eeda65f12141de59fd93219",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -805,7 +805,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b2237917e06abc0f97a5170e3c46620dab14a257"
+      "blob": "efb1364d3bcb998a98c64bc33875c8bfba2ef75b"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -966,7 +966,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3af4c729fc438d0a49b57b92afa8cf371457a7f7"
+      "blob": "e55e4c89708cea796b9face744d4121786827cb9"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-coupling-audit.js",
@@ -1372,14 +1372,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8dd2174c42c8717eb7c71adb720fb89f7b2c67c9"
+      "blob": "e9e51025ba1d39058c97d593c0225fdbb0e5648c"
     },
     {
       "path": "desktop/tests/animation-scientific-annotations.test.cjs",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b3370ad3a01964b4fe04cbcc0e06ed36a2306008"
+      "blob": "208c069da40bd3bc3b03be94a041fd55bc4454c1"
     },
     {
       "path": "desktop/tests/auto-update.test.cjs",
@@ -3237,6 +3237,13 @@
       "blob": "2130ccc48ad3666b03fb505e5ba742a77e4cbe41"
     },
     {
+      "path": "docs/GRANADA_VIDEO_BACKGROUND_CONTAINER_2027-01-02.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "b4d619ee96c284d87fdd9cd9399744ab0295a266"
+    },
+    {
       "path": "docs/GRANADA_VIDEO_ENCODER_EVIDENCE_2026-12-08.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -4471,11 +4478,11 @@
   ],
   "findings": [
     {
-      "id": "e2881fb78ab4365c",
+      "id": "80ecb200e3bfb8ba",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "34 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
+      "observation": "37 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },
