@@ -11,7 +11,7 @@ using FoamLensDesktop;
 var output=Path.GetFullPath(args[0]);
 var version=args[1];
 var suite=args.Length>2?args[2]:"all";
-if(suite is not ("all" or "core" or "snappy" or "transition" or "snapped-audit"))throw new ArgumentException("Invalid suite");
+if(suite is not ("all" or "core" or "snappy" or "transition" or "snapped-audit" or "native-rebuild"))throw new ArgumentException("Invalid suite");
 if(version is not ("13" or "14"))throw new ArgumentException("version");
 Directory.CreateDirectory(output);
 bool runCore=suite is "all" or "core",runSnappy=suite is "all" or "snappy";
@@ -28,7 +28,7 @@ object Axis(double[] p,int[] n)=>new{points=p,counts=n,grading=n.Select(_=>1).To
 var axes=new[]{Axis(new[]{0.0,0.5,1.0},new[]{4,4}),Axis(new[]{0.0,1.0},new[]{8}),Axis(new[]{0.0,1.0},new[]{8})};
 var zones=new[]{new{ijk=new[]{0,0,0},name="metal"},new{ijk=new[]{1,0,0},name="mold"}};
 const string control="FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\napplication blockMesh; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1; writeFormat ascii; writePrecision 12; writeCompression off; timeFormat general; timePrecision 6; runTimeModifiable false;\n";
-async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false, string? refinementMode=null)
+async Task<string> Run(string name, string utility, bool split, JsonElement input, bool useProductionRefinement=true, bool direct=false, string? refinementMode=null,bool reconstruct=false)
 {
     var dir=Path.Combine(output,name);
     Directory.CreateDirectory(Path.Combine(dir,"system"));Directory.CreateDirectory(Path.Combine(dir,"constant"));
@@ -80,9 +80,15 @@ async Task<string> Run(string name, string utility, bool split, JsonElement inpu
     var source=Path.GetFullPath(Path.Combine(output,"..","tools","native-quality"));
     var staged=Path.Combine(dir,"native-quality-src");
     foreach(var asset in new[]{"foamlensMeshQuality.C","Make/files","Make/options"}){var target=Path.Combine(staged,asset);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Path.Combine(source,asset),target,true);}
+    if(reconstruct){
+        var octreeDir=Path.Combine(dir,"native-octree-src");Directory.CreateDirectory(octreeDir);
+        foreach(var asset in new[]{"cad_octree_transition_rebuild.cjs","cad_octree_snapped_audit.cjs","cad_octree_warped_rebuild.cjs","cad_octree_native_route.cjs"})
+            File.Copy(Path.GetFullPath(Path.Combine(output,"..","tools",asset)),Path.Combine(octreeDir,asset));
+        File.Copy(Path.GetFullPath(Path.Combine(output,"..","desktop","src","FoamLensDesktop","frontend","v24-z-cad-blockmesh-designer.js")),Path.Combine(octreeDir,"mesh-parser.js"));
+    }
     var nonce=await NativeCartesianMesh.CreateStagingChallengeAsync(dir,CancellationToken.None);
     var inputs=await NativeCartesianMesh.HashStagingInputs(dir,CancellationToken.None);
-    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single",NativeCartesianMesh.StagingManifest(inputs),nonce},TimeSpan.FromMinutes(30),CancellationToken.None);
+    var run=await NativeCadSurfaceCheck.RunProcessAsync("/bin/bash",dir,new[]{"-c",NativeCartesianMesh.Script,"foamlens-mesh-ci",dir,version,utility,split?"split":"single",NativeCartesianMesh.StagingManifest(inputs),nonce,reconstruct?input.GetProperty("snappy").GetProperty("maxCells").GetInt32().ToString(CultureInfo.InvariantCulture):""},TimeSpan.FromMinutes(30),CancellationToken.None);
     await NativeCartesianMesh.VerifyStagingReceiptAsync(dir,inputs,nonce,CancellationToken.None);
     File.WriteAllText(Path.Combine(dir,"runner.log"),run.Stdout+"\n"+run.Stderr);
     if(run.ExitCode!=0){
@@ -305,6 +311,38 @@ if(suite=="snapped-audit"){
     await Original("snappy-multi-octree-strict",multiRequest);
     await Original("snappy-advanced-octree-strict",advancedRequest);
     await Original("snappy-noncuboid-strict",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(Octahedron())}}),true);
+}
+
+if(suite=="native-rebuild"){
+    async Task Integrated(string name,JsonElement req,bool allowAlreadyValid=false)=>await Scenario(name,async()=>{
+        var dir=await Run(name,"snappyHexMesh",false,req,false,reconstruct:true);
+        var status=File.ReadAllText(Path.Combine(dir,"octree-reconstruction.status")).Trim();
+        if(status!="promoted"&&!(allowAlreadyValid&&status=="not-needed")){
+            var log=Path.Combine(dir,"octree-reconstruction.log");
+            if(File.Exists(log))Console.Error.WriteLine(File.ReadAllText(log));
+            var failed=Path.Combine(dir,"reconstructed-case","checkMesh.log");
+            if(File.Exists(failed))Console.Error.WriteLine(File.ReadAllText(failed));
+            throw new InvalidOperationException("Native route did not promote: "+status);
+        }
+        CheckLog(dir,"checkMesh.log");
+        int count=Cells(dir);if(count>req.GetProperty("snappy").GetProperty("maxCells").GetInt32())throw new InvalidOperationException("Original budget exceeded");
+        if(status=="promoted"){
+            using var receipt=JsonDocument.Parse(File.ReadAllText(Path.Combine(dir,"octree-reconstruction.json")));
+            var proof=receipt.RootElement;
+            if(proof.GetProperty("outputCells").GetInt32()!=count||proof.GetProperty("lineage").GetProperty("sourceOf").GetArrayLength()!=count||
+                !Directory.Exists(Path.Combine(dir,"octree-original","polyMesh")))throw new InvalidOperationException("Native reconstruction lineage or original snapshot missing");
+            foreach(var entry in proof.GetProperty("outputHashes").EnumerateObject()){
+                string hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(dir,"constant","polyMesh",entry.Name)))).ToLowerInvariant();
+                if(hash!=entry.Value.GetString())throw new InvalidOperationException("Native promoted output hash changed");
+            }
+        }
+        return new{cells=count,status,sourceOwnedNativeRoute=true,qualityCertified=false};
+    });
+    await Integrated("native-octree-simple",singleRequest);
+    await Integrated("native-octree-multi",multiRequest);
+    await Integrated("native-octree-advanced",advancedRequest);
+    await Integrated("native-octree-octahedron",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(Octahedron())}}));
+    await Integrated("native-octree-offset-cube",JsonSerializer.SerializeToElement(new{axes,patches,zones=Array.Empty<object>(),snappy=new{inside=new[]{.11,.11,.11},minLevel=1,maxLevel=1,maxCells=20000,stlBase64=Convert.ToBase64String(SmallCube(.25f))}}),true);
 }
 
 // These cases exercise the SAME production JS planner and C# builder as

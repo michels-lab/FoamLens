@@ -13,6 +13,8 @@ on:
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
       - 'tools/cad_octree_warped_rebuild.cjs'
+      - 'tools/cad_octree_native_route.cjs'
+      - 'tools/cad_octree_native_route.test.cjs'
       - 'tools/cad_octree_warped_rebuild.test.cjs'
       - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
@@ -46,6 +48,8 @@ on:
       - 'tools/cad_octree_transition_rebuild.cjs'
       - 'tools/cad_octree_snapped_audit.cjs'
       - 'tools/cad_octree_warped_rebuild.cjs'
+      - 'tools/cad_octree_native_route.cjs'
+      - 'tools/cad_octree_native_route.test.cjs'
       - 'tools/cad_octree_warped_rebuild.test.cjs'
       - 'tools/cad_octree_snapped_audit.test.cjs'
       - 'tools/cad_octree_transition_rebuild.test.cjs'
@@ -92,6 +96,8 @@ jobs:
         run: node tools/cad_octree_snapped_audit.test.cjs
       - name: Warped transition local kernel and conservative geometry guards
         run: node tools/cad_octree_warped_rebuild.test.cjs
+      - name: Native octree zone and oriented interface lineage
+        run: node tools/cad_octree_native_route.test.cjs
       - name: Cartesian blockMesh topology plan and reject paths
         run: node desktop/tests/cad-blockmesh-designer.test.cjs
       - name: Curved geometry, native topology, quality and Gmsh HEX8
@@ -131,12 +137,15 @@ jobs:
       fail-fast: false
       matrix:
         version: ['13', '14']
-        suite: ['core', 'snappy', 'transition', 'snapped-audit']
+        suite: ['core', 'snappy', 'transition', 'snapped-audit', 'native-rebuild']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install official Foundation package on ephemeral runner
         shell: bash
         env:
