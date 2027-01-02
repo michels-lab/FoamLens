@@ -1,3 +1,11 @@
+## 2027-01-02 — Exact-main QA provenance remains fail closed
+
+#520 per-ref isolation integrated. G37 53258532367 and #524 G24 53258818910 refused product drift caused by subsequent source merges; neither failure is evidence of a playback/storage runtime defect. Native retry requested after latest product merge #517 `85f76817`. No guard loosened. #519 inherited exact approved main workflow and source guard blobs to avoid old global concurrency. Current-main full Windows/storage acceptance and stable release remain pending.
+
+## 2027-01-01 — Recurrent storage CI cancellation root cause
+
+The G24/G29 workflows had fixed global concurrency groups with `cancel-in-progress: true`, cancelling unrelated PR/main runs. [PR #520](https://github.com/michels-lab/FoamLens/pull/520) scopes each group to `github.ref` and adds negative source regressions. 19 source guard tests via JavaScript adapter passed; actual hosted Windows acceptance pending. Original live-main checkout, exact-product checks, installer/migration, security and negative tests remain unchanged. Do not count candidate-triggered G24/G29 as candidate binary evidence. Existing cancelled checks remain unresolved until revalidated; no release.
+
 ## 2026-12-29 — Granada: FoamLens source, presentation and storage-gate convergence
 
 - **Source merges:** [PR #500](https://github.com/michels-lab/FoamLens/pull/500) → `e070ca415b7d48b64bb3dc4ee16b486358fc744a` (scalable Scientific Case Health log/CSV parsing); [PR #501](https://github.com/michels-lab/FoamLens/pull/501) → `b292e5afa1d9dbb30e1ca4b613c4f2522958eb40` (Phase/Momentum dictionary provenance). #156 include/macro expansion and runtime activation remain unverified.
