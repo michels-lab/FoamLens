@@ -34,9 +34,11 @@ function mecUnit(unit){
 }
 function mecDimensions(raw,kind){
   const s=String(raw||'').trim();if(!s)return'missing';
-  const nums=/^\[\s*([+-]?\d+(?:\s+[+-]?\d+){6})\s*\]$/.exec(s);
+  const nums=/^\[([^\[\]]+)\]$/.exec(s);
   if(!nums)return'invalid';
-  const arr=nums[1].trim().split(/\s+/).map(Number),expected=kind==='J'?[1,2,-2,0,0,0,0]:[1,2,-3,0,0,0,0];
+  const arr=nums[1].trim().split(/\s+/).map(mecFinite);
+  if(arr.length!==7||!arr.every(Number.isFinite))return'invalid';
+  const expected=kind==='J'?[1,2,-2,0,0,0,0]:[1,2,-3,0,0,0,0];
   return arr.every((n,i)=>n===expected[i])?'compatible':'incompatible'
 }
 function mecCaseId(value){
@@ -111,13 +113,24 @@ function mecTimeGrid(sources,maxPoints=null){
   }
   return grid
 }
-function mecIntegral(t,y){
+// Neumaier summation preserves a small measured contribution between
+// larger cancelling terms, unlike naive addition or basic Kahan summation.
+function mecAccumulator(){
   let sum=0,c=0;
-  for(let i=1;i<t.length;i++){
-    const term=(.5*y[i-1]+.5*y[i])*(t[i]-t[i-1]),adjusted=term-c,next=sum+adjusted;
-    c=(next-sum)-adjusted;sum=next
-  }
-  return sum
+  return {add(x){const next=sum+x;c+=Math.abs(sum)>=Math.abs(x)?(sum-next)+x:(x-next)+sum;sum=next},value(){return sum+c}}
+}
+function mecSum(values,project=x=>x){
+  const a=mecAccumulator();for(const v of values)a.add(project(v));return a.value()
+}
+function mecIntegral(t,y){
+  const a=mecAccumulator();
+  for(let i=1;i<t.length;i++)a.add((.5*y[i-1]+.5*y[i])*(t[i]-t[i-1]));
+  return a.value()
+}
+function mecTermEnergy(t){return t.change_J??t.integral_J}
+function mecSignedEnergy(role,value){return role==='sourceIn'?-value:value}
+function mecIntervalEnergy(t,grid,i){
+  return t.role.startsWith('storage:')?t.values[i]-t.values[i-1]:(.5*t.values[i-1]+.5*t.values[i])*(grid[i]-grid[i-1])
 }
 function mecPowerStats(t,y){
   let max=0;for(const p of y)max=Math.max(max,Math.abs(p));
@@ -133,25 +146,25 @@ function mecPowerStats(t,y){
 // Interval closure retains the signed local balance before time cancellation.
 // Every term is already aligned to the exact physical-time grid.
 function mecClosureHistory(grid,terms){
-  const intervals=[],cumulative=[0];let sum=0,correction=0,absSum=0,maxAbs=0,maxAbsIndex=null;
+  const intervals=[],cumulative=[0],acc=mecAccumulator(),absAcc=mecAccumulator();let maxAbs=0,maxAbsIndex=null;
   for(let i=1;i<grid.length;i++){
     const dt=grid[i]-grid[i-1];if(!(dt>0)||!Number.isFinite(dt))return null;
-    const pieces=terms.map(t=>({role:t.role,energy_J:t.role.startsWith('storage:')?t.values[i]-t.values[i-1]:(.5*t.values[i-1]+.5*t.values[i])*dt}));
+    const pieces=terms.map(t=>({role:t.role,energy_J:mecIntervalEnergy(t,grid,i)}));
     if(pieces.some(p=>!Number.isFinite(p.energy_J)))return null;
-    const storage=pieces.filter(p=>p.role.startsWith('storage:')).reduce((n,p)=>n+p.energy_J,0),
-      interfaceOut=pieces.filter(p=>p.role==='interfaceOut').reduce((n,p)=>n+p.energy_J,0),
-      boundaryOut=pieces.filter(p=>p.role==='boundaryOut').reduce((n,p)=>n+p.energy_J,0),
-      sourceIn=pieces.filter(p=>p.role==='sourceIn').reduce((n,p)=>n+p.energy_J,0),
-      residual=storage+interfaceOut+boundaryOut-sourceIn,
-      scale=pieces.reduce((n,p)=>n+Math.abs(p.energy_J),0);
-    const adjusted=residual-correction,next=sum+adjusted;correction=(next-sum)-adjusted;sum=next;
-    absSum+=Math.abs(residual);
+    const storage=mecSum(pieces,p=>p.role.startsWith('storage:')?p.energy_J:0),
+      interfaceOut=mecSum(pieces,p=>p.role==='interfaceOut'?p.energy_J:0),
+      boundaryOut=mecSum(pieces,p=>p.role==='boundaryOut'?p.energy_J:0),
+      sourceIn=mecSum(pieces,p=>p.role==='sourceIn'?p.energy_J:0),
+      residual=mecSum(pieces,p=>mecSignedEnergy(p.role,p.energy_J)),
+      scale=mecSum(pieces,p=>Math.abs(p.energy_J));
+    acc.add(residual);absAcc.add(Math.abs(residual));
+    const sum=acc.value(),absSum=absAcc.value();
     if(![storage,interfaceOut,boundaryOut,sourceIn,residual,scale,sum,absSum].every(Number.isFinite))return null;
     if(maxAbsIndex===null||Math.abs(residual)>maxAbs){maxAbs=Math.abs(residual);maxAbsIndex=i-1}
     intervals.push({start_s:grid[i-1],end_s:grid[i],deltaStorage_J:storage,interfaceOut_J:interfaceOut,boundaryOut_J:boundaryOut,sourceIn_J:sourceIn,residual_J:residual,relativeResidual:scale?Math.abs(residual)/scale:null});
     cumulative.push(sum)
   }
-  return{intervals,cumulativeResidual_J:cumulative,sumAbsIntervalResidual_J:absSum,maxAbsIntervalResidual_J:maxAbs,maxAbsIntervalIndex:maxAbsIndex,netResidual_J:sum,meaning:'piecewise-linear power integration and per-component inventory differences over exact common-time knots'}
+  return{intervals,cumulativeResidual_J:cumulative,sumAbsIntervalResidual_J:absAcc.value(),maxAbsIntervalResidual_J:maxAbs,maxAbsIntervalIndex:maxAbsIndex,netResidual_J:acc.value(),meaning:'piecewise-linear power integration and per-component inventory differences over exact common-time knots'}
 }
 function mecEvaluate(input={}){
   const blocked=(reason,missing=[])=>({valid:false,status:'not-evaluated',reason,missing,
@@ -217,19 +230,20 @@ function mecEvaluate(input={}){
     const inventory=[],interfacePower=[],boundaryPower=[],sourcePower=[],termValues=reg.sources.map(()=>[]);
     let interpolatedSamples=0;
     for(const t of grid){
-      let inv=0,iface=0,boundary=0,source=0;
+      const inv=mecAccumulator(),boundary=mecAccumulator(),source=mecAccumulator();let iface=0;
       for(let j=0;j<reg.sources.length;j++){
         const item=reg.sources[j],sample=mecSample(item.pairs,t);
         if(!sample||!Number.isFinite(sample.value))return null;
         if(sample.kind==='time-interpolated')interpolatedSamples++;
         const value=sample.value*item.orientation;termValues[j].push(value);
-        if(j<reg.storage.length)inv+=value;
+        if(j<reg.storage.length)inv.add(value);
         else if(item.kind==='interfaceOut')iface=value;
-        else if(item.kind==='boundaryOut')boundary+=value;
-        else source+=value
+        else if(item.kind==='boundaryOut')boundary.add(value);
+        else source.add(value)
       }
-      if(![inv,iface,boundary,source].every(Number.isFinite))return null;
-      inventory.push(inv);interfacePower.push(iface);boundaryPower.push(boundary);sourcePower.push(source)
+      const iv=inv.value(),bv=boundary.value(),sv=source.value();
+      if(![iv,iface,bv,sv].every(Number.isFinite))return null;
+      inventory.push(iv);interfacePower.push(iface);boundaryPower.push(bv);sourcePower.push(sv)
     }
     // Difference each inventory before summation to retain small latent changes.
     const terms=reg.sources.map((item,j)=>{
@@ -237,10 +251,12 @@ function mecEvaluate(input={}){
       return{role:item.provenance.role,orientation:item.orientation,provenance:item.provenance,values,
         ...(storage?{start_J:values[0],end_J:values.at(-1),change_J:values.at(-1)-values[0]}:{integral_J:mecIntegral(grid,values)})}
     });
-    const deltaInventory=terms.slice(0,reg.storage.length).reduce((n,x)=>n+x.change_J,0),
-      intInterface=mecIntegral(grid,interfacePower),intBoundary=mecIntegral(grid,boundaryPower),
-      intSources=mecIntegral(grid,sourcePower),residual=deltaInventory+intInterface+intBoundary-intSources,
-      absBudget=terms.reduce((n,x)=>n+Math.abs(x.change_J??x.integral_J),0);
+    const deltaInventory=mecSum(terms,x=>x.role.startsWith('storage:')?x.change_J:0),
+      intInterface=mecSum(terms,x=>x.role==='interfaceOut'?x.integral_J:0),
+      intBoundary=mecSum(terms,x=>x.role==='boundaryOut'?x.integral_J:0),
+      intSources=mecSum(terms,x=>x.role==='sourceIn'?x.integral_J:0),
+      residual=mecSum(terms,x=>mecSignedEnergy(x.role,mecTermEnergy(x))),
+      absBudget=mecSum(terms,x=>Math.abs(mecTermEnergy(x)));
     if(![deltaInventory,intInterface,intBoundary,intSources,residual,absBudget,...terms.map(x=>x.change_J??x.integral_J)].every(Number.isFinite))return null;
     const closure=mecClosureHistory(grid,terms);if(!closure)return null;
     if(reg.sources.some(src=>src.dimensionEvidence==='missing'))
@@ -258,10 +274,14 @@ function mecEvaluate(input={}){
     stats=mecPowerStats(grid,netInterfacePower),
     interfaceEnergyScale=Math.abs(rowData[0].intInterface)+Math.abs(rowData[1].intInterface),
     interfaceRelative=interfaceEnergyScale>0?Math.abs(mismatch)/interfaceEnergyScale:null;
-  const systemResidual=rowData.reduce((n,row)=>n+row.residual,0);
+  const allTerms=rowData.flatMap(row=>row.terms),systemResidual=mecSum(allTerms,t=>mecSignedEnergy(t.role,mecTermEnergy(t)));
   const sumAbsRegionalResidual=rowData.reduce((n,row)=>n+Math.abs(row.residual),0),sumAbsRegionalIntervalResidual=rowData.reduce((n,row)=>n+row.closure.sumAbsIntervalResidual_J,0);
-  const systemIntervals=rowData[0].closure.intervals.map((v,i)=>v.residual_J+rowData[1].closure.intervals[i].residual_J);
-  const systemCumulative=rowData[0].closure.cumulativeResidual_J.map((v,i)=>v+rowData[1].closure.cumulativeResidual_J[i]);
+  // Accumulate from the original signed terms, not rounded regional totals.
+  const systemIntervals=[],systemCumulative=[0],systemAcc=mecAccumulator();
+  for(let i=1;i<grid.length;i++){
+    const residual=mecSum(allTerms,t=>mecSignedEnergy(t.role,mecIntervalEnergy(t,grid,i)));
+    systemIntervals.push(residual);systemAcc.add(residual);systemCumulative.push(systemAcc.value())
+  }
   if(![sumAbsRegionalResidual,sumAbsRegionalIntervalResidual].every(Number.isFinite)||!systemIntervals.every(Number.isFinite)||!systemCumulative.every(Number.isFinite))return blocked('Nonfinite temporal closure.');
   if(!stats||![mismatch,interfaceEnergyScale,systemResidual,stats.timeRms,stats.sampleRms].every(Number.isFinite))return blocked('Nonfinite interface or system energy arithmetic; conservation cannot be evaluated.');
   return{
