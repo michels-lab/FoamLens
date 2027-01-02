@@ -10,6 +10,33 @@ function core(file,tag,expr,prefix=''){
  requireEvidence(a>=0&&b>a,'core-markers');return new Function(prefix+s.slice(a,b)+';return '+expr)()
 }
 const numeric=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+// Independent breadth-first connected-component reference (production
+// uses disjoint-set unions). Build original internal adjacency once.
+function regionReference(mesh,volumes){
+ const n=mesh.cellCount,adj=Array.from({length:n},()=>[]);
+ for(let i=0;i<mesh.neighbours.length;i++){const a=mesh.owners[i],b=mesh.neighbours[i];adj[a].push(b);adj[b].push(a)}
+ const visited=new Uint8Array(n),mask=new Uint8Array(n),queue=new Uint32Array(n);let previous=null;
+ return (values,max)=>{
+  visited.fill(0);let shared=0,union=0,sharedVolume=0,unionVolume=0;
+  for(let i=0;i<n;i++){mask[i]=max-values[i]<=1?1:0;if(previous){if(mask[i]||previous[i]){union++;unionVolume+=volumes[i]}if(mask[i]&&previous[i]){shared++;sharedVolume+=volumes[i]}}}
+  let components=0,maxComponents=0,largestVolume=0;
+  for(let i=0;i<n;i++)if(mask[i]&&!visited[i]){
+   let head=0,tail=1,volume=0,containsMax=false;queue[0]=i;visited[i]=1;
+   while(head<tail){const c=queue[head++];volume+=volumes[c];containsMax||=values[c]===max;for(const k of adj[c])if(mask[k]&&!visited[k]){visited[k]=1;queue[tail++]=k}}
+   components++;maxComponents+=containsMax?1:0;largestVolume=Math.max(largestVolume,volume)
+  }
+  const result={components,maxComponents,largestVolume,overlap:previous?{shared,union,sharedVolume,unionVolume}:null};previous=mask.slice();return result
+ }
+}
+function boundaryReference(mesh,p){
+ let result=Infinity;
+ for(let f=mesh.neighbours.length;f<mesh.faceCount;f++){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let j=mesh.faceOffsets[f];j<mesh.faceOffsets[f+1];j++)for(let d=0;d<3;d++){const x=mesh.points[3*mesh.facePoints[j]+d];lo[d]=Math.min(lo[d],x);hi[d]=Math.max(hi[d],x)}
+  let squared=0;for(let d=0;d<3;d++){const v=p[d]<lo[d]?lo[d]-p[d]:p[d]>hi[d]?p[d]-hi[d]:0;squared+=v*v}result=Math.min(result,Math.sqrt(squared))
+ }
+ return result
+}
 function scalarReference(text,n){
  const s=text.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'');
  requireEvidence(/\bclass\s+volScalarField\s*;/.test(s)&&/\bobject\s+T\s*;/.test(s),'reference-header');
@@ -33,13 +60,14 @@ async function run(){
  const f=core('v14-field-view.js','FIELD_VIEW','{mesh:fvBuildMeshFromTexts,contains:fvCellContainsPoint}','const cases=[];const flUi=en=>en;');
  const p=core('index.html','PHASE_MOMENTUM','{parse:pmParseOpenFOAMFieldText,values:pmComponentValues}',"function stripFoamComments(s){return String(s||'').replace(/\\/\\*[\\s\\S]*?\\*\\//g,'').replace(/\\/\\/.*$/gm,'')}");
  const g=core('v24-solidification-front-proxy.js','FRONT_PROXY','pfMeshGeometry');
- const h=core('v24-thermal-hotspot.js','THERMAL_HOTSPOT','{frame:flHotspotFrame,analyze:flHotspotAnalyze}');
+ const h=core('v24-thermal-hotspot.js','THERMAL_HOTSPOT','{frame:flHotspotFrame,analyze:flHotspotAnalyze,boundary:flHotspotBoundaryIndex}');
  const mesh=f.mesh(...meshFiles.map(file=>read(meshPrefix+file)));requireEvidence(mesh.supported,'original-mesh-parser');
  const geometry=g(mesh,{volumeOnly:true});requireEvidence(geometry.ok,'closed-oriented-geometry');
  const n=mesh.cellCount,contains=(m,i,x)=>geometry.cellCenterContainment?.length===n?geometry.cellCenterContainment[i]===1:f.contains(m,i,x,0);
  const times=records.map(r=>r.time),byTime=new Map(records.map(r=>[r.time,r])),group={name:'T',records:records.map(r=>({region:'metal',time:r.time,sourcePath:r.dir+'/metal/T'}))};
  const sums=new Float64Array(n),previous=new Float64Array(n),maxDeficit=new Float64Array(n),refRows=[];let loads=0,prevTime=null;
- const duration=times.at(-1)-times[0];
+ const duration=times.at(-1)-times[0],regionRef=regionReference(mesh,geometry.cellVolumes);
+ const close=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-10*Math.max(1e-20,Math.abs(a),Math.abs(b));
  const report=await h.analyze({times,deltaK:1,contains,load:async time=>{
   const record=byTime.get(time),sourcePath=record.dir+'/metal/T',text=read(sourcePath),parsed={...p.parse(text,sourcePath),time,region:'metal',partition:''};
   requireEvidence(parsed.supported,'production-field-parser');
@@ -53,14 +81,17 @@ async function run(){
    for(let i=0;i<n;i++){
     const deficit=max-ref[i];sums[i]+=(previous[i]*previous[i]+deficit*deficit)*.5*weight;previous[i]=deficit;maxDeficit[i]=Math.max(maxDeficit[i],deficit)
    }
-   refRows.push({time,max,count,cell:count===1?cell:null});prevTime=time
+   refRows.push({time,max,count,cell:count===1?cell:null,regions:regionRef(ref,max)});prevTime=time
   }
   return {...h.frame(group,'metal',time,{mesh,layout:{mode:'reconstructed'},storage:'volume',set:[parsed],fieldValues:values.values,meshInfo:{snapshot:{time:null,sourcePaths:Object.fromEntries(meshFiles.map(k=>[k,meshPrefix+k]))}}},true),cellVolumes:geometry.cellVolumes}
  }});
  requireEvidence(loads===2*times.length&&report.rows.length===times.length,'all-original-frames-two-pass');
  for(let k=0;k<times.length;k++){
   const a=report.rows[k],b=refRows[k];requireEvidence(a.timeS===b.time&&a.temperatureK===b.max&&a.exactMaxCount===b.count&&a.uniqueCellId===b.cell,'independent-maximum');
-  if(b.cell!==null)requireEvidence(a.uniqueXYZM.every((v,j)=>v===mesh.cellCenters[3*b.cell+j]),'original-maximum-xyz')
+  if(b.cell!==null)requireEvidence(a.uniqueXYZM.every((v,j)=>v===mesh.cellCenters[3*b.cell+j]),'original-maximum-xyz');
+  const u=a.hotRegions,v=b.regions;requireEvidence(u.componentCount===v.components&&u.exactMaximumComponentCount===v.maxComponents,'independent-hot-connectivity');
+  if(u.largest)requireEvidence(close(u.largest.volumeM3,v.largestVolume),'largest-hot-component-volume');
+  if(v.overlap){const o=u.overlapWithPrevious;requireEvidence(o.sharedCellCount===v.overlap.shared&&o.unionCellCount===v.overlap.union&&close(o.sharedVolumeM3,v.overlap.sharedVolume)&&close(o.unionVolumeM3,v.overlap.unionVolume),'independent-hot-overlap')}else requireEvidence(u.overlapWithPrevious===null,'first-hot-overlap')
  }
  let verified=0,min=Infinity;
  for(let i=0;i<n;i++){
@@ -70,11 +101,12 @@ async function run(){
  }
  requireEvidence(verified===report.verifiedCount&&verified>0,'all-candidate-containment');
  requireEvidence(Math.abs(report.candidates[0].rmseK-min)<=1e-10*Math.max(1,min),'global-eligible-minimum');
+ const clearance=h.boundary(mesh);for(const c of report.candidates)requireEvidence(close(clearance(c.xyzM),boundaryReference(mesh,c.xyzM)),'independent-boundary-clearance');
  // Verify each reported curve against a third independent source read.
  for(let k=0;k<times.length;k++){
   const ref=scalarReference(read(byTime.get(times[k]).dir+'/metal/T'),n);
   for(const c of report.candidates)requireEvidence(c.temperaturesK[k]===ref[c.cellId]&&c.maxDeficitK===maxDeficit[c.cellId],'fixed-curve-reference')
  }
- console.log(JSON.stringify({schema:'foamlens/private-thermal-reference/1',actualPrivateFixture:true,allOriginalTimes:true,allSourceScalarValues:true,independentMaxima:true,originalXYZ:true,allCellRMSE:true,globalEligibleMinimum:true,fixedCurves:true,rawDataPublished:false}))
+ console.log(JSON.stringify({schema:'foamlens/private-thermal-reference/1',actualPrivateFixture:true,allOriginalTimes:true,allSourceScalarValues:true,independentMaxima:true,originalXYZ:true,allCellRMSE:true,globalEligibleMinimum:true,fixedCurves:true,connectedHotRegions:true,consecutiveHotOverlap:true,boundaryEnclosureParity:true,rawDataPublished:false}))
 }
 run().catch(e=>{const safe=e instanceof EvidenceError?e.message:'source-or-runtime-contract';console.error('Private thermal regression blocked: '+safe);process.exitCode=1});
