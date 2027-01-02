@@ -6,6 +6,7 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
       - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
       - 'desktop/tests/thermal-hotspot.test.cjs'
+      - 'tools/thermal_hotspot_foundation_fixture.cjs'
       - '.github/workflows/granada-thermal-hotspot.yml'
   pull_request:
     paths:
@@ -13,6 +14,7 @@ on:
       - 'desktop/src/FoamLensDesktop/frontend/v14-field-view.js'
       - 'desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js'
       - 'desktop/tests/thermal-hotspot.test.cjs'
+      - 'tools/thermal_hotspot_foundation_fixture.cjs'
       - '.github/workflows/granada-thermal-hotspot.yml'
   workflow_dispatch:
 jobs:
@@ -29,3 +31,47 @@ jobs:
         with:
           node-version: '22'
       - run: node desktop/tests/thermal-hotspot.test.cjs
+
+  native-foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['13', '14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install official Foundation package on ephemeral runner
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://dl.openfoam.org/gpg.key | sudo tee /etc/apt/trusted.gpg.d/openfoam.asc >/dev/null
+          echo 'deb [arch=amd64] http://dl.openfoam.org/ubuntu noble main' | sudo tee /etc/apt/sources.list.d/foamlens-openfoam.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "openfoam$FOAM_VERSION"
+      - name: Generate native mesh and independently sample original manufactured fields
+        shell: bash
+        env:
+          FOAM_VERSION: ${{ matrix.version }}
+        run: |
+          set -eo pipefail
+          node tools/thermal_hotspot_foundation_fixture.cjs prepare "$GITHUB_WORKSPACE/thermal-native-evidence"
+          source "/opt/openfoam$FOAM_VERSION/etc/bashrc"
+          cd "$GITHUB_WORKSPACE/thermal-native-evidence"
+          blockMesh > blockMesh.log 2>&1
+          checkMesh > checkMesh.log 2>&1
+          foamPostProcess -fields '(T)' -time '1,2,5' > foamPostProcess.log 2>&1
+      - name: Compare FoamLens to actual OpenFOAM cell maxima and probe histories
+        run: node tools/thermal_hotspot_foundation_fixture.cjs verify "$GITHUB_WORKSPACE/thermal-native-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Thermal-actual-Foundation-${{ matrix.version }}
+          path: thermal-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
