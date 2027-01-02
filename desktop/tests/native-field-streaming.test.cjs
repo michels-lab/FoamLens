@@ -6,6 +6,7 @@ const assert=require('assert');
 
 const root=path.join(__dirname,'..');
 const program=fs.readFileSync(path.join(root,'src','FoamLensDesktop','Program.cs'),'utf8');
+const nativeList=fs.readFileSync(path.join(root,'src','FoamLensDesktop','NativeOpenFoamFieldList.cs'),'utf8');
 const index=fs.readFileSync(path.join(root,'src','FoamLensDesktop','frontend','index.html'),'utf8');
 
 const passed=[];function test(name,fn){fn();passed.push(name)}
@@ -39,10 +40,12 @@ test('native field parser streams instead of ReadAllText',()=>{
   assert(!body.includes('ReadAllText'));
 });
 
-test('native parser stops at declaredCount or list close',()=>{
-  assert(program.includes('parsedCount >= declaredCount.Value'));
-  assert(program.includes('|| closed'));
-  assert(program.includes('RemoveRange(declaredCount.Value'));
+test('native parser requires exact declaredCount and full list closure before supporting a field',()=>{
+  assert(program.includes('list?.Done == true'));
+  assert(program.includes('!list.Closed || list.Error != null || list.Count != declaredCount'));
+  assert(!program.includes('RemoveRange(declaredCount.Value'));
+  for(const token of ['excess-field-values','missing-list-semicolon','cell-count-mismatch','double.IsFinite','invalid-field-tuple'])assert(nativeList.includes(token));
+  assert(program.includes('NativeOpenFoamFieldList.SelfTest();'));
 });
 
 test('uniform primitive fields and binary formats have explicit paths',()=>{
@@ -88,7 +91,9 @@ function extractFunction(name){
   }
   throw new Error('Unclosed function '+name)
 }
-const parserFactory=new Function(extractFunction('pmFieldKindFromClass')+';'+extractFunction('pmFieldComponentCount')+';'+extractFunction('pmParseComponentTuple')+';'+extractFunction('pmParseOpenFOAMFieldText')+';return pmParseOpenFOAMFieldText;');
+const first=index.indexOf('/* FOAMLENS_INCREMENTAL_FIELD_CORE_START */'),last=index.indexOf('/* FOAMLENS_INCREMENTAL_FIELD_CORE_END */',first);
+assert(first>=0&&last>first);
+const parserFactory=new Function(index.slice(first,last)+';'+extractFunction('pmParseOpenFOAMFieldText')+';return pmParseOpenFOAMFieldText;');
 const parseField=parserFactory();
 function foamField(cls,internal){return `FoamFile
 {
@@ -108,6 +113,11 @@ test('ASCII tensor, symmTensor and sphericalTensor payloads parse generically',(
   assert.equal(symm.supported,true);assert.equal(symm.kind,'symmTensor');assert.deepEqual(symm.uniformValue,[1,2,3,4,5,6]);
   const spherical=parseField(foamField('volSphericalTensorField','nonuniform List<sphericalTensor> 2\n(\n(4)\n(5)\n)'), '0/test');
   assert.equal(spherical.supported,true);assert.equal(spherical.kind,'sphericalTensor');assert.deepEqual(spherical.values,[[4],[5]]);
+});
+
+test('source rejects malformed, excess, missing and unterminated fields rather than shifting cell identity',()=>{
+  for(const body of ['nonuniform List<scalar> 2\n(1 2 3)','nonuniform List<scalar> 2\n(1)','nonuniform List<scalar> 2\n(1 bad)','nonuniform List<scalar> 2\n(1 2'])assert.equal(parseField(foamField('volScalarField',body),'0/test').supported,false);
+  assert.equal(parseField(foamField('volScalarField','uniform 1e999'),'0/test').supported,false);
 });
 
 test('binary tensor payloads remain explicitly unsupported',()=>{

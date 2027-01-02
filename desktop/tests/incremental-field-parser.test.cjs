@@ -16,7 +16,7 @@ const passed=[];function test(name,fn){fn();passed.push(name)}
 test('scalar nonuniform values survive chunk boundaries',()=>{
   const st=api.pmLargeFieldState('scalar',5);
   api.pmConsumeLargeFieldChunk(st,'1\n2\n3',false);
-  api.pmConsumeLargeFieldChunk(st,'\n4\n5\n)\n;',false);
+  api.pmConsumeLargeFieldChunk(st,'\n4\n5\n)\n;\n',false);
   if(st.carry&&!st.done)api.pmParseLargeFieldValueLine(st.carry,st);
   assert.deepStrictEqual(st.values,[1,2,3,4,5]);
   assert.strictEqual(st.done,true);
@@ -25,7 +25,7 @@ test('scalar nonuniform values survive chunk boundaries',()=>{
 test('vector nonuniform values survive chunk boundaries',()=>{
   const st=api.pmLargeFieldState('vector',3);
   api.pmConsumeLargeFieldChunk(st,'(1 2 3)\n(4 5',false);
-  api.pmConsumeLargeFieldChunk(st,' 6)\n(7 8 9)\n',false);
+  api.pmConsumeLargeFieldChunk(st,' 6)\n(7 8 9)\n);\n',false);
   if(st.carry&&!st.done)api.pmParseLargeFieldValueLine(st.carry,st);
   assert.deepStrictEqual(st.values,[[1,2,3],[4,5,6],[7,8,9]]);
   assert.strictEqual(st.done,true);
@@ -34,7 +34,7 @@ test('vector nonuniform values survive chunk boundaries',()=>{
 test('tensor values survive chunk boundaries',()=>{
   const st=api.pmLargeFieldState('tensor',2);
   api.pmConsumeLargeFieldChunk(st,'(1 2 3 4 5 6 7 8',false);
-  api.pmConsumeLargeFieldChunk(st,' 9)\n(9 8 7 6 5 4 3 2 1)\n',false);
+  api.pmConsumeLargeFieldChunk(st,' 9)\n(9 8 7 6 5 4 3 2 1)\n);\n',false);
   if(st.carry&&!st.done)api.pmParseLargeFieldValueLine(st.carry,st);
   assert.deepStrictEqual(st.values,[[1,2,3,4,5,6,7,8,9],[9,8,7,6,5,4,3,2,1]]);
   assert.strictEqual(st.done,true);
@@ -43,26 +43,29 @@ test('tensor values survive chunk boundaries',()=>{
 test('sphericalTensor values stream as one-component tuples',()=>{
   const st=api.pmLargeFieldState('sphericalTensor',3);
   api.pmConsumeLargeFieldChunk(st,'(1)\n(2)\n',false);
-  api.pmConsumeLargeFieldChunk(st,'(3)\n',false);
+  api.pmConsumeLargeFieldChunk(st,'(3)\n);\n',false);
   assert.deepStrictEqual(st.values,[[1],[2],[3]]);
   assert.strictEqual(st.done,true);
 });
 
-test('declaredCount prevents boundaryField numbers from being consumed',()=>{
+test('declaredCount cannot hide excess or missing list closure',()=>{
   const st=api.pmLargeFieldState('scalar',2);
   api.pmConsumeLargeFieldChunk(st,'10\n20\n99\n100\n',false);
-  assert.deepStrictEqual(st.values,[10,20]);
-  assert.strictEqual(st.done,true);
+  assert.deepStrictEqual(st.values,[10,20]);assert.equal(st.done,true);assert.equal(st.error,'excess-field-values');assert.equal(st.closed,false);
+  const unclosed=api.pmLargeFieldState('scalar',2);api.pmConsumeLargeFieldChunk(unclosed,'10\n20\n',true);
+  assert.equal(unclosed.done,false);assert.equal(unclosed.closed,false);
 });
-
-test('explicit list close stops parsing even when count is unavailable',()=>{
-  const st=api.pmLargeFieldState('scalar',0);
-  api.pmConsumeLargeFieldChunk(st,'1\n2\n)\n99\n',false);
-  assert.deepStrictEqual(st.values,[1,2]);
-  assert.strictEqual(st.closed,true);
-  assert.strictEqual(st.done,true);
+test('explicit list close requires matching count and semicolon',()=>{
+  const st=api.pmLargeFieldState('scalar',2);
+  api.pmConsumeLargeFieldChunk(st,'1\n2\n)\n;\n99\n',false);
+  assert.deepStrictEqual(st.values,[1,2]);assert.equal(st.closed,true);assert.equal(st.done,true);
+  const short=api.pmLargeFieldState('scalar',3);api.pmConsumeLargeFieldChunk(short,'1 2);',true);assert.equal(short.error,'cell-count-mismatch');
 });
-
+test('streaming preserves nested tuple tokens and comment boundaries',()=>{
+  const st=api.pmLargeFieldState('vector',2);
+  api.pmConsumeLargeFieldChunk(st,'(1 2\n/* note\n',false);api.pmConsumeLargeFieldChunk(st,'continued */ 3) (4 5 6));',true);
+  assert.deepEqual(st.values,[[1,2,3],[4,5,6]]);assert.equal(st.closed,true);
+});
 test('header parser recognizes OpenFOAM scalar nonuniform metadata',()=>{
   const h=api.pmLargeFieldHeader('FoamFile\n{\n format ascii;\n class volScalarField;\n object T;\n}\ndimensions [0 0 0 1 0 0 0];\ninternalField nonuniform List<scalar>\n123\n(\n','case/0/T');
   assert.strictEqual(h.format,'ascii');

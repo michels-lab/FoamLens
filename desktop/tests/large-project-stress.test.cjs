@@ -56,23 +56,45 @@ test('large temporal table keeps 160k rows exact across irregular chunks',()=>{
   assert(!('rows' in st),'Parser must not retain a duplicate row matrix');
 });
 
-test('large scalar field stops exactly at 220k declared values',()=>{
-  const n=220000,rows=new Array(n+3);
+test('large scalar field validates exactly 220k declared values and list terminator',()=>{
+  const n=220000,rows=new Array(n+1);
   for(let i=0;i<n;i++)rows[i]=String(i%1009)+'\n';
-  rows[n]='999999\n';rows[n+1]='888888\n';rows[n+2]=')\n';
+  rows[n]=');\n999999\n';
   const st=field.pmLargeFieldState('scalar',n);
   feedChunks(st,rows.join(''),field.pmConsumeLargeFieldChunk);
   assert.strictEqual(st.done,true);
+  assert.strictEqual(st.closed,true);
+  assert.strictEqual(st.error,null);
   assert.strictEqual(st.values.length,n);
   assert.strictEqual(st.values[0],0);
   assert.strictEqual(st.values[n-1],(n-1)%1009);
   assert(!st.values.includes(999999),'Values after declaredCount must not leak into the field');
 });
 
+test('220k complete values plus an extra value is invalid, not a successful prefix',()=>{
+  const n=220000,st=field.pmLargeFieldState('scalar',n);
+  feedChunks(st,'1\n'.repeat(n)+'999999\n);\n',field.pmConsumeLargeFieldChunk);
+  assert.strictEqual(st.done,true);
+  assert.strictEqual(st.closed,false);
+  assert.strictEqual(st.error,'excess-field-values');
+  assert.strictEqual(st.values.length,n);
+  assert(!st.values.includes(999999));
+});
+test('large list missing terminator or one cell is not accepted',()=>{
+  const n=220000;
+  for(const payload of ['1\n'.repeat(n), '1\n'.repeat(n-1)+');\n']){
+    const st=field.pmLargeFieldState('scalar',n);
+    feedChunks(st,payload,field.pmConsumeLargeFieldChunk);
+    assert(!(st.closed && !st.error));
+  }
+});
+
 test('large tensor field preserves 24k nine-component tuples',()=>{
   const n=24000,row='(1 2 3 4 5 6 7 8 9)\n',st=field.pmLargeFieldState('tensor',n);
-  feedChunks(st,row.repeat(n),field.pmConsumeLargeFieldChunk);
+  feedChunks(st,row.repeat(n)+');\n',field.pmConsumeLargeFieldChunk);
   assert.strictEqual(st.done,true);
+  assert.strictEqual(st.closed,true);
+  assert.strictEqual(st.error,null);
   assert.strictEqual(st.values.length,n);
   assert.deepStrictEqual(st.values[0],[1,2,3,4,5,6,7,8,9]);
   assert.deepStrictEqual(st.values[n-1],[1,2,3,4,5,6,7,8,9]);
@@ -84,7 +106,7 @@ test('64 interleaved field parser states remain isolated',()=>{
     for(let i=0;i<states.length;i++)field.pmConsumeLargeFieldChunk(states[i],String(i*100000+row)+'\n',false);
   }
   for(let i=0;i<states.length;i++){
-    const st=states[i];assert.strictEqual(st.done,true);assert.strictEqual(st.values.length,1000);
+    const st=states[i];field.pmConsumeLargeFieldChunk(st,');\n',true);assert.strictEqual(st.done,true);assert.strictEqual(st.closed,true);assert.strictEqual(st.error,null);assert.strictEqual(st.values.length,1000);
     assert.strictEqual(st.values[0],i*100000);assert.strictEqual(st.values[999],i*100000+999);
   }
 });

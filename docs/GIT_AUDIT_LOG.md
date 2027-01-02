@@ -1,3 +1,9 @@
+## 2027-01-02 — Granada: original-cell integrity and complete momentum histories
+
+- PR #528 merged as `dcb6f88c3835b9faab859f1ef60934b770802889` after all eight exact-candidate workflows passed, including Windows Setup/Portable and G24/G29. Full source clocks and front reconstruction now integrated; no new release.
+- Reproduced invalid-cell index compression, null-to-zero phase/ratio coercion, incomplete time intersections and 200001-value spread overflow on original main code. Repair the shared Phase/Momentum parser/component/partition layer and the automatic mechanism audit: exact original clocks, strict nonuniform token/count/closure, no truncated or mismatched partitions, source acceleration dimensions, no curves bridging missing clocks, single scalable sorted ratio summary. Native source closure required for nonuniform cells.
+- Executed 50 assertions from the three actual JS suites through a V8 adapter (28 Phase/Momentum, 7 Momentum, 15 incremental field), plus original/fixed fixtures and script syntax checks. Local execution environment failed to connect; real Node/Windows/original QuickCup CI remains pending. No private cases modified; CAD octree drafts untouched; no physical or release claim. 8/15 (53%) unchanged.
+
 ## 2026-12-29 — Granada: FoamLens source, presentation and storage-gate convergence
 
 - **Source merges:** [PR #500](https://github.com/michels-lab/FoamLens/pull/500) → `e070ca415b7d48b64bb3dc4ee16b486358fc744a` (scalable Scientific Case Health log/CSV parsing); [PR #501](https://github.com/michels-lab/FoamLens/pull/501) → `b292e5afa1d9dbb30e1ca4b613c4f2522958eb40` (Phase/Momentum dictionary provenance). #156 include/macro expansion and runtime activation remain unverified.

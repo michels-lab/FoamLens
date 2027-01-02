@@ -7,16 +7,22 @@ const MA_ROLE_LABELS={
   buoyancyAcceleration:{en:'Buoyancy acceleration',es:'Aceleración de flotación'},
   pressureGradientAcceleration:{en:'Pressure-gradient acceleration',es:'Aceleración por gradiente de presión'}
 };
-function maFinite(values){return(values||[]).map(Number).filter(Number.isFinite)}
-function maQuantile(values,q){
-  const a=maFinite(values).sort((x,y)=>x-y);if(!a.length)return NaN;if(a.length===1)return a[0];
+function maNumber(raw){
+  if(typeof raw==='number')return Number.isFinite(raw)?raw:NaN;
+  if(typeof raw!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(raw.trim()))return NaN;
+  const n=Number(raw);return Number.isFinite(n)?n:NaN
+}
+function maFinite(values){return Array.from(values||[],maNumber).filter(Number.isFinite)}
+function maSortedQuantile(a,q){
+  if(!a.length)return NaN;if(a.length===1)return a[0];
   const p=(a.length-1)*Math.max(0,Math.min(1,Number(q)||0)),lo=Math.floor(p),hi=Math.ceil(p),f=p-lo;
   return a[lo]+(a[hi]-a[lo])*f
 }
+function maQuantile(values,q){return maSortedQuantile(maFinite(values).sort((x,y)=>x-y),q)}
 function maMechanismFields(mapping,fieldNames=[]){
   const present=new Set((fieldNames||[]).map(String)),out=[];
   for(const role of MA_ROLE_ORDER){
-    const field=String(mapping?.[role]||'');if(field&&(!present.size||present.has(field)))out.push({role,field,label:MA_ROLE_LABELS[role]})
+    const field=String(mapping?.[role]||'');if(field&&present.has(field))out.push({role,field,label:MA_ROLE_LABELS[role]})
   }
   return out
 }
@@ -30,23 +36,22 @@ function maMechanismPairs(mechanisms){
   return out
 }
 function maRatioSummary(ratios,total=null,invalid=0){
-  const values=maFinite(ratios),n=values.length,denom=Number.isFinite(Number(total))?Math.max(0,Number(total)):n+Math.max(0,Number(invalid)||0);
-  return{
-    n,total:denom,invalid:Math.max(0,Number(invalid)||0),
-    median:maQuantile(values,.5),p95:maQuantile(values,.95),max:n?Math.max(...values):NaN,
-    fractionGt1:n?values.filter(v=>v>1).length/n:NaN,
-    invalidFraction:denom?Math.max(0,Number(invalid)||0)/denom:NaN
-  }
+  const values=maFinite(ratios).filter(v=>v>=0),n=values.length,discarded=Math.max(0,(ratios?.length||0)-n);
+  const explicit=maNumber(total),excluded=Math.max(0,maNumber(invalid)||0)+discarded,denom=Number.isSafeInteger(explicit)&&explicit>=n+excluded?explicit:n+excluded;
+  let gt=0;for(const v of values)if(v>1)gt++;
+  values.sort((x,y)=>x-y);
+  return{n,total:denom,invalid:denom-n,median:maSortedQuantile(values,.5),p95:maSortedQuantile(values,.95),max:n?values[n-1]:NaN,
+    fractionGt1:n?gt/n:NaN,invalidFraction:denom?(denom-n)/denom:NaN}
 }
-function maCloseTime(a,b){
-  a=Number(a);b=Number(b);if(!Number.isFinite(a)||!Number.isFinite(b))return false;
-  return Math.abs(a-b)<=Math.max(1e-10,Math.max(Math.abs(a),Math.abs(b),1)*1e-9)
+function maCloseTime(a,b){a=maNumber(a);b=maNumber(b);return Number.isFinite(a)&&Number.isFinite(b)&&a===b}
+function maTimeSupport(timeArrays){
+  const arrays=(timeArrays||[]).map(a=>new Set(maFinite(a))),union=new Set();
+  for(const a of arrays)for(const t of a)union.add(t);
+  const all=[...union].sort((x,y)=>x-y),common=[],missing=[];
+  for(const t of all)(arrays.every(a=>a.has(t))?common:missing).push(t);
+  return{times:common,missing,complete:arrays.length>0&&all.length>0&&missing.length===0,sourceTimes:all}
 }
-function maCommonTimes(timeArrays){
-  const arrays=(timeArrays||[]).map(a=>[...new Set((a||[]).map(Number).filter(Number.isFinite))].sort((x,y)=>x-y)).filter(a=>a.length);
-  if(!arrays.length)return[];
-  return arrays[0].filter(t=>arrays.slice(1).every(a=>a.some(x=>maCloseTime(x,t))));
-}
+function maCommonTimes(timeArrays){return maTimeSupport(timeArrays).times}
 /* FOAMLENS_MOMENTUM_MECHANISMS_CORE_END */
 
 function maUi(en,es){try{return typeof flUi==='function'?flUi(en,es):(diagEs()?es:en)}catch{return en}}
@@ -67,18 +72,18 @@ function maMappedMechanisms(c,region=''){
   return maMechanismFields(mapping,fields)
 }
 function maFieldTimes(c,region,field){
-  return[...new Set((c?.volumeFieldInventory||[]).filter(r=>String(r.region||'')===String(region||'')&&r.name===field).map(r=>Number(r.time)).filter(Number.isFinite))].sort((a,b)=>a-b)
+  return[...new Set((c?.volumeFieldInventory||[]).filter(r=>String(r.region||'')===String(region||'')&&r.name===field).map(r=>maNumber(r.time)).filter(Number.isFinite))].sort((a,b)=>a-b)
 }
 function maCurrentSettings(){
-  const x=pmContext(),subset=document.getElementById('maSubset')?.value||'whole',epsilon=Math.max(0,Number(document.getElementById('maEpsilon')?.value)||1e-12);
+  const x=pmContext(),subset=document.getElementById('maSubset')?.value||'whole',raw=document.getElementById('maEpsilon')?.value,epsilon=raw===undefined?1e-12:maNumber(raw);
   return{...x,subset,epsilon}
 }
 function maMechanismStat(values,total){
-  const st=pmStats(values,total);return{count:st.count,mean:st.mean,median:st.median,p95:st.p95,max:st.max,fraction:st.fraction}
+  const st=pmStats(values,total);return{count:total===null?null:st.count,mean:st.mean,median:st.median,p95:st.p95,max:st.max,fraction:st.fraction}
 }
 async function maAnalyzeCurrent(){
   const x=maCurrentSettings(),status=document.getElementById('maStatus'),body=document.getElementById('maResult');
-  if(!x.c||!Number.isFinite(x.time)){flSetIssue(status,'selection-missing',{analysis:'Momentum Mechanisms',region:x.region,time:x.time});return null}flClearIssue(status)
+  if(!x.c||!Number.isFinite(x.time)||!Number.isFinite(x.epsilon)||x.epsilon<0){flSetIssue(status,'selection-missing',{analysis:'Momentum Mechanisms',region:x.region,time:x.time});return null}flClearIssue(status)
   const mechanisms=maMappedMechanisms(x.c,x.region),pairs=maMechanismPairs(mechanisms);
   if(mechanisms.length<2){
     flSetIssue(status,'at least two mapped momentum-acceleration fields are required',{analysis:'Momentum Mechanisms',region:document.getElementById('maRegion')?.value||''});
@@ -87,13 +92,13 @@ async function maAnalyzeCurrent(){
   if(status)status.textContent=maUi('Calculating cell-wise mechanism evidence…','Calculando evidencia de mecanismos por celda…');
   const fieldRows=[];
   for(const m of mechanisms){
-    const r=await pmCollectSubsetValues(x.caseId,m.field,x.time,x.region,'magnitude',x.subset,x.low,x.high);
+    const r=await pmCollectSubsetValues(x.caseId,m.field,x.time,x.region,'magnitude',x.subset,x.low,x.high,{requireAcceleration:true});
     if(!r.ok){fieldRows.push({mechanism:m,ok:false,reason:r.reason});continue}
     fieldRows.push({mechanism:m,ok:true,summary:maMechanismStat(r.values,r.total),issues:r.issues||[]})
   }
   const ratioRows=[];
   for(const pair of pairs){
-    const r=await pmRatioPairs(x.caseId,pair.a.field,'magnitude',pair.b.field,'magnitude',x.time,x.region,x.subset,x.low,x.high,x.epsilon);
+    const r=await pmRatioPairs(x.caseId,pair.a.field,'magnitude',pair.b.field,'magnitude',x.time,x.region,x.subset,x.low,x.high,x.epsilon,{requireAcceleration:true});
     if(!r.ok){ratioRows.push({pair,ok:false,reason:r.reason});continue}
     ratioRows.push({pair,ok:true,summary:maRatioSummary(r.ratios,r.total,r.invalid),issues:r.issues||[]})
   }
@@ -110,7 +115,7 @@ function maRenderResult(result){
   const fieldRows=result.mechanisms.map(r=>{
     const s=r.summary;
     return '<tr><td>'+maEsc(maRoleLabel(r.mechanism.role))+'</td><td>'+maEsc(r.mechanism.field)+'</td>'+
-      (r.ok?'<td>'+maFmt(s.mean)+'</td><td>'+maFmt(s.median)+'</td><td>'+maFmt(s.p95)+'</td><td>'+maFmt(s.max)+'</td><td>'+s.count+'</td>':'<td colspan="5">'+maEsc(r.reason||'—')+'</td>')+'</tr>'
+      (r.ok?'<td>'+maFmt(s.mean)+'</td><td>'+maFmt(s.median)+'</td><td>'+maFmt(s.p95)+'</td><td>'+maFmt(s.max)+'</td><td>'+(s.count===null?'—':s.count)+'</td>':'<td colspan="5">'+maEsc(r.reason||'—')+'</td>')+'</tr>'
   }).join('');
   const ratioRows=result.ratios.map(r=>{
     const s=r.summary,label=maRoleLabel(r.pair.a.role)+' / '+maRoleLabel(r.pair.b.role);
@@ -135,23 +140,26 @@ function maAddEvolutionSeries(baseCase,region,pair,subset,points){
   series.push(d);return d
 }
 async function maCreateEvolution(){
-  const x=maCurrentSettings(),status=document.getElementById('maStatus');if(!x.c){flSetIssue(status,'selection-missing',{analysis:'Momentum Mechanisms'});return}flClearIssue(status);
+  const x=maCurrentSettings(),status=document.getElementById('maStatus');if(!x.c||!Number.isFinite(x.epsilon)||x.epsilon<0){flSetIssue(status,'selection-missing',{analysis:'Momentum Mechanisms'});return}flClearIssue(status);
   const mechanisms=maMappedMechanisms(x.c,x.region),pairs=maMechanismPairs(mechanisms);
   if(!pairs.length){flSetIssue(status,'no compatible mechanism pairs',{analysis:'Momentum Mechanisms',region:document.getElementById('maRegion')?.value||''});return}
   if(status)status.textContent=maUi('Calculating mechanism-ratio evolution…','Calculando evolución de razones entre mecanismos…');
-  const created=[],skipped=[];
+  const created=[],skipped=[],coverage=[];
   for(const pair of pairs){
-    const times=maCommonTimes([maFieldTimes(x.c,x.region,pair.a.field),maFieldTimes(x.c,x.region,pair.b.field)]),points=[];
+    const support=maTimeSupport([maFieldTimes(x.c,x.region,pair.a.field),maFieldTimes(x.c,x.region,pair.b.field)]),times=support.times,points=[],failed=[];
     for(let i=0;i<times.length;i++){
-      const t=times[i],r=await pmRatioPairs(x.caseId,pair.a.field,'magnitude',pair.b.field,'magnitude',t,x.region,x.subset,x.low,x.high,x.epsilon);
-      if(r.ok){const s=maRatioSummary(r.ratios,r.total,r.invalid);if(Number.isFinite(s.median))points.push({t,median:s.median,p95:s.p95,fractionGt1:s.fractionGt1,invalidFraction:s.invalidFraction})}
+      const t=times[i],r=await pmRatioPairs(x.caseId,pair.a.field,'magnitude',pair.b.field,'magnitude',t,x.region,x.subset,x.low,x.high,x.epsilon,{requireAcceleration:true});
+      if(r.ok){const s=maRatioSummary(r.ratios,r.total,r.invalid);if(Number.isFinite(s.median))points.push({t,median:s.median,p95:s.p95,fractionGt1:s.fractionGt1,invalidFraction:s.invalidFraction});else failed.push(t)}else failed.push(t);
       if(i%6===0)await scannerYield()
     }
-    if(points.length>=2)created.push(maAddEvolutionSeries(x.c,x.region,pair,x.subset,points));else skipped.push(pair.key)
+    coverage.push({pair:pair.key,sourceTimes:support.sourceTimes,missingTimes:support.missing,failedTimes:failed,points});
+    if(support.complete&&!failed.length&&points.length>=2)created.push(maAddEvolutionSeries(x.c,x.region,pair,x.subset,points));else skipped.push(pair.key)
   }
   if(created.length){activeId=created[0].id;refreshDatasetControls();renderList();updateMeta();if(activeAppMode==='field')draw()}
   if(status){if(created.length){flClearIssue(status);status.textContent=maUi('Created '+created.length+' median local-ratio evolution curve(s). No temporal extrapolation was used.','Se crearon '+created.length+' curva(s) de evolución de la mediana de la razón local. No se usó extrapolación temporal.')}else flSetIssue(status,'mechanism-times-insufficient',{analysis:'Momentum Mechanisms',region:x.region})}
-  return{created,skipped}
+  window.FoamLensLastMomentumEvolutionCoverage=coverage;
+  if(skipped.length&&status)status.textContent+=(created.length?' · ':'')+maUi('Incomplete source clock or invalid frames: no curve bridging missing evidence for ','Reloj de fuente incompleto o fotogramas inválidos: sin curva que conecte evidencia faltante para ')+skipped.join(', ');
+  return{created,skipped,coverage}
 }
 function maRefreshAvailability(){
   const x=pmContext(),panel=document.getElementById('maPanel');if(!panel)return;

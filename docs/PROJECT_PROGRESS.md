@@ -1,3 +1,9 @@
+## 2027-01-02 — Granada: original-cell integrity and complete momentum histories
+
+- PR #528 merged as `dcb6f88c3835b9faab859f1ef60934b770802889` after all eight exact-candidate workflows passed, including Windows Setup/Portable and G24/G29. Full source clocks and front reconstruction now integrated; no new release.
+- Reproduced invalid-cell index compression, null-to-zero phase/ratio coercion, incomplete time intersections and 200001-value spread overflow on original main code. Repair the shared Phase/Momentum parser/component/partition layer and the automatic mechanism audit: exact original clocks, strict nonuniform token/count/closure, no truncated or mismatched partitions, source acceleration dimensions, no curves bridging missing clocks, single scalable sorted ratio summary. Native source closure required for nonuniform cells.
+- Executed 50 assertions from the three actual JS suites through a V8 adapter (28 Phase/Momentum, 7 Momentum, 15 incremental field), plus original/fixed fixtures and script syntax checks. Local execution environment failed to connect; real Node/Windows/original QuickCup CI remains pending. No private cases modified; CAD octree drafts untouched; no physical or release claim. 8/15 (53%) unchanged.
+
 ## 2026-12-31 — Scientific convergence and native CAD precision
 
 **8/15 (53%) → 8/15 (53%).** [PR #514](https://github.com/michels-lab/FoamLens/pull/514) merged as `39c0dccb7ed29a528eab5f9c46afa9b93abb1a24` after seven successful exact-candidate workflows, including [Windows](https://github.com/michels-lab/FoamLens/actions/runs/53081693827), [energy](https://github.com/michels-lab/FoamLens/actions/runs/53081693718) and [2D/3D](https://github.com/michels-lab/FoamLens/actions/runs/53081693697). Post-merge Windows was running at the observed checkpoint, G24/G29 cancelled; no new release.
