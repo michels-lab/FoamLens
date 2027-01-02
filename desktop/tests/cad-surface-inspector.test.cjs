@@ -194,3 +194,21 @@ assert(script.includes('cgRestoreRegionBatch(await file.arrayBuffer()).models'),
 assert(script.includes('cgModels.push(...prepared)'),'append only after full ZIP validation');
 
 console.log('FoamLens CAD surface PASS: OBJ groups/negative indices, closed/open topology, winding, ASCII/binary STL, units and export.');
+
+{
+// Translation of a closed surface must not change its physical volume.
+ const offsetTetra=o=>parseObj('v '+o+' '+o+' '+o+'\nv '+(o+1)+' '+o+' '+o+'\nv '+o+' '+(o+1)+' '+o+'\nv '+o+' '+o+' '+(o+1)+'\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4').triangles;
+ for(const o of [0,1e6,1e9,1e12,-1e12]){
+  const m=summary(offsetTetra(o));assert(m.closedWinding);assert(Math.abs(m.enclosedVolumeEstimate-1/6)<1e-12);
+ }
+ const collapsed=[{vertices:[[1e9,0,0],[1e9+1,0,0],[1e9,1,0]],part:'s'}];
+ assert.throws(()=>binaryStl(collapsed,1,'s'),/degenerates at binary STL precision/);
+ const rounded=[{vertices:[[1e9,0,0],[1e9+100,0,1],[1e9,100,0]],part:'s'}];
+ const bytes=binaryStl(rounded,1,'s'),dv=new DataView(bytes.buffer);
+ const n=[0,1,2].map(i=>dv.getFloat32(84+i*4,true)),v=parseStl(bytes).triangles[0].vertices;
+ assert.equal(v[1][0]-v[0][0],128);assert(Math.abs(n[0]*128+n[2])<1e-6);assert(Math.abs(Math.hypot(...n)-1)<1e-6);
+ const batch=batchRegions([{name:'offset.obj',format:'obj-surface',bytes:100,triangles:rounded,partsVisible:new Map([['s',true]]),unit:'m',visible:true}]);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMeters,[128,100,1]);
+ assert.doesNotThrow(()=>restoreBatch(storeZip(batch.files)));
+ console.log('Translation-invariant volume, float32 facet integrity and delivered manifest PASS');
+}
