@@ -3,15 +3,15 @@
   "project": "FoamLens",
   "repository": "michels-lab/FoamLens",
   "role": "application",
-  "as_of": "2027-01-01",
+  "as_of": "2027-01-02",
   "scope": "Ruta integral de aceptación y publicación final estable FoamLens: ciencia OpenFOAM, Field A-D, perfiles, CAD, experiencia transversal y Windows; rendimiento 3008 archivos excluido por decisión del propietario",
   "estimate_method": "equal_weight_verified_milestones",
   "progress_percent": 53,
   "verified_milestones": 8,
   "total_milestones": 15,
-  "phase": "v1.8.40 stable; #515 science/CAD and #518 solidification source integrated; #516/#517 CAD and #519/#520/#521 thermocouple/storage CI/energy candidates pending applicable hosted validation.",
-  "source_pr": "https://github.com/michels-lab/FoamLens/pull/518",
-  "source_head_sha": "7a42a4ab5bab3c30b9b7caea5e9705356e053517",
+  "phase": "v1.8.40 stable; #520/#521 and #523/#516/#517 source integrated. Thermal hotspot/thermocouple optimizer verified on manufactured native Foundation 13/14 and Windows candidate; #519/#524/#525 pending exact hosted gates.",
+  "source_pr": "https://github.com/michels-lab/FoamLens/pull/517",
+  "source_head_sha": "9ad9956e6a6be4063780cf89509c7b0752271ab3",
   "latest_verified_stable": "v1.8.40",
   "release_hold": false,
   "owner_physical_acceptance": false,
@@ -161,10 +161,10 @@
       ]
     }
   ],
-  "next_step": "Finish #520 scoped native G24/G29 QA, then reconcile cancelled jobs without cross-PR supersession; validate and merge independent #516/#517/#519/#521 on their exact candidate heads. Confirm postmerge #518 current-main Windows/storage, and native octree/physical science evidence. No new milestone credited.",
-  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.\n2027-01-01: #515 and #518 integrated, #515 postmerge Windows success. #516 and #517 CAD full actual Foundation 13/14 fast workflow success; storage jobs cancelled due global concurrency. #519 explicit time units and exact sensor comparison, #520 per-ref storage concurrency, #521 compensated regional/system energy residuals are candidates only. #518 postmerge Windows/storage still unverified. G24/G29 always build live main; successful PR-triggered run is not candidate artifact validation. Native octree and physical validation remain open. 8/15 (53%), v1.8.40 unchanged.",
+  "next_step": "Keep current main product tree stable for exact G24/G29/G37/Windows QA; finish #519 per-ref storage isolation, #524 scalable closed-shell geometry and #525 private B13 thermal source comparison. No physical B14/C14 certification or release until applicable gates.",
+  "limitations": "2026-12-29: v1.8.40 remains the latest official stable. Source PR #500 merged as e070ca415b7d48b64bb3dc4ee16b486358fc744a (scalable Scientific Case Health log/CSV parsing); PR #501 merged as b292e5afa1d9dbb30e1ca4b613c4f2522958eb40 (Phase/Momentum dictionary provenance). Premium README PR #499 merged as a1286da9db0b6730143c4a861faa23bdf08cacd5. Current-main Windows build 52541265798 succeeded (154 steps, zero failed); G5 artifact 18153981583 contains 36/36 matrix captures and verified installed/portable artifact hashes, but captures are not visual approval or DPI certification. G24/G29 workflows were re-enabled for current main by PR #502 (f404e555a580ae480048f016fcd1b141ec6c1998); current-main runs 52545776401 and 52545776309 were queued/running at this snapshot. The old G24 branch is 1,096 commits behind and not current-main evidence; the separate G29 branch remains unmerged and is not used as evidence. No new release was published; build publisher step was skipped; v1.8.40 remains stable. 8/15 (53%) unchanged. #156 include/macro expansion and runtime activation remain unverified; CAD drafts #386/#496 untouched.\n2026-12-31: #514 merged after 7/7 exact candidate runs; current-main G24/G29 runs cancelled and Windows still running at observed checkpoint. #515 direct core tests and isolated Python precision arithmetic passed, but hosted and real FreeCAD/Windows acceptance remain pending. No release or new physical validation.\n2027-01-01: #515 and #518 integrated, #515 postmerge Windows success. #516 and #517 CAD full actual Foundation 13/14 fast workflow success; storage jobs cancelled due global concurrency. #519 explicit time units and exact sensor comparison, #520 per-ref storage concurrency, #521 compensated regional/system energy residuals are candidates only. #518 postmerge Windows/storage still unverified. G24/G29 always build live main; successful PR-triggered run is not candidate artifact validation. Native octree and physical validation remain open. 8/15 (53%), v1.8.40 unchanged.\n2027-01-02: #520/#521/#523/#516/#517 integrated. #523 actual manufactured Foundation 13/14 and packaged candidate Windows validated; no physical B14/C14 evidence. #524 source geometry scalability native Linux/Windows green but overall candidate not merged. #525 real private B13 verifier pending. G37 run 53258532367 and #524 G24 run 53258818910 correctly blocked concurrent main product drift; rerun requested after last product merge. No release, 8/15 unchanged.",
   "last_granada": {
-    "as_of": "2027-01-01",
+    "as_of": "2027-01-02",
     "progress_before": 53,
     "progress_after": 53,
     "verified": 8,
@@ -199,6 +199,30 @@
         "head_sha": "7a42a4ab5bab3c30b9b7caea5e9705356e053517",
         "merge_sha": "bb5fd7c9e96e489c214bbf5b6f35e3b5901174af",
         "feature": "Original connected closed oriented solidification shells and phase crossing; 7/7 PR workflows (G24/G29 attest live original main, not candidate)."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/521",
+        "head_sha": "f58a34b243ee0c0c889932dbfe263c8918eb58cc",
+        "merge_sha": "a4812fe6b88235f516a2eaf19e6b24b43f3a0a93",
+        "feature": "Compensated original energy residuals; 7/7 PR workflows."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/523",
+        "head_sha": "db48a6fdbcf53951c45dbbc4ddb484afc8ba0e32",
+        "merge_sha": "4e29bd99afa5df8c011a029ffcedbf0c38cd8495",
+        "feature": "Thermal hotspot/fixed thermocouple ranking, discrete placement uncertainty, phase ranking, Field annotations and RMSE sections; 17/17 PR workflows incl. native Foundation 13/14 manufactured fields and Windows 155 steps."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/516",
+        "head_sha": "0453bd57f7b845a5c17c4121951f85f403d84189",
+        "merge_sha": "0a67a7c2ee246d3ac07b96a7e74c52a7b2e08c92",
+        "feature": "CAD coordinate integrity/concave polygon and checkMesh audit; 8/8 workflows."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/517",
+        "head_sha": "9ad9956e6a6be4063780cf89509c7b0752271ab3",
+        "merge_sha": "85f7681711b7c81839309d5b2e635b6846042b47",
+        "feature": "Uniform background extraction and original refinement defect localization; 6/6 workflows, native Foundation 13/14 core and snappy. Strict original octree not certified."
       }
     ],
     "docs_and_ci_prs_merged": [
@@ -225,6 +249,12 @@
         "head_sha": "33c79862570c0a447c545417d4a6f7e18e238069",
         "merge_sha": "11a7f4d04982a84115bdbb70351d92d5766461a8",
         "effect": "G24 current-main real WebView2 lifecycle now runs on relevant pull requests."
+      },
+      {
+        "pr": "https://github.com/michels-lab/FoamLens/pull/520",
+        "head_sha": "3a78eb2e6b75802fa404b601e65939ff68962087",
+        "merge_sha": "e7fa963c1afe88ddf1a47e0540c1604de0d24eec",
+        "effect": "4/4 PR workflows; per-ref storage concurrency; exact current-main product provenance unchanged."
       }
     ],
     "exact_main_windows_build": {
@@ -281,29 +311,19 @@
     "progress": "8/15 (53%) unchanged",
     "current_candidates": [
       {
-        "pr": 516,
-        "head": "0453bd57f7b845a5c17c4121951f85f403d84189",
-        "evidence": "6 success; G24/G29 cancelled"
-      },
-      {
-        "pr": 517,
-        "head": "9ad9956e6a6be4063780cf89509c7b0752271ab3",
-        "evidence": "CAD native fast workflow success; Windows in progress; G24/G29 cancelled"
-      },
-      {
         "pr": 519,
-        "head": "fda2c2c190ab2ca0d3485a432cdc3b1ac5066138",
-        "evidence": "thermocouple science success; Windows pending; G24/G29 cancelled"
+        "head": "5e16c9669bc7f3145151b6090fbdfcd747fc1d00",
+        "evidence": "Original science and Windows previously pass; branch exact main G24/G29 isolation and guards copied, new CI queued."
       },
       {
-        "pr": 520,
-        "head": "6b131396a25c14734ce05113f05be2a43abc4e96",
-        "evidence": "19 source guard tests via adapter; actual native CI pending"
+        "pr": 524,
+        "head": "8ed078e4ce432fcf7069b5a86d5391b479b468db",
+        "evidence": "600001 cells/2400004 faces; complete geometry and center screen pass native Linux/Windows source workflow 53258818928; G24 failed on concurrent main product drift, retry requested; remaining gates pending."
       },
       {
-        "pr": 521,
-        "head": "f58a34b243ee0c0c889932dbfe263c8918eb58cc",
-        "evidence": "309 assertions via JS adapter; full hosted CI pending"
+        "pr": 525,
+        "head": "2b1da439bde6f9e265a4f10deffc053538cd4c75",
+        "evidence": "Private B13 all-frame independent source verifier synthetic positive and dynamic mesh negative pass; hosted private real case pending."
       }
     ]
   },
@@ -354,7 +374,7 @@
     "first_pr_head": "e72a625d99798090780cbf149663f643cbfbec00"
   },
   "source_base": "3bb1ffad64ef62960e3f3197d23ab1b9924c83dd",
-  "source_merge_sha": "bb5fd7c9e96e489c214bbf5b6f35e3b5901174af",
+  "source_merge_sha": "85f7681711b7c81839309d5b2e635b6846042b47",
   "master_sync": {
     "status": "MASTER_SYNC_BLOCKED",
     "repository": "michels-lab/Michel-Software-Standards",
