@@ -212,3 +212,22 @@ console.log('FoamLens CAD surface PASS: OBJ groups/negative indices, closed/open
  assert.doesNotThrow(()=>restoreBatch(storeZip(batch.files)));
  console.log('Translation-invariant volume, float32 facet integrity and delivered manifest PASS');
 }
+
+{
+ const largeCount=200001,bytes=new Uint8Array(84+50*largeCount),dv=new DataView(bytes.buffer);
+ dv.setUint32(80,largeCount,true);
+ for(let i=0;i<largeCount;i++){dv.setFloat32(84+i*50+24,1,true);dv.setFloat32(84+i*50+40,1,true)}
+ assert.equal(parseStl(bytes).triangles.length,largeCount,'Native-supported triangle count must pass the actual parser');
+ const oversized=new Uint8Array(84+50*300001);new DataView(oversized.buffer).setUint32(80,300001,true);
+ assert.throws(()=>parseStl(oversized),/triangle safety limit/);
+ const rounded=[{vertices:[[1e9,0,0],[1e9+100,0,1],[1e9,100,0]],part:'s'}];
+ const models=[{name:'offset.obj',format:'obj-surface',bytes:100,triangles:rounded,partsVisible:new Map([['s',true]]),unit:'m',visible:true}];
+ const batch=batchRegions(models);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMinMeters,[1e9,0,0]);
+ assert.deepStrictEqual(batch.manifest.regions[0].boundsMaxMeters,[1e9+128,100,1]);
+ const staging=new Function(script.slice(start,end)+';return cgOpenFoamPrepare')()(models,'foundation13');
+ assert.deepStrictEqual(staging.domain.boundsSizeMeters,[128,100,1]);
+ const manifest=JSON.parse(JSON.stringify(batch.manifest));manifest.regions[0].boundsMinMeters[0]+=1;
+ assert.throws(()=>restoreBatch(storeZip([...batch.files.slice(0,-1),{name:'manifest.json',data:JSON.stringify(manifest)}])),/Absolute region dimensions/);
+ console.log('Actual 200001-facet parser and serialized absolute staging bounds PASS');
+}
