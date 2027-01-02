@@ -128,6 +128,11 @@ function run(source,target,limit){
  requireThat(!fs.existsSync(target),'Target must be a new isolated directory');
  const poly=path.join(source,'constant','polyMesh'),read=(dir,name)=>{const p=path.join(dir,name),stat=fs.lstatSync(p);requireThat(stat.isFile()&&!stat.isSymbolicLink()&&stat.size<=48*1024*1024,'Unsafe or oversized native file '+name);return fs.readFileSync(p,'utf8')};
  const required=['points','faces','owner','neighbour','boundary'],optional=['cellZones','faceZones','pointZones','cellLevel','pointLevel','level0Edge','refinementHistory'];
+ for(const entry of fs.readdirSync(poly,{withFileTypes:true})){
+  requireThat(!entry.isSymbolicLink(),'Linked original topology metadata');
+  if(entry.isDirectory()){requireThat(entry.name==='sets','Unsupported topology directory '+entry.name);continue}
+  requireThat(entry.isFile()&&[...required,...optional].includes(entry.name),'Unsupported original topology metadata '+entry.name);
+ }
  const raw=Object.fromEntries([...required,...optional.filter(n=>fs.existsSync(path.join(poly,n)))].map(n=>[n,read(poly,n)]));
  const ms=loadCore(fs,path),m=ms.poly(raw),log=read(source,'checkMesh.log');
  requireThat(read(source,'checkMesh.exit').trim()==='0','Source checkMesh did not complete');
