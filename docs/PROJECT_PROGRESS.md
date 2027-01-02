@@ -1,3 +1,12 @@
+## 2027-01-01 — Granada: source integration, thermal evidence and storage concurrency
+
+**8/15 (53%) → 8/15 (53%); v1.8.40 stable, no release.** #515 integrated `caf40076`; [postmerge Windows](https://github.com/michels-lab/FoamLens/actions/runs/53250003000) passed. [#518](https://github.com/michels-lab/FoamLens/pull/518) merged `bb5fd7c9` after 7/7 PR workflows, including [Windows](https://github.com/michels-lab/FoamLens/actions/runs/53251228039) and [solidification](https://github.com/michels-lab/FoamLens/actions/runs/53251227902). #518 postmerge validation not complete; G24/G29 validate live main, not candidate binaries.
+
+- [#516](https://github.com/michels-lab/FoamLens/pull/516) and [#517](https://github.com/michels-lab/FoamLens/pull/517): CAD exact-candidate native [516](https://github.com/michels-lab/FoamLens/actions/runs/53250264952) / [517](https://github.com/michels-lab/FoamLens/actions/runs/53251036794) tests pass; cancelled G24/G29 and pending #517 Windows preclude integration at this checkpoint.
+- [#519](https://github.com/michels-lab/FoamLens/pull/519): experimental clocks s/ms/min/h, zero-distance distinct alternative, exact XYZ containment. 277 adapter assertions and [hosted science](https://github.com/michels-lab/FoamLens/actions/runs/53252236724) successful; Windows pending.
+- [#520](https://github.com/michels-lab/FoamLens/pull/520): root cause of recurring storage cancellations is global concurrency. Per-triggering-ref groups; all original installation/security/negative gates preserved. 19 source guard tests, 272 adapter assertions; real native CI pending.
+- [#521](https://github.com/michels-lab/FoamLens/pull/521): compensated original term sums preserve 1 J in signed regional/system cancellation; 309 adapter assertions including 150001 source times. Native CI pending. No physical experiment or octree certification.
+
 ## 2026-12-31 — Scientific convergence and native CAD precision
 
 **8/15 (53%) → 8/15 (53%).** [PR #514](https://github.com/michels-lab/FoamLens/pull/514) merged as `39c0dccb7ed29a528eab5f9c46afa9b93abb1a24` after seven successful exact-candidate workflows, including [Windows](https://github.com/michels-lab/FoamLens/actions/runs/53081693827), [energy](https://github.com/michels-lab/FoamLens/actions/runs/53081693718) and [2D/3D](https://github.com/michels-lab/FoamLens/actions/runs/53081693697). Post-merge Windows was running at the observed checkpoint, G24/G29 cancelled; no new release.
