@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 640,
-  "classified_files_total": 636,
+  "tracked_files_total": 641,
+  "classified_files_total": 637,
   "docs_content_inspected": 179,
   "large_docs_skipped": 2,
   "excluded_reports": 4,
@@ -15,7 +15,7 @@
     "document": 172,
     "index": 7,
     "license": 1,
-    "source": 174,
+    "source": 175,
     "test": 168,
     "text_metadata": 1,
     "unknown": 2,
@@ -27,8 +27,8 @@
     "UNKNOWN_PURPOSE": 2
   },
   "finding_total": 3,
-  "inventory_fingerprint": "59223448b6f696a6e6ad22b573fd9688a0cb548252c07cef8df3582c57755136",
-  "evidence_fingerprint": "bb4bbf137295d68b23ec65a98a532f97d1782006ea73b412b733143582dd972f",
+  "inventory_fingerprint": "9b092f8888dd0b574bb68a70758f238b4a88903d957a5e5a6ef77c15ab73ff49",
+  "evidence_fingerprint": "5d6345a735a0d0230755399d9f0027fb70fad5d1cb8feeb9e5cd5488eddb76c5",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -630,7 +630,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "e5abdc3a8a882b507a6390324f44bc255bcbdf2a"
+      "blob": "a348d9f9523ca2ae5ec498ecb83c377b4042752d"
     },
     {
       "path": ".michelslab/project.yml",
@@ -780,6 +780,13 @@
       "blob": "77a9c8c23fead29002786071c14b225d4be3b3e4"
     },
     {
+      "path": "desktop/src/FoamLensDesktop/NativeOpenFoamFieldList.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "d70aa0acf64d8d8d5f3d98569fb6198fa85e57a3"
+    },
+    {
       "path": "desktop/src/FoamLensDesktop/NativeTemporalCache.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -805,7 +812,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "efb1364d3bcb998a98c64bc33875c8bfba2ef75b"
+      "blob": "9b690467ff33a49ea5b574a5b26114b03c92fabd"
     },
     {
       "path": "desktop/src/FoamLensDesktop/TrustedEmbeddedFrontendExtensions.cs",
@@ -875,7 +882,7 @@
       "role": "web_ui",
       "purpose": "local HTML documentation or web interface",
       "certainty": "inferred",
-      "blob": "4002c49a6e41abf1e1388f5e08c06b15536e42e0"
+      "blob": "618548fb6ae6e9060c12d8fbb387cdcd3bd23cc3"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v13-field-mapping.js",
@@ -1015,7 +1022,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5caac9f1e3197a9429af6f7d89c820364391e3ea"
+      "blob": "d772ddffbf8a64ecc1dc1c959f77576f0f83180d"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v14-probe-picking.js",
@@ -1848,7 +1855,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76d286128cf8ec01a3e02ce2fe0537020fcaa5c6"
+      "blob": "14137ced9275ba90da3b9ce85bf38dc770b4b72b"
     },
     {
       "path": "desktop/tests/incremental-temporal-parser.test.cjs",
@@ -1869,7 +1876,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3c5906ad917ca3cae3bd329af844baa68024cf34"
+      "blob": "64471bc57c44575bc75c16b92c5d7d33d3d871b8"
     },
     {
       "path": "desktop/tests/lazy-profile-retry.test.cjs",
@@ -1904,7 +1911,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f9be3122f098c59f3f6ac374528a148aa0345459"
+      "blob": "012089692f21d2d45ccba684fa77acd62e352238"
     },
     {
       "path": "desktop/tests/multipanel-performance.test.cjs",
@@ -1946,7 +1953,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2b3ac5358aefae47ad80ea5866908302ef891e25"
+      "blob": "43531f934835111554aef4d745354d421524034c"
     },
     {
       "path": "desktop/tests/native-performance.test.cjs",
@@ -1981,7 +1988,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "53a4a22d31cc17d9e7a08adb061e4f63202095d6"
+      "blob": "6cee1149da17fdbac3e82251ea56aa9a0fc50789"
     },
     {
       "path": "desktop/tests/physical-3d-scale.test.cjs",
@@ -2478,7 +2485,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "57c093529e70af385769de9bf944fb92b9a56f4b"
+      "blob": "0384467cdf66f6dcfd74bbb8132d15fc0b865527"
     },
     {
       "path": "docs/GRANADA_117_REAL_CASE_BENCHMARK_2026-10-19.md",
@@ -3360,7 +3367,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "411753de14944885e99eb1b50bc6e98532ff3b88"
+      "blob": "33b3e7134dbfd0792295e7635fa1206c02c122a2"
     },
     {
       "path": "docs/QUICKCUP_RESEARCH_INTEROPERABILITY_2026-10-20.md",
@@ -4485,11 +4492,11 @@
   ],
   "findings": [
     {
-      "id": "a735a503fe62c568",
+      "id": "cf05afb985d3fb28",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "docs/GIT_AUDIT_LOG.md",
-      "observation": "40 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml",
+      "observation": "11 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, desktop/src/FoamLensDesktop/NativeOpenFoamFieldList.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/animation-avi-fallback.test.cjs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     },

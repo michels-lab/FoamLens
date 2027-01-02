@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 640; classified: 636; readable documents: 179; above read cap: 2; findings: 3.
+Tracked: 641; classified: 637; readable documents: 179; above read cap: 2; findings: 3.
 
 ## File roles
 
@@ -19,7 +19,7 @@ Tracked: 640; classified: 636; readable documents: 179; above read cap: 2; findi
 | document | 172 |
 | index | 7 |
 | license | 1 |
-| source | 174 |
+| source | 175 |
 | test | 168 |
 | text_metadata | 1 |
 | unknown | 2 |
@@ -28,7 +28,7 @@ Tracked: 640; classified: 636; readable documents: 179; above read cap: 2; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 40 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, .github/workflows/granada-g24-real-webview2-persistence.yml, .github/workflows/granada-g29-real-version-storage-migration.yml, .github/workflows/granada-g37-real-b13-play-stress.yml, .github/workflows/granada-solidification-front.yml, .github/workflows/granada-thermal-hotspot.yml. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID a735a503fe62c568)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** docs/GIT_AUDIT_LOG.md: 11 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-foamlens-desktop.yml, desktop/src/FoamLensDesktop/NativeOpenFoamFieldList.cs, desktop/src/FoamLensDesktop/Program.cs, desktop/src/FoamLensDesktop/frontend/v14-animation-export.js, desktop/src/FoamLensDesktop/frontend/v16-multipanel-export.js, desktop/tests/animation-avi-fallback.test.cjs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID cf05afb985d3fb28)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/files: No reliable purpose category from path. Next: Declare role after reviewing usage (ID d9f5be2807d4a759)
 - **REVIEW / UNKNOWN_PURPOSE** tools/native-quality/Make/options: No reliable purpose category from path. Next: Declare role after reviewing usage (ID 80ac214ba57179dd)
 
