@@ -23,11 +23,12 @@
     "workflow": 71
   },
   "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1,
     "UNKNOWN_PURPOSE": 2
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "8a801f7cd00ae15db69394f541a3b3dbf1fe4cf08346d252e4c05efa1cd8e2a4",
-  "evidence_fingerprint": "f0923749992f951f5b1a1232e732bf1e15b3526f20a1c0bf2517074599ad90b1",
+  "finding_total": 3,
+  "inventory_fingerprint": "f836e6fa2fdf7f8591e419a125c5e01c0e7739d7eaa485c8b9a134a014e36db7",
+  "evidence_fingerprint": "4817b7fdb2de4d3b09f456a451376d4cc04131645e5e8e1d82637b98081cc855",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -1238,7 +1239,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5a2fcab3bda969737ee2774b49e63e4b4f2cd6c0"
+      "blob": "21ec1f0f6ce951cb42624e1320bae8689e686c16"
     },
     {
       "path": "desktop/src/FoamLensDesktop/frontend/v24-thermocouple-xyz-mapping.js",
@@ -2183,7 +2184,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7d8c0af5f3b5541fb28c2e7c30a40fdb0145e7d9"
+      "blob": "347a60f35afc87d2dee338fa7e621212b1d0e59b"
     },
     {
       "path": "desktop/tests/solidification-front-role-window.spec.cjs",
@@ -4427,6 +4428,15 @@
     }
   ],
   "findings": [
+    {
+      "id": "b8205ffe5693dc5c",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "docs/GIT_AUDIT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/FoamLensDesktop/frontend/v24-solidification-front-proxy.js, desktop/tests/solidification-front-proxy.spec.cjs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    },
     {
       "id": "d9f5be2807d4a759",
       "code": "UNKNOWN_PURPOSE",
