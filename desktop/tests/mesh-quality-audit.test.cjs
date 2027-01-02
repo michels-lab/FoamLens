@@ -192,3 +192,15 @@ render(parse('Exec : checkMesh\nRegion: <unsafe>\nTime = 0\nMesh OK.\nTime = 1\n
 assert(!rendered.maBody.innerHTML.includes('<unsafe>'));
 assert(rendered.maBody.innerHTML.includes('&lt;unsafe&gt;'));
 console.log('Time, region and invocation provenance PASS: independent metrics, labels, no inherited Mesh OK, escaped presentation.');
+
+{
+ for(const line of ['cells: 12.5','cells: -1','Max skewness = 1e','Max skewness = 0x20','Max skewness = 1e999','Mesh non-orthogonality Max: NaN average: 4','Overall domain bounding box (1 0 0) (0 1 1)']){
+  const report=parse('Exec : checkMesh\n'+line+'\nMesh OK.');
+  assert.equal(report.status,'incomplete',line);assert(report.invalidMetricCount>0);assert(report.messages.invalidMetrics.length>0);
+ }
+ assert.equal(parse('Exec : checkMesh\nMesh OK.\nFOAM FATAL IO ERROR').status,'failed');
+ const legitimate=parse('Exec : checkMesh\nMin volume = 1.0e-8. Max volume = 1.5e-4. Total volume = 0.0012.\nMesh OK.');
+ assert.equal(legitimate.status,'reported-ok');assert.equal(legitimate.metrics.minVolume.value,1e-8);
+ assert.equal(legitimate.metrics.totalVolume.value,.0012);
+ console.log('Malformed numeric checkMesh evidence and fatal IO errors cannot report a clean pass');
+}
